@@ -469,3 +469,9 @@ test('units can be computed, and switched off for one place', () => {
   assert.equal(affix(length), null);
   assert.equal(affix(control(form, 'Count')), null);
 });
+
+test('a name guessed as multi-line stays one box in a row of a list', () => {
+  const rows = mount('[{ description: String, qty: Int }]', { value: [{ description: 'Widget', qty: 1 }] });
+  assert.equal(rows.element.querySelector('textarea:not(.elo-paste)'), null);
+  assert.ok(mount('{ description: String }').element.querySelector('textarea'));
+});

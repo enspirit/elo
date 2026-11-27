@@ -488,9 +488,11 @@ class TextWidget extends Widget {
     super(ctx, model, slot);
     const { options, maxLength } = this.reading.facts;
     const guess = ctx.opts.guessFromNames ? guessFromName(slot.key) : {};
+    // In a row of a list every field is one box: a name is no reason to make one of them tall.
+    const inRow = typeof slot.parent?.slot.seg === 'function';
     if (options && !model.textual) {
       this.input = selectOf(options, ctx.msgs);
-    } else if (guess.multiline || (maxLength !== undefined && maxLength > 120)) {
+    } else if ((guess.multiline && !inRow) || (maxLength !== undefined && maxLength > 120)) {
       this.input = h('textarea', { class: 'elo-input', rows: 3, maxlength: Number.isFinite(maxLength) ? maxLength : undefined });
     } else {
       this.input = h('input', {
@@ -1206,7 +1208,8 @@ class UnionWidget extends Widget {
     if (v === undefined || (v === null && this.noneRadio)) { this.pick(this.noneRadio ? -1 : this.start); return; }
     // The alternative Elo itself would take, else the first of the right shape.
     const { checker } = this.ctx;
-    let i = this.alts.findIndex((a) => checker.has(a.id) && checker.check(a.id!, v, v).ok);
+    const taken = (id: number) => { const r = checker.check(id, v, v); return r.ok && !r.pending; };
+    let i = this.alts.findIndex((a) => checker.has(a.id) && taken(a.id!));
     if (i < 0) i = this.alts.findIndex((a) => fits(a, v));
     if (i < 0) i = this.start;
     this.pick(i);
@@ -1220,7 +1223,8 @@ class UnionWidget extends Widget {
       const v = this.value();
       for (let j = 0; j < this.active; j++) {
         const { checker } = this.ctx;
-        if (checker.has(this.alts[j].id) && checker.check(this.alts[j].id!, v, input).ok) {
+        const r = checker.has(this.alts[j].id) ? checker.check(this.alts[j].id!, v, input) : undefined;
+        if (r?.ok && !r.pending) {
           note = fill(this.ctx.msgs.readAs, { label: this.labels[j] });
           break;
         }
