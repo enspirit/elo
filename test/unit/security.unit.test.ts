@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
 import { compileToRuby, compileToJavaScript, compileToSQL, compileToPython, compile } from '../../src/index';
 import { dateLiteral, dateTimeLiteral, durationLiteral } from '../../src/ast';
@@ -1065,3 +1065,125 @@ describe('Security - SQL string repeat/pad allocation bound', () => {
     assert.match(sqlPrelude, new RegExp(String(MAX_STRING_LENGTH)));
   });
 });
+
+/**
+ * [High] Callable guard / constraint label runs code in the compiler.
+ *
+ * Every label-using emitter ran `label.includes(' ')` (and JSON.stringify,
+ * which calls `toJSON`) on a value taken straight from the AST, with no type
+ * check. A programmatic AST whose label is an object with an `includes` method
+ * ran that method inside the compiler process. The emitted code never runs.
+ * A label must be a string; anything else is rejected before any emitter
+ * touches it.
+ */
+describe('Security - guard and constraint labels are strings, never called (GHSA-3j7r)', () => {
+  const FLAG = '__elo_label_probe__';
+
+  function hostileLabel(): any {
+    const probe = () => { (globalThis as any)[FLAG] = true; return 'x'; };
+    return { includes: probe, toJSON: probe, toString: probe, valueOf: probe };
+  }
+
+  // Replace the label of every constraint in the AST with `label`.
+  function withLabel(src: string, label: unknown): any {
+    const ast: any = parse(src);
+    let found = 0;
+    (function walk(n: any) {
+      if (n && typeof n === 'object') {
+        if (Array.isArray(n.constraints) && 'condition' in (n.constraints[0] ?? {})) {
+          for (const c of n.constraints) { c.label = label; found++; }
+        }
+        for (const k of Object.keys(n)) walk(n[k]);
+      }
+    })(ast);
+    assert.ok(found > 0, 'test setup: no constraint to relabel');
+    return ast;
+  }
+
+  const sources = [
+    ['guard', 'guard p: 1 > 0 in 1'],
+    ['subtype constraint', 'let T = Int(i | p: i > 0) in T(5)'],
+  ] as const;
+
+  const targets = [
+    ['JavaScript', compileToJavaScript],
+    ['Ruby', compileToRuby],
+    ['Python', compileToPython],
+  ] as const;
+
+  afterEach(() => { delete (globalThis as any)[FLAG]; });
+
+  for (const [what, src] of sources) {
+    for (const [target, compile] of targets) {
+      it(`${target} rejects a callable ${what} label without calling it`, () => {
+        assert.throws(() => compile(withLabel(src, hostileLabel())), /Invalid/);
+        assert.strictEqual((globalThis as any)[FLAG], undefined, 'the label object was invoked by the compiler');
+      });
+    }
+  }
+
+  it('rejects a non-string label (number) on every target', () => {
+    for (const [, compile] of targets) {
+      assert.throws(() => compile(withLabel('guard p: 1 > 0 in 1', 42)), /Invalid/);
+    }
+  });
+
+  it('still compiles string labels, with and without spaces', () => {
+    for (const [, compile] of targets) {
+      assert.doesNotThrow(() => compile(withLabel('guard p: 1 > 0 in 1', 'must be positive')));
+      assert.doesNotThrow(() => compile(withLabel('guard p: 1 > 0 in 1', 'p')));
+    }
+  });
+});
+
+/**
+ * [High, same class as GHSA-3j7r] `extract` template read as a string by the
+ * bindings.
+ *
+ * Every backend passed the template literal's `value` from the AST straight to
+ * `parseExtractTemplate`, which calls `length`, `indexOf` and `slice` on it.
+ * A programmatic AST whose template is a callable object ran those methods
+ * inside the compiler process. The template must be a string.
+ */
+describe('Security - extract template is a string, never called (AST API)', () => {
+  const FLAG = '__elo_extract_probe__';
+
+  function hostileTemplate(): any {
+    const probe = () => { (globalThis as any)[FLAG] = true; return -1; };
+    return { length: 8, indexOf: probe, slice: probe, includes: probe, toString: probe };
+  }
+
+  function withTemplate(template: unknown): any {
+    const ast: any = parse(`extract('Hi Ann', 'Hi {{name}}')`);
+    let found = 0;
+    (function walk(n: any) {
+      if (n && typeof n === 'object') {
+        if (n.type === 'string' && n.value === 'Hi {{name}}') { n.value = template; found++; }
+        for (const k of Object.keys(n)) walk(n[k]);
+      }
+    })(ast);
+    assert.strictEqual(found, 1, 'test setup: no extract template to poison');
+    return ast;
+  }
+
+  afterEach(() => { delete (globalThis as any)[FLAG]; });
+
+  for (const [target, compile] of [
+    ['JavaScript', compileToJavaScript],
+    ['Ruby', compileToRuby],
+    ['Python', compileToPython],
+    ['SQL', compileToSQL],
+  ] as const) {
+    it(`${target} rejects a callable extract template without calling it`, () => {
+      assert.throws(() => compile(withTemplate(hostileTemplate())), /Invalid/);
+      assert.strictEqual((globalThis as any)[FLAG], undefined, 'the template object was invoked by the compiler');
+    });
+  }
+
+  it('still compiles a string template on every target', () => {
+    for (const compile of [compileToJavaScript, compileToRuby, compileToPython, compileToSQL]) {
+      assert.doesNotThrow(() => compile(withTemplate('Hi {{name}}')));
+    }
+  });
+});
+

@@ -5,8 +5,8 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
 import { JS_HELPERS, JS_HELPER_DEPS } from '../runtime';
-import { assertSafeIdentifier, assertSafeDatapathSegment } from './_validate';
-import { Emitter, emit, resolveHelpers } from './_emit';
+import { assertConstraintLabel, assertSafeIdentifier, assertSafeDatapathSegment } from './_validate';
+import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 
 /**
  * JavaScript compilation options
@@ -314,11 +314,10 @@ function emitTypeExprParser(
       // written under.
       const checks = typeExpr.constraints.map(c => {
         const conditionCode = ctx.emit(c.condition);
-        const errorMsg = c.label
-          ? (c.label.includes(' ') ? c.label : `constraint '${c.label}' failed`)
-          : 'constraint failed';
-        const label = c.label ? JSON.stringify(c.label) : 'null';
-        return `[${JSON.stringify(errorMsg)}, ${label}, (${varName}) => ${conditionCode}]`;
+        const label = assertConstraintLabel(c.label);
+        const errorMsg = constraintMessage('constraint', label);
+        const labelCode = label ? JSON.stringify(label) : 'null';
+        return `[${JSON.stringify(errorMsg)}, ${labelCode}, (${varName}) => ${conditionCode}]`;
       });
 
       return `pSubtype(${baseParser}, [${checks.join(', ')}])`;
