@@ -163,9 +163,9 @@ import Footer from '../components/Footer.astro';
         <h3>In scope</h3>
         <p>Anything that lets an untrusted expression (or untrusted input) break one of the properties above:</p>
         <ul>
-          <li><strong>Compiler code execution</strong> — an expression or AST that runs code inside the compiler process. <em>Critical.</em></li>
-          <li><strong>Output injection</strong> — a value that escapes its slot in the emitted code. <em>Critical / High.</em></li>
-          <li><strong>Runtime capability escape</strong> — emitted code that reaches <code>eval</code>, I/O, host globals, or host internals. <em>High / Critical.</em></li>
+          <li><strong>Compiler code execution</strong> — an expression or AST that runs code inside the compiler process. <em>High.</em></li>
+          <li><strong>Output injection</strong> — a value that escapes its slot in the emitted code. <em>High.</em></li>
+          <li><strong>Runtime capability escape</strong> — emitted code that reaches <code>eval</code>, I/O, host globals, or host internals. <em>High.</em></li>
           <li><strong>Compile-time denial of service</strong> — input that hangs or crashes the compiler. <em>High.</em></li>
           <li><strong>Disproportionate allocation</strong> — a <em>short</em> expression that forces allocation grossly out of proportion to its input, via a stdlib primitive we failed to bound. <em>Medium / High.</em></li>
         </ul>
