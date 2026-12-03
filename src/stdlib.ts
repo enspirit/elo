@@ -18,6 +18,21 @@ export interface FunctionSignature {
 }
 
 /**
+ * The widest signature any binding may register. Generalization enumerates the
+ * 2^N subsets of a call's concrete argument types, so lookup is bounded by this
+ * cap rather than by whatever a caller writes. Registration enforces it, so a
+ * wider signature cannot exist to be missed.
+ */
+export const MAX_SIGNATURE_ARITY = 8;
+
+/** Refuse, at registration, a signature wider than the lookup will consider. */
+export function assertSignatureArity(name: string, argTypes: EloType[]): void {
+  if (argTypes.length > MAX_SIGNATURE_ARITY) {
+    throw new Error(`Signature ${name} has ${argTypes.length} arguments; the maximum is ${MAX_SIGNATURE_ARITY}`);
+  }
+}
+
+/**
  * Create a signature key for lookup
  * e.g., "add:int,int" or "neg:float"
  */
@@ -45,6 +60,9 @@ export function formatSignature(name: string, argTypes: EloType[]): string {
  */
 export function typeGeneralizations(argTypes: EloType[]): EloType[][] {
   if (argTypes.length === 0) return [[]];
+  // Past the widest registered arity no signature can match, and the subsets
+  // below are 2^N: refuse to enumerate them rather than run for minutes (GHSA-g6vp).
+  if (argTypes.length > MAX_SIGNATURE_ARITY) return [];
 
   // Find indices of non-any types
   const concreteIndices: number[] = [];
@@ -108,6 +126,7 @@ export class StdLib<T> {
    * Register an implementation for a specific signature
    */
   register(name: string, argTypes: EloType[], emitter: FunctionEmitter<T>): this {
+    assertSignatureArity(name, argTypes);
     const key = signatureKey(name, argTypes);
     this.implementations.set(key, emitter);
     return this;

@@ -8,6 +8,9 @@ import { transform } from '../../src/transform';
 import { defaultFormats } from '../../src/formats';
 import { sqlPrelude } from '../../src/preludes/sql';
 import { MAX_STRING_LENGTH } from '../../src/runtime';
+import { MAX_SIGNATURE_ARITY, typeGeneralizations } from '../../src/stdlib';
+import { Types } from '../../src/types';
+import { createJavaScriptBinding } from '../../src/bindings/javascript';
 
 /**
  * Security: Ensure that values in date/datetime/duration literals are properly
@@ -1187,3 +1190,38 @@ describe('Security - extract template is a string, never called (AST API)', () =
   });
 });
 
+/**
+ * [High] Compile-time denial of service via signature generalization (GHSA-g6vp).
+ *
+ * Every call looks up its implementation by trying each generalization of its
+ * argument types, and the generalizations are every subset of the concrete
+ * positions: 2^N arrays for N arguments, rebuilt on every lookup in the
+ * checker, the transform and the emitter. A plain source of about 50
+ * characters, `f(1,1,...,1)` with 22 arguments, takes seconds to compile and
+ * grows by 4x for every two more. The parser is the attacker here, so no AST
+ * is needed.
+ */
+describe('Security - compile time is not exponential in call arity (GHSA-g6vp)', () => {
+  const BUDGET_MS = 2000;
+
+  it('a 22-argument call is refused or compiled within the budget', () => {
+    const src = 'f(' + '1,'.repeat(21) + '1)';
+    const start = Date.now();
+    try { compileToJavaScript(parse(src)); } catch { /* an unknown function is a fine answer */ }
+    const elapsed = Date.now() - start;
+    assert.ok(elapsed < BUDGET_MS, `compiling a 22-argument call took ${elapsed} ms (budget ${BUDGET_MS} ms)`);
+  });
+
+  it('generalization is still complete up to the cap', () => {
+    const eight = Array(8).fill(Types.int);
+    assert.strictEqual(typeGeneralizations(eight).length, 256);
+  });
+
+  it('registration refuses a signature wider than the cap', () => {
+    const lib = createJavaScriptBinding();
+    assert.throws(
+      () => lib.register('wide', Array(MAX_SIGNATURE_ARITY + 1).fill(Types.int), () => 'x'),
+      /maximum is 8/,
+    );
+  });
+});

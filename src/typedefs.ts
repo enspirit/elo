@@ -9,7 +9,7 @@
  */
 
 import { EloType, Types, typeEquals } from './types';
-import { signatureKey, typeGeneralizations } from './stdlib';
+import { assertSignatureArity, signatureKey, typeGeneralizations } from './stdlib';
 
 /**
  * A type signature definition: maps argument types to result type
@@ -30,6 +30,7 @@ export class TypeDefs {
    * Register a type signature for a function
    */
   register(name: string, argTypes: EloType[], resultType: EloType): this {
+    assertSignatureArity(name, argTypes);
     const key = signatureKey(name, argTypes);
     this.signatures.set(key, resultType);
     return this;
