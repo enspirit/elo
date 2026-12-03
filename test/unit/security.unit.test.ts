@@ -1225,3 +1225,33 @@ describe('Security - compile time is not exponential in call arity (GHSA-g6vp)',
     );
   });
 });
+
+/**
+ * [High] Parser recursion on lambda sugar is not depth-guarded (GHSA-76c4).
+ *
+ * The depth guard counts the recursive-descent cycles through expr() and
+ * descend(). The lambda-sugar cycle `x ~> <pipe>` recurses through pipe()
+ * without counting, so a chain of about 400 arrows (roughly 1.2 KB of source)
+ * overflows the native stack and the compiler throws an uncaught RangeError.
+ */
+describe('Security - lambda-sugar chains hit the depth guard, not the stack (GHSA-76c4)', () => {
+  it('a 5000-link lambda chain is refused with the depth error, not a RangeError', () => {
+    // Deep enough to overflow the stack even after the JIT has warmed the parser
+    // (at 400 links a warm parser gets through, so the test would pass for the wrong reason).
+    const src = 'x' + '~>x'.repeat(5000);
+    let err: unknown;
+    try { compileToJavaScript(parse(src)); } catch (e) { err = e; }
+    assert.ok(err instanceof Error, 'expected the chain to be refused');
+    assert.ok(!(err instanceof RangeError), `stack overflow: ${(err as Error).message}`);
+    assert.match((err as Error).message, /Maximum (expression|transform) depth exceeded/);
+  });
+
+  it('a 5000-deep let in binding-value position is refused with the depth error, not a RangeError', () => {
+    const src = 'let a = '.repeat(5000) + '1 in '.repeat(5000) + 'a';
+    let err: unknown;
+    try { parse(src); } catch (e) { err = e; }
+    assert.ok(err instanceof Error, 'expected the nesting to be refused');
+    assert.ok(!(err instanceof RangeError), `stack overflow: ${(err as Error).message}`);
+    assert.match((err as Error).message, /Maximum expression depth exceeded/);
+  });
+});

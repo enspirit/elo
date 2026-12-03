@@ -882,7 +882,7 @@ export class Parser {
       // Use fn(x ~> body) syntax for bodies containing == comparisons
       if (this.currentToken.type === 'ARROW') {
         this.eat('ARROW');
-        const body = this.pipe();
+        const body = this.descend(() => this.pipe());
         return lambda([name], body);
       }
 
@@ -1299,7 +1299,7 @@ export class Parser {
       this.eat('ASSIGN');
       // Parsed at pipe level, which stops before `in`, `guard` and `check`
       // rather than swallowing them as part of the value.
-      bindings.push(this.at<LetBinding>({ name, value: this.pipe() }, nameToken));
+      bindings.push(this.at<LetBinding>({ name, value: this.descend(() => this.pipe()) }, nameToken));
     }, LET_BINDING_CLOSERS);
 
     // `let x = … guard cond in body` is sugar for `let x = … in guard cond in
