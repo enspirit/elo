@@ -14,8 +14,8 @@
 (lambda _: kAssert(3.0 / 2 * 2 == 3))(None)
 (lambda _: kAssert(5.0 / 2 == 2.5))(None)
 (lambda _: kAssert(1.0 / 3 > 0.33))(None)
-(lambda _: kAssert((n := 2, 5.0 / n)[-1] == 2.5))(None)
-(lambda _: kAssert(kEq((f := lambda x: kDiv(9.0, x), f(2))[-1], 4.5)))(None)
+(lambda _: kAssert((v_n := 2, 5.0 / v_n)[-1] == 2.5))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kDiv(9.0, v_x), v_f(2))[-1], 4.5)))(None)
 
 
 (lambda _: kAssert(1.0 == 1))(None)

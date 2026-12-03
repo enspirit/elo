@@ -40,4 +40,4 @@
 
 ->(_) { (raise "Assertion failed" unless 7 % 3 + 10 == 11; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless -7 % 3 * 2 == 4; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (n = -7; n % 3) == 2; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_n = -7; v_n % 3) == 2; true) }.call(nil);

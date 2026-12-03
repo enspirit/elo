@@ -2,4 +2,4 @@
 (lambda _: kAssert({"budget": 1500}.get("budget") == 1500))(None)
 (lambda _: kAssert({"name": "Alice", "age": 30}.get("name") == "Alice"))(None)
 (lambda _: kAssert({"name": "Alice", "age": 30}.get("age") == 30))(None)
-(lambda _: kAssert((obj := {"x": 10}, obj.get("x"))[-1] == 10))(None)
+(lambda _: kAssert((v_obj := {"x": 10}, v_obj.get("x"))[-1] == 10))(None)

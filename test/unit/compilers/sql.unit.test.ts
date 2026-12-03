@@ -331,7 +331,7 @@ describe('SQL Compiler - Edge Cases', () => {
 describe('SQL Compiler - Let Expressions', () => {
   it('should compile simple let expression', () => {
     const ast = letExpr([{ name: 'x', value: literal(1) }], variable('x'));
-    assert.strictEqual(compileToSQL(ast), '(SELECT x FROM (SELECT 1 AS x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT v_x FROM (SELECT 1 AS v_x) AS _let)');
   });
 
   it('should compile let with multiple bindings, nested by the SQL target', () => {
@@ -339,7 +339,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT x + y FROM (SELECT 2 AS y) AS _let) FROM (SELECT 1 AS x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT v_x + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)');
   });
 
   it('should compile nested let expressions', () => {
@@ -349,7 +349,7 @@ describe('SQL Compiler - Let Expressions', () => {
     );
     assert.strictEqual(
       compileToSQL(ast),
-      '(SELECT (SELECT x + y FROM (SELECT 2 AS y) AS _let) FROM (SELECT 1 AS x) AS _let)'
+      '(SELECT (SELECT v_x + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)'
     );
   });
 
@@ -358,7 +358,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: binary('+', literal(1), literal(2)) }],
       binary('*', variable('x'), literal(3))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT x * 3 FROM (SELECT 1 + 2 AS x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT v_x * 3 FROM (SELECT 1 + 2 AS v_x) AS _let)');
   });
 });
 

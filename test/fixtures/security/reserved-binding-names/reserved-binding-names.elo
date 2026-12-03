@@ -1,0 +1,7 @@
+assert((let class = 1 in class) == 1)
+assert((let def = 2 in def) == 2)
+assert((let select = 3 in select) == 3)
+assert((let order = 4 in order) == 4)
+assert((let end = 5 in end) == 5)
+assert((let return = 6 in return) == 6)
+assert((let lambda = 7, pass = lambda + 1 in pass) == 8)

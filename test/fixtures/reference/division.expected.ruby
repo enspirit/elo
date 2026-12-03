@@ -21,8 +21,8 @@
 ->(_) { (raise "Assertion failed" unless 7.5.fdiv(2.5) == 3; true) }.call(nil);
 
 
-->(_) { (raise "Assertion failed" unless (n = 2; 7.fdiv(n)) == 3.5; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (a = 10; b = 4; a.fdiv(b)) == 2.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_n = 2; 7.fdiv(v_n)) == 3.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_a = 10; v_b = 4; v_a.fdiv(v_b)) == 2.5; true) }.call(nil);
 
 
 ->(_) { (raise "Assertion failed" unless (1 + 1).fdiv(4) == 0.5; true) }.call(nil);

@@ -21,8 +21,8 @@
 (lambda _: kAssert(7.5 / 2.5 == 3))(None)
 
 
-(lambda _: kAssert((n := 2, 7 / n)[-1] == 3.5))(None)
-(lambda _: kAssert((a := 10, b := 4, a / b)[-1] == 2.5))(None)
+(lambda _: kAssert((v_n := 2, 7 / v_n)[-1] == 3.5))(None)
+(lambda _: kAssert((v_a := 10, v_b := 4, v_a / v_b)[-1] == 2.5))(None)
 
 
 (lambda _: kAssert((1 + 1) / 4 == 0.5))(None)

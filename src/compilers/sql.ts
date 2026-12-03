@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { Types, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { createSQLBinding, isNativeBinaryOp, SQL_OP_MAP, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
-import { assertSafeIdentifier, assertSafeDatapathSegment } from './_validate';
+import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 
 /**
  * SQL compilation options
@@ -254,7 +254,13 @@ const sqlEmitter: Emitter = {
   },
 
   // _ is the input, which is a parameter placeholder
-  variable: (name) => (name === '_' ? '$1' : assertSafeIdentifier(name, 'variable name')),
+  // A bound name is a let alias and is renamed; a free name is a column of the
+  // data and is written as it is, which is what lets `upper(name)` mean the
+  // column `name`.
+  variable: (name, bound) => {
+    if (name === '_') return '$1';
+    return bound ? bindingName(name, 'variable name') : assertSafeIdentifier(name, 'variable name');
+  },
 
   memberAccess: (object, property, ir, ctx) => {
     const prop = assertSafeIdentifier(property, 'member_access property');
@@ -300,7 +306,7 @@ const sqlEmitter: Emitter = {
   letExpr: (bindings, body) => {
     const nest = (index: number): string => {
       const binding = bindings[index];
-      const column = `${binding.value} AS ${assertSafeIdentifier(binding.name, 'let binding name')}`;
+      const column = `${binding.value} AS ${bindingName(binding.name, 'let binding name')}`;
       const inner = index === bindings.length - 1 ? body : nest(index + 1);
       return `(SELECT ${inner} FROM (SELECT ${column}) AS _let)`;
     };

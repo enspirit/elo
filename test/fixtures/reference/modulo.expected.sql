@@ -40,4 +40,4 @@ CASE WHEN (((0 - 15) % 7) + 7) % 7 = 6 THEN TRUE ELSE (SELECT pg_terminate_backe
 
 CASE WHEN ((7 % 3) + 3) % 3 + 10 = 11 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN ((-7 % 3) + 3) % 3 * 2 = 4 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (SELECT ((n % 3) + 3) % 3 FROM (SELECT -7 AS n) AS _let) = 2 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT ((v_n % 3) + 3) % 3 FROM (SELECT -7 AS v_n) AS _let) = 2 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

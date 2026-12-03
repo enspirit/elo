@@ -352,7 +352,7 @@ describe('JavaScript Compiler - Function Calls', () => {
 describe('JavaScript Compiler - Let Expressions', () => {
   it('should compile simple let expression', () => {
     const ast = letExpr([{ name: 'x', value: literal(1) }], variable('x'));
-    assert.strictEqual(compileToJavaScript(ast), wrapJS('(() => { const x = 1; return x; })()'));
+    assert.strictEqual(compileToJavaScript(ast), wrapJS('(() => { const v_x = 1; return v_x; })()'));
   });
 
   it('should compile let with multiple bindings and typed inference', () => {
@@ -362,7 +362,7 @@ describe('JavaScript Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToJavaScript(ast), wrapJS('(() => { const x = 1; const y = 2; return x + y; })()'));
+    assert.strictEqual(compileToJavaScript(ast), wrapJS('(() => { const v_x = 1; const v_y = 2; return v_x + v_y; })()'));
   });
 
   it('should compile nested let expressions with type inference', () => {
@@ -372,7 +372,7 @@ describe('JavaScript Compiler - Let Expressions', () => {
     );
     assert.strictEqual(
       compileToJavaScript(ast),
-      wrapJS('(() => { const x = 1; const y = 2; return x + y; })()')
+      wrapJS('(() => { const v_x = 1; const v_y = 2; return v_x + v_y; })()')
     );
   });
 
@@ -382,6 +382,6 @@ describe('JavaScript Compiler - Let Expressions', () => {
       binary('*', variable('x'), literal(3))
     );
     // x has int type from the addition, so multiply uses native JS
-    assert.strictEqual(compileToJavaScript(ast), wrapJS('(() => { const x = 1 + 2; return x * 3; })()'));
+    assert.strictEqual(compileToJavaScript(ast), wrapJS('(() => { const v_x = 1 + 2; return v_x * 3; })()'));
   });
 });

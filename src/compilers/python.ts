@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createPythonBinding, isNativeBinaryOp, PYTHON_OP_MAP } from '../bindings/python';
-import { assertConstraintLabel, assertSafeIdentifier, assertSafeDatapathSegment } from './_validate';
+import { assertConstraintLabel, assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 
 /**
@@ -150,14 +150,14 @@ const pyEmitter: Emitter = {
 
   arrayLiteral: (elements) => `[${elements.join(', ')}]`,
 
-  variable: (name) => assertSafeIdentifier(name, 'variable name'),
+  variable: (name) => bindingName(name, 'variable name'),
 
   memberAccess: (object, property) =>
     `${object}.get(${JSON.stringify(assertSafeIdentifier(property, 'member_access property'))})`,
 
   letExpr: (bindings, body) => {
     const assignments = bindings
-      .map(b => `${assertSafeIdentifier(b.name, 'let binding name')} := ${b.value}`);
+      .map(b => `${bindingName(b.name, 'let binding name')} := ${b.value}`);
     return `(${[...assignments, body].join(', ')})[-1]`;
   },
 
@@ -167,7 +167,7 @@ const pyEmitter: Emitter = {
   ifExpr: (condition, then, otherwise) => `((${then}) if (${condition}) else (${otherwise}))`,
 
   lambda: (params, body) =>
-    `lambda ${params.map(p => assertSafeIdentifier(p, 'lambda parameter')).join(', ')}: ${body}`,
+    `lambda ${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}: ${body}`,
 
   apply: (fn, args, ir) => {
     const fnExpr = ir.fn.type === 'lambda' ? `(${fn})` : fn;
@@ -200,7 +200,7 @@ const pyEmitter: Emitter = {
   typedef: (definitions, body, ctx) => {
     ctx.requireHelper('pUnwrap');
     const decls = definitions.flatMap(({ name, parser }) => {
-      const safe = assertSafeIdentifier(name, 'typedef name');
+      const safe = bindingName(name, 'typedef name');
       return [`_p_${safe} := ${parser}`, `${safe} := lambda v: pUnwrap(_p_${safe}(v, ''))`];
     });
     return `(${[...decls, body].join(', ')})[-1]`;
@@ -254,7 +254,7 @@ function emitTypeExprParser(
       // User-defined type reference
       const firstChar = typeExpr.name.charAt(0);
       if (firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase()) {
-        return `_p_${assertSafeIdentifier(typeExpr.name, 'type reference')}`;
+        return `_p_${bindingName(typeExpr.name, 'type reference')}`;
       }
       throw new Error(`Unknown type in type definition: ${typeExpr.name}`);
     }
@@ -284,7 +284,7 @@ function emitTypeExprParser(
     case 'subtype_constraint': {
       ctx.requireHelper('pSubtype');
       const baseParser = emitTypeExprParser(typeExpr.baseType, ctx);
-      const varName = assertSafeIdentifier(typeExpr.variable, 'subtype_constraint variable');
+      const varName = bindingName(typeExpr.variable, 'subtype_constraint variable');
 
       // A constraint is its own kind of failure, and carries the label it was
       // written under.

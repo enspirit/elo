@@ -394,7 +394,7 @@ describe('Ruby Compiler - Edge Cases', () => {
 describe('Ruby Compiler - Let Expressions', () => {
   it('should compile simple let expression', () => {
     const ast = letExpr([{ name: 'x', value: literal(1) }], variable('x'));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(x = 1; x)'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(v_x = 1; v_x)'));
   });
 
   it('should compile let with multiple bindings as one flat sequence', () => {
@@ -402,7 +402,7 @@ describe('Ruby Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(x = 1; y = 2; x + y)'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(v_x = 1; v_y = 2; v_x + v_y)'));
   });
 
   it('should compile nested let expressions', () => {
@@ -412,7 +412,7 @@ describe('Ruby Compiler - Let Expressions', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby('(x = 1; y = 2; x + y)')
+      wrapRuby('(v_x = 1; v_y = 2; v_x + v_y)')
     );
   });
 
@@ -421,6 +421,6 @@ describe('Ruby Compiler - Let Expressions', () => {
       [{ name: 'x', value: binary('+', literal(1), literal(2)) }],
       binary('*', variable('x'), literal(3))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(x = 1 + 2; x * 3)'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(v_x = 1 + 2; v_x * 3)'));
   });
 });

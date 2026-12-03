@@ -1,0 +1,7 @@
+(lambda _: kAssert((v_class := 1, v_class)[-1] == 1))(None)
+(lambda _: kAssert((v_def := 2, v_def)[-1] == 2))(None)
+(lambda _: kAssert((v_select := 3, v_select)[-1] == 3))(None)
+(lambda _: kAssert((v_order := 4, v_order)[-1] == 4))(None)
+(lambda _: kAssert((v_end := 5, v_end)[-1] == 5))(None)
+(lambda _: kAssert((v_return := 6, v_return)[-1] == 6))(None)
+(lambda _: kAssert((v_lambda := 7, v_pass := v_lambda + 1, v_pass)[-1] == 8))(None)

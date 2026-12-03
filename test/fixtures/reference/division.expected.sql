@@ -21,8 +21,8 @@ CASE WHEN 7 / 2.0 = 3.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_p
 CASE WHEN 7.5 / 2.5 = 3 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
-CASE WHEN (SELECT 7::double precision / n FROM (SELECT 2 AS n) AS _let) = 3.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (SELECT (SELECT a::double precision / b FROM (SELECT 4 AS b) AS _let) FROM (SELECT 10 AS a) AS _let) = 2.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT 7::double precision / v_n FROM (SELECT 2 AS v_n) AS _let) = 3.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT (SELECT v_a::double precision / v_b FROM (SELECT 4 AS v_b) AS _let) FROM (SELECT 10 AS v_a) AS _let) = 2.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
 CASE WHEN (1 + 1)::double precision / 4 = 0.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

@@ -7,5 +7,5 @@
 (function(_) { return (function() { if (!("  HELLO  ".trim().toLowerCase() == "hello")) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(Math.abs(0 - 5) == 5)) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { function kPad(s, n, p, atStart) { if (n > 10000000) throw new Error("String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings"); return atStart ? s.padStart(n, p) : s.padEnd(n, p); } return (function() { if (!(kPad("hello".toUpperCase(), 10, "-", true) == "-----HELLO")) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!((() => { const x = "hello".toUpperCase(); return x; })() == "HELLO")) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!((() => { const x = "  hello  ".trim().toUpperCase(); return x; })() == "HELLO")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!((() => { const v_x = "hello".toUpperCase(); return v_x; })() == "HELLO")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!((() => { const v_x = "  hello  ".trim().toUpperCase(); return v_x; })() == "HELLO")) throw new Error("Assertion failed"); return true; })(); })(null);

@@ -18,33 +18,33 @@
 
 
 
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f([1, 2], [3, 4]))[-1], [1, 2, 3, 4])))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f(["a"], ["b", "c"]))[-1], ["a", "b", "c"])))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f([], [1]))[-1], [1])))(None)
-(lambda _: kAssert(kEq(len((f := lambda a, b: kAdd(a, b), f([1, 2], [3, 4]))[-1]), 4)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f([1, 2], [3, 4]))[-1], [1, 2, 3, 4])))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f(["a"], ["b", "c"]))[-1], ["a", "b", "c"])))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f([], [1]))[-1], [1])))(None)
+(lambda _: kAssert(kEq(len((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f([1, 2], [3, 4]))[-1]), 4)))(None)
 
 
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f("ab", "cd"))[-1], "abcd")))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f(1, 2))[-1], 3)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f("ab", "cd"))[-1], "abcd")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f(1, 2))[-1], 3)))(None)
 
 
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f(EloDuration.from_iso("P1D"), _elo_dt(2024, 1, 15)))[-1], _elo_dt(2024, 1, 16))))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f(EloDuration.from_iso("PT1H"), _elo_dt(2024, 1, 15, 10, 0, 0)))[-1], _elo_dt(2024, 1, 15, 11, 0, 0))))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f(_elo_dt(2024, 1, 15), EloDuration.from_iso("P1D")))[-1], _elo_dt(2024, 1, 16))))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kAdd(a, b), f(EloDuration.from_iso("P1D"), EloDuration.from_iso("P2D")))[-1], EloDuration.from_iso("P3D"))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f(EloDuration.from_iso("P1D"), _elo_dt(2024, 1, 15)))[-1], _elo_dt(2024, 1, 16))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f(EloDuration.from_iso("PT1H"), _elo_dt(2024, 1, 15, 10, 0, 0)))[-1], _elo_dt(2024, 1, 15, 11, 0, 0))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f(_elo_dt(2024, 1, 15), EloDuration.from_iso("P1D")))[-1], _elo_dt(2024, 1, 16))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), v_f(EloDuration.from_iso("P1D"), EloDuration.from_iso("P2D")))[-1], EloDuration.from_iso("P3D"))))(None)
 
 
-(lambda _: kAssert(kTypeOf((f := lambda a, b: kDiv(a, b), f(EloDuration.from_iso("P2D"), 2))[-1]) == "Duration"))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kDiv(a, b), f(EloDuration.from_iso("P2D"), 2))[-1], EloDuration.from_iso("P1D"))))(None)
-(lambda _: kAssert(kTypeOf((f := lambda a, b: kMul(a, b), f(EloDuration.from_iso("P1D"), 2))[-1]) == "Duration"))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kMul(a, b), f(EloDuration.from_iso("P1D"), 2))[-1], EloDuration.from_iso("P2D"))))(None)
-(lambda _: kAssert(kEq((f := lambda a, b: kDiv(a, b), f(5, 2))[-1], 2.5)))(None)
+(lambda _: kAssert(kTypeOf((v_f := lambda v_a, v_b: kDiv(v_a, v_b), v_f(EloDuration.from_iso("P2D"), 2))[-1]) == "Duration"))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kDiv(v_a, v_b), v_f(EloDuration.from_iso("P2D"), 2))[-1], EloDuration.from_iso("P1D"))))(None)
+(lambda _: kAssert(kTypeOf((v_f := lambda v_a, v_b: kMul(v_a, v_b), v_f(EloDuration.from_iso("P1D"), 2))[-1]) == "Duration"))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kMul(v_a, v_b), v_f(EloDuration.from_iso("P1D"), 2))[-1], EloDuration.from_iso("P2D"))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kDiv(v_a, v_b), v_f(5, 2))[-1], 2.5)))(None)
 
 
-(lambda _: kAssert(kEq((f := lambda i: kParseDuration(i), f(EloInterval(_elo_dt(2024, 1, 1, 10, 0, 0), _elo_dt(2024, 1, 1, 12, 0, 0))))[-1], EloDuration.from_iso("PT2H"))))(None)
-(lambda _: kAssert(kEq((f := lambda i: kParseDuration(i), f(EloInterval(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 2, 0, 0, 0))))[-1], EloDuration.from_iso("P1D"))))(None)
-(lambda _: kAssert(kEq((f := lambda d: kParseDuration(d), f(EloDuration.from_iso("P1D")))[-1], EloDuration.from_iso("P1D"))))(None)
-(lambda _: kAssert(kEq((f := lambda s: kParseDuration(s), f("PT2H"))[-1], EloDuration.from_iso("PT2H"))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_i: kParseDuration(v_i), v_f(EloInterval(_elo_dt(2024, 1, 1, 10, 0, 0), _elo_dt(2024, 1, 1, 12, 0, 0))))[-1], EloDuration.from_iso("PT2H"))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_i: kParseDuration(v_i), v_f(EloInterval(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 2, 0, 0, 0))))[-1], EloDuration.from_iso("P1D"))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_d: kParseDuration(v_d), v_f(EloDuration.from_iso("P1D")))[-1], EloDuration.from_iso("P1D"))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s: kParseDuration(v_s), v_f("PT2H"))[-1], EloDuration.from_iso("PT2H"))))(None)
 
 
 (lambda _: kAssert(kEq([1, 2] + [3, 4], [1, 2, 3, 4])))(None)

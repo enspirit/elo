@@ -7,5 +7,5 @@
 (lambda _: kAssert("  HELLO  ".strip().lower() == "hello"))(None)
 (lambda _: kAssert(abs(0 - 5) == 5))(None)
 (lambda _: kAssert(kPad("hello".upper(), 10, "-", True) == "-----HELLO"))(None)
-(lambda _: kAssert((x := "hello".upper(), x)[-1] == "HELLO"))(None)
-(lambda _: kAssert((x := "  hello  ".strip().upper(), x)[-1] == "HELLO"))(None)
+(lambda _: kAssert((v_x := "hello".upper(), v_x)[-1] == "HELLO"))(None)
+(lambda _: kAssert((v_x := "  hello  ".strip().upper(), v_x)[-1] == "HELLO"))(None)

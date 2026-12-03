@@ -1,0 +1,1 @@
+->(_) { def k_add(l, r); return r + l if ActiveSupport::Duration === l && (Date === r || Time === r); l + r end; (raise "Assertion failed" unless (v_f = ->(v_class) { k_add(v_class, 1) }; v_f.call(1)) == 2; true) }.call(nil);

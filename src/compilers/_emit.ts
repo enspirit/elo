@@ -97,7 +97,12 @@ export interface Emitter {
 
   objectLiteral(properties: EmittedProperty[]): string;
   arrayLiteral(elements: string[], ir: IRArrayLiteral, ctx: EmitContext<string>): string;
-  variable(name: string): string;
+  /**
+   * A variable reference. `bound` is true when an enclosing `let` (or lambda)
+   * binds the name; false when it is free. Only SQL distinguishes the two: a
+   * free name there is a column of the data, and is not renamed.
+   */
+  variable(name: string, bound: boolean): string;
   memberAccess(object: string, property: string, ir: IRMemberAccess, ctx: EmitContext<string>): string;
 
   /**
@@ -140,7 +145,8 @@ export function emit(
   ir: IRExpr,
   emitter: Emitter,
   options: WalkOptions,
-  requiredHelpers: Set<string>
+  requiredHelpers: Set<string>,
+  scope: ReadonlySet<string> = new Set()
 ): string {
   // The position travels with the node, so a refusal — a signature the target
   // has no implementation of, a list SQL cannot hold — says where in the
@@ -148,7 +154,7 @@ export function emit(
   // emission is a recursion, so the node in hand is always the piece of source
   // the refusal is about, and a refusal added later is positioned the same way.
   try {
-    return emitNode(ir, emitter, options, requiredHelpers);
+    return emitNode(ir, emitter, options, requiredHelpers, scope);
   } catch (error) {
     throw locate(error, ir.loc);
   }
@@ -158,9 +164,11 @@ function emitNode(
   ir: IRExpr,
   emitter: Emitter,
   options: WalkOptions,
-  requiredHelpers: Set<string>
+  requiredHelpers: Set<string>,
+  scope: ReadonlySet<string>
 ): string {
-  const recurse = (child: IRExpr) => emit(child, emitter, options, requiredHelpers);
+  const recurse = (child: IRExpr) => emit(child, emitter, options, requiredHelpers, scope);
+  const withNames = (names: string[]): ReadonlySet<string> => new Set([...scope, ...names]);
 
   const ctx: EmitContext<string> = {
     emit: recurse,
@@ -211,7 +219,7 @@ function emitNode(
       return emitter.arrayLiteral(ir.elements.map(recurse), ir, ctx);
 
     case 'variable':
-      return emitter.variable(ir.name);
+      return emitter.variable(ir.name, scope.has(ir.name));
 
     case 'member_access':
       return emitter.memberAccess(recurse(ir.object), ir.property, ir, ctx);
@@ -221,15 +229,20 @@ function emitNode(
       // how one scope is spelled rather than how a chain is unnested — SQL
       // nests it, the other three emit a flat sequence, and both come out the
       // same whether the chain was one node or ten.
+      // Each value sees the names bound before it, and the body sees all of
+      // them: the scope the variable emitter needs to tell a bound name from a
+      // free one.
       const bindings: EmittedBinding[] = [];
       let current: IRExpr = ir;
+      let inScope = scope;
       while (current.type === 'let') {
         for (const binding of current.bindings) {
-          bindings.push({ name: binding.name, value: recurse(binding.value) });
+          bindings.push({ name: binding.name, value: emit(binding.value, emitter, options, requiredHelpers, inScope) });
+          inScope = new Set([...inScope, binding.name]);
         }
         current = current.body;
       }
-      return emitter.letExpr(bindings, recurse(current));
+      return emitter.letExpr(bindings, emit(current, emitter, options, requiredHelpers, inScope));
     }
 
     case 'call':
@@ -240,7 +253,7 @@ function emitNode(
 
     case 'lambda':
       if (!emitter.lambda) return refuse();
-      return emitter.lambda(ir.params.map(p => p.name), recurse(ir.body));
+      return emitter.lambda(ir.params.map(p => p.name), emit(ir.body, emitter, options, requiredHelpers, withNames(ir.params.map(p => p.name))));
 
     case 'apply':
       if (!emitter.apply) return refuse();

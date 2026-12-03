@@ -1,6 +1,28 @@
 const IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 /**
+ * The prefix every name a binding emits carries (GHSA-pr53).
+ *
+ * The rule does not consult any target's vocabulary. A binding is always
+ * `v_` followed by the Elo name, so no word is a keyword in the emitted code,
+ * in any target language, present or added later, and Elo's own names are
+ * never refused or rewritten by target-specific lists. The prefix cannot
+ * collide with a runtime helper, since none starts with `v_`.
+ *
+ * The input `_` is not a binding name: each emitter reads it directly.
+ *
+ * The prefix also keeps Ruby locals lowercase. An uppercase bare name is a
+ * constant there: `let Integer = Int in …` would reassign the process-wide
+ * `Integer` and break the host.
+ */
+export const BINDING_PREFIX = 'v_';
+
+export function bindingName(name: unknown, context: string): string {
+  const safe = assertSafeIdentifier(name, context);
+  return safe === '_' ? safe : BINDING_PREFIX + safe;
+}
+
+/**
  * A constraint label is data: a string, or absent. Emitters read it with string
  * methods and JSON.stringify, and both call whatever the AST carries (a
  * callable `includes`, a `toJSON`), so the type is checked before any emitter

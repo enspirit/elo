@@ -21,8 +21,8 @@
 (function(_) { return (function() { if (!(7.5 / 2.5 == 3)) throw new Error("Assertion failed"); return true; })(); })(null);
 
 
-(function(_) { return (function() { if (!((() => { const n = 2; return 7 / n; })() == 3.5)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!((() => { const a = 10; const b = 4; return a / b; })() == 2.5)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!((() => { const v_n = 2; return 7 / v_n; })() == 3.5)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!((() => { const v_a = 10; const v_b = 4; return v_a / v_b; })() == 2.5)) throw new Error("Assertion failed"); return true; })(); })(null);
 
 
 (function(_) { return (function() { if (!((1 + 1) / 4 == 0.5)) throw new Error("Assertion failed"); return true; })(); })(null);

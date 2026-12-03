@@ -198,7 +198,7 @@ describe('CLI - Type prelude', () => {
       // parser; the definition itself emits nothing.
       assert.strictEqual(lines.length, 2);
       for (const line of lines) {
-        assert.ok(line.includes('const Ints ='), `prelude type missing from: ${line}`);
+        assert.ok(line.includes('const v_Ints ='), `prelude type missing from: ${line}`);
       }
     } finally {
       unlinkSync(inputFile);
@@ -282,7 +282,7 @@ Person = {
     withFile(PROGRAM, path => {
       const code = eloc(path);
       assert.strictEqual(code.split('\n').length, 1, 'one program, one line of output');
-      assert.ok(code.includes('const Person ='), code);
+      assert.ok(code.includes('const v_Person ='), code);
     });
   });
 
@@ -294,7 +294,7 @@ Person = {
 
   it('evaluates examples/test.elo, which is exactly that', () => {
     assert.strictEqual(elo('examples/test.elo'), '{"name":"Alice","age":30}');
-    assert.ok(eloc('examples/test.elo').includes('const Person ='));
+    assert.ok(eloc('examples/test.elo').includes('const v_Person ='));
   });
 
   it('still accepts a file that defines types and nothing else', () => {
@@ -738,13 +738,13 @@ describe('CLI - --optimize', () => {
   it('emits a typed operation where the schema declares the types', () => {
     const result = elocWithError(`--optimize -t ruby -e "${DECLARED}"`);
     assert.strictEqual(result.exitCode, 0);
-    assert.match(result.stdout, /k\[:a\] - k\[:b\]/);
+    assert.match(result.stdout, /v_k\[:a\] - v_k\[:b\]/);
     assert.doesNotMatch(result.stdout, /k_sub/);
   });
 
   it('needs no flag for a declared schema, which the transform reads itself', () => {
     const plain = eloc(`-t ruby -e "${DECLARED}"`);
-    assert.match(plain, /k\[:a\] - k\[:b\]/);
+    assert.match(plain, /v_k\[:a\] - v_k\[:b\]/);
     assert.doesNotMatch(plain, /k_sub/);
   });
 
@@ -789,7 +789,7 @@ describe('CLI - --optimize', () => {
       const result = elocWithError(`--optimize --lines -t ruby ${file}`);
       assert.strictEqual(result.exitCode, 0);
       const lines = result.stdout.split('\n');
-      assert.match(lines[0], /k\[:a\] - k\[:b\]/);
+      assert.match(lines[0], /v_k\[:a\] - v_k\[:b\]/);
       assert.strictEqual(lines[1], '');
       assert.match(lines[2], /k_sub\(_, 1\)/);
     } finally {

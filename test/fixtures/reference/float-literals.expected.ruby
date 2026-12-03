@@ -14,8 +14,8 @@
 ->(_) { (raise "Assertion failed" unless 3.0.fdiv(2) * 2 == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 5.0.fdiv(2) == 2.5; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 1.0.fdiv(3) > 0.33; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (n = 2; 5.0.fdiv(n)) == 2.5; true) }.call(nil);
-->(_) { def k_div(l, r); return l / r if ActiveSupport::Duration === l; return l.fdiv(r) if Integer === l && Integer === r; l / r end; (raise "Assertion failed" unless (f = ->(x) { k_div(9.0, x) }; f.call(2)) == 4.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_n = 2; 5.0.fdiv(v_n)) == 2.5; true) }.call(nil);
+->(_) { def k_div(l, r); return l / r if ActiveSupport::Duration === l; return l.fdiv(r) if Integer === l && Integer === r; l / r end; (raise "Assertion failed" unless (v_f = ->(v_x) { k_div(9.0, v_x) }; v_f.call(2)) == 4.5; true) }.call(nil);
 
 
 ->(_) { (raise "Assertion failed" unless 1.0 == 1; true) }.call(nil);

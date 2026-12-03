@@ -1,0 +1,7 @@
+->(_) { (raise "Assertion failed" unless (v_class = 1; v_class) == 1; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_def = 2; v_def) == 2; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_select = 3; v_select) == 3; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_order = 4; v_order) == 4; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_end = 5; v_end) == 5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_return = 6; v_return) == 6; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_lambda = 7; v_pass = v_lambda + 1; v_pass) == 8; true) }.call(nil);

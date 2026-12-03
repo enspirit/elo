@@ -1,8 +1,8 @@
-->(_) { (raise "Assertion failed" unless (isPositive = ->(x) { x > 0 }; isPositive.call(5)) == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (isPositive = ->(x) { x > 0 }; isPositive.call(-5)) == false; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (isInRange = ->(x) { x >= 0 && x <= 100 }; isInRange.call(50)) == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (isInRange = ->(x) { x >= 0 && x <= 100 }; isInRange.call(150)) == false; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (isEqual = ->(a, b) { a == b }; isEqual.call(5, 5)) == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (isEqual = ->(a, b) { a == b }; isEqual.call(5, 6)) == false; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (isTruthy = ->(x) { x }; isTruthy.call(true)) == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (isTruthy = ->(x) { x }; isTruthy.call(false)) == false; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isPositive = ->(v_x) { v_x > 0 }; v_isPositive.call(5)) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isPositive = ->(v_x) { v_x > 0 }; v_isPositive.call(-5)) == false; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isInRange = ->(v_x) { v_x >= 0 && v_x <= 100 }; v_isInRange.call(50)) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isInRange = ->(v_x) { v_x >= 0 && v_x <= 100 }; v_isInRange.call(150)) == false; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isEqual = ->(v_a, v_b) { v_a == v_b }; v_isEqual.call(5, 5)) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isEqual = ->(v_a, v_b) { v_a == v_b }; v_isEqual.call(5, 6)) == false; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isTruthy = ->(v_x) { v_x }; v_isTruthy.call(true)) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_isTruthy = ->(v_x) { v_x }; v_isTruthy.call(false)) == false; true) }.call(nil);

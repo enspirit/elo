@@ -1255,3 +1255,33 @@ describe('Security - lambda-sugar chains hit the depth guard, not the stack (GHS
     assert.match((err as Error).message, /Maximum expression depth exceeded/);
   });
 });
+
+/**
+ * [Medium as reported, High by rubric] A reserved target word as a binding name
+ * (GHSA-pr53).
+ *
+ * The JavaScript emitter wrote `const class = 1` verbatim. The host evaluates
+ * emitted code with `new Function`, which throws an uncaught SyntaxError on it.
+ * Binding names are now emitted with a prefix that no target reserves, so any
+ * Elo name is a valid binding on every target. The per-target acceptance
+ * fixtures (test/fixtures/security/reserved-binding-names) run the same names
+ * on JavaScript, Ruby, Python and SQL.
+ */
+describe('Security - reserved target words are valid binding names (GHSA-pr53)', () => {
+  const words = [
+    'class', 'return', 'const', 'new', 'var', 'typeof', 'delete', 'this',
+    'def', 'end', 'select', 'order', 'lambda', 'pass', 'module', 'elsif', 'async',
+  ];
+
+  for (const word of words) {
+    it(`${word} as a let binding emits JavaScript that parses`, () => {
+      const code = compileToJavaScript(parse(`let ${word} = 1 in ${word}`));
+      assert.doesNotThrow(() => new Function(code), `emitted JavaScript does not parse: ${code}`);
+    });
+
+    it(`${word} as a lambda parameter emits JavaScript that parses`, () => {
+      const code = compileToJavaScript(parse(`let f = fn(${word} ~> ${word} + 1) in f(1)`));
+      assert.doesNotThrow(() => new Function(code), `emitted JavaScript does not parse: ${code}`);
+    });
+  }
+});

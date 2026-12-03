@@ -46,22 +46,22 @@
 ->(_) { (raise "Assertion failed" unless {a: " x "}[:a].strip == "x"; true) }.call(nil);
 
 
-->(_) { (raise "Assertion failed" unless (o = {n: 10}; o[:n]) == 10; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {n: 10}; o[:n] + 5) == 15; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {x: "12"}; (->(s) { Integer(s, 10) rescue raise ".: expected Int, got #{s.inspect}" }).call(->() { v = o[:x]; return v unless v.nil?; 0 }.call)) == 12; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {n: 10}; v_o[:n]) == 10; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {n: 10}; v_o[:n] + 5) == 15; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {x: "12"}; (->(s) { Integer(s, 10) rescue raise ".: expected Int, got #{s.inspect}" }).call(->() { v = v_o[:x]; return v unless v.nil?; 0 }.call)) == 12; true) }.call(nil);
 
 
 
 
 
 
-->(_) { (raise "Assertion failed" unless (o = {n: 10}; n = o[:n]; n) == 10; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {n: 10}; n = o[:n]; n + 5) == 15; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {n: 10}; n = o[:n]; m = n; m * 2) == 20; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {n: 10}; n = o[:n]; m = n; m > 9) == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {f: 1.5}; f = o[:f]; f) == 1.5; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {b: true}; b = o[:b]; b) == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {d: Date.parse("2024-01-15")}; d = o[:d]; d) == Date.parse("2024-01-15"); true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {n: 10}; v_n = v_o[:n]; v_n) == 10; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {n: 10}; v_n = v_o[:n]; v_n + 5) == 15; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {n: 10}; v_n = v_o[:n]; v_m = v_n; v_m * 2) == 20; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {n: 10}; v_n = v_o[:n]; v_m = v_n; v_m > 9) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {f: 1.5}; v_f = v_o[:f]; v_f) == 1.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {b: true}; v_b = v_o[:b]; v_b) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {d: Date.parse("2024-01-15")}; v_d = v_o[:d]; v_d) == Date.parse("2024-01-15"); true) }.call(nil);
 
-->(_) { (raise "Assertion failed" unless (o = {s: "x"}; s = o[:s]; s + "-a") == "x-a"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (o = {s: "a", t: "b"}; s = o[:s]; t = o[:t]; s < t) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {s: "x"}; v_s = v_o[:s]; v_s + "-a") == "x-a"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_o = {s: "a", t: "b"}; v_s = v_o[:s]; v_t = v_o[:t]; v_s < v_t) == true; true) }.call(nil);

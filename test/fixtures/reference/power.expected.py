@@ -25,7 +25,7 @@
 
 (lambda _: kAssert(kPow(2, -1) + 0.5 == 1))(None)
 (lambda _: kAssert(kPow(2, -1) * 4 == 2))(None)
-(lambda _: kAssert((e := -1, kPow(2, e))[-1] == 0.5))(None)
+(lambda _: kAssert((v_e := -1, kPow(2, v_e))[-1] == 0.5))(None)
 
 
 

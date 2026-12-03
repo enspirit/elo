@@ -25,7 +25,7 @@ CASE WHEN POWER(2, -1) IS NULL = FALSE THEN TRUE ELSE (SELECT pg_terminate_backe
 
 CASE WHEN POWER(2, -1) + 0.5 = 1 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN POWER(2, -1) * 4 = 2 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (SELECT POWER(2, e) FROM (SELECT -1 AS e) AS _let) = 0.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT POWER(2, v_e) FROM (SELECT -1 AS v_e) AS _let) = 0.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
 

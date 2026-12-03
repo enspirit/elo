@@ -148,7 +148,7 @@ describe('Python Compiler - Operator Precedence', () => {
 describe('Python Compiler - Let Expressions', () => {
   it('should compile simple let with walrus operator', () => {
     const ast = letExpr([{ name: 'x', value: literal(1) }], variable('x'));
-    assert.strictEqual(compileToPython(ast), wrapPy('(x := 1, x)[-1]'));
+    assert.strictEqual(compileToPython(ast), wrapPy('(v_x := 1, v_x)[-1]'));
   });
 
   it('should compile let with multiple bindings', () => {
@@ -156,7 +156,7 @@ describe('Python Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToPython(ast), wrapPy('(x := 1, y := 2, x + y)[-1]'));
+    assert.strictEqual(compileToPython(ast), wrapPy('(v_x := 1, v_y := 2, v_x + v_y)[-1]'));
   });
 });
 

@@ -5,7 +5,7 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
 import { JS_HELPERS, JS_HELPER_DEPS } from '../runtime';
-import { assertConstraintLabel, assertSafeIdentifier, assertSafeDatapathSegment } from './_validate';
+import { assertConstraintLabel, assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 
 /**
@@ -168,7 +168,7 @@ const jsEmitter: Emitter = {
 
   arrayLiteral: (elements) => `[${elements.join(', ')}]`,
 
-  variable: (name) => assertSafeIdentifier(name, 'variable name'),
+  variable: (name) => bindingName(name, 'variable name'),
 
   // A plain `obj.prop` read walks the prototype chain, so naming a host builtin
   // (`toString`, `map`, `call`...) hands back a live function rather than data.
@@ -182,7 +182,7 @@ const jsEmitter: Emitter = {
 
   letExpr: (bindings, body) => {
     const declarations = bindings
-      .map(b => `const ${assertSafeIdentifier(b.name, 'let binding name')} = ${b.value};`)
+      .map(b => `const ${bindingName(b.name, 'let binding name')} = ${b.value};`)
       .join(' ');
     return `(() => { ${declarations} return ${body}; })()`;
   },
@@ -193,7 +193,7 @@ const jsEmitter: Emitter = {
   ifExpr: (condition, then, otherwise) => `((${condition}) ? (${then}) : (${otherwise}))`,
 
   lambda: (params, body) =>
-    `(${params.map(p => assertSafeIdentifier(p, 'lambda parameter')).join(', ')}) => ${body}`,
+    `(${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}) => ${body}`,
 
   apply: (fn, args, ir) => {
     // Wrap the function in parens if it is a lambda expression
@@ -224,7 +224,7 @@ const jsEmitter: Emitter = {
   typedef: (definitions, body, ctx) => {
     ctx.requireHelper('pUnwrap');
     const decls = definitions.map(({ name, parser }) => {
-      const safe = assertSafeIdentifier(name, 'typedef name');
+      const safe = bindingName(name, 'typedef name');
       return `const _p_${safe} = ${parser}; const ${safe} = (v) => pUnwrap(_p_${safe}(v, ''));`;
     }).join(' ');
     return `(() => { ${decls} return ${body}; })()`;
@@ -278,7 +278,7 @@ function emitTypeExprParser(
       // User-defined types are referenced as _p_TypeName
       const firstChar = typeExpr.name.charAt(0);
       if (firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase()) {
-        return `_p_${assertSafeIdentifier(typeExpr.name, 'type reference')}`;
+        return `_p_${bindingName(typeExpr.name, 'type reference')}`;
       }
       throw new Error(`Unknown type in type definition: ${typeExpr.name}`);
     }
@@ -308,7 +308,7 @@ function emitTypeExprParser(
     case 'subtype_constraint': {
       ctx.requireHelper('pSubtype');
       const baseParser = emitTypeExprParser(typeExpr.baseType, ctx);
-      const varName = assertSafeIdentifier(typeExpr.variable, 'subtype_constraint variable');
+      const varName = bindingName(typeExpr.variable, 'subtype_constraint variable');
 
       // A constraint is its own kind of failure, and carries the label it was
       // written under.
