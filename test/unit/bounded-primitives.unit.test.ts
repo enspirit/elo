@@ -39,7 +39,7 @@ import { createSQLBinding } from '../../src/bindings/sql';
 
 /** A bounded operation: one whose output can be disproportionate to its input. */
 const BOUNDED_OPERATIONS = [
-  'mul', 'pow', 'mod', 'at', 'patch', 'padStart', 'padEnd', 'replace', 'replaceAll',
+  'mul', 'pow', 'mod', 'at', 'patch', 'padStart', 'padEnd', 'replace', 'replaceAll', 'round',
 ];
 
 /** Either the bound lives in a helper this signature calls, or it does not need one. */
@@ -92,6 +92,22 @@ const SQL_DOUBLE: Expectation = {
     + 'JavaScript, Ruby and Python need does not apply here.',
 };
 
+// `round(x)` with no places: one integer or one double out, whatever the operand.
+// Nothing is raised to a power, so nothing is proportional to anything.
+const ROUND_TO_INTEGER: Expectation = {
+  native:
+    'Rounding to a whole number: the result is one machine number whatever the '
+    + 'operand, and no power is computed, so nothing is proportional to an input.',
+};
+
+// `round(x, n)` on SQL: `ROUND(numeric)` takes no exponent, so the only power in
+// the expression is the `10^n` scale, which SQL_DOUBLE covers.
+const SQL_ROUND_NUMERIC: Expectation = {
+  native:
+    'PostgreSQL ROUND(numeric) takes no places argument, so it computes no power. '
+    + 'The result is one numeric value of the operand\'s size.',
+};
+
 const SQL_TYPED_OPERANDS: Expectation = {
   native:
     'SQL has no lambdas, so an `any` operand can only come from an untyped column '
@@ -132,6 +148,12 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'padStart:any,int,string': { helper: 'kPad' },
     'padStart:string,int,string': { helper: 'kPad' },
     'patch:any,fn,any': { helper: 'kPatch' },
+    'round:any': { helper: 'kRound' },
+    'round:float': { helper: 'kRound' },
+    'round:int': ROUND_TO_INTEGER,
+    'round:any,int': { helper: 'kRoundTo' },
+    'round:float,int': { helper: 'kRoundTo' },
+    'round:int,int': { helper: 'kRoundTo' },
     'pow:any,any': { helper: 'kPow' },
     'pow:float,float': { helper: 'kPow' },
     'pow:float,int': { helper: 'kPow' },
@@ -167,6 +189,12 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'replace:string,string,string': LITERAL_REPLACE,
     'replaceAll:any,string,string': LITERAL_REPLACE,
     'replaceAll:string,string,string': LITERAL_REPLACE,
+    'round:any': ROUND_TO_INTEGER,
+    'round:float': ROUND_TO_INTEGER,
+    'round:int': ROUND_TO_INTEGER,
+    'round:any,int': { helper: 'k_round_to' },
+    'round:float,int': { helper: 'k_round_to' },
+    'round:int,int': { helper: 'k_round_to' },
   },
   python: {
     'at:any,any': INLINE_GUARD,
@@ -193,6 +221,12 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'pow:int,int': { helper: 'kPow' },
     'replace:string,string,string': LITERAL_REPLACE,
     'replaceAll:string,string,string': LITERAL_REPLACE,
+    'round:any': { helper: 'kRound' },
+    'round:float': { helper: 'kRound' },
+    'round:int': ROUND_TO_INTEGER,
+    'round:any,int': { helper: 'kRoundTo' },
+    'round:float,int': { helper: 'kRoundTo' },
+    'round:int,int': { helper: 'kRoundTo' },
   },
   sql: {
     'at:array,int': SQL_NO_OBJECT_MODEL,
@@ -206,6 +240,11 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'pow:any,any': SQL_DOUBLE,
     'replace:string,string,string': LITERAL_REPLACE,
     'replaceAll:string,string,string': LITERAL_REPLACE,
+    'round:any': SQL_ROUND_NUMERIC,
+    'round:float': SQL_ROUND_NUMERIC,
+    'round:int': ROUND_TO_INTEGER,
+    'round:float,int': SQL_DOUBLE,
+    'round:int,int': SQL_DOUBLE,
   },
 };
 

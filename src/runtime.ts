@@ -621,7 +621,7 @@ end`,
   l % r
 end`,
   k_round_to: `def k_round_to(x, n)
-  f = 10 ** n
+  f = 10.0 ** n
   (x * f).round.fdiv(f)
 end`,
   // Subtracting two dates/datetimes yields a Rational number of days in Ruby,
@@ -1228,7 +1228,7 @@ def _elo_end_of_year(dt):
   kRound: `def kRound(x):
     return math.floor(x + 0.5) if x >= 0 else math.ceil(x - 0.5)`,
   kRoundTo: `def kRoundTo(x, n):
-    f = 10 ** n
+    f = 10.0 ** n
     return kRound(x * f) / f`,
   kDiv: `def kDiv(l, r):
     if isinstance(l, EloDuration) and isinstance(r, (int, float)): return l.divide(r)

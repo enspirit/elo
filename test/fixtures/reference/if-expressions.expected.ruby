@@ -24,4 +24,4 @@
 ->(_) { (raise "Assertion failed" unless !((false) ? (true) : (false)); true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ((false) ? (1) : (2)) == 2 && ((true) ? (1) : (2)) == 1; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ((false) ? (1) : (2)) + ((true) ? (10) : (20)) == 12; true) }.call(nil);
-->(_) { def k_round_to(x, n); f = 10 ** n; (x * f).round.fdiv(f) end; (raise "Assertion failed" unless k_round_to(((false) ? (1.26) : (2.34)), 1) == 2.3; true) }.call(nil);
+->(_) { def k_round_to(x, n); f = 10.0 ** n; (x * f).round.fdiv(f) end; (raise "Assertion failed" unless k_round_to(((false) ? (1.26) : (2.34)), 1) == 2.3; true) }.call(nil);

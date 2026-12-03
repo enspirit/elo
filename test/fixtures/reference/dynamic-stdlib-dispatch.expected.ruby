@@ -46,7 +46,7 @@
 
 ->(_) { (raise "Assertion failed" unless (f = ->(b) { !b }; f.call(false)) == true; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (f = ->(n) { +n }; f.call(3)) == 3; true) }.call(nil);
-->(_) { def k_round_to(x, n); f = 10 ** n; (x * f).round.fdiv(f) end; (raise "Assertion failed" unless (f = ->(x) { k_round_to(x, 1) }; f.call(1.25)) == 1.3; true) }.call(nil);
+->(_) { def k_round_to(x, n); f = 10.0 ** n; (x * f).round.fdiv(f) end; (raise "Assertion failed" unless (f = ->(x) { k_round_to(x, 1) }; f.call(1.25)) == 1.3; true) }.call(nil);
 
 
 ->(_) { (raise "Assertion failed" unless "  a  ".strip == "a"; true) }.call(nil);
@@ -61,4 +61,4 @@
 ->(_) { def k_add(l, r); return r + l if ActiveSupport::Duration === l && (Date === r || Time === r); l + r end; (raise "Assertion failed" unless [1, 2].reduce(0, &->(a, x) { k_add(a, x) }) == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ["a", "b"].join("-") == "a-b"; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless !false == true; true) }.call(nil);
-->(_) { def k_round_to(x, n); f = 10 ** n; (x * f).round.fdiv(f) end; (raise "Assertion failed" unless k_round_to(1.25, 1) == 1.3; true) }.call(nil);
+->(_) { def k_round_to(x, n); f = 10.0 ** n; (x * f).round.fdiv(f) end; (raise "Assertion failed" unless k_round_to(1.25, 1) == 1.3; true) }.call(nil);
