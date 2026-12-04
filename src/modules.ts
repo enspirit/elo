@@ -24,6 +24,7 @@
  * playground imports this and must not pull `fs` in behind it.
  */
 
+import { assertAst } from './ast-validator';
 import {
   assertDistinctNames,
   Expr,
@@ -164,6 +165,7 @@ interface Linking {
  * level is.
  */
 export function scopeProgram(program: LoadedProgram | undefined, expr: Expr): Expr {
+  assertAst(expr);
   if (!program) return expr;
   return withLetBindings(program.bindings, withTypeDefs(program.typeDefs, expr));
 }

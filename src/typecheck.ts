@@ -45,6 +45,7 @@
  * wrong tool, not a more powerful one.
  */
 
+import { assertAst } from './ast-validator';
 import { Constraint, Expr, Lambda, locate, SourceLocation, TypeExpr } from './ast';
 import {
   BUILTIN_TYPES,
@@ -305,6 +306,9 @@ class Checker {
   }
 
   run(expr: Expr): { type: EloType; diagnostics: Diagnostic[]; types: TypeAnnotations } {
+    // Every typecheck entry point reaches this: the AST is validated before it
+    // is read (see src/ast-validator).
+    assertAst(expr);
     const env: TypeEnv = new Map();
     if (this.inputType) {
       env.set('_', this.typeExprToCheckType(this.inputType, env, new Map(), 0));

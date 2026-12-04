@@ -48,7 +48,7 @@ import { EloType, Types, TypeKind, TypeAnnotations, fnOf, propertyType } from '.
 import { eloTypeDefs } from './typedefs';
 import { refuseMissingSignature } from './typecheck';
 import { parseExtractTemplate } from './extract';
-import { validateAst } from './ast-validator';
+import { assertAst } from './ast-validator';
 
 const FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set([
   'constructor',
@@ -187,11 +187,7 @@ export function transform(
   // The one place an AST enters the compiler. A value that is not an Elo AST
   // (a programmatic AST can carry anything where the parser would put a
   // string) is refused here, before anything reads it. See src/ast-validator.
-  const checked = validateAst(expr);
-  if (!checked.ok) {
-    const first = checked.errors[0];
-    throw new Error(`Invalid AST at ${first.path || '/'}: ${first.reason}`);
-  }
+  assertAst(expr);
   refuseMissingSignature(expr, {
     // A bare name is a column reference in SQL, so the checker must not be
     // stricter than the compiler about it. Same flag, same reason.

@@ -27,6 +27,19 @@ import { EXPR_SCHEMAS, INVARIANTS, Invariant, RECORD_SCHEMAS, TYPE_EXPR_SCHEMAS 
 export type { AstKind, ExprKind, TypeExprKind } from './schema';
 
 /**
+ * Refuses, by throwing, a value that is not an Elo AST. Every entry point of
+ * the compiler that reads an AST calls this before reading it (see
+ * `transform` and the checker), so no door bypasses the validator.
+ */
+export function assertAst(value: unknown, options: AstValidationOptions = {}): void {
+  const result = validateAst(value, options);
+  if (!result.ok) {
+    const first = result.errors[0];
+    throw new Error(`Invalid AST at ${first.path || '/'}: ${first.reason}`);
+  }
+}
+
+/**
  * How many values (nodes, records, arrays and leaves) a validation visits at
  * most before refusing the whole value as too large.
  *
