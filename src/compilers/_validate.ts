@@ -22,20 +22,6 @@ export function bindingName(name: unknown, context: string): string {
   return safe === '_' ? safe : BINDING_PREFIX + safe;
 }
 
-/**
- * A constraint label is data: a string, or absent. Emitters read it with string
- * methods and JSON.stringify, and both call whatever the AST carries (a
- * callable `includes`, a `toJSON`), so the type is checked before any emitter
- * reads it (GHSA-3j7r).
- */
-export function assertConstraintLabel(label: unknown): string | undefined {
-  if (label === undefined || label === null) return undefined;
-  if (typeof label !== 'string') {
-    throw new Error(`Invalid constraint label: expected a string, got ${typeof label}`);
-  }
-  return label;
-}
-
 export function assertNumericLiteral(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new Error(

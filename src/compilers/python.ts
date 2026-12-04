@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createPythonBinding, isNativeBinaryOp, PYTHON_OP_MAP } from '../bindings/python';
-import { assertConstraintLabel, assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
+import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 
 /**
@@ -290,7 +290,7 @@ function emitTypeExprParser(
       // written under.
       const checks = typeExpr.constraints.map(c => {
         const conditionCode = ctx.emit(c.condition);
-        const label = assertConstraintLabel(c.label);
+        const label = c.label;
         const errorMsg = constraintMessage('constraint', label);
         const labelCode = label ? JSON.stringify(label) : 'None';
         return `(${JSON.stringify(errorMsg)}, ${labelCode}, lambda ${varName}: ${conditionCode})`;

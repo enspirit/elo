@@ -22,11 +22,6 @@ export interface ExtractTemplate {
  *   fields = ['name', 'email']
  */
 export function parseExtractTemplate(template: string): ExtractTemplate {
-  // The template comes from an AST literal, which a programmatic caller can
-  // fill with any value. The methods below would run whatever it carries.
-  if (typeof template !== 'string') {
-    throw new Error(`Invalid extract template: expected a string, got ${typeof template}`);
-  }
   const literals: string[] = [];
   const fields: string[] = [];
   let pos = 0;

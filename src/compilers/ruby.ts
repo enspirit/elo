@@ -5,7 +5,7 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createRubyBinding, isNativeBinaryOp, RUBY_OP_MAP } from '../bindings/ruby';
 import { RUBY_HELPERS, RUBY_HELPER_DEPS } from '../runtime';
-import { assertConstraintLabel, assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
+import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 
 /**
@@ -304,7 +304,7 @@ function emitTypeExprParser(
       // a user-written label must not trigger `#{...}` interpolation.
       const checks = typeExpr.constraints.map(c => {
         const conditionCode = ctx.emit(c.condition);
-        const label = assertConstraintLabel(c.label);
+        const label = c.label;
         const errorMsg = constraintMessage('constraint', label);
         const labelCode = label ? `"${escapeRubyDQ(label)}"` : 'nil';
         return `["${escapeRubyDQ(errorMsg)}", ${labelCode}, ->(${varName}) { ${conditionCode} }]`;

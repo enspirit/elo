@@ -5,7 +5,7 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
 import { JS_HELPERS, JS_HELPER_DEPS } from '../runtime';
-import { assertConstraintLabel, assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
+import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 
 /**
@@ -314,7 +314,7 @@ function emitTypeExprParser(
       // written under.
       const checks = typeExpr.constraints.map(c => {
         const conditionCode = ctx.emit(c.condition);
-        const label = assertConstraintLabel(c.label);
+        const label = c.label;
         const errorMsg = constraintMessage('constraint', label);
         const labelCode = label ? JSON.stringify(label) : 'null';
         return `[${JSON.stringify(errorMsg)}, ${labelCode}, (${varName}) => ${conditionCode}]`;

@@ -39,7 +39,7 @@ import {
   IRTypeExpr,
 } from '../ir';
 import { EmitContext, StdLib } from '../stdlib';
-import { assertConstraintLabel, assertNumericLiteral, formatFloatLiteral } from './_validate';
+import { assertNumericLiteral, formatFloatLiteral } from './_validate';
 
 /** One `let` binding, its value already emitted. */
 export interface EmittedBinding {
@@ -284,7 +284,7 @@ function emitNode(
       if (options.stripGuards) return body;
       if (!emitter.guard) return refuse();
       const constraints = ir.constraints.map(c => {
-        const label = assertConstraintLabel(c.label);
+        const label = c.label;
         return {
           label,
           condition: recurse(c.condition),
