@@ -16,30 +16,30 @@ see the difference.
 
 ### Security
 
-- **Keyword binding names (GHSA-pr53).** A `let` or lambda name that is a
+- **Keyword binding names (GHSA-pr53), reported by manus-use.** A `let` or lambda name that is a
   keyword in the target (`class`, `def`, `end`, `select`...) was emitted
   verbatim: `const class = 1` reached `new Function` as an uncaught
   `SyntaxError`. Every bound name is now `v_` followed by the Elo name, with no
   per-target word list.
 
-- **Callable constraint labels and extract templates (GHSA-3j7r).** Label and
+- **Callable constraint labels and extract templates (GHSA-3j7r), reported by Torch4084.** Label and
   template emitters called string methods and `JSON.stringify` on values taken
   from the AST without a type check, so a programmatic AST carrying objects
   with those methods ran them inside the compiler. A label must now be a string
   or absent, and an extract template must be a string.
 
-- **Ruby and Python exponent cost in `round` (GHSA-65cf).** `round(x, n)`
+- **Ruby and Python exponent cost in `round` (GHSA-65cf), reported by axelixy.** `round(x, n)`
   computed the integer power `10 ** n` with no bound, so a 24-character
   expression could demand about 10^9 digits. Both now use a float power, as the
   JavaScript helper already did.
 
-- **Signature generalization blow-up (GHSA-g6vp).** Lookup enumerated every
+- **Signature generalization blow-up (GHSA-g6vp), reported by axelixy.** Lookup enumerated every
   subset of a call's argument types, 2^N, so a 46-character source with a
   22-argument call took about 8.5 seconds. Lookup now stops at
   `MAX_SIGNATURE_ARITY` (8), and registration refuses wider signatures. No
   registered signature is that wide.
 
-- **Parser stack overflow (GHSA-76c4).** The lambda sugar `x ~> body` and let
+- **Parser stack overflow (GHSA-76c4), reported by axelixy.** The lambda sugar `x ~> body` and let
   binding values were parsed outside the depth guard, so about 400 arrows or
   1000 nested lets exhausted the native stack and crashed the compiler with an
   uncaught `RangeError`. Both now count against the guard, and deep nesting
