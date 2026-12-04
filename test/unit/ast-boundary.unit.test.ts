@@ -2,6 +2,7 @@ import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
 import { compileToJavaScript, compileToRuby, compileToPython, compileToSQL } from '../../src/index';
 import { parse } from '../../src/parser';
+import * as vm from 'node:vm';
 
 /**
  * The compiler boundary refuses an AST that is not an Elo AST, before any
@@ -58,6 +59,23 @@ describe('Compiler boundary - an AST that is not Elo is refused before emission'
     relabelled.constraints[0].label = callable();
     assert.throws(() => compileToJavaScript(relabelled as never), /Invalid/);
     assert.strictEqual((globalThis as Record<string, unknown>)[FLAG], undefined, 'the label was called');
+  });
+
+  it('an AST built in another JavaScript context is refused, not read', () => {
+    // Its arrays cannot be told from forged ones, so they are refused. An AST
+    // must be built in the compiler's own JavaScript context.
+    const foreign = vm.runInNewContext(
+      "({ type: 'let', bindings: [{ name: 'x', value: { type: 'literal', value: 1 } }], body: { type: 'variable', name: 'x' } })",
+    );
+    assert.throws(() => compileToJavaScript(foreign as never), /Invalid/);
+  });
+
+  it('a method forged onto an AST array is refused, and never run', () => {
+    const ast = parse("let x = 1 in x") as unknown as { bindings: unknown[] };
+    let called = false;
+    Object.setPrototypeOf(ast.bindings, { map() { called = true; return []; }, forEach() { called = true; } });
+    assert.throws(() => compileToJavaScript(ast as never), /Invalid/);
+    assert.strictEqual(called, false, 'a forged array method was run');
   });
 
   it('still compiles a well-formed program on every target', () => {
