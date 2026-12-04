@@ -2,3 +2,7 @@
 
 - [naoyashiga](https://github.com/naoyashiga) — security vulnerability report
 - [cyberpsychoz](https://github.com/cyberpsychoz) — Python compiler unit tests, Windows compatibility fixes
+- [uaaw](https://github.com/uaaw) — security vulnerability reports
+- [ultra-supara](https://github.com/ultra-supara) — security vulnerability reports
+- [c0rydoras](https://github.com/c0rydoras) — security vulnerability report
+- [squ11z1](https://github.com/squ11z1) — security vulnerability reports
