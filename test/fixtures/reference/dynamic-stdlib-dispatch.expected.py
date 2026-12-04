@@ -31,7 +31,7 @@
 (lambda _: kAssert(kEq((v_f := lambda v_s: v_s.replace("a", "z"), v_f("aba"))[-1], "zbz")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kPad(v_s, 3, "0", True), v_f("7"))[-1], "007")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kPad(v_s, 3, "0", False), v_f("7"))[-1], "700")))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_s: (lambda s: (lambda _m: {"n": _m.group(1)} if _m else {"n": None})(re.search('id=(.*)$', s)))(v_s).get("n"), v_f("id=42"))[-1], "42")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s: (lambda s: (lambda _m: {"n": _m.group(1)} if _m else {"n": None})(re.search('id=(.*)$', s) if isinstance(s, str) else None))(v_s).get("n"), v_f("id=42"))[-1], "42")))(None)
 
 
 (lambda _: kAssert(kEq((v_f := lambda v_xs: list(map(lambda v_x: kMul(v_x, 2), v_xs)), v_f([1, 2]))[-1], [2, 4])))(None)
@@ -56,7 +56,7 @@
 (lambda _: kAssert("abcd"[1:1 + 2] == "bc"))(None)
 (lambda _: kAssert("aba".replace("a", "z") == "zbz"))(None)
 (lambda _: kAssert(kPad("7", 3, "0", True) == "007"))(None)
-(lambda _: kAssert(kEq((lambda s: (lambda _m: {"n": _m.group(1)} if _m else {"n": None})(re.search('id=(.*)$', s)))("id=42").get("n"), "42")))(None)
+(lambda _: kAssert(kEq((lambda s: (lambda _m: {"n": _m.group(1)} if _m else {"n": None})(re.search('id=(.*)$', s) if isinstance(s, str) else None))("id=42").get("n"), "42")))(None)
 (lambda _: kAssert(kEq(list(map(lambda v_x: kMul(v_x, 2), [1, 2])), [2, 4])))(None)
 (lambda _: kAssert(kEq(functools.reduce(lambda v_a, v_x: kAdd(v_a, v_x), [1, 2], 0), 3)))(None)
 (lambda _: kAssert("-".join(["a", "b"]) == "a-b"))(None)

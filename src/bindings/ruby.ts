@@ -669,7 +669,8 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
       const nullObj = template.fields.map(f => `${f}: nil`).join(', ');
       // Escape / in pattern for Ruby regex literal
       const escapedPattern = pattern.replace(/\//g, '\\/');
-      return `(->(s) { _m = s.match(/${escapedPattern}/); _m ? {${matchObj}} : {${nullObj}} }).call(${ctx.emit(args[0])})`;
+      // A non-String input (nil, an Integer) is no match, not a NoMethodError.
+      return `(->(s) { _m = s.is_a?(String) ? s.match(/${escapedPattern}/) : nil; _m ? {${matchObj}} : {${nullObj}} }).call(${ctx.emit(args[0])})`;
     });
   }
 
