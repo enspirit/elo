@@ -679,6 +679,11 @@ compileToJavaScript(ast);
 The AST is **protected**, not public: it may change in a minor release. Pin
 `1.2.x` if you build or read one — see [Versioning](#versioning-and-the-public-interface).
 
+An AST must be built in the same JavaScript context as the compiler. One built
+in another context (for example a Node `vm` sandbox) is refused with an
+`Invalid AST` error, since its arrays cannot be told from forged ones. Build it
+in the compiler's context, or pass in values from there.
+
 ## Versioning and the public interface
 
 Elo follows [semantic versioning](https://semver.org), which is a promise about
