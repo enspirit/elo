@@ -2,7 +2,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as vm from 'node:vm';
 import { DateTime, Duration, Interval } from 'luxon';
 import * as elo from '../../src/index';
 import * as eloNode from '../../src/node';
@@ -122,7 +121,11 @@ function run(block: Block): void {
   // would confuse the second rule, so keep examples free of them.
   body = body.replace(/<\([^)]*\)\s*=>\s*[\w<>\[\]|\s]+>/g, '');   // compile<(x: number) => number>
   body = body.replace(/:\s*[A-Za-z_$][\w$<>\[\]|.\s]*(?=[,)=])/g, '');  // (name: string) =>
-  vm.runInNewContext(body, vm.createContext(scope), { timeout: 5000 });
+  // Run in this realm, not a vm context: an AST built in another realm is not
+  // an Elo AST (the boundary refuses its arrays), and the examples are the
+  // documented way to build one. The examples are trusted documentation.
+  const names = Object.keys(scope);
+  new Function(...names, body)(...names.map((n) => scope[n]));
 }
 
 describe('README TypeScript examples - imports', () => {
