@@ -686,7 +686,8 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
         .replace(/\//g, '\\/')
         .replace(/\u2028/g, '\\u2028')
         .replace(/\u2029/g, '\\u2029');
-      return `(function() { var _m = ${ctx.emit(args[0])}.match(/${safePattern}/); return _m ? {${matchObj}} : {${nullObj}}; })()`;
+      // A non-string input (null, a number) is no match, not a host TypeError.
+      return `(function(s) { var _m = typeof s === 'string' ? s.match(/${safePattern}/) : null; return _m ? {${matchObj}} : {${nullObj}}; })(${ctx.emit(args[0])})`;
     });
   }
 

@@ -1,0 +1,2 @@
+assert(isNull((let f = fn(x ~> extract(x, '{{name}}').name) in f(null))))
+assert(isNull((let f = fn(x ~> extract(x, '{{name}}').name) in f(5))))

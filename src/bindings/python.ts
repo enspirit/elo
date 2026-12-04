@@ -554,7 +554,8 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
     const escapedPattern = pattern.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     const matchObj = template.fields.map((f, i) => `"${f}": _m.group(${i + 1})`).join(', ');
     const nullObj = template.fields.map(f => `"${f}": None`).join(', ');
-    return `(lambda s: (lambda _m: {${matchObj}} if _m else {${nullObj}})(re.search('${escapedPattern}', s)))(${ctx.emit(args[0])})`;
+    // A non-str input (None, an int) is no match, not a TypeError from re.
+    return `(lambda s: (lambda _m: {${matchObj}} if _m else {${nullObj}})(re.search('${escapedPattern}', s) if isinstance(s, str) else None))(${ctx.emit(args[0])})`;
   });
 
   // Fallback for dynamic-typed operations

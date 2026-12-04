@@ -47,6 +47,12 @@ export function parseExtractTemplate(template: string): ExtractTemplate {
       throw new Error(`Invalid field name '${field}' in extract template`);
     }
 
+    // __proto__ is a setter in an object literal, so a JavaScript extract would
+    // drop the value; Elo's own field reads refuse it too, so it is refused here.
+    if (field === '__proto__') {
+      throw new Error("Field name '__proto__' is reserved in extract templates");
+    }
+
     if (fields.includes(field)) {
       throw new Error(`Duplicate field name '{{${field}}}' in extract template`);
     }

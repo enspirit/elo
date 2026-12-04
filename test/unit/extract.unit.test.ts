@@ -53,6 +53,11 @@ describe('parseExtractTemplate', () => {
     );
   });
 
+  it('refuses __proto__ as a field name, since Elo cannot read it back and JavaScript would drop it', () => {
+    assert.throws(() => parseExtractTemplate('{{__proto__}}'), /__proto__/);
+    assert.throws(() => parseExtractTemplate('a: {{name}} {{__proto__}}'), /__proto__/);
+  });
+
   it('throws on duplicate field names', () => {
     assert.throws(
       () => parseExtractTemplate('{{a}} and {{a}}'),
