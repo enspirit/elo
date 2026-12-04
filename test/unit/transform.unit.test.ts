@@ -23,6 +23,7 @@ import {
   typeRef,
   arrayType,
   unionType,
+  nullLiteral,
 } from '../../src/ast';
 import { Types } from '../../src/types';
 
@@ -1137,7 +1138,7 @@ describe('transform - type definitions', () => {
 
   it('transforms typedef with built-in type selector Null', () => {
     // let T = Null in null
-    const ir = transform(typeDef([{ name: 'T', typeExpr: typeRef('Null') }], literal(null as any)));
+    const ir = transform(typeDef([{ name: 'T', typeExpr: typeRef('Null') }], nullLiteral()));
     assert.strictEqual(ir.type, 'typedef');
     if (ir.type === 'typedef') {
       assert.strictEqual(ir.definitions[0].name, 'T');
