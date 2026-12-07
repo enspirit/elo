@@ -69,10 +69,10 @@
 (lambda _: kAssert(kEq((_p_v_Config := pSchema([("enabled", pBool, False)], "closed", None), v_Config := lambda v: pUnwrap(_p_v_Config(v, '')), v_Config({"enabled": "true"}))[-1], {"enabled": True})))(None)
 (lambda _: kAssert(kEq((_p_v_Config := pSchema([("enabled", pBool, False)], "closed", None), v_Config := lambda v: pUnwrap(_p_v_Config(v, '')), v_Config({"enabled": "false"}))[-1], {"enabled": False})))(None)
 
-(lambda _: kAssert((_p_v_Event := pSchema([("date", pDate, False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), v_Event({"date": "2024-01-15"}).get("date").year)[-1] == 2024))(None)
+(lambda _: kAssert((_p_v_Event := pSchema([("date", pDate, False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), kMember(v_Event({"date": "2024-01-15"}), "date").year)[-1] == 2024))(None)
 (lambda _: kAssertFails(lambda : (_p_v_T := pDate, v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T("bad"))[-1]))(None)
 
-(lambda _: kAssert((_p_v_Event := pSchema([("date", pDatetime, False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), v_Event({"date": "2024-01-15T10:30:00"}).get("date").year)[-1] == 2024))(None)
+(lambda _: kAssert((_p_v_Event := pSchema([("date", pDatetime, False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), kMember(v_Event({"date": "2024-01-15T10:30:00"}), "date").year)[-1] == 2024))(None)
 
 (lambda _: kAssert(kEq((_p_v_T := pSchema([("a", pSchema([("b", pSchema([("c", pInt, False)], "closed", None), False)], "closed", None), False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"a": {"b": {"c": "42"}}}))[-1], {"a": {"b": {"c": 42}}})))(None)
 
@@ -118,21 +118,21 @@
 (lambda _: kAssert(kEq((_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint 'adult' failed", "adult", lambda v_a: (v_a >= 18))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), v_Person({"age": 18}))[-1], {"age": 18})))(None)
 (lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint 'adult' failed", "adult", lambda v_a: (v_a >= 18))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), v_Person({"age": 17}))[-1]))(None)
 
-(lambda _: kAssert(((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "P1D"}))[-1].get("d") == EloDuration.from_iso("P1D"))))(None)
-(lambda _: kAssert(((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "PT2H30M"}))[-1].get("d") == EloDuration.from_iso("PT2H30M"))))(None)
+(lambda _: kAssert((kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "P1D"}))[-1], "d") == EloDuration.from_iso("P1D"))))(None)
+(lambda _: kAssert((kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "PT2H30M"}))[-1], "d") == EloDuration.from_iso("PT2H30M"))))(None)
 
-(lambda _: kAssert(((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": EloDuration.from_iso("P1D")}))[-1].get("d") == EloDuration.from_iso("P1D"))))(None)
+(lambda _: kAssert((kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": EloDuration.from_iso("P1D")}))[-1], "d") == EloDuration.from_iso("P1D"))))(None)
 
-(lambda _: kAssert((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "P2D"}))[-1].get("d").in_days() == 2.0))(None)
-(lambda _: kAssert((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "PT90M"}))[-1].get("d").in_hours() == 1.5))(None)
-(lambda _: kAssert((kAdd((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "P1D"}))[-1].get("d"), EloDuration.from_iso("P1D")) == EloDuration.from_iso("P2D"))))(None)
+(lambda _: kAssert(kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "P2D"}))[-1], "d").in_days() == 2.0))(None)
+(lambda _: kAssert(kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "PT90M"}))[-1], "d").in_hours() == 1.5))(None)
+(lambda _: kAssert((kAdd(kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "P1D"}))[-1], "d"), EloDuration.from_iso("P1D")) == EloDuration.from_iso("P2D"))))(None)
 
 (lambda _: kAssertFails(lambda : (_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "nope"}))[-1]))(None)
 
-(lambda _: kAssert(kEq((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "[1, 2]"}))[-1].get("d"), [1, 2])))(None)
-(lambda _: kAssert(kEq((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": [1, 2]}))[-1].get("d"), [1, 2])))(None)
-(lambda _: kAssert(kEq((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "{\"a\": 1}"}))[-1].get("d"), {"a": 1})))(None)
-(lambda _: kAssert(kEq((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": 42}))[-1].get("d"), 42)))(None)
+(lambda _: kAssert(kEq(kMember((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "[1, 2]"}))[-1], "d"), [1, 2])))(None)
+(lambda _: kAssert(kEq(kMember((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": [1, 2]}))[-1], "d"), [1, 2])))(None)
+(lambda _: kAssert(kEq(kMember((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "{\"a\": 1}"}))[-1], "d"), {"a": 1})))(None)
+(lambda _: kAssert(kEq(kMember((_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": 42}))[-1], "d"), 42)))(None)
 
 (lambda _: kAssertFails(lambda : (_p_v_T := pSchema([("d", pData, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T({"d": "{oops"}))[-1]))(None)
 

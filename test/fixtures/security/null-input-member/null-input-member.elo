@@ -1,0 +1,3 @@
+assert(isNull(_.h))
+assert(isNull((let f = fn(x ~> x.h) in f(null))))
+assert(isNull((let f = fn(x ~> x.h) in f(5))))

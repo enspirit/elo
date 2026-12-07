@@ -31,7 +31,7 @@
 ->(_) { (raise "Assertion failed" unless (v_f = ->(v_s) { v_s.gsub("a") { "z" } }; v_f.call("aba")) == "zbz"; true) }.call(nil);
 ->(_) { def k_pad(s, n, p, at_start); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000; at_start ? s.rjust(n, p) : s.ljust(n, p) end; (raise "Assertion failed" unless (v_f = ->(v_s) { k_pad(v_s, 3, "0", true) }; v_f.call("7")) == "007"; true) }.call(nil);
 ->(_) { def k_pad(s, n, p, at_start); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000; at_start ? s.rjust(n, p) : s.ljust(n, p) end; (raise "Assertion failed" unless (v_f = ->(v_s) { k_pad(v_s, 3, "0", false) }; v_f.call("7")) == "700"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_f = ->(v_s) { (->(s) { _m = s.is_a?(String) ? s.match(/id=(.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call(v_s)[:n] }; v_f.call("id=42")) == "42"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_f = ->(v_s) { (->(o) { o.is_a?(Hash) ? o[:n] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/id=(.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call(v_s)) }; v_f.call("id=42")) == "42"; true) }.call(nil);
 
 
 ->(_) { def k_mul(l, r); return k_str_mul(l, r) if String === l && Integer === r; return k_str_mul(r, l) if String === r && Integer === l; l * r end; def k_str_mul(s, n); return '' if n <= 0; raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > 10000000; s * n end; (raise "Assertion failed" unless (v_f = ->(v_xs) { v_xs.map(&->(v_x) { k_mul(v_x, 2) }) }; v_f.call([1, 2])) == [2, 4]; true) }.call(nil);
@@ -56,7 +56,7 @@
 ->(_) { (raise "Assertion failed" unless "abcd"[1, 2] == "bc"; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless "aba".gsub("a") { "z" } == "zbz"; true) }.call(nil);
 ->(_) { def k_pad(s, n, p, at_start); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000; at_start ? s.rjust(n, p) : s.ljust(n, p) end; (raise "Assertion failed" unless k_pad("7", 3, "0", true) == "007"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (->(s) { _m = s.is_a?(String) ? s.match(/id=(.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("id=42")[:n] == "42"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:n] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/id=(.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("id=42")) == "42"; true) }.call(nil);
 ->(_) { def k_mul(l, r); return k_str_mul(l, r) if String === l && Integer === r; return k_str_mul(r, l) if String === r && Integer === l; l * r end; def k_str_mul(s, n); return '' if n <= 0; raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > 10000000; s * n end; (raise "Assertion failed" unless [1, 2].map(&->(v_x) { k_mul(v_x, 2) }) == [2, 4]; true) }.call(nil);
 ->(_) { def k_add(l, r); return r + l if ActiveSupport::Duration === l && (Date === r || Time === r); l + r end; (raise "Assertion failed" unless [1, 2].reduce(0, &->(v_a, v_x) { k_add(v_a, v_x) }) == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ["a", "b"].join("-") == "a-b"; true) }.call(nil);

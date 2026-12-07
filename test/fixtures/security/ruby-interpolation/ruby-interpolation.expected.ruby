@@ -8,7 +8,7 @@
 ->(_) { (raise "Assertion failed" unless "\#$x".length == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless "\#$x" == "\#" + "$x"; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless "a\#b" == "a" + "\#" + "b"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (->(s) { _m = s.is_a?(String) ? s.match(/\#@x (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#@x 42")[:n] == "42"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (->(s) { _m = s.is_a?(String) ? s.match(/\#@@x (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#@@x 42")[:n] == "42"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (->(s) { _m = s.is_a?(String) ? s.match(/\#\$x (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#$x 42")[:n] == "42"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (->(s) { _m = s.is_a?(String) ? s.match(/\#\{z\} (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#{z} 42")[:n] == "42"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:n] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/\#@x (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#@x 42")) == "42"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:n] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/\#@@x (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#@@x 42")) == "42"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:n] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/\#\$x (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#$x 42")) == "42"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:n] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/\#\{z\} (.*)$/) : nil; _m ? {n: _m[1]} : {n: nil} }).call("\#{z} 42")) == "42"; true) }.call(nil);

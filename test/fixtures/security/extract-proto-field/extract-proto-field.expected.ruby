@@ -1,2 +1,2 @@
-->(_) { (raise "Assertion failed" unless ((v_f = ->(v_x) { (->(s) { _m = s.is_a?(String) ? s.match(/(.*)$/) : nil; _m ? {name: _m[1]} : {name: nil} }).call(v_x)[:name] }; v_f.call(nil))).nil?; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless ((v_f = ->(v_x) { (->(s) { _m = s.is_a?(String) ? s.match(/(.*)$/) : nil; _m ? {name: _m[1]} : {name: nil} }).call(v_x)[:name] }; v_f.call(5))).nil?; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless ((v_f = ->(v_x) { (->(o) { o.is_a?(Hash) ? o[:name] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/(.*)$/) : nil; _m ? {name: _m[1]} : {name: nil} }).call(v_x)) }; v_f.call(nil))).nil?; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless ((v_f = ->(v_x) { (->(o) { o.is_a?(Hash) ? o[:name] : nil }).call((->(s) { _m = s.is_a?(String) ? s.match(/(.*)$/) : nil; _m ? {name: _m[1]} : {name: nil} }).call(v_x)) }; v_f.call(5))).nil?; true) }.call(nil);

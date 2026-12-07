@@ -168,7 +168,10 @@ const rubyEmitter: Emitter = {
 
   memberAccess: (object, property, ir) => {
     const objectExpr = ir.object.type === 'call' && isNativeBinaryOp(ir.object) ? `(${object})` : object;
-    return `${objectExpr}[:${assertSafeIdentifier(property, 'member_access property')}]`;
+    // Only a Hash has fields. Anything else (nil, a number, an array) reads as
+    // null, as it does on JavaScript, rather than raising NoMethodError.
+    const key = assertSafeIdentifier(property, 'member_access property');
+    return `(->(o) { o.is_a?(Hash) ? o[:${key}] : nil }).call(${objectExpr})`;
   },
 
   letExpr: (bindings, body) => {

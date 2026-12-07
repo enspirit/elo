@@ -39,9 +39,9 @@ describe('Python Compiler - Variables', () => {
     assert.strictEqual(compileToPython(variable('_')), wrapPy('_'));
   });
 
-  it('should compile member access on _ using .get()', () => {
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('_.get("price")'));
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('_.get("userName")'));
+  it('should compile member access on _ through kMember', () => {
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('kMember(_, "price")'));
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('kMember(_, "userName")'));
   });
 });
 

@@ -738,13 +738,13 @@ describe('CLI - --optimize', () => {
   it('emits a typed operation where the schema declares the types', () => {
     const result = elocWithError(`--optimize -t ruby -e "${DECLARED}"`);
     assert.strictEqual(result.exitCode, 0);
-    assert.match(result.stdout, /v_k\[:a\] - v_k\[:b\]/);
+    assert.match(result.stdout, /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
     assert.doesNotMatch(result.stdout, /k_sub/);
   });
 
   it('needs no flag for a declared schema, which the transform reads itself', () => {
     const plain = eloc(`-t ruby -e "${DECLARED}"`);
-    assert.match(plain, /v_k\[:a\] - v_k\[:b\]/);
+    assert.match(plain, /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
     assert.doesNotMatch(plain, /k_sub/);
   });
 
@@ -789,7 +789,7 @@ describe('CLI - --optimize', () => {
       const result = elocWithError(`--optimize --lines -t ruby ${file}`);
       assert.strictEqual(result.exitCode, 0);
       const lines = result.stdout.split('\n');
-      assert.match(lines[0], /v_k\[:a\] - v_k\[:b\]/);
+      assert.match(lines[0], /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
       assert.strictEqual(lines[1], '');
       assert.match(lines[2], /k_sub\(_, 1\)/);
     } finally {

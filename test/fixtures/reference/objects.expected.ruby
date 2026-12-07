@@ -1,5 +1,5 @@
-->(_) { (raise "Assertion failed" unless ({}[:budget]).nil? == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless {budget: 1500}[:budget] == 1500; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless {name: "Alice", age: 30}[:name] == "Alice"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless {name: "Alice", age: 30}[:age] == 30; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_obj = {x: 10}; v_obj[:x]) == 10; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless ((->(o) { o.is_a?(Hash) ? o[:budget] : nil }).call({})).nil? == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:budget] : nil }).call({budget: 1500}) == 1500; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:name] : nil }).call({name: "Alice", age: 30}) == "Alice"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:age] : nil }).call({name: "Alice", age: 30}) == 30; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_obj = {x: 10}; (->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(v_obj)) == 10; true) }.call(nil);
