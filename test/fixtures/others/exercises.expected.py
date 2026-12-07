@@ -1,6 +1,6 @@
 (lambda _: kAssert("Hello, " + "World!" == "Hello, World!"))(None)
-(lambda _: kAssert({"price": 25, "quantity": 4}.get("price") * {"price": 25, "quantity": 4}.get("quantity") == 100))(None)
+(lambda _: kAssert(kMember({"price": 25, "quantity": 4}, "price") * kMember({"price": 25, "quantity": 4}, "quantity") == 100))(None)
 (lambda _: kAssert("  hello  ".strip().upper() == "HELLO"))(None)
 (lambda _: kAssert((v_width := 8, v_height := 5, v_width * v_height)[-1] == 40))(None)
 (lambda _: kAssert(kEq(list(map(lambda v_x: kMul(v_x, 2), list(filter(lambda v_x: (v_x > 10), [5, 12, 8, 20, 3, 15])))), [24, 40, 30])))(None)
-(lambda _: kAssert((v_order := {"price": 50, "quantity": 3}, v_order.get("price") * v_order.get("quantity"))[-1] == 150))(None)
+(lambda _: kAssert((v_order := {"price": 50, "quantity": 3}, kMember(v_order, "price") * kMember(v_order, "quantity"))[-1] == 150))(None)

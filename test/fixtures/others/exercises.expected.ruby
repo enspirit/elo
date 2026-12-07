@@ -1,6 +1,6 @@
 ->(_) { (raise "Assertion failed" unless "Hello, " + "World!" == "Hello, World!"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless {price: 25, quantity: 4}[:price] * {price: 25, quantity: 4}[:quantity] == 100; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:price] : nil }).call({price: 25, quantity: 4}) * (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call({price: 25, quantity: 4}) == 100; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless "  hello  ".strip.upcase == "HELLO"; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_width = 8; v_height = 5; v_width * v_height) == 40; true) }.call(nil);
 ->(_) { def k_mul(l, r); return k_str_mul(l, r) if String === l && Integer === r; return k_str_mul(r, l) if String === r && Integer === l; l * r end; def k_str_mul(s, n); return '' if n <= 0; raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > 10000000; s * n end; (raise "Assertion failed" unless [5, 12, 8, 20, 3, 15].select(&->(v_x) { v_x > 10 }).map(&->(v_x) { k_mul(v_x, 2) }) == [24, 40, 30]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_order = {price: 50, quantity: 3}; v_order[:price] * v_order[:quantity]) == 150; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_order = {price: 50, quantity: 3}; (->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(v_order) * (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call(v_order)) == 150; true) }.call(nil);

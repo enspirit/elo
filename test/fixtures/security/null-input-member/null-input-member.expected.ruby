@@ -1,0 +1,3 @@
+->(_) { (raise "Assertion failed" unless ((->(o) { o.is_a?(Hash) ? o[:h] : nil }).call(_)).nil?; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless ((v_f = ->(v_x) { (->(o) { o.is_a?(Hash) ? o[:h] : nil }).call(v_x) }; v_f.call(nil))).nil?; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless ((v_f = ->(v_x) { (->(o) { o.is_a?(Hash) ? o[:h] : nil }).call(v_x) }; v_f.call(5))).nil?; true) }.call(nil);
