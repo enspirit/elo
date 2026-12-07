@@ -1,4 +1,4 @@
-->(_) { (raise "Assertion failed" unless _[:person][:age] == 25; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless _[:employee][:salary] > 50000; true) }.call(nil);
-->(_) { def k_add(l, r); return r + l if ActiveSupport::Duration === l && (Date === r || Time === r); l + r end; (raise "Assertion failed" unless k_add(_[:customer][:balance], 100) == 600; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless _[:student][:gpa] >= 3 && _[:student][:enrolled]; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:age] : nil }).call((->(o) { o.is_a?(Hash) ? o[:person] : nil }).call(_)) == 25; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:salary] : nil }).call((->(o) { o.is_a?(Hash) ? o[:employee] : nil }).call(_)) > 50000; true) }.call(nil);
+->(_) { def k_add(l, r); return r + l if ActiveSupport::Duration === l && (Date === r || Time === r); l + r end; (raise "Assertion failed" unless k_add((->(o) { o.is_a?(Hash) ? o[:balance] : nil }).call((->(o) { o.is_a?(Hash) ? o[:customer] : nil }).call(_)), 100) == 600; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (->(o) { o.is_a?(Hash) ? o[:gpa] : nil }).call((->(o) { o.is_a?(Hash) ? o[:student] : nil }).call(_)) >= 3 && (->(o) { o.is_a?(Hash) ? o[:enrolled] : nil }).call((->(o) { o.is_a?(Hash) ? o[:student] : nil }).call(_)); true) }.call(nil);

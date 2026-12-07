@@ -158,8 +158,8 @@ describe('Ruby Compiler - Variables', () => {
   });
 
   it('should compile member access on _', () => {
-    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'price')), wrapRuby('_[:price]'));
-    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'user_name')), wrapRuby('_[:user_name]'));
+    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'price')), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_)'));
+    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'user_name')), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:user_name] : nil }).call(_)'));
   });
 });
 
@@ -201,32 +201,32 @@ describe('Ruby Compiler - Arithmetic Operators', () => {
 describe('Ruby Compiler - Comparison Operators', () => {
   it('should compile less than', () => {
     const ast = binary('<', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:x] < 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) < 10'));
   });
 
   it('should compile greater than', () => {
     const ast = binary('>', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:x] > 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) > 10'));
   });
 
   it('should compile less than or equal', () => {
     const ast = binary('<=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:x] <= 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) <= 10'));
   });
 
   it('should compile greater than or equal', () => {
     const ast = binary('>=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:x] >= 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) >= 10'));
   });
 
   it('should compile equality', () => {
     const ast = binary('==', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:x] == 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) == 10'));
   });
 
   it('should compile inequality', () => {
     const ast = binary('!=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:x] != 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) != 10'));
   });
 });
 
@@ -243,7 +243,7 @@ describe('Ruby Compiler - Logical Operators', () => {
 
   it('should compile NOT', () => {
     const ast = unary('!', memberAccess(variable('_'), 'active'));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('!_[:active]'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('!(->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_)'));
   });
 });
 
@@ -260,7 +260,7 @@ describe('Ruby Compiler - Unary Operators', () => {
 
   it('should compile negated variable', () => {
     const ast = unary('-', memberAccess(variable('_'), 'x'));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('-_[:x]'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('-(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_)'));
   });
 });
 
@@ -301,7 +301,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('+', memberAccess(variable('_'), 'a'), memberAccess(variable('_'), 'b')),
       memberAccess(variable('_'), 'c')
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby(`${K_ADD}${MUL}k_mul(k_add(_[:a], _[:b]), _[:c])`));
+    assert.strictEqual(compileToRuby(ast), wrapRuby(`${K_ADD}${MUL}k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:a] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:b] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:c] : nil }).call(_))`));
   });
 
   it('should compile _.price * _.quantity - _.discount', () => {
@@ -314,7 +314,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     // Ruby's `-` would give a Rational number of days rather than a duration.
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby(`${MUL}${K_SUB}k_sub(k_mul(_[:price], _[:quantity]), _[:discount])`)
+      wrapRuby(`${MUL}${K_SUB}k_sub(k_mul((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_))`)
     );
   });
 
@@ -324,7 +324,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('>', memberAccess(variable('_'), 'x'), literal(0)),
       binary('<', memberAccess(variable('_'), 'x'), literal(100))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:x] > 0 && _[:x] < 100'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) > 0 && (->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) < 100'));
   });
 
   it('should compile (_.x + 5) * (_.y - 3) / 2', () => {
@@ -339,7 +339,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby(`${K_ADD}${K_DIV}${MUL}${K_SUB}k_div(k_mul(k_add(_[:x], 5), k_sub(_[:y], 3)), 2)`)
+      wrapRuby(`${K_ADD}${K_DIV}${MUL}${K_SUB}k_div(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 5), k_sub((->(o) { o.is_a?(Hash) ? o[:y] : nil }).call(_), 3)), 2)`)
     );
   });
 
@@ -353,7 +353,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       ),
       binary('==', memberAccess(variable('_'), 'vip'), literal(true))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('_[:price] > 100 && _[:discount] >= 10 || _[:vip] == true'));
+    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_) > 100 && (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_) >= 10 || (->(o) { o.is_a?(Hash) ? o[:vip] : nil }).call(_) == true'));
   });
 
   it('should compile mixed arithmetic and boolean', () => {
@@ -362,7 +362,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('*', memberAccess(variable('_'), 'total'), literal(1.1)),
       literal(1000)
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby(`${MUL}k_mul(_[:total], 1.1) > 1000`));
+    assert.strictEqual(compileToRuby(ast), wrapRuby(`${MUL}k_mul((->(o) { o.is_a?(Hash) ? o[:total] : nil }).call(_), 1.1) > 1000`));
   });
 });
 
@@ -387,7 +387,7 @@ describe('Ruby Compiler - Edge Cases', () => {
 
   it('should handle unary with binary', () => {
     const ast = binary('+', unary('-', memberAccess(variable('_'), 'x')), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby(`${K_ADD}k_add(-_[:x], 10)`));
+    assert.strictEqual(compileToRuby(ast), wrapRuby(`${K_ADD}k_add(-(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)`));
   });
 });
 

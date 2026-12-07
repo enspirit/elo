@@ -5,4 +5,4 @@
 ->(_) { (raise "Assertion failed" unless ->() { v = "hello".index("x"); return v unless v.nil?; v = "hello".index("z"); return v unless v.nil?; -1 }.call == -1; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ->() { v = "hello".index("x"); return v unless v.nil?; v = "hello".index("l"); return v unless v.nil?; -1 }.call == 2; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_x = 42; ->() { v = v_x; return v unless v.nil?; 0 }.call) == 42; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_tuple = {x: "12"}; (->(s) { Integer(s, 10) rescue raise ".: expected Int, got #{s.inspect}" }).call(->() { v = v_tuple[:x]; return v unless v.nil?; 0 }.call)) == 12; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_tuple = {x: "12"}; (->(s) { Integer(s, 10) rescue raise ".: expected Int, got #{s.inspect}" }).call(->() { v = (->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(v_tuple); return v unless v.nil?; 0 }.call)) == 12; true) }.call(nil);

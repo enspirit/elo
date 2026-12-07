@@ -891,6 +891,7 @@ export const PY_HELPER_DEPS: Record<string, string[]> = {
   kToString: ['kString'],
   kDeepMerge: [],
   kPatch: [],
+  kMember: [],
   kTypeOf: [],
   kAssert: [],
   kFail: [],
@@ -1157,6 +1158,9 @@ def _elo_end_of_year(dt):
     return arr[0] if len(arr) > 0 else None`,
   kLast: `def kLast(arr):
     return arr[-1] if len(arr) > 0 else None`,
+  // Only a dict has fields; anything else reads as None, as on JavaScript.
+  kMember: `def kMember(o, k):
+    return o.get(k) if isinstance(o, dict) else None`,
   kAt: `def kAt(arr, idx):
     if idx < 0 or idx >= len(arr): return None
     return arr[idx]`,

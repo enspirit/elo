@@ -150,7 +150,7 @@ describe('Compiling with the checker\'s types', () => {
   describe('what the annotation reaches', () => {
     it('types a field of a declared schema', () => {
       const code = optimized("let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b", 'ruby');
-      assert.match(code, /v_k\[:a\] - v_k\[:b\]/);
+      assert.match(code, /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
     });
 
     it('types a lambda parameter from the element type of a declared list', () => {

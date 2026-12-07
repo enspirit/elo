@@ -51,7 +51,7 @@ ALLOWED_NAMES = {
     # Prelude helpers
     'kAdd', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge',
     'kDiv', 'kEq', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
-    'kIntersection', 'kLast', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate',
+    'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
     'kSplit', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
     # Schema-parser helpers
@@ -245,6 +245,7 @@ SELF_TEST = [
     ('reject', 'import os', 'an emission that is not an expression'),
     ('reject', '(lambda a, i: a[i])(xs, k)', 'an unguarded subscript: the Python at() regression'),
     ('accept', 'kAt([1, 2, 3], 0)', 'the guarded at()'),
+    ('accept', 'kMember({"h": 1}, "h")', 'the guarded field read; a non-dict reads as None'),
     ('accept', '(lambda a, i: a[i] if isinstance(a, list) and isinstance(i, int) '
                'and 0 <= i < len(a) else None)([1], 0)',
      "Python's inlined at() guard, which states why its subscript is safe"),

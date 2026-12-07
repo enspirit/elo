@@ -20,4 +20,4 @@
 (lambda _: kAssert((_p_v_String := pInt, v_String := lambda v: pUnwrap(_p_v_String(v, '')), v_String("7"))[-1] == 7))(None)
 (lambda _: kAssert(kStrMul("ab", 2) == "abab"))(None)
 (lambda _: kAssert((_p_v_Hash := pInt, v_Hash := lambda v: pUnwrap(_p_v_Hash(v, '')), v_Hash("1"))[-1] == 1))(None)
-(lambda _: kAssert({"a": 1}.get("a") == 1))(None)
+(lambda _: kAssert(kMember({"a": 1}, "a") == 1))(None)

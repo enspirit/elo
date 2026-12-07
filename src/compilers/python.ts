@@ -152,8 +152,12 @@ const pyEmitter: Emitter = {
 
   variable: (name) => bindingName(name, 'variable name'),
 
-  memberAccess: (object, property) =>
-    `${object}.get(${JSON.stringify(assertSafeIdentifier(property, 'member_access property'))})`,
+  // Only a dict has fields. A helper, so that the non-dict guard is written once
+  // and the emitted expression stays inside the gated grammar.
+  memberAccess: (object, property, ir, ctx) => {
+    ctx.requireHelper('kMember');
+    return `kMember(${object}, ${JSON.stringify(assertSafeIdentifier(property, 'member_access property'))})`;
+  },
 
   letExpr: (bindings, body) => {
     const assignments = bindings
