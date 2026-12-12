@@ -419,6 +419,25 @@ export function createSQLBinding(): StdLib<string> {
     return sqlBinaryOp('||')(args, ctx);
   });
 
+  // PostgreSQL types an integer literal that fits in 32 bits as `integer`,
+  // and integer arithmetic raises "integer out of range" past 2^31 - 1, where
+  // the other three targets keep going: Ruby and Python have arbitrary
+  // precision, JavaScript is exact up to 2^53. Widening the left operand to
+  // `bigint` (with CAST, which needs no parentheses whatever the operand is) makes the whole operation 64-bit, which covers every integer the
+  // JavaScript target can represent exactly. Statically-integer case only,
+  // for the same reason as `div` below.
+  const WIDENED = new Set(['add', 'sub', 'mul']);
+  for (const [name, op] of [['add', '+'], ['sub', '-'], ['mul', '*']] as const) {
+    sqlLib.register(name, [Types.int, Types.int], (args, ctx) => {
+      const right = ctx.emitWithParens(args[1], op, 'right');
+      // An integer `+ - *` on the left is bigint already: no second cast.
+      const l = args[0];
+      if (l.type === 'call' && WIDENED.has(l.fn) && l.argTypes.every(t => t.kind === 'int')) {
+        return `${ctx.emitWithParens(l, op, 'left')} ${op} ${right}`;
+      }
+      return `CAST(${ctx.emit(l)} AS bigint) ${op} ${right}`;
+    });
+  }
   // SQL uses native operators for all types - type generalization handles all combinations
   sqlLib.register('add', [Types.any, Types.any], sqlBinaryOp('+'));
   sqlLib.register('sub', [Types.any, Types.any], sqlBinaryOp('-'));
@@ -450,7 +469,13 @@ export function createSQLBinding(): StdLib<string> {
     const right = ctx.emitWithParens(args[1], '%', 'right');
     return `((${left} % ${right}) + ${right}) % ${right}`;
   });
-  sqlLib.register('pow', [Types.any, Types.any], fnCall('POWER'));
+  // A decimal literal such as `0.5` is `numeric` in PostgreSQL, and
+  // POWER(numeric, numeric) rounds to numeric precision: POWER(2, 0.5) is
+  // 1.4142135623730950 there, where the other targets give the IEEE double
+  // 1.4142135623730951. Casting the base makes PostgreSQL pick
+  // POWER(double precision, double precision), the same operation as theirs.
+  sqlLib.register('pow', [Types.any, Types.any], (args, ctx) =>
+    `POWER(CAST(${ctx.emit(args[0])} AS double precision), ${ctx.emit(args[1])})`);
 
   // Temporal arithmetic
   // Special case: today() + duration('P1D') -> CURRENT_DATE + INTERVAL '1 day' (for TOMORROW)

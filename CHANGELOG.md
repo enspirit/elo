@@ -2,6 +2,30 @@
 
 All notable changes to Elo are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **SQL integer arithmetic past 2^31.** PostgreSQL types an integer literal
+  that fits in 32 bits as `integer` and raises "integer out of range" when a
+  sum, difference or product leaves that range, where JavaScript is exact up
+  to 2^53 and Ruby and Python have arbitrary precision. `+`, `-` and `*` on two
+  Ints now widen the left operand to `bigint`.
+- **SQL `^` with a decimal base.** A decimal literal is `numeric` in
+  PostgreSQL, so `2 ^ 0.5` ran POWER(numeric, numeric) and answered
+  1.4142135623730950 where the other targets answer the double
+  1.4142135623730951. The base is now cast to `double precision`.
+
+New fixtures `numeric-portability` and `numeric-portability-dynamic` pin
+floored modulo near 2^53, integer products past 2^31 and fractional powers on
+every target.
+
+### Before you upgrade
+
+The emitted SQL changes shape: `a + b` on Ints is `CAST(a AS bigint) + b`, and
+`a ^ b` is `POWER(CAST(a AS double precision), b)`. An Int sum, difference or
+product is now `bigint` in the result set rather than `integer`.
+
 ## [1.2.5] - 2026-12-04
 
 Security fixes for the advisories triaged after 1.2.4. Each got a red-first
