@@ -63,7 +63,7 @@ describe('CLI - Basic compilation', () => {
   it('should compile expression to SQL', () => {
     const result = eloc('-e "2 + 3" -t sql');
     // SQL is not wrapped
-    assert.strictEqual(result, '2 + 3');
+    assert.strictEqual(result, 'CAST(2 AS bigint) + 3');
   });
 
   it('should handle complex expressions', () => {
@@ -87,7 +87,7 @@ describe('CLI - Basic compilation', () => {
 
   it('should handle power operator in SQL', () => {
     const result = eloc('-e "2 ^ 3" -t sql');
-    assert.strictEqual(result, 'POWER(2, 3)');
+    assert.strictEqual(result, 'POWER(CAST(2 AS double precision), 3)');
   });
 });
 

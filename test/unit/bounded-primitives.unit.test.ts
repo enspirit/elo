@@ -87,7 +87,8 @@ const SQL_NO_OBJECT_MODEL: Expectation = {
 
 const SQL_DOUBLE: Expectation = {
   native:
-    'PostgreSQL POWER answers a double precision, never an exact bignum, so the '
+    'The SQL binding casts the base to double precision, so PostgreSQL picks '
+    + 'POWER(double precision, double precision), never the exact numeric one, and the '
     + 'result is one machine number. This is why the exponentiation cap that '
     + 'JavaScript, Ruby and Python need does not apply here.',
 };
@@ -106,6 +107,13 @@ const SQL_ROUND_NUMERIC: Expectation = {
   native:
     'PostgreSQL ROUND(numeric) takes no places argument, so it computes no power. '
     + 'The result is one numeric value of the operand\'s size.',
+};
+
+const SQL_BIGINT: Expectation = {
+  native:
+    'Both operands are integers and the left one is cast to bigint, so the product '
+    + 'is one 64-bit machine number: PostgreSQL raises "bigint out of range" rather '
+    + 'than growing it.',
 };
 
 const SQL_TYPED_OPERANDS: Expectation = {
@@ -232,6 +240,7 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'at:array,int': SQL_NO_OBJECT_MODEL,
     'mod:any,any': SQL_TYPED_OPERANDS,
     'mul:any,any': SQL_TYPED_OPERANDS,
+    'mul:int,int': SQL_BIGINT,
     'mul:int,string': { helper: 'elo_repeat' },
     'mul:string,int': { helper: 'elo_repeat' },
     'padEnd:string,int,string': { helper: 'elo_rpad' },

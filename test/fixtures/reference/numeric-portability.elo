@@ -1,0 +1,28 @@
+# Integer arithmetic that must agree on every target up to 2^53.
+#
+# Seeded procedural generation (noise, hashes, placement) is written in Elo so
+# that the same seed gives the same world in a browser, on a server and in a
+# database. It multiplies and reduces integers close to 2^53, where a JavaScript
+# number is still exact but one more bit is not. These pin the boundary: every
+# value is checked against Python's exact integers.
+#
+# Typed operands here (a bare operator, every target, SQL included); the same
+# cases through lambdas, whose types are known only at runtime, are in
+# numeric-portability-dynamic.elo.
+
+# Floored `%` on large negative dividends
+assert(-987654321 % 2147483647 == 1159829326)
+assert(-9007199254740991 % 2147483647 == 2143289344)
+assert(9007199254740991 % 46341 == 7438)
+
+# `%` on products just below 2^53 stays exact
+assert((2147483646 * 40503) % 2147483647 == 2147443144)
+assert((46339 * 46340 + 2147483646) % 2147483647 == 2147349259)
+
+# `floor` of a real quotient near 2^53
+assert(floor(9007199254740991 / 2147483647) == 4194304)
+assert(floor(-0.5) == -1)
+
+# `^ 0.5` is the power function: its result, to the last bit, on every target
+assert(2 ^ 0.5 == 1.4142135623730951)
+assert(12345.678 ^ 0.5 == 111.11110655555547)

@@ -1,0 +1,20 @@
+# numeric-portability.elo, with operands whose types are known only at runtime
+# (lambda parameters), so the dynamic helpers (`kMod`, `k_mod`) are what runs.
+# SQL has no lambdas.
+
+# Floored `%` on large negative dividends
+assert((let f = fn( a, b ~> a % b ) in f(-987654321, 2147483647)) == 1159829326)
+assert((let f = fn( a, b ~> a % b ) in f(-9007199254740991, 2147483647)) == 2143289344)
+assert((let f = fn( a, b ~> a % b ) in f(9007199254740991, 46341)) == 7438)
+
+# `%` on products just below 2^53 stays exact
+assert((let f = fn( a, b ~> (a * b) % 2147483647 ) in f(2147483646, 40503)) == 2147443144)
+assert((let f = fn( a ~> (46339 * 46340 + a) % 2147483647 ) in f(2147483646)) == 2147349259)
+
+# `floor` of a real quotient near 2^53
+assert((let f = fn( a, b ~> floor(a / b) ) in f(9007199254740991, 2147483647)) == 4194304)
+assert((let f = fn( x ~> floor(x) ) in f(-0.5)) == -1)
+
+# `^ 0.5` is the power function: its result, to the last bit, on every target
+assert((let f = fn( x ~> x ^ 0.5 ) in f(2)) == 1.4142135623730951)
+assert((let f = fn( x ~> x ^ 0.5 ) in f(12345.678)) == 111.11110655555547)

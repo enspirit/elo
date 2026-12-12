@@ -50,17 +50,17 @@ describe('SQL Compiler - Variables', () => {
 describe('SQL Compiler - Arithmetic Operators', () => {
   it('should compile addition', () => {
     const ast = binary('+', literal(1), literal(2));
-    assert.strictEqual(compileToSQL(ast), '1 + 2');
+    assert.strictEqual(compileToSQL(ast), 'CAST(1 AS bigint) + 2');
   });
 
   it('should compile subtraction', () => {
     const ast = binary('-', literal(5), literal(3));
-    assert.strictEqual(compileToSQL(ast), '5 - 3');
+    assert.strictEqual(compileToSQL(ast), 'CAST(5 AS bigint) - 3');
   });
 
   it('should compile multiplication', () => {
     const ast = binary('*', literal(4), literal(3));
-    assert.strictEqual(compileToSQL(ast), '4 * 3');
+    assert.strictEqual(compileToSQL(ast), 'CAST(4 AS bigint) * 3');
   });
 
   it('should compile division as real division', () => {
@@ -85,12 +85,12 @@ describe('SQL Compiler - Arithmetic Operators', () => {
 
   it('should compile power to POWER()', () => {
     const ast = binary('^', literal(2), literal(3));
-    assert.strictEqual(compileToSQL(ast), 'POWER(2, 3)');
+    assert.strictEqual(compileToSQL(ast), 'POWER(CAST(2 AS double precision), 3)');
   });
 
   it('should compile power with variables', () => {
     const ast = binary('^', variable('x'), variable('y'));
-    assert.strictEqual(compileToSQL(ast), 'POWER(x, y)');
+    assert.strictEqual(compileToSQL(ast), 'POWER(CAST(x AS double precision), y)');
   });
 
   it('should compile power with expressions', () => {
@@ -99,7 +99,7 @@ describe('SQL Compiler - Arithmetic Operators', () => {
       binary('+', literal(1), literal(2)),
       literal(3)
     );
-    assert.strictEqual(compileToSQL(ast), 'POWER(1 + 2, 3)');
+    assert.strictEqual(compileToSQL(ast), 'POWER(CAST(CAST(1 AS bigint) + 2 AS double precision), 3)');
   });
 });
 
@@ -187,17 +187,17 @@ describe('SQL Compiler - Unary Operators', () => {
 describe('SQL Compiler - Operator Precedence', () => {
   it('should handle multiplication before addition', () => {
     const ast = binary('+', literal(2), binary('*', literal(3), literal(4)));
-    assert.strictEqual(compileToSQL(ast), '2 + 3 * 4');
+    assert.strictEqual(compileToSQL(ast), 'CAST(2 AS bigint) + CAST(3 AS bigint) * 4');
   });
 
   it('should add parentheses when needed', () => {
     const ast = binary('*', binary('+', literal(2), literal(3)), literal(4));
-    assert.strictEqual(compileToSQL(ast), '(2 + 3) * 4');
+    assert.strictEqual(compileToSQL(ast), '(CAST(2 AS bigint) + 3) * 4');
   });
 
   it('should handle power with addition', () => {
     const ast = binary('+', binary('^', literal(2), literal(3)), literal(1));
-    assert.strictEqual(compileToSQL(ast), 'POWER(2, 3) + 1');
+    assert.strictEqual(compileToSQL(ast), 'POWER(CAST(2 AS double precision), 3) + 1');
   });
 });
 
@@ -310,7 +310,7 @@ describe('SQL Compiler - Edge Cases', () => {
       literal(2),
       binary('^', literal(3), literal(2))
     );
-    assert.strictEqual(compileToSQL(ast), 'POWER(2, POWER(3, 2))');
+    assert.strictEqual(compileToSQL(ast), 'POWER(CAST(2 AS double precision), POWER(CAST(3 AS double precision), 2))');
   });
 
   it('should handle multiple NOT operators', () => {
@@ -339,7 +339,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT v_x + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)');
   });
 
   it('should compile nested let expressions', () => {
@@ -349,7 +349,7 @@ describe('SQL Compiler - Let Expressions', () => {
     );
     assert.strictEqual(
       compileToSQL(ast),
-      '(SELECT (SELECT v_x + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)'
+      '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)'
     );
   });
 
@@ -358,7 +358,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: binary('+', literal(1), literal(2)) }],
       binary('*', variable('x'), literal(3))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT v_x * 3 FROM (SELECT 1 + 2 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT CAST(v_x AS bigint) * 3 FROM (SELECT CAST(1 AS bigint) + 2 AS v_x) AS _let)');
   });
 });
 
