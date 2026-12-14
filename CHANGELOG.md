@@ -2,6 +2,18 @@
 
 All notable changes to Elo are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- **JavaScript `%` on Floats with a tiny remainder.** `kMod` floored with
+  `((l % r) + r) % r`, which rounds twice: `-1e-20 % -1` was -0 and
+  `-1e-20 % 1` was 0, where Ruby and Python answer -1e-20 and 1.0. It now
+  floors the way they do (add the divisor once when the signs differ), with one
+  division instead of two. On 100,000 random pairs the old helper disagreed
+  with Python's `%` on 17,928 and the new one on none. New fixture
+  `modulo-float`.
+
 ## [1.2.5] - 2026-12-04
 
 Security fixes for the advisories triaged after 1.2.4. Each got a red-first
