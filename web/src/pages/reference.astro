@@ -213,6 +213,15 @@ import Footer from '../components/Footer.astro';
         <code>[0, n)</code> for a positive <code>n</code>, which is what a
         cycle like <code>day % 7</code> is written for. JavaScript and
         PostgreSQL take the sign of the dividend natively, so Elo corrects them.</p>
+        <p class="note"><strong>Integers do not overflow at 2<sup>31</sup>.</strong>
+        <code>2147483646 * 40503</code> is <code>86979530113938</code> on every
+        target. Ruby and Python integers have no size limit and JavaScript is
+        exact up to 2<sup>53</sup>, but PostgreSQL types a small literal as a
+        32-bit <code>integer</code> and refuses a result past 2<sup>31</sup>, so
+        Elo computes <code>+</code>, <code>-</code> and <code>*</code> on two Ints
+        in <code>bigint</code> there. Likewise,
+        <code>^</code> runs on <code>double precision</code> in PostgreSQL:
+        <code>2 ^ 0.5</code> is <code>1.4142135623730951</code> everywhere.</p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Date Arithmetic</div>
           <pre class="language-elo">TODAY + P7D</pre>
@@ -1187,7 +1196,7 @@ const ast = parse('2 + 3 * 4');
 compileToJavaScript(ast); // => "2 + 3 * 4"
 compileToRuby(ast);       // => "2 + 3 * 4"
 compileToPython(ast);     // => "2 + 3 * 4"
-compileToSQL(ast);        // => "2 + 3 * 4"</pre>
+compileToSQL(ast);        // => "CAST(2 AS bigint) + CAST(3 AS bigint) * 4"</pre>
       </section>
 
       <section class="doc-section" id="command-line">
