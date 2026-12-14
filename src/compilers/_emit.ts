@@ -89,6 +89,12 @@ export interface Emitter {
   needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean;
 
   boolLiteral(value: boolean): string;
+  /**
+   * A Float literal, given as the digits every target spells the same way.
+   * Absent where those digits already denote an IEEE double. SQL has it:
+   * PostgreSQL reads `0.1` as an exact `numeric`, not a double.
+   */
+  floatLiteral?(digits: string): string;
   nullLiteral: string;
   stringLiteral(value: string): string;
   dateLiteral(value: string): string;
@@ -189,8 +195,10 @@ function emitNode(
     case 'int_literal':
       return assertNumericLiteral(ir.value).toString();
 
-    case 'float_literal':
-      return formatFloatLiteral(ir.value);
+    case 'float_literal': {
+      const digits = formatFloatLiteral(ir.value);
+      return emitter.floatLiteral ? emitter.floatLiteral(digits) : digits;
+    }
 
     case 'bool_literal':
       return emitter.boolLiteral(ir.value);

@@ -21,8 +21,8 @@ CASE WHEN (((CAST(46339 AS bigint) * 46340 + 2147483646) % 2147483647) + 2147483
 
 
 CASE WHEN FLOOR(9007199254740991::double precision / 2147483647) = 4194304 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN FLOOR(-0.5) = -1 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN FLOOR(-0.5::double precision) = -1 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
-CASE WHEN POWER(CAST(2 AS double precision), 0.5) = 1.4142135623730951 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN POWER(CAST(12345.678 AS double precision), 0.5) = 111.11110655555547 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN POWER(CAST(2 AS double precision), 0.5::double precision) = 1.4142135623730951::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN POWER(CAST(12345.678::double precision AS double precision), 0.5::double precision) = 111.11110655555547::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
