@@ -166,7 +166,13 @@ export const JS_HELPERS: Record<string, string> = {
   // native overload — in Ruby and Python `str % x` is sprintf — so the dynamic
   // path, where operands are not statically typed, must reject a non-number
   // rather than diverge (JS returned NaN) or format.
-  kMod: `function kMod(l, r) { if (typeof l !== 'number' || typeof r !== 'number') throw new Error("Modulo requires numeric operands"); return ((l % r) + r) % r; }`,
+  //
+  // The flooring is Ruby's and Python's own: take the truncated remainder and,
+  // when its sign differs from the divisor's, add the divisor once. Adding the
+  // divisor and taking `% r` again rounds twice, which loses a remainder that is
+  // tiny next to the divisor (`-1e-20 % -1` came out -0). A zero remainder takes
+  // the divisor's sign, as Python's does. One division instead of two.
+  kMod: `function kMod(l, r) { if (typeof l !== 'number' || typeof r !== 'number') throw new Error("Modulo requires numeric operands"); const m = l % r; if (m === 0) return r < 0 ? -0 : 0; return (m < 0) !== (r < 0) ? m + r : m; }`,
   // An integer power builds an exact bignum on Ruby and Python, so a one-token
   // literal (2 ^ 1e9) allocates gigabytes there; JavaScript's float Math.pow
   // does not, but must refuse the same expression so the targets agree. The
