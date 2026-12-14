@@ -1,0 +1,27 @@
+# Floored `%` on Floats whose truncated remainder is tiny next to the divisor.
+#
+# Ruby and Python compute it the same way: take the truncated remainder, and if
+# its sign differs from the divisor's, add the divisor once. The answer is the
+# exact floored remainder rounded once, so `-1e-20 % 1` is 1.0 (1 - 1e-20 rounds
+# to 1) and `-1e-20 % -1` is -1e-20, unchanged. A formula that adds the
+# divisor and takes the remainder again, `((l % r) + r) % r`, rounds twice and
+# loses the value: 0, or a signed zero, on every line below.
+#
+# No SQL file: a decimal literal is `numeric` in PostgreSQL, exact rather than
+# a double, so it does not round the way the other three do.
+
+assert(-0.00000000000000000001 % -1 == -0.00000000000000000001)
+assert(0.00000000000000000001 % -1 == -1.0)
+assert(-0.00000000000000000001 % 1 == 1.0)
+assert(-0.00000000000000001 % 3 == 3.0)
+assert(-0.1 % 3 == 2.9)
+assert(5.5 % -2 == -0.5)
+assert(7.5 % 2 == 1.5)
+
+# The same, with the operand types known only at runtime.
+assert((let f = fn( a, b ~> a % b ) in f(-0.00000000000000000001, -1)) == -0.00000000000000000001)
+assert((let f = fn( a, b ~> a % b ) in f(0.00000000000000000001, -1)) == -1.0)
+assert((let f = fn( a, b ~> a % b ) in f(-0.00000000000000000001, 1)) == 1.0)
+assert((let f = fn( a, b ~> a % b ) in f(-0.00000000000000001, 3)) == 3.0)
+assert((let f = fn( a, b ~> a % b ) in f(-7, 3)) == 2)
+assert((let f = fn( a, b ~> a % b ) in f(7, -3)) == -2)

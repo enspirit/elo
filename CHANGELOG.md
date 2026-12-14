@@ -15,6 +15,13 @@ All notable changes to Elo are documented in this file.
   PostgreSQL, so `2 ^ 0.5` ran POWER(numeric, numeric) and answered
   1.4142135623730950 where the other targets answer the double
   1.4142135623730951. The base is now cast to `double precision`.
+- **JavaScript `%` on Floats with a tiny remainder.** `kMod` floored with
+  `((l % r) + r) % r`, which rounds twice: `-1e-20 % -1` was -0 and
+  `-1e-20 % 1` was 0, where Ruby and Python answer -1e-20 and 1.0. It now
+  floors the way they do (add the divisor once when the signs differ), with one
+  division instead of two. On 100,000 random pairs the old helper disagreed
+  with Python's `%` on 17,928 and the new one on none. New fixture
+  `modulo-float`.
 
 New fixtures `numeric-portability` and `numeric-portability-dynamic` pin
 floored modulo near 2^53, integer products past 2^31 and fractional powers on
