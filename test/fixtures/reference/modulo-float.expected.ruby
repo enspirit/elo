@@ -10,6 +10,10 @@
 
 
 
+
+
+
+
 ->(_) { (raise "Assertion failed" unless -1e-20 % -1 == -1e-20; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 1e-20 % -1 == -1.0; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless -1e-20 % 1 == 1.0; true) }.call(nil);
