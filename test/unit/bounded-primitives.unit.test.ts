@@ -231,6 +231,9 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
   sql: {
     'at:array,int': SQL_NO_OBJECT_MODEL,
     'mod:any,any': SQL_TYPED_OPERANDS,
+    'mod:float,float': { helper: 'elo_mod' },
+    'mod:float,int': { helper: 'elo_mod' },
+    'mod:int,float': { helper: 'elo_mod' },
     'mul:any,any': SQL_TYPED_OPERANDS,
     'mul:int,string': { helper: 'elo_repeat' },
     'mul:string,int': { helper: 'elo_repeat' },

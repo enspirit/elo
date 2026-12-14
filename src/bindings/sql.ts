@@ -445,6 +445,17 @@ export function createSQLBinding(): StdLib<string> {
   // -1 there where Elo says 2, and it has no floored modulo to call. A pure
   // expression has nowhere to define a helper either, so the correction is
   // inline — which does evaluate the divisor twice.
+  //
+  // With a Float operand there is no `%` to correct: PostgreSQL has none for
+  // double precision. elo_mod (prelude) computes Python's floored remainder
+  // exactly. An operand of unknown type keeps the inline form below, which is
+  // right for integers; a Float reaches elo_mod when its type is known.
+  for (const [leftType, rightType] of [
+    [Types.float, Types.float], [Types.float, Types.int], [Types.int, Types.float],
+  ]) {
+    sqlLib.register('mod', [leftType, rightType], (args, ctx) =>
+      `elo_mod(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
+  }
   sqlLib.register('mod', [Types.any, Types.any], (args, ctx) => {
     const left = ctx.emitWithParens(args[0], '%', 'left');
     const right = ctx.emitWithParens(args[1], '%', 'right');

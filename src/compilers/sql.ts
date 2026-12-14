@@ -211,6 +211,12 @@ const sqlEmitter: Emitter = {
   needsParens,
 
   boolLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
+  // An Elo Float is an IEEE double on every target, and a Float column is
+  // already `double precision` here (PG_TYPE). PostgreSQL reads the bare
+  // digits `0.1` as an exact `numeric`, which made `0.1 + 0.2 == 0.3` true in
+  // SQL and false everywhere else; the cast makes the literal what it is in
+  // the other three.
+  floatLiteral: (digits) => `${digits}::double precision`,
   nullLiteral: 'NULL',
 
   // Single quotes, with a quote escaped by doubling. E'...' only when the

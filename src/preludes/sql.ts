@@ -328,6 +328,61 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- Floored modulo on doubles. PostgreSQL has no "%" for double precision, and
+-- "l - r * FLOOR(l / r)" rounds the quotient, so it is not the answer the
+-- other targets give. This is Python's: the exact remainder (C's fmod), then
+-- the divisor added once when the signs differ.
+--
+-- The exact remainder is long division in binary. "t" starts at the largest
+-- |r| * 2^k not above |l| and halves back down to |r|; each "x - t" runs with
+-- t/2 <= x < 2t, where a double subtraction is exact (Sterbenz). Doubling and
+-- halving are exact too. So the loop is bounded by the exponent range: at most
+-- about 2,100 passes, whatever the operands.
+CREATE OR REPLACE FUNCTION elo_mod(l DOUBLE PRECISION, r DOUBLE PRECISION) RETURNS DOUBLE PRECISION AS $$
+DECLARE
+  x DOUBLE PRECISION;
+  y DOUBLE PRECISION;
+  t DOUBLE PRECISION;
+  m DOUBLE PRECISION;
+BEGIN
+  IF r = 0 THEN
+    RAISE EXCEPTION 'division by zero' USING ERRCODE = 'division_by_zero';
+  END IF;
+  IF l = 'NaN'::DOUBLE PRECISION OR r = 'NaN'::DOUBLE PRECISION
+     OR l IN ('Infinity'::DOUBLE PRECISION, '-Infinity'::DOUBLE PRECISION) THEN
+    RETURN 'NaN'::DOUBLE PRECISION;
+  END IF;
+  IF r IN ('Infinity'::DOUBLE PRECISION, '-Infinity'::DOUBLE PRECISION) THEN
+    m := l;
+  ELSE
+    x := abs(l);
+    y := abs(r);
+    -- "t <= x - t" rather than "t * 2 <= x" or "t <= x / 2", and the halving
+    -- stops at y rather than below it: PostgreSQL raises on a double that
+    -- overflows or underflows, where the other targets give Infinity or 0.
+    t := y;
+    WHILE t <= x - t LOOP
+      t := t * 2;
+    END LOOP;
+    LOOP
+      IF x >= t THEN
+        x := x - t;
+      END IF;
+      EXIT WHEN t <= y;
+      t := t / 2;
+    END LOOP;
+    m := CASE WHEN l < 0 THEN -x ELSE x END;
+  END IF;
+  IF m = 0 THEN
+    RETURN CASE WHEN r < 0 THEN '-0'::DOUBLE PRECISION ELSE 0 END;
+  END IF;
+  IF (m < 0) <> (r < 0) THEN
+    RETURN m + r;
+  END IF;
+  RETURN m;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 CREATE OR REPLACE FUNCTION elo_lpad(s TEXT, n INTEGER, pad TEXT) RETURNS TEXT AS $$
 BEGIN
   IF n > ${MAX_STRING_LENGTH} THEN

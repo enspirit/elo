@@ -14,6 +14,31 @@ All notable changes to Elo are documented in this file.
   with Python's `%` on 17,928 and the new one on none. New fixture
   `modulo-float`.
 
+### Changed
+
+- **A Float is a double in SQL too.** PostgreSQL read a decimal literal such
+  as `0.1` as an exact `numeric`, so `0.1 + 0.2 == 0.3` was true in SQL and
+  false on the other three targets, while a Float column was already
+  `double precision`. A Float literal is now emitted as
+  `0.1::double precision`.
+- **`%` with a Float operand in SQL** calls the new prelude helper `elo_mod`,
+  since PostgreSQL has no `%` on doubles. It computes Python's floored
+  remainder exactly; on 20,000 random pairs it agrees with Python on all of
+  them. An operand of unknown type keeps the inline form, which is right for
+  integers. New fixture `float-portability`.
+
+### Before you upgrade
+
+**If you run Elo on PostgreSQL, reinstall the SQL prelude** (`eloc
+--prelude-only -t sql | psql "$DATABASE_URL"`): Float `%` calls `elo_mod`,
+which an older prelude lacks.
+
+Decimal arithmetic in SQL now rounds as it does on the other targets: an
+expression comparing a computed decimal to an exact one, like
+`0.1 + 0.2 == 0.3`, changes from true to false. A list of numbers is
+`double precision[]` rather than `numeric[]`. The emitted SQL changes shape
+accordingly.
+
 ## [1.2.5] - 2026-12-04
 
 Security fixes for the advisories triaged after 1.2.4. Each got a red-first
