@@ -222,6 +222,15 @@ import Footer from '../components/Footer.astro';
         in <code>bigint</code> there. Likewise,
         <code>^</code> runs on <code>double precision</code> in PostgreSQL:
         <code>2 ^ 0.5</code> is <code>1.4142135623730951</code> everywhere.</p>
+        <p class="note"><strong>A Float is an IEEE double on every target</strong>,
+        PostgreSQL included, so <code>0.1 + 0.2</code> is
+        <code>0.30000000000000004</code> everywhere and
+        <code>0.1 + 0.2 == 0.3</code> is <code>false</code>. PostgreSQL would
+        read the digits <code>0.1</code> as an exact <code>numeric</code>, so a
+        Float literal is written <code>0.1::double precision</code> there, the
+        type a Float column already has. PostgreSQL has no <code>%</code> on
+        doubles; the SQL prelude's <code>elo_mod</code> computes the exact
+        floored remainder, the same as Python's.</p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Date Arithmetic</div>
           <pre class="language-elo">TODAY + P7D</pre>

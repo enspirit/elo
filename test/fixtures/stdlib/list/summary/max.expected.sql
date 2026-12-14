@@ -12,8 +12,8 @@ CASE WHEN GREATEST(3, 7) = 7 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_back
 CASE WHEN GREATEST(7, 3) = 7 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN GREATEST(-5, 2) = 2 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN GREATEST(4, 4) = 4 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN GREATEST(2.5, 1.5) = 2.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN GREATEST(1, 2.5) = 2.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN GREATEST(2.5::double precision, 1.5::double precision) = 2.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN GREATEST(1, 2.5::double precision) = 2.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 CASE WHEN GREATEST(LEAST(15, 10), 0) = 10 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN GREATEST(LEAST(-3, 10), 0) = 0 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

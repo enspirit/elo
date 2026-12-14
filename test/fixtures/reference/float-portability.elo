@@ -1,0 +1,27 @@
+# A Float is an IEEE double on every target, SQL included.
+#
+# JavaScript, Ruby and Python compute with doubles, so `0.1 + 0.2` is
+# 0.30000000000000004 there. PostgreSQL reads the digits `0.1` as an exact
+# `numeric`, which made the same expression exactly 0.3 in SQL, while a Float
+# column was already `double precision`. The literal is now a double too, and
+# `%` on doubles, which PostgreSQL does not have, is Python's: the exact
+# remainder, then the divisor added once when the signs differ.
+
+assert(0.1 + 0.2 != 0.3)
+assert(0.1 + 0.2 == 0.30000000000000004)
+assert(0.1 * 3 == 0.30000000000000004)
+assert(1.1 * 1.1 == 1.2100000000000002)
+assert(0.7 + 0.1 == 0.7999999999999999)
+assert(2.5 / 0.1 == 25)
+
+assert(0.30000000000000004 % 0.1 == 0.000000000000000027755575615628914)
+assert(1000000.1 % 0.7 == 0.40000000004015823)
+assert(-7.5 % 2 == 0.5)
+assert(7.5 % -2 == -0.5)
+assert(10.0 % 3 == 1.0)
+assert(-0.00000000000000000001 % 1 == 1.0)
+assert(-0.00000000000000000001 % -1 == -0.00000000000000000001)
+assert(7 % 2.5 == 2.0)
+assert(-7 % 2.5 == 0.5)
+assert(7 % -2.5 == -0.5)
+assert(-7 % 3 == 2)

@@ -7,7 +7,9 @@ import { parse } from '../../../src/parser';
 describe('SQL Compiler - Literals', () => {
   it('should compile numeric literals', () => {
     assert.strictEqual(compileToSQL(literal(42)), '42');
-    assert.strictEqual(compileToSQL(literal(3.14)), '3.14');
+    // A Float literal is a double, as on the other targets: the bare digits
+    // would be an exact numeric in PostgreSQL.
+    assert.strictEqual(compileToSQL(literal(3.14)), '3.14::double precision');
     assert.strictEqual(compileToSQL(literal(0)), '0');
   });
 
@@ -71,8 +73,9 @@ describe('SQL Compiler - Arithmetic Operators', () => {
   });
 
   it('leaves a division with a float operand alone', () => {
-    // PostgreSQL already divides as reals as soon as either operand is one.
-    assert.strictEqual(compileToSQL(binary('/', literal(10.0, true), literal(2))), '10.0 / 2');
+    // PostgreSQL already divides as reals as soon as either operand is one;
+    // the cast here is the Float literal's own, not the division's.
+    assert.strictEqual(compileToSQL(binary('/', literal(10.0, true), literal(2))), '10.0::double precision / 2');
   });
 
   it('should compile modulo as a floored modulo', () => {
@@ -261,7 +264,7 @@ describe('SQL Compiler - Complex Expressions', () => {
       binary('*', variable('total'), literal(1.1)),
       literal(1000)
     );
-    assert.strictEqual(compileToSQL(ast), 'total * 1.1 > 1000');
+    assert.strictEqual(compileToSQL(ast), 'total * 1.1::double precision > 1000');
   });
 });
 
@@ -386,10 +389,10 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
   });
 
   it('accepts the mixes PostgreSQL unifies exactly', () => {
-    // An Elo List of numbers is a numeric[], and Date next to Datetime is a
+    // An Elo List of numbers is a double precision[], and Date next to Datetime is a
     // timestamp[]. Refusing those would be stricter than PostgreSQL for no
     // reason.
-    assert.strictEqual(sql('[1, 1.5]'), 'ARRAY[1, 1.5]');
+    assert.strictEqual(sql('[1, 1.5]'), 'ARRAY[1, 1.5::double precision]');
     assert.strictEqual(sql('[D2024-01-01, D2024-01-01T10:00:00Z]'),
       "ARRAY[DATE '2024-01-01', TIMESTAMP '2024-01-01 10:00:00']");
   });

@@ -24,4 +24,4 @@ CASE WHEN -CASE WHEN FALSE THEN 3 ELSE 4 END = -4 THEN TRUE ELSE (SELECT pg_term
 CASE WHEN NOT CASE WHEN FALSE THEN TRUE ELSE FALSE END THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN CASE WHEN FALSE THEN 1 ELSE 2 END = 2 AND CASE WHEN TRUE THEN 1 ELSE 2 END = 1 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN CAST(CASE WHEN FALSE THEN 1 ELSE 2 END AS bigint) + CASE WHEN TRUE THEN 10 ELSE 20 END = 12 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (ROUND(((CASE WHEN FALSE THEN 1.26 ELSE 2.34 END) * POWER(10, 1))::numeric) / POWER(10, 1)) = 2.3 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (ROUND(((CASE WHEN FALSE THEN 1.26::double precision ELSE 2.34::double precision END) * POWER(10, 1))::numeric) / POWER(10, 1)) = 2.3::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
