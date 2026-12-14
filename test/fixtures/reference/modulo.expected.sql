@@ -28,9 +28,9 @@ CASE WHEN ((-7 % -3) + -3) % -3 = -1 THEN TRUE ELSE (SELECT pg_terminate_backend
 CASE WHEN ((-9 % -5) + -5) % -5 = -4 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
-CASE WHEN ((7.5 % 2) + 2) % 2 = 1.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN ((-7.5 % 2) + 2) % 2 = 0.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN ((7.5 % -2) + -2) % -2 = -0.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_mod(7.5::double precision, 2) = 1.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_mod(-7.5::double precision, 2) = 0.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_mod(7.5::double precision, -2) = -0.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
 CASE WHEN ((-1 % 7) + 7) % 7 = 6 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

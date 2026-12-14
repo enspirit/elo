@@ -13,14 +13,14 @@ CASE WHEN elo_int('01234567') = 1234567 THEN TRUE ELSE (SELECT pg_terminate_back
 
 TRUE /* assertFails not supported in SQL */
 TRUE /* assertFails not supported in SQL */
-CASE WHEN 3.14 = 3.14 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN elo_float('3.14') = 3.14 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN elo_float('-2.5') = -2.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN elo_float('123') = 123.0 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN elo_float('08.5') = 8.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN elo_float('1e3') = 1000.0 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN elo_float('.5') = 0.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN elo_float('1.') = 1.0 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN 3.14::double precision = 3.14::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_float('3.14') = 3.14::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_float('-2.5') = -2.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_float('123') = 123.0::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_float('08.5') = 8.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_float('1e3') = 1000.0::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_float('.5') = 0.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_float('1.') = 1.0::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 TRUE /* assertFails not supported in SQL */
 TRUE /* assertFails not supported in SQL */
 CASE WHEN TRUE = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
@@ -40,7 +40,7 @@ CASE WHEN elo_duration('PT2H30M') = INTERVAL 'PT2H30M' THEN TRUE ELSE (SELECT pg
 TRUE /* assertFails not supported in SQL */
 CASE WHEN 'hello' = 'hello' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN (123)::TEXT = '123' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (3.14)::TEXT = '3.14' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (3.14::double precision)::TEXT = '3.14' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN (TRUE)::TEXT = 'true' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN (FALSE)::TEXT = 'false' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN elo_string(ARRAY[1, 2, 3]) = '[1, 2, 3]' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

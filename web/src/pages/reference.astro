@@ -213,6 +213,15 @@ import Footer from '../components/Footer.astro';
         <code>[0, n)</code> for a positive <code>n</code>, which is what a
         cycle like <code>day % 7</code> is written for. JavaScript and
         PostgreSQL take the sign of the dividend natively, so Elo corrects them.</p>
+        <p class="note"><strong>A Float is an IEEE double on every target</strong>,
+        PostgreSQL included, so <code>0.1 + 0.2</code> is
+        <code>0.30000000000000004</code> everywhere and
+        <code>0.1 + 0.2 == 0.3</code> is <code>false</code>. PostgreSQL would
+        read the digits <code>0.1</code> as an exact <code>numeric</code>, so a
+        Float literal is written <code>0.1::double precision</code> there, the
+        type a Float column already has. PostgreSQL has no <code>%</code> on
+        doubles; the SQL prelude's <code>elo_mod</code> computes the exact
+        floored remainder, the same as Python's.</p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Date Arithmetic</div>
           <pre class="language-elo">TODAY + P7D</pre>

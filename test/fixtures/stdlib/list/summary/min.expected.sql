@@ -13,8 +13,8 @@ CASE WHEN LEAST(3, 7) = 3 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend
 CASE WHEN LEAST(7, 3) = 3 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN LEAST(-5, 2) = -5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN LEAST(4, 4) = 4 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN LEAST(2.5, 1.5) = 1.5 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN LEAST(1, 2.5) = 1 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN LEAST(2.5::double precision, 1.5::double precision) = 1.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN LEAST(1, 2.5::double precision) = 1 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
 
