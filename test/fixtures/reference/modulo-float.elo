@@ -5,10 +5,14 @@
 # exact floored remainder rounded once, so `-1e-20 % 1` is 1.0 (1 - 1e-20 rounds
 # to 1) and `-1e-20 % -1` is -1e-20, unchanged. A formula that adds the
 # divisor and takes the remainder again, `((l % r) + r) % r`, rounds twice and
-# loses the value: 0, or a signed zero, on every line below.
+# loses the value: 0, or a signed zero, on the four tiny-remainder cases below.
+# The others are ordinary cases, kept so the fix is seen not to move them.
 #
-# No SQL file: a decimal literal is `numeric` in PostgreSQL, exact rather than
-# a double, so it does not round the way the other three do.
+# No SQL file, because SQL does not agree yet and how it should is open. A
+# decimal literal is `numeric` in PostgreSQL, exact rather than a double: it
+# answers 0.99999999999999999999 where the other three round to 1.0. And a
+# `double precision` value, which is what an Elo Float is in a column, has no
+# `%` at all: `operator does not exist: double precision % integer`.
 
 assert(-0.00000000000000000001 % -1 == -0.00000000000000000001)
 assert(0.00000000000000000001 % -1 == -1.0)
