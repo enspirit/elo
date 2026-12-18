@@ -1,0 +1,9 @@
+# sqrt reached through the dynamic dispatch path, and refused on a negative
+# number on every target (JavaScript's Math.sqrt would answer NaN).
+assert((let f = fn( x ~> sqrt(x) ) in f(2)) == 1.4142135623730951)
+assert((let f = fn( x ~> sqrt(x) ) in f(0.25)) == 0.5)
+assert((let f = fn( x ~> x * PI ) in f(2)) == 6.283185307179586)
+assertFails(fn( ~> sqrt(-1) ))
+assertFails(fn( ~> sqrt(-0.5) ))
+assertFails(fn( ~> (let f = fn( x ~> sqrt(x) ) in f(-4)) ))
+assertFails(fn( ~> (let f = fn( x ~> sqrt(x) ) in f('4')) ))

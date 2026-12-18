@@ -1,0 +1,12 @@
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(4) == 2; true) }.call(nil);
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(0) == 0; true) }.call(nil);
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(2) == 1.4142135623730951; true) }.call(nil);
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(10) == 3.1622776601683795; true) }.call(nil);
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(9007199254740991) == 94906265.62425154; true) }.call(nil);
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(0.25) == 0.5; true) }.call(nil);
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(123456.789) == 351.3641828644462; true) }.call(nil);
+->(_) { def k_sqrt(x); raise "sqrt requires a numeric operand" unless Integer === x || Float === x; raise "sqrt of a negative number" if x < 0; Math.sqrt(x) end; (raise "Assertion failed" unless k_sqrt(3.141592653589793) == 1.7724538509055159; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 3.141592653589793 == 3.141592653589793; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 3.141592653589793.fdiv(2) == 1.5707963267948966; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 3.141592653589793 * 2 == 6.283185307179586; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (3.141592653589793 * 1000).floor == 3141; true) }.call(nil);

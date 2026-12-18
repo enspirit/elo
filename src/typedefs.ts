@@ -280,6 +280,8 @@ export function createTypeDefs(): TypeDefs {
   defs.register('floor', [Types.float], Types.int);
   defs.register('ceil', [Types.int], Types.int);
   defs.register('ceil', [Types.float], Types.int);
+  defs.register('sqrt', [Types.int], Types.float);
+  defs.register('sqrt', [Types.float], Types.float);
 
   // 32-bit unsigned integer operations: operands are taken modulo 2^32,
   // results are in [0, 2^32), identical on every target.

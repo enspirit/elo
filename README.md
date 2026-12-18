@@ -63,6 +63,7 @@ See also the Related work section below.
 - **Period boundaries**: `startOfDay`, `endOfDay`, `startOfWeek`, `endOfWeek`, `startOfMonth`, `endOfMonth`, `startOfQuarter`, `endOfQuarter`, `startOfYear`, `endOfYear`
 - **Duration conversion**: `inYears`, `inQuarters`, `inMonths`, `inWeeks`, `inDays`, `inHours`, `inMinutes`, `inSeconds` for converting durations to float values (approximate for calendar units)
 - **Interval functions**: `start(interval)`, `end(interval)`, `union(i1, i2)`, `intersection(i1, i2)`, `Duration(interval)` for working with time intervals
+- **Square root and π**: `sqrt` (correctly rounded, so identical on every target) and the constant `PI`
 - **Numeric functions**: `abs`, `round`, `round(x, n)` to n decimal places, `floor`, `ceil`
 - **32-bit integer functions**: `u32`, `xor32`, `and32`, `or32`, `shl32`, `shr32`, `mul32`, unsigned and identical on every target, for hashes and seeded generators
 - **List functions**: `contains`, `find`, `sort`, `sortBy`, `count`, `sum`, `sum(list, initial)`, `avg`, `min`, `max` (on a list or on two values), `reverse`, `unique`, `flat`, `join(list, separator)`, `split(string, separator)`

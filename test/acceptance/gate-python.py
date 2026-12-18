@@ -55,6 +55,8 @@ ALLOWED_NAMES = {
     # slice of its receiver, and nothing it names is reachable from the expression.
     # kFn: the guard on a list function's block; it raises a typed failure for a
     # non-function and otherwise returns the value unchanged, so it reaches nothing.
+    # kSqrt: the guard on sqrt, a typed failure for a non-number or a negative one.
+    'kSqrt',
     'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge', 'kFn', 'kSubstring',
     'kDiv', 'kEq', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate', 'kPos',

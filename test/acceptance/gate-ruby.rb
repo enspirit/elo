@@ -90,6 +90,7 @@ ALLOWED_CALLS = %w[
   # k_proc: the Proc guard in front of every list function's block. It only refuses
   # a non-function; it calls nothing the expression can name.
   Integer lambda method
+  k_sqrt
   k_add k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
   # k_union: the hull of two intervals, each operand written once; it only reads
   # .first and .last of its arguments.

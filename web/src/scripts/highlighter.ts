@@ -32,6 +32,7 @@ const TEMPORAL_KEYWORDS = new Set([
   'SOD', 'EOD', 'SOW', 'EOW', 'SOM', 'EOM', 'SOQ', 'EOQ', 'SOY', 'EOY'
 ]);
 const STDLIB_FUNCTIONS = new Set([
+  'sqrt',
   'abs', 'round', 'floor', 'ceil',
   'u32', 'xor32', 'and32', 'or32', 'shl32', 'shr32', 'mul32',
   'year', 'month', 'day', 'hour', 'minute',
