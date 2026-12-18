@@ -707,6 +707,28 @@ export function createSQLBinding(): StdLib<string> {
   sqlLib.register('ceil', [Types.float], (args, ctx) => `CEIL(${ctx.emit(args[0])})`);
   sqlLib.register('ceil', [Types.any], (args, ctx) => `CEIL(${ctx.emit(args[0])})`);
 
+  // 32-bit operations, inline on bigint: `& 4294967295` is the floored
+  // remainder modulo 2^32 for any bigint, negative ones included (two's
+  // complement), which is what the other targets compute. The product of two
+  // such values reaches 2^64 and overflows bigint, so mul32 multiplies in
+  // numeric. Shifts are at most 31 places on a value below 2^32, below 2^63.
+  // Only Int is registered: an operand of unknown type reaches the same
+  // integer form through the arity fallback, as for `%`, and an explicit Any
+  // signature would be one no fixture can reach (SQL has no lambdas).
+  const u32 = (e: string) => `(CAST(${e} AS bigint) & 4294967295)`;
+  const shift = (e: string) => `CAST(CAST(${e} AS bigint) & 31 AS integer)`;
+  const int2 = [Types.int, Types.int];
+  sqlLib.register('u32', [Types.int], (args, ctx) => u32(ctx.emit(args[0])));
+  sqlLib.register('xor32', int2, (args, ctx) => `(${u32(ctx.emit(args[0]))} # ${u32(ctx.emit(args[1]))})`);
+  sqlLib.register('and32', int2, (args, ctx) => `(${u32(ctx.emit(args[0]))} & ${u32(ctx.emit(args[1]))})`);
+  sqlLib.register('or32', int2, (args, ctx) => `(${u32(ctx.emit(args[0]))} | ${u32(ctx.emit(args[1]))})`);
+  sqlLib.register('shl32', int2, (args, ctx) =>
+    `((${u32(ctx.emit(args[0]))} << ${shift(ctx.emit(args[1]))}) & 4294967295)`);
+  sqlLib.register('shr32', int2, (args, ctx) =>
+    `(${u32(ctx.emit(args[0]))} >> ${shift(ctx.emit(args[1]))})`);
+  sqlLib.register('mul32', int2, (args, ctx) =>
+    `CAST((CAST(${u32(ctx.emit(args[0]))} AS numeric) * ${u32(ctx.emit(args[1]))}) % 4294967296 AS bigint)`);
+
   // Duration unit conversion functions
   // Approximate units use standard conversions: 1y=365.25d, 1m=30.4375d, 1q=91.3125d
   sqlLib.register('inYears', [Types.duration], (args, ctx) =>

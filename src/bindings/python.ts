@@ -168,6 +168,17 @@ export function createPythonBinding(): StdLib<string> {
     ctx.requireHelper('_import_math');
     return `math.floor(${ctx.emit(args[0])})`;
   });
+  // 32-bit operations, through helpers on every path: Python's bool
+  // is an int, so `&` on true would not be refused.
+  for (const t of [Types.int, Types.any]) {
+    pyLib.register('u32', [t], helperCall('kU32'));
+    pyLib.register('xor32', [t, t], helperCall('kXor32'));
+    pyLib.register('and32', [t, t], helperCall('kAnd32'));
+    pyLib.register('or32', [t, t], helperCall('kOr32'));
+    pyLib.register('shl32', [t, t], helperCall('kShl32'));
+    pyLib.register('shr32', [t, t], helperCall('kShr32'));
+    pyLib.register('mul32', [t, t], helperCall('kMul32'));
+  }
   pyLib.register('ceil', [Types.float], (args, ctx) => {
     ctx.requireHelper('_import_math');
     return `math.ceil(${ctx.emit(args[0])})`;
