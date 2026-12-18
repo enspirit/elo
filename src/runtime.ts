@@ -72,6 +72,7 @@ export const JS_HELPER_DEPS: Record<string, string[]> = {
   kAt: [],
   kRound: [],
   kRoundTo: ['kRound'],
+  kSqrt: [],
   kInt: ['pInt', 'pUnwrap', 'pOk', 'pFail'],
   kNeq: ['kEq'],
   kToString: ['kString'],
@@ -179,6 +180,9 @@ export const JS_HELPERS: Record<string, string> = {
   // result's bit length is about r*log2(|l|); cap it by the same knob as the
   // string and array bounds.
   kPow: `function kPow(l, r) { if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > ${MAX_STRING_LENGTH}) throw new Error("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results"); return Math.pow(l, r); }`,
+  // Math.sqrt is correctly rounded (IEEE 754), as on the other targets, but
+  // answers NaN for a negative number where they raise.
+  kSqrt: `function kSqrt(x) { if (typeof x !== 'number') throw new Error("sqrt requires a numeric operand"); if (x < 0) throw new Error("sqrt of a negative number"); return Math.sqrt(x); }`,
   kEq: `function kEq(l, r) {
   if (Duration.isDuration(l) && Duration.isDuration(r)) return l.toMillis() === r.toMillis();
   if (DateTime.isDateTime(l) && DateTime.isDateTime(r)) return l.toMillis() === r.toMillis();
@@ -546,6 +550,7 @@ export const RUBY_HELPER_DEPS: Record<string, string[]> = {
   k_div: [],
   k_mul: ['k_str_mul'],
   k_mod: [],
+  k_sqrt: [],
   k_str_mul: [],
   k_pad: [],
   k_float: [],
@@ -629,6 +634,11 @@ end`,
   k_round_to: `def k_round_to(x, n)
   f = 10.0 ** n
   (x * f).round.fdiv(f)
+end`,
+  k_sqrt: `def k_sqrt(x)
+  raise "sqrt requires a numeric operand" unless Integer === x || Float === x
+  raise "sqrt of a negative number" if x < 0
+  Math.sqrt(x)
 end`,
   // Subtracting two dates/datetimes yields a Rational number of days in Ruby,
   // not a duration. The typed implementations convert it, so the dynamic path
@@ -907,6 +917,7 @@ export const PY_HELPER_DEPS: Record<string, string[]> = {
   kMul: ['kStrMul'],
   kDiv: [],
   kMod: [],
+  kSqrt: ['_import_math'],
   kPow: [],
   kNeg: [],
   kBool: [],
@@ -1250,6 +1261,11 @@ def _elo_end_of_year(dt):
     import math
     if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results")
     return l ** r`,
+  // math.sqrt would take True as 1, and raises ValueError on a negative number.
+  kSqrt: `def kSqrt(x):
+    if isinstance(x, bool) or not isinstance(x, (int, float)): raise ValueError("sqrt requires a numeric operand")
+    if x < 0: raise ValueError("sqrt of a negative number")
+    return math.sqrt(x)`,
   kNeg: `def kNeg(v):
     if isinstance(v, EloDuration): return v.negate()
     return -v`,

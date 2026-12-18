@@ -27,6 +27,16 @@ New fixtures `numeric-portability` and `numeric-portability-dynamic` pin
 floored modulo near 2^53, integer products past 2^31 and fractional powers on
 every target.
 
+### Added
+
+- **`sqrt` and `PI`.** `sqrt` is correctly rounded on every target (IEEE 754
+  requires it, and V8, CPython, Ruby and PostgreSQL's double `SQRT` provide
+  it), so `sqrt(2)` is 1.4142135623730951 everywhere; a negative number is
+  refused, where JavaScript's `Math.sqrt` would answer NaN. `PI` is the Float
+  literal 3.141592653589793. The other elementary functions (`sin`, `cos`,
+  `exp`, `log`, `atan2`) are left out on purpose: engines and C libraries
+  differ in their last bits. New fixtures `sqrt` and `sqrt-dynamic`.
+
 ### Changed
 
 - **A Float is a double in SQL too.** PostgreSQL read a decimal literal such
