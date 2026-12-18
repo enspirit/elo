@@ -42,13 +42,14 @@ import sys
 
 # Every free name the emitted code may use.
 #
-# 84, measured over the whole fixture corpus. Three groups: the prelude
+# Measured over the whole fixture corpus. Three groups: the prelude
 # helpers, which arrive as free names because the Python prelude is installed
 # rather than inlined; the handful of modules the prelude needs; and the
 # builtins the emitters actually call. A list someone edits on purpose --
 # adding a name is a decision about what the emitted language may reach.
 ALLOWED_NAMES = {
     # Prelude helpers
+    'kSqrt',
     'kAdd', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge',
     'kDiv', 'kEq', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate',

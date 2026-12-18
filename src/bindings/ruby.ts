@@ -387,6 +387,9 @@ export function createRubyBinding(): StdLib<string> {
   // For float and any, use the method (which also works correctly for ints)
   rubyLib.register('abs', [Types.int], rubyMethod('abs'));
   rubyLib.register('abs', [Types.float], rubyMethod('abs'));
+  // Through k_sqrt on every path, which keeps Math.sqrt out of the emitted
+  // code and refuses a non-number or a negative number with Elo's message.
+  for (const t of [Types.int, Types.float, Types.any]) rubyLib.register('sqrt', [t], helperCall('k_sqrt'));
   rubyLib.register('round', [Types.int], identity());
   rubyLib.register('round', [Types.float], rubyMethod('round'));
   rubyLib.register('round', [Types.any], rubyMethod('round')); // Safe for any numeric type

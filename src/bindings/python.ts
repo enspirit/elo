@@ -150,6 +150,9 @@ export function createPythonBinding(): StdLib<string> {
   // Numeric functions
   pyLib.register('abs', [Types.int], (args, ctx) => `abs(${ctx.emit(args[0])})`);
   pyLib.register('abs', [Types.float], (args, ctx) => `abs(${ctx.emit(args[0])})`);
+  // Through kSqrt on every path: math.sqrt takes True as 1, and the helper
+  // keeps the attribute out of the emitted code.
+  for (const t of [Types.int, Types.float, Types.any]) pyLib.register('sqrt', [t], helperCall('kSqrt'));
   // Python's round() is banker's rounding: round(2.5) is 2. Elo rounds halves
   // away from zero, like Ruby and PostgreSQL do natively.
   pyLib.register('round', [Types.float], helperCall('kRound'));

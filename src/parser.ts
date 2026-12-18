@@ -862,6 +862,12 @@ export class Parser {
         return temporalKeyword(name as any);
       }
 
+      // PI is the Float literal it names: every target reads these digits as
+      // the same double, so it needs no binding of its own.
+      if (name === 'PI') {
+        return this.at(literal(Math.PI, true), token);
+      }
+
       // Check if this is a function call (uppercase functions like Type selectors)
       if (this.currentToken.type === 'LPAREN') {
         return this.at(functionCall(name, this.argumentList()), token);

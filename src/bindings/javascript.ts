@@ -452,6 +452,8 @@ export function createJavaScriptBinding(): StdLib<string> {
   jsLib.register('floor', [Types.int], identity());
   jsLib.register('floor', [Types.float], fnCall('Math.floor'));
   jsLib.register('floor', [Types.any], fnCall('Math.floor')); // Safe for any numeric type
+  // A helper on every path: Math.sqrt answers NaN for a negative number.
+  for (const t of [Types.int, Types.float, Types.any]) jsLib.register('sqrt', [t], helperCall('kSqrt'));
   jsLib.register('ceil', [Types.int], identity());
   jsLib.register('ceil', [Types.float], fnCall('Math.ceil'));
   jsLib.register('ceil', [Types.any], fnCall('Math.ceil')); // Safe for any numeric type

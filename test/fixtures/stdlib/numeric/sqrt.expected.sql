@@ -1,0 +1,12 @@
+CASE WHEN SQRT(CAST(4 AS double precision)) = 2 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN SQRT(CAST(0 AS double precision)) = 0 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN SQRT(CAST(2 AS double precision)) = 1.4142135623730951::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN SQRT(CAST(10 AS double precision)) = 3.1622776601683795::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN SQRT(CAST(9007199254740991 AS double precision)) = 94906265.62425154::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN SQRT(CAST(0.25::double precision AS double precision)) = 0.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN SQRT(CAST(123456.789::double precision AS double precision)) = 351.3641828644462::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN SQRT(CAST(3.141592653589793::double precision AS double precision)) = 1.7724538509055159::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN 3.141592653589793::double precision = 3.141592653589793::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN 3.141592653589793::double precision / 2 = 1.5707963267948966::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN 3.141592653589793::double precision * 2 = 6.283185307179586::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN FLOOR(3.141592653589793::double precision * 1000) = 3141 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

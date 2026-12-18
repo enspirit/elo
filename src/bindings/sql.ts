@@ -706,6 +706,12 @@ export function createSQLBinding(): StdLib<string> {
   sqlLib.register('ceil', [Types.int], (args, ctx) => ctx.emit(args[0]));
   sqlLib.register('ceil', [Types.float], (args, ctx) => `CEIL(${ctx.emit(args[0])})`);
   sqlLib.register('ceil', [Types.any], (args, ctx) => `CEIL(${ctx.emit(args[0])})`);
+  // SQRT(numeric) rounds to numeric precision; the double one is correctly
+  // rounded, like the other targets, and raises on a negative number. An
+  // operand of unknown type reaches the same form through the arity fallback.
+  for (const t of [Types.int, Types.float]) {
+    sqlLib.register('sqrt', [t], (args, ctx) => `SQRT(CAST(${ctx.emit(args[0])} AS double precision))`);
+  }
 
   // Duration unit conversion functions
   // Approximate units use standard conversions: 1y=365.25d, 1m=30.4375d, 1q=91.3125d
