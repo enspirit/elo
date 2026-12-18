@@ -81,7 +81,7 @@ ALLOWED_METHODS = %w[
 
 # Every bare call — a name with no receiver — the emitted code may make.
 #
-# 22, measured: the prelude helpers, plus `Integer()`, `lambda` and `method`.
+# Measured: the prelude helpers, plus `Integer()`, `lambda` and `method`.
 # What is absent is the whole Kernel surface: `system`, `exec`, `spawn`,
 # `require`, `load`, `eval`, `fork`, `open`, `gets`, `at_exit`, `send`.
 ALLOWED_CALLS = %w[
@@ -99,6 +99,7 @@ ALLOWED_CALLS = %w[
   k_neg k_pos
   k_apply k_intersection k_mod k_mul k_pad k_patch k_pow k_proc k_round_to k_str_mul
   k_string k_sub k_to_string
+  k_u32 k_xor32 k_and32 k_or32 k_shl32 k_shr32 k_mul32
   p_array p_raise p_schema p_subtype p_union p_unwrap
 ].freeze
 

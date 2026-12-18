@@ -20,6 +20,7 @@ import Footer from '../components/Footer.astro';
         <a href="#list-transform" class="toc-sub">Transform</a>
         <a href="#list-summary" class="toc-sub">Summary</a>
         <a href="#numeric">Numeric</a>
+        <a href="#numeric-32bit" class="toc-sub">32-bit integers</a>
         <a href="#string">String</a>
         <a href="#string-arithmetic" class="toc-sub">Arithmetic</a>
         <a href="#string-transform" class="toc-sub">Transform</a>
@@ -579,6 +580,53 @@ import Footer from '../components/Footer.astro';
             <p class="fn-desc">Rounds a number to a number of decimal places, with the same half-away-from-zero rule.</p>
             <div class="fn-example"><code class="language-elo">round(3.14159, 2)</code><span class="fn-result">→ 3.14</span></div>
             <div class="fn-example"><code class="language-elo">round(2.675, 2)</code><span class="fn-result">→ 2.68</span></div>
+          </div>
+        </div>
+
+        <h3 id="numeric-32bit" style="margin-top: 2rem;">32-bit integers</h3>
+        <p>Unsigned 32-bit arithmetic for hashes and seeded generators. Every operand is taken modulo 2<sup>32</sup> and every result is in [0, 2<sup>32</sup>), with the same bits on every target, so a seed gives the same output in the browser, on the server and in the database. A Float operand is refused.</p>
+        <div class="stdlib-grid" data-stdlib-search-target="grid">
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">u32</div>
+            <div class="fn-sig">(n: Int) → Int</div>
+            <p class="fn-desc">Returns n modulo 2<sup>32</sup>.</p>
+            <div class="fn-example"><code class="language-elo">u32(-1)</code><span class="fn-result">→ 4294967295</span></div>
+          </div>
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">xor32</div>
+            <div class="fn-sig">(a: Int, b: Int) → Int</div>
+            <p class="fn-desc">Bitwise exclusive or.</p>
+            <div class="fn-example"><code class="language-elo">xor32(5, 3)</code><span class="fn-result">→ 6</span></div>
+          </div>
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">and32</div>
+            <div class="fn-sig">(a: Int, b: Int) → Int</div>
+            <p class="fn-desc">Bitwise and.</p>
+            <div class="fn-example"><code class="language-elo">and32(12, 10)</code><span class="fn-result">→ 8</span></div>
+          </div>
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">or32</div>
+            <div class="fn-sig">(a: Int, b: Int) → Int</div>
+            <p class="fn-desc">Bitwise or.</p>
+            <div class="fn-example"><code class="language-elo">or32(12, 10)</code><span class="fn-result">→ 14</span></div>
+          </div>
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">shl32</div>
+            <div class="fn-sig">(a: Int, n: Int) → Int</div>
+            <p class="fn-desc">Shifts left by n modulo 32 places; bits beyond the 32nd are dropped.</p>
+            <div class="fn-example"><code class="language-elo">shl32(1, 31)</code><span class="fn-result">→ 2147483648</span></div>
+          </div>
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">shr32</div>
+            <div class="fn-sig">(a: Int, n: Int) → Int</div>
+            <p class="fn-desc">Shifts right by n modulo 32 places, filling with zeros.</p>
+            <div class="fn-example"><code class="language-elo">shr32(u32(-1), 28)</code><span class="fn-result">→ 15</span></div>
+          </div>
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">mul32</div>
+            <div class="fn-sig">(a: Int, b: Int) → Int</div>
+            <p class="fn-desc">Multiplies modulo 2<sup>32</sup>, exactly.</p>
+            <div class="fn-example"><code class="language-elo">mul32(2654435761, 2654435761)</code><span class="fn-result">→ 4293315681</span></div>
           </div>
         </div>
       </section>

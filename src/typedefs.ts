@@ -281,6 +281,13 @@ export function createTypeDefs(): TypeDefs {
   defs.register('ceil', [Types.int], Types.int);
   defs.register('ceil', [Types.float], Types.int);
 
+  // 32-bit unsigned integer operations: operands are taken modulo 2^32,
+  // results are in [0, 2^32), identical on every target.
+  defs.register('u32', [Types.int], Types.int);
+  for (const name of ['xor32', 'and32', 'or32', 'shl32', 'shr32', 'mul32']) {
+    defs.register(name, [Types.int, Types.int], Types.int);
+  }
+
   // ============================================
   // Duration unit conversion (-> float)
   // ============================================

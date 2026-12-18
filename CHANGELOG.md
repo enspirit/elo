@@ -4,6 +4,21 @@ All notable changes to Elo are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **32-bit integer functions**: `u32`, `xor32`, `and32`, `or32`, `shl32`,
+  `shr32` and `mul32`. Operands are taken modulo 2^32 and results are in
+  [0, 2^32), with the same bits on JavaScript, Ruby, Python and SQL, so a
+  seeded hash or generator written in Elo gives the same output in a browser,
+  on a server and in the database. Until now a portable hash had to be built
+  on `%`: a real one (Bricks' `bricks/noise` `hash2`) takes about 620 ns per
+  call in JavaScript, and the same shape written with these functions about
+  31 ns, compiled and called the same way. JavaScript,
+  Ruby and Python go through prelude helpers on every path, which refuse a
+  Float, a String or a Bool (Ruby's `^` and Python's `&` would accept a
+  Bool); SQL emits `bigint` operators inline, and `numeric` for the product.
+  New fixtures `bits32` and `bits32-dynamic`.
+
 ### Fixed
 
 - **SQL integer arithmetic past 2^31.** PostgreSQL types an integer literal
