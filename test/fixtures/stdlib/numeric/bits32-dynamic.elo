@@ -1,0 +1,16 @@
+# The 32-bit operations reached through the dynamic dispatch path: a lambda
+# parameter is typed `any`, so these calls are answered by the runtime helpers,
+# and must agree with the typed calls in bits32.elo.
+assert((let f = fn( x ~> u32(x) ) in f(-1)) == 4294967295)
+assert((let f = fn( x, y ~> xor32(x, y) ) in f(-1, 5)) == 4294967290)
+assert((let f = fn( x, y ~> and32(x, y) ) in f(-1, 12345)) == 12345)
+assert((let f = fn( x, y ~> or32(x, y) ) in f(61680, 3855)) == 65535)
+assert((let f = fn( x, y ~> shl32(x, y) ) in f(1, 32)) == 1)
+assert((let f = fn( x, y ~> shr32(x, y) ) in f(-8, 33)) == 2147483644)
+assert((let f = fn( x, y ~> mul32(x, y) ) in f(-2654435761, 123456789)) == 2148878203)
+assert((let f = fn( x, y ~> mul32(x, y) ) in f(4294967295, 4294967295)) == 1)
+assertFails(fn( ~> (let f = fn( x ~> u32(x) ) in f(1.5)) ))
+assertFails(fn( ~> (let f = fn( x ~> u32(x) ) in f('1')) ))
+assertFails(fn( ~> (let f = fn( x ~> u32(x) ) in f(true)) ))
+assertFails(fn( ~> (let f = fn( x, y ~> mul32(x, y) ) in f(2.5, 3)) ))
+assertFails(fn( ~> (let f = fn( x, y ~> shl32(x, y) ) in f(1, null)) ))

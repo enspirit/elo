@@ -455,6 +455,17 @@ export function createJavaScriptBinding(): StdLib<string> {
   jsLib.register('ceil', [Types.int], identity());
   jsLib.register('ceil', [Types.float], fnCall('Math.ceil'));
   jsLib.register('ceil', [Types.any], fnCall('Math.ceil')); // Safe for any numeric type
+  // 32-bit operations, through helpers on every path: a bare
+  // bitwise operator would coerce a runtime value the declared type only promises.
+  for (const t of [Types.int, Types.any]) {
+    jsLib.register('u32', [t], helperCall('kU32'));
+    jsLib.register('xor32', [t, t], helperCall('kXor32'));
+    jsLib.register('and32', [t, t], helperCall('kAnd32'));
+    jsLib.register('or32', [t, t], helperCall('kOr32'));
+    jsLib.register('shl32', [t, t], helperCall('kShl32'));
+    jsLib.register('shr32', [t, t], helperCall('kShr32'));
+    jsLib.register('mul32', [t, t], helperCall('kMul32'));
+  }
 
   // Duration unit conversion functions
   // Approximate units use standard conversions: 1y=365.25d, 1m=30.4375d, 1q=91.3125d

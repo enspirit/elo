@@ -42,7 +42,7 @@ import sys
 
 # Every free name the emitted code may use.
 #
-# 84, measured over the whole fixture corpus. Three groups: the prelude
+# Measured over the whole fixture corpus. Three groups: the prelude
 # helpers, which arrive as free names because the Python prelude is installed
 # rather than inlined; the handful of modules the prelude needs; and the
 # builtins the emitters actually call. A list someone edits on purpose --
@@ -54,6 +54,8 @@ ALLOWED_NAMES = {
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
     'kSplit', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
+    # 32-bit operations: they take Int operands only and refuse bool
+    'kU32', 'kXor32', 'kAnd32', 'kOr32', 'kShl32', 'kShr32', 'kMul32',
     # Schema-parser helpers
     'pAny', 'pArray', 'pAssert', 'pBool', 'pData', 'pDate', 'pDatetime',
     'pDuration', 'pFloat', 'pInt', 'pNull', 'pSchema', 'pString', 'pSubtype',

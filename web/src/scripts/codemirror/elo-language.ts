@@ -11,6 +11,7 @@ const TEMPORAL_KEYWORDS = [
 ];
 const STDLIB_FUNCTIONS = [
   'abs', 'round', 'floor', 'ceil',
+  'u32', 'xor32', 'and32', 'or32', 'shl32', 'shr32', 'mul32',
   'year', 'month', 'day', 'hour', 'minute',
   'length', 'upper', 'lower', 'trim', 'concat', 'substring', 'indexOf',
   'replace', 'replaceAll', 'startsWith', 'endsWith', 'contains', 'isEmpty',

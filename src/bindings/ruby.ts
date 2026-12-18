@@ -396,6 +396,17 @@ export function createRubyBinding(): StdLib<string> {
   rubyLib.register('floor', [Types.int], identity());
   rubyLib.register('floor', [Types.float], rubyMethod('floor'));
   rubyLib.register('floor', [Types.any], rubyMethod('floor')); // Safe for any numeric type
+  // 32-bit operations, through helpers on every path: Ruby's `^`,
+  // `&` and `|` are boolean operators on true/false.
+  for (const t of [Types.int, Types.any]) {
+    rubyLib.register('u32', [t], helperCall('k_u32'));
+    rubyLib.register('xor32', [t, t], helperCall('k_xor32'));
+    rubyLib.register('and32', [t, t], helperCall('k_and32'));
+    rubyLib.register('or32', [t, t], helperCall('k_or32'));
+    rubyLib.register('shl32', [t, t], helperCall('k_shl32'));
+    rubyLib.register('shr32', [t, t], helperCall('k_shr32'));
+    rubyLib.register('mul32', [t, t], helperCall('k_mul32'));
+  }
   rubyLib.register('ceil', [Types.int], identity());
   rubyLib.register('ceil', [Types.float], rubyMethod('ceil'));
   rubyLib.register('ceil', [Types.any], rubyMethod('ceil')); // Safe for any numeric type

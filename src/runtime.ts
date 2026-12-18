@@ -64,6 +64,13 @@ export interface EloFailure extends Error {
  * Dependencies between helpers. If helper A uses helper B, A depends on B.
  */
 export const JS_HELPER_DEPS: Record<string, string[]> = {
+  kU32: [],
+  kXor32: ['kU32'],
+  kAnd32: ['kU32'],
+  kOr32: ['kU32'],
+  kShl32: ['kU32'],
+  kShr32: ['kU32'],
+  kMul32: ['kU32'],
   kRepeat: [],
   kMul: ['kRepeat'],
   kPad: [],
@@ -172,6 +179,16 @@ export const JS_HELPERS: Record<string, string> = {
   // divisor and taking `% r` again rounds twice, which loses a remainder that is
   // tiny next to the divisor (`-1e-20 % -1` came out -0). A zero remainder takes
   // the divisor's sign, as Python's does. One division instead of two.
+  // 32-bit operations. `>>> 0` is ToUint32, exact modulo 2^32 for any finite
+  // number, and Math.imul multiplies modulo 2^32, so results match the exact
+  // integer arithmetic of the other targets.
+  kU32: `function kU32(a) { if (typeof a !== 'number' || !Number.isInteger(a)) throw new Error("32-bit operations require Int operands"); return a >>> 0; }`,
+  kXor32: `function kXor32(a, b) { return (kU32(a) ^ kU32(b)) >>> 0; }`,
+  kAnd32: `function kAnd32(a, b) { return (kU32(a) & kU32(b)) >>> 0; }`,
+  kOr32: `function kOr32(a, b) { return (kU32(a) | kU32(b)) >>> 0; }`,
+  kShl32: `function kShl32(a, n) { return (kU32(a) << (kU32(n) & 31)) >>> 0; }`,
+  kShr32: `function kShr32(a, n) { return kU32(a) >>> (kU32(n) & 31); }`,
+  kMul32: `function kMul32(a, b) { return Math.imul(kU32(a), kU32(b)) >>> 0; }`,
   kMod: `function kMod(l, r) { if (typeof l !== 'number' || typeof r !== 'number') throw new Error("Modulo requires numeric operands"); const m = l % r; if (m === 0) return r < 0 ? -0 : 0; return (m < 0) !== (r < 0) ? m + r : m; }`,
   // An integer power builds an exact bignum on Ruby and Python, so a one-token
   // literal (2 ^ 1e9) allocates gigabytes there; JavaScript's float Math.pow
@@ -539,6 +556,13 @@ export const JS_HELPERS: Record<string, string> = {
  * These are embedded in compiled Ruby output when type definitions are used.
  */
 export const RUBY_HELPER_DEPS: Record<string, string[]> = {
+  k_u32: [],
+  k_xor32: ['k_u32'],
+  k_and32: ['k_u32'],
+  k_or32: ['k_u32'],
+  k_shl32: ['k_u32'],
+  k_shr32: ['k_u32'],
+  k_mul32: ['k_u32'],
   k_add: [],
   k_sub: [],
   k_round_to: [],
@@ -622,6 +646,30 @@ end`,
 end`,
   // Elo's `%` is numeric modulo; Ruby's `String#%` is sprintf, so a String
   // operand on the dynamic path must be refused rather than formatted.
+  // 32-bit operations. Integer === refuses true/false, for which Ruby's `^`
+  // and `&` are boolean operators.
+  k_u32: `def k_u32(a)
+  raise "32-bit operations require Int operands" unless Integer === a
+  a & 0xFFFFFFFF
+end`,
+  k_xor32: `def k_xor32(a, b)
+  k_u32(a) ^ k_u32(b)
+end`,
+  k_and32: `def k_and32(a, b)
+  k_u32(a) & k_u32(b)
+end`,
+  k_or32: `def k_or32(a, b)
+  k_u32(a) | k_u32(b)
+end`,
+  k_shl32: `def k_shl32(a, n)
+  (k_u32(a) << (k_u32(n) & 31)) & 0xFFFFFFFF
+end`,
+  k_shr32: `def k_shr32(a, n)
+  k_u32(a) >> (k_u32(n) & 31)
+end`,
+  k_mul32: `def k_mul32(a, b)
+  (k_u32(a) * k_u32(b)) & 0xFFFFFFFF
+end`,
   k_mod: `def k_mod(l, r)
   raise "Modulo requires numeric operands" unless Numeric === l && Numeric === r
   l % r
@@ -884,6 +932,13 @@ end`,
  * Special entries starting with _ are import statements, not functions.
  */
 export const PY_HELPER_DEPS: Record<string, string[]> = {
+  kU32: [],
+  kXor32: ['kU32'],
+  kAnd32: ['kU32'],
+  kOr32: ['kU32'],
+  kShl32: ['kU32'],
+  kShr32: ['kU32'],
+  kMul32: ['kU32'],
   kStrMul: [],
   kPad: [],
   kRound: ['_import_math'],
@@ -1243,6 +1298,22 @@ def _elo_end_of_year(dt):
   kDiv: `def kDiv(l, r):
     if isinstance(l, EloDuration) and isinstance(r, (int, float)): return l.divide(r)
     return l / r`,
+  // 32-bit operations. bool is a subclass of int in Python, refused here.
+  kU32: `def kU32(a):
+    if isinstance(a, bool) or not isinstance(a, int): raise ValueError("32-bit operations require Int operands")
+    return a & 0xFFFFFFFF`,
+  kXor32: `def kXor32(a, b):
+    return kU32(a) ^ kU32(b)`,
+  kAnd32: `def kAnd32(a, b):
+    return kU32(a) & kU32(b)`,
+  kOr32: `def kOr32(a, b):
+    return kU32(a) | kU32(b)`,
+  kShl32: `def kShl32(a, n):
+    return (kU32(a) << (kU32(n) & 31)) & 0xFFFFFFFF`,
+  kShr32: `def kShr32(a, n):
+    return kU32(a) >> (kU32(n) & 31)`,
+  kMul32: `def kMul32(a, b):
+    return (kU32(a) * kU32(b)) & 0xFFFFFFFF`,
   kMod: `def kMod(l, r):
     if not isinstance(l, (int, float)) or not isinstance(r, (int, float)): raise ValueError("Modulo requires numeric operands")
     return l % r`,
