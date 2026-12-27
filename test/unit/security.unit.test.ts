@@ -1,7 +1,7 @@
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
 import { compileToRuby, compileToJavaScript, compileToSQL, compileToPython, compile } from '../../src/index';
-import { dateLiteral, dateTimeLiteral, durationLiteral } from '../../src/ast';
+import { dateLiteral, dateTimeLiteral, durationLiteral, literal, typeDef, typeRef, typeSchema } from '../../src/ast';
 import { parse, parseTypeExpr } from '../../src/parser';
 import { typecheckWithAnnotations } from '../../src/typecheck';
 import { transform } from '../../src/transform';
@@ -1284,4 +1284,52 @@ describe('Security - reserved target words are valid binding names (GHSA-pr53)',
       assert.doesNotThrow(() => new Function(code), `emitted JavaScript does not parse: ${code}`);
     });
   }
+});
+
+/**
+ * Security: a type name is a binding of the program, so it must not be looked
+ * up in a plain object. `parserMap['constructor']` finds Object's constructor
+ * function, which the emitters then treat as a built-in parser: JavaScript and
+ * Ruby die with a native TypeError, Python writes JavaScript function text into
+ * its output. The AST API can carry such a name; the parser never does.
+ */
+describe('Security - inherited property names are not type names (AST API)', () => {
+  const inherited = ['constructor', 'toString', 'hasOwnProperty', 'valueOf', '__proto__'];
+  const targets = [
+    ['JavaScript', compileToJavaScript],
+    ['Ruby', compileToRuby],
+    ['Python', compileToPython],
+  ] as const;
+
+  for (const name of inherited) {
+    // A type named `name`, referenced by another one: the referenced path is the
+    // one that looks names up in a table.
+    const ast = typeDef([
+      { name, typeExpr: typeSchema([{ key: 'a', typeExpr: typeRef('String') }]) },
+      { name: 'Holder', typeExpr: typeRef(name) },
+    ], literal(1));
+
+    for (const [target, emit] of targets) {
+      it(`refuses the type name ${name} with an Elo error on ${target}`, () => {
+        assert.throws(
+          () => emit(ast as never),
+          (err: unknown) => {
+            assert.ok(err instanceof Error, 'expected an Error');
+            assert.ok(!(err instanceof TypeError), `native TypeError, not an Elo error: ${(err as Error).message}`);
+            assert.match((err as Error).message, /^Invalid AST at /, `not the AST refusal: ${(err as Error).message}`);
+            return true;
+          },
+        );
+      });
+    }
+  }
+
+  it('still compiles an ordinary capitalised type name on every target', () => {
+    const ast = typeDef([
+      { name: 'Person', typeExpr: typeSchema([{ key: 'a', typeExpr: typeRef('String') }]) },
+    ], literal(1));
+    assert.doesNotThrow(() => compileToJavaScript(ast as never));
+    assert.doesNotThrow(() => compileToRuby(ast as never));
+    assert.doesNotThrow(() => compileToPython(ast as never));
+  });
 });

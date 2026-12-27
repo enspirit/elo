@@ -10,7 +10,7 @@
 import type { Expr, TypeExpr, BinaryOp, UnaryOp, TemporalKeyword, GuardExpr } from '../ast';
 import {
   FieldsSchema, RecordName, RecordTypes, Spec, arrayOf, bool, either, expr, ident, index,
-  natural, num, oneOfStrings, optional, record, str, typeExpr,
+  natural, num, oneOfStrings, optional, record, str, typeExpr, typeName,
 } from './spec';
 
 /** Expression kinds, from the `type` discriminator of the `Expr` union. */
@@ -87,7 +87,7 @@ export const EXPR_SCHEMAS: { readonly [K in ExprKind]: FieldsSchema<ExprNode<K>,
 };
 
 export const TYPE_EXPR_SCHEMAS: { readonly [K in TypeExprKind]: FieldsSchema<TypeExprNode<K>, 'kind'> } = {
-  type_ref: { name: ident },
+  type_ref: { name: typeName },
   type_schema: {
     properties: arrayOf(record('TypeSchemaProperty')),
     extras: optional(either(oneOfStrings('closed', 'ignored'), typeExpr)),
@@ -103,5 +103,5 @@ export const RECORD_SCHEMAS: { readonly [R in RecordName]: FieldsSchema<RecordTy
   ObjectProperty: { key: ident, value: expr },
   Constraint: { label: optional(str), condition: expr },
   TypeSchemaProperty: { key: ident, typeExpr, optional: optional(bool) },
-  TypeBinding: { name: ident, typeExpr, loc },
+  TypeBinding: { name: typeName, typeExpr, loc },
 };
