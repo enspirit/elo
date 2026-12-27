@@ -57,6 +57,14 @@ export const str: Spec<string> = spec({ t: 'string' });
 export const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const ident: Spec<string> = spec({ t: 'string', pattern: IDENTIFIER, label: 'an identifier' });
 
+/**
+ * A type name, as the parser reads one: an identifier starting with an
+ * uppercase letter. A lowercase name such as `constructor` is not a type, and
+ * the emitters must never look one up as if it were a built-in parser.
+ */
+export const TYPE_NAME = /^[A-Z][A-Za-z0-9_]*$/;
+export const typeName: Spec<string> = spec({ t: 'string', pattern: TYPE_NAME, label: 'a type name' });
+
 /** A finite number: NaN and the infinities are not data. */
 export const num: Spec<number> = spec({ t: 'number' });
 /** An integer index, zero or more: a datapath position. */

@@ -6,7 +6,7 @@ import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
 import { JS_HELPERS, JS_HELPER_DEPS } from '../runtime';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emit, ownEntry, resolveHelpers } from './_emit';
 
 /**
  * JavaScript compilation options
@@ -269,7 +269,7 @@ function emitTypeExprParser(
         'Duration': 'pDuration',
         'Data': 'pData',
       };
-      const parserName = parserMap[typeExpr.name];
+      const parserName = ownEntry(parserMap, typeExpr.name);
       if (parserName) {
         ctx.requireHelper(parserName);
         return parserName;
