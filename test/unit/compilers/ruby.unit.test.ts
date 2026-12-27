@@ -18,7 +18,7 @@ const POW = 'def k_pow(l, r); raise "Exponentiation result exceeds the size limi
 
 // Dynamic multiplication dispatches so a String operand reaches the *bounded*
 // repeat rather than Ruby's unbounded `String#*`; k_str_mul is its dependency.
-const K_MUL = 'def k_mul(l, r); return k_str_mul(l, r) if String === l && Integer === r; return k_str_mul(r, l) if String === r && Integer === l; l * r end; ';
+const K_MUL = 'def k_mul(l, r); raise "Array multiplication is not supported" if Array === l || Array === r; return k_str_mul(l, r) if String === l && Integer === r; return k_str_mul(r, l) if String === r && Integer === l; l * r end; ';
 const K_STR_MUL = 'def k_str_mul(s, n); return \'\' if n <= 0; raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > 10000000; s * n end; ';
 const MUL = `${K_MUL}${K_STR_MUL}`;
 

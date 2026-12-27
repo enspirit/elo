@@ -30,6 +30,11 @@ assert((let f = fn( s, n ~> padEnd(s, n, '-') ) in f('x', 3)) == 'x--')
 assert((let f = fn( s, n ~> padStart(s, n, '-') ) in assertFails(fn( ~> f('x', 10000001) ))))
 assert((let f = fn( s, n ~> padEnd(s, n, '-') ) in assertFails(fn( ~> f('x', 10000001) ))))
 
+# A `*` whose operand type is only known at run time never repeats an array,
+# on any target. The static refusal does not see this path, so the target's
+# helper must refuse it. Ruby's Array#* would allocate 10,000,001 elements.
+assert(assertFails(fn( ~> (let f = fn( x ~> x * 10000001 ) in f([1])) )))
+
 # The at() guard answers null rather than reaching a host member, for an index
 # that is not an integer at all — which only the dynamic path can produce.
 assert((let f = fn( xs, i ~> at(xs, i) ) in isNull(f([1, 2], 'x'))) == true)

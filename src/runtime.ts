@@ -616,6 +616,7 @@ end`,
   // Ruby's unbounded `String#*` run. Everything else (numbers, durations) keeps
   // the native operator.
   k_mul: `def k_mul(l, r)
+  raise "Array multiplication is not supported" if Array === l || Array === r
   return k_str_mul(l, r) if String === l && Integer === r
   return k_str_mul(r, l) if String === r && Integer === l
   l * r
