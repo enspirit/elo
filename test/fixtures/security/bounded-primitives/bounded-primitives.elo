@@ -34,6 +34,8 @@ assert((let f = fn( s, n ~> padEnd(s, n, '-') ) in assertFails(fn( ~> f('x', 100
 # on any target. The static refusal does not see this path, so the target's
 # helper must refuse it. Ruby's Array#* would allocate 10,000,001 elements.
 assert(assertFails(fn( ~> (let f = fn( x ~> x * 10000001 ) in f([1])) )))
+# The same, written as an immediately applied lambda: the report's own shape.
+assert(assertFails(fn( ~> (fn( a ~> a * 10000001 ))([1]) )))
 
 # The at() guard answers null rather than reaching a host member, for an index
 # that is not an integer at all — which only the dynamic path can produce.

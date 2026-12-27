@@ -35,6 +35,8 @@
 
 (lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x: kMul(v_x, 10000001), v_f([1]))[-1])))(None)
 
+(lambda _: kAssert(kAssertFails(lambda : (lambda v_a: kMul(v_a, 10000001))([1]))))(None)
+
 
 
 (lambda _: kAssert((v_f := lambda v_xs, v_i: (lambda a, i: a[i] if isinstance(a, list) and isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(a) else None)(v_xs, v_i), (v_f([1, 2], "x") is None))[-1] == True))(None)

@@ -223,3 +223,30 @@ describe('Parser - termination after a non-keyword start of a binding body', () 
     });
   }
 });
+
+/**
+ * Proofs for the duplicate reports of the nested-binding parser issue. Each
+ * shape is the one its report names, at the depth it reports (40 levels). The
+ * unfixed parser never finished these; the memo keeps each one prompt.
+ */
+describe('Parser - reported shapes of the nested-binding issue (duplicates of 05)', () => {
+  const BUDGET_MS = 2000;
+  const levels = 40;
+  const reported: Array<[string, string, (n: number) => string]> = [
+    ['07', 'bracketed let', (n) => 'let a = 1 in ('.repeat(n) + '1' + ')'.repeat(n)],
+    ['07', 'guard in bracket', (n) => 'guard(1) in ('.repeat(n) + '1' + ')'.repeat(n)],
+    ['07', 'function call start', (n) => 'let a = 1 in abs('.repeat(n) + '1' + ')'.repeat(n)],
+    ['18', 'guard true in bracket', (n) => 'guard true in ('.repeat(n) + '1' + ')'.repeat(n)],
+    ['18', 'let in if', (n) => 'let a = 1 in if true then 1 else '.repeat(n) + '2'],
+    ['20', 'minus start', (n) => 'let a=1 in -'.repeat(n) + '1'],
+  ];
+
+  for (const [report, name, build] of reported) {
+    it(`report ${report}: ${levels} levels of a ${name} parse promptly`, () => {
+      const started = Date.now();
+      try { parse(build(levels)); } catch { /* a depth refusal is also a finished parse */ }
+      const elapsed = Date.now() - started;
+      assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
+    });
+  }
+});
