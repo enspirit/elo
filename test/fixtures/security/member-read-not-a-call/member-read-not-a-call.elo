@@ -1,0 +1,8 @@
+# A field read on a value that is not a row is not a function call.
+#
+# PostgreSQL reads `x.name` as name(x) when x has no such column, so `.ts_stat`
+# on a text ran the text as a query. The list comes from fetch, which is untyped,
+# so the read is not checked statically; the value has no fields, so it answers
+# nothing.
+assert(isNull(first(fetch({a: ['select 1 as x']}, .a)).ts_stat))
+assert(isNull(first(fetch({a: ['select 1 as x']}, .a)).lo_create))

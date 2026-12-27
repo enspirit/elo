@@ -1436,3 +1436,64 @@ describe('Security - record equality reads own keys only (JavaScript)', () => {
     assert.strictEqual(equal(`_ == {role: 'admin'}`, {}), false);
   });
 });
+
+/**
+ * Security: a form that writes an operand twice doubles the emitted text at
+ * each nesting level. Report 15 (chains of member reads), report 17 (replace,
+ * six copies of its first operand) and report 21 (substring and slice, which
+ * repeat an argument). The output must stay proportional to the source.
+ */
+describe('Security - an operand is written once, so nested calls stay linear in output', () => {
+  const MAX_OUTPUT = 100000;
+  // fn(fn(…fn(x, args)…, args): each level wraps the one inside it.
+  const nested = (fn: string, depth: number, args: string) => {
+    let src = "'abcdef'";
+    for (let i = 0; i < depth; i++) src = `${fn}(${src}${args})`;
+    return src;
+  };
+
+  it('a chain of 24 nested field reads compiles promptly (SQL)', () => {
+    // Each level re-emitted the chain's root, so the work doubled per level
+    // (report 15): 22 levels took over a second, 24 about five.
+    const src = '{a: '.repeat(24) + '1' + '}.a'.repeat(24);
+    const started = Date.now();
+    compileToSQL(parse(src));
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 2000, `took ${elapsed}ms, budget 2000ms`);
+  });
+
+  it('a nested replace is written once per operand (SQL)', () => {
+    const src = nested('replace', 10, ", 'a', 'b'");
+    const sql = compileToSQL(parse(src));
+    assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested replace calls`);
+  });
+
+  it('a nested slice is written once per operand (SQL)', () => {
+    // Each level sits in an index, which the emitter writes twice.
+    let src = "'abcdef'";
+    for (let i = 0; i < 20; i++) src = `slice('abcdef', length(${src}), 4)`;
+    const sql = compileToSQL(parse(src));
+    assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 20 nested slice calls`);
+  });
+
+  it('a nested substring is written once per argument (Python)', () => {
+    let src = "'abcdef'";
+    for (let i = 0; i < 20; i++) src = `substring('abcdef', length(${src}), 4)`;
+    const py = compileToPython(parse(src));
+    assert.ok(py.length < MAX_OUTPUT, `Python is ${py.length} characters for 20 nested substring calls`);
+  });
+});
+
+describe('Security - field reads through the input row (SQL)', () => {
+  // PostgreSQL reads `$1.col.f` as f($1.col) when col is text: a function call on
+  // a column. The compiler must refuse it while the input is untyped, not emit it.
+  it('refuses a field of an untyped input column', () => {
+    assert.throws(() => compileToSQL(parse('_.title.ts_stat')), /cannot be compiled to SQL/);
+  });
+
+  it('keeps a flat input column as a column reference', () => {
+    const sql = compileToSQL(parse("_.title == 'a'"));
+    assert.match(sql, /\$1\.title/);
+    assert.doesNotMatch(sql, /to_jsonb/);
+  });
+});

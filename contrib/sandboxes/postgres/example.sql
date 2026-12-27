@@ -9,6 +9,9 @@
 --   CREATE ROLE elo_readonly NOLOGIN;
 --   GRANT USAGE ON SCHEMA public TO elo_readonly;
 --   GRANT SELECT ON <the tables your expressions read> TO elo_readonly;
+--   -- PostgreSQL grants EXECUTE on lo_create to PUBLIC, and it writes a large
+--   -- object: take it back, or the role can still write.
+--   REVOKE EXECUTE ON FUNCTION lo_create(oid) FROM PUBLIC;
 --   -- no INSERT/UPDATE/DELETE, no SUPERUSER.
 --
 -- One-time setup too: install the SQL prelude, the elo_* helpers the compiler

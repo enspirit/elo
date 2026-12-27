@@ -166,6 +166,38 @@ if [ -f "$SANDBOX_SQL" ]; then
     fi
 fi
 
+# The input row is `$1`, which no fixture can bind (fixtures run with no input,
+# and member-access / variables are skipped for it). A field read through the row
+# is probed here with the row as a composite parameter. A field of a field must
+# not be a PostgreSQL function call on the column: `$1.title.ts_stat` runs the
+# text of `title` as a query, and `$1.title.lo_create` is a call on it too.
+# Each probe is either refused by the compiler (nothing reaches PostgreSQL) or
+# must evaluate to TRUE on the row. `_.title` itself must still be the column.
+ROW_PROBES=(
+    "assert(_.title == 'select 1 as x')"
+    "assert(isNull(_.title.ts_stat))"
+    "assert(isNull(_.title.lo_create))"
+)
+row_probe() {
+    local expr=$1 emitted
+    if ! emitted=$($ELOC -t sql -e "$expr" 2>&1); then
+        # A refusal names PostgreSQL in its message; any other failure is a bug.
+        [[ "$emitted" == *"cannot be compiled to SQL"* ]]
+        return
+    fi
+    printf 'BEGIN;\nCREATE TYPE elo_probe_row AS (title text);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(%s)::elo_probe_row);\nROLLBACK;\n' \
+        "$emitted" "'select 1 as x'" | psql_run >/dev/null 2>&1
+}
+echo "Input-row probes:"
+for expr in "${ROW_PROBES[@]}"; do
+    if row_probe "$expr"; then
+        echo "  ✓ $expr"
+    else
+        echo "  ✗ $expr"
+        ((FAILED++)) || true
+    fi
+done
+
 # Find all .expected.sql files recursively
 while IFS= read -r -d '' file; do
     if should_skip "$file"; then

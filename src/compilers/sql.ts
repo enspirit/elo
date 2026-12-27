@@ -206,6 +206,26 @@ function sqlStringConstant(value: string): string {
   return `${prefix}'${escaped}'`;
 }
 
+/**
+ * Whether a member read is directly on the input row (`_.f`). Only that read is a
+ * column reference: a read through a column (`_.person.age`) is a function call to
+ * PostgreSQL when the column's value is text, so it goes through the JSON form.
+ */
+function isInputRowField(node: IRExpr): boolean {
+  return node.type === 'variable' && node.name === '_';
+}
+
+/** Whether a member chain starts at the input row (`_`), and only goes through fields. */
+function rootedAtInputRow(node: IRExpr): boolean {
+  let current: IRExpr = node;
+  for (let depth = 0; depth < 100; depth++) {
+    if (current.type === 'variable') return current.name === '_';
+    if (current.type !== 'member_access') return false;
+    current = current.object;
+  }
+  return false;
+}
+
 const sqlEmitter: Emitter = {
   lib: sqlLib,
   needsParens,
@@ -279,7 +299,7 @@ const sqlEmitter: Emitter = {
       const root = ctx.emit(resolved.root);
       const rootExpr = isNativeBinaryOp(resolved.root) ? `(${root})` : root;
       const keys = resolved.path.map(
-        key => `'${assertSafeIdentifier(key, 'member_access property')}'`
+        key => sqlStringConstant(assertSafeIdentifier(key, 'member_access property'))
       );
       // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
       // *text* and reading `.name` off that is not a json operation at all.
@@ -299,10 +319,28 @@ const sqlEmitter: Emitter = {
       return pg ? `(${read})::${pg}` : `(${read})`;
     }
 
-    // The input is a *row* on SQL, not a document: `_.person.age` is a field
-    // reference, which is what a host passing a record expects.
-    const objectExpr = isNativeBinaryOp(ir.object) ? `(${object})` : object;
-    return `${objectExpr}.${prop}`;
+    // A field of the input row is a column reference: `_.person` is what a host
+    // passing a record expects, and PostgreSQL resolves it as a column.
+    if (isInputRowField(ir.object)) {
+      const objectExpr = isNativeBinaryOp(ir.object) ? `(${object})` : object;
+      return `${objectExpr}.${prop}`;
+    }
+    // A field of a column of the input row has no type here (only --optimize
+    // carries the declared input type), and its JSON text would not compare with
+    // a number. Refuse it rather than guess; a flat column is still a column.
+    if (rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
+      throw new Error(
+        `The field '${prop}' of a column of the input cannot be compiled to SQL ` +
+        `without a type: PostgreSQL would read it as a function call on the column. ` +
+        `Compile with --optimize and a declared --input-type, so the field has one.`
+      );
+    }
+    // Anything else may be a text or a number, where `x.name` is a function call
+    // to PostgreSQL: `.ts_stat` on a text ran the text as a query. Read the field
+    // from the JSON form, which answers NULL for a value with no fields.
+    const pg = jsonFieldPgType(ir.inferredType);
+    const read = `(to_jsonb(${object}) ->> ${sqlStringConstant(prop)})`;
+    return pg ? `(${read})::${pg}` : read;
   },
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot
