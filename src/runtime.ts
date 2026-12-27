@@ -65,6 +65,8 @@ export interface EloFailure extends Error {
  */
 export const JS_HELPER_DEPS: Record<string, string[]> = {
   kRepeat: [],
+  kUnion: [],
+  kSplit: [],
   kApply: ['pRaise'],
   kOrdered: ['pRaise'],
   kLength: ['pRaise'],
@@ -406,6 +408,12 @@ export const JS_HELPERS: Record<string, string> = {
   kToString: `function kToString(v) {
   return typeof v === 'string' ? v : kString(v);
 }`,
+  kUnion: `function kUnion(a, b) {
+  return Interval.fromDateTimes(DateTime.min(a.start, b.start), DateTime.max(a.end, b.end));
+}`,
+  kSplit: `function kSplit(s, sep) {
+  return s === '' ? [] : s.split(sep);
+}`,
   kIntersection: `function kIntersection(a, b) {
   const s = DateTime.max(a.start, b.start);
   const e = DateTime.min(a.end, b.end);
@@ -572,6 +580,7 @@ export const RUBY_HELPER_DEPS: Record<string, string[]> = {
   k_round_to: [],
   k_pow: [],
   k_div: [],
+  k_union: [],
   k_apply: ['p_raise', 'p_err'],
   k_mul: ['k_str_mul'],
   k_mod: [],
@@ -757,6 +766,9 @@ end`,
   k_to_string: `def k_to_string(v)
   v.is_a?(String) ? v : k_string(v)
 end`,
+  k_union: `def k_union(a, b)
+  ([a.first, b.first].min..[a.last, b.last].max)
+end`,
   k_intersection: `def k_intersection(a, b)
   s = [a.first, b.first].max
   e = [a.last, b.last].min
@@ -933,6 +945,7 @@ export const PY_HELPER_DEPS: Record<string, string[]> = {
   kRoundTo: ['kRound'],
   kEq: [],
   kNeq: ['kEq'],
+  kUnion: ['_EloInterval'],
   kIntersection: ['_EloInterval'],
   kFetch: [],
   kFetchObject: ['kFetch'],
@@ -949,6 +962,7 @@ export const PY_HELPER_DEPS: Record<string, string[]> = {
   kSub: [],
   kApply: ['EloFailure', '_import_types'],
   kMul: ['kStrMul'],
+  kSubstring: [],
   kDiv: [],
   kMod: [],
   kPow: [],
@@ -1135,6 +1149,8 @@ def _elo_end_of_year(dt):
     return l == r`,
   kNeq: `def kNeq(l, r):
     return not kEq(l, r)`,
+  kUnion: `def kUnion(a, b):
+    return EloInterval(min(a.start, b.start), max(a.end, b.end))`,
   kIntersection: `def kIntersection(a, b):
     s = max(a.start, b.start)
     e = min(a.end, b.end)
@@ -1279,6 +1295,10 @@ def _elo_end_of_year(dt):
   if not isinstance(f, _types.FunctionType):
     raise EloFailure('expected Function, got ' + ('Null' if f is None else type(f).__name__), 'schema')
   return f(*args)`,
+  // Each argument is written once: a substring nested in an index is no longer
+  // written twice per level.
+  kSubstring: `def kSubstring(s, a, n):
+    return s[a:a + n]`,
   kMul: `def kMul(l, r):
     if isinstance(l, list) or isinstance(r, list): raise ValueError("Array multiplication is not supported")
     if isinstance(l, str) and isinstance(r, int) and not isinstance(r, bool): return kStrMul(l, r)

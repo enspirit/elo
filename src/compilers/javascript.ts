@@ -70,7 +70,7 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic });
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false }, requiredHelpers);
+  const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
   const helperDefs = resolveHelpers(requiredHelpers, JS_HELPER_DEPS)
     .map(name => JS_HELPERS[name].replace(/\n\s*/g, ' '))

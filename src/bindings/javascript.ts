@@ -618,10 +618,10 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   jsLib.register('end', [Types.interval], (args, ctx) => `${ctx.emit(args[0])}.end`);
 
   // Interval arithmetic
+  // A helper, so each operand is written once (a nested union doubled per level).
   jsLib.register('union', [Types.interval, Types.interval], (args, ctx) => {
-    const a = ctx.emit(args[0]);
-    const b = ctx.emit(args[1]);
-    return `Interval.fromDateTimes(DateTime.min(${a}.start, ${b}.start), DateTime.max(${a}.end, ${b}.end))`;
+    ctx.requireHelper('kUnion');
+    return `kUnion(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
   });
   jsLib.register('intersection', [Types.interval, Types.interval], (args, ctx) => {
     ctx.requireHelper('kIntersection');
@@ -673,9 +673,8 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   // JavaScript returns [''] for ''.split(','), but Ruby/SQL return []
   for (const t of [Types.string, Types.any]) {
     jsLib.register('split', [t, Types.string], (args, ctx) => {
-      const str = wrapReceiver(args, ctx);
-      const sep = ctx.emit(args[1]);
-      return `(${str} === '' ? [] : ${str}.split(${sep}))`;
+      ctx.requireHelper('kSplit');
+      return `kSplit(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
     });
   }
 

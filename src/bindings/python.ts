@@ -251,8 +251,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
     ctx.requireHelper('kSplit');
     return `kSplit(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
   });
-  pyLib.register('substring', [Types.string, Types.int, Types.int], (args, ctx) =>
-    `${wrapReceiver(args, ctx)}[${ctx.emit(args[1])}:${ctx.emit(args[1])} + ${ctx.emit(args[2])}]`);
+  pyLib.register('substring', [Types.string, Types.int, Types.int], helperCall('kSubstring'));
   pyLib.register('slice', [Types.string, Types.int, Types.int], (args, ctx) =>
     `${wrapReceiver(args, ctx)}[${ctx.emit(args[1])}:${ctx.emit(args[2])}]`);
   pyLib.register('concat', [Types.string, Types.string], simpleBinaryOp('+'));
@@ -510,10 +509,8 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
 
   // Interval arithmetic
   pyLib.register('union', [Types.interval, Types.interval], (args, ctx) => {
-    ctx.requireHelper('_EloInterval');
-    const a = ctx.emit(args[0]);
-    const b = ctx.emit(args[1]);
-    return `EloInterval(min(${a}.start, ${b}.start), max(${a}.end, ${b}.end))`;
+    ctx.requireHelper('kUnion');
+    return `kUnion(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
   });
   pyLib.register('intersection', [Types.interval, Types.interval], (args, ctx) => {
     ctx.requireHelper('kIntersection');

@@ -105,7 +105,7 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
   // Helpers are provided by the prelude (--prelude-only), not embedded
   // per-expression, so the set is collected and not read back.
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, pyEmitter, { stripGuards: options?.stripGuards || false }, requiredHelpers);
+  const code = emit(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
   // Wrap as lambda: (lambda _: CODE)(None)
   const suffix = options?.execute ? '(None)' : '';

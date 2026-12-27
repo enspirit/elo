@@ -47,7 +47,7 @@
 (lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: (v_x in v_a + "cd"), ["z"])))[-1], [False])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: kIndexOf(v_a + "cd", v_x), ["c"])))[-1], [2])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: v_a + "cd" + v_x, ["e"])))[-1], ["abcde"])))(None)
-(lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: (v_a + "cd")[v_x:v_x + 2], [1])))[-1], ["bc"])))(None)
+(lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: kSubstring(v_a + "cd", v_x, 2), [1])))[-1], ["bc"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: (v_a + "cd")[v_x:3], [1])))[-1], ["bc"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: (v_a + "cd").replace(v_x, "Z", 1), ["c"])))[-1], ["abZd"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(lambda v_x: (v_a + "cdc").replace(v_x, "Z"), ["c"])))[-1], ["abZdZ"])))(None)

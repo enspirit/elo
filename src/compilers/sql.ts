@@ -178,7 +178,7 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = emit(ir, sqlEmitter, { stripGuards: false }, new Set());
+  const code = emit(ir, sqlEmitter, { stripGuards: false, memo: new Map() }, new Set());
 
   return { code, usesInput: needsInput || false };
 }
@@ -226,7 +226,7 @@ function rootedAtInputRow(node: IRExpr): boolean {
   return false;
 }
 
-const sqlEmitter: Emitter = {
+export const sqlEmitter: Emitter = {
   lib: sqlLib,
   needsParens,
 
@@ -296,7 +296,7 @@ const sqlEmitter: Emitter = {
       // A chain collapses into one read against the json root, which is not
       // `ir.object`, so this emits the root itself rather than using the
       // object the walk already emitted.
-      const root = ctx.emit(resolved.root);
+      const root = ctx.emitOnce ? ctx.emitOnce(resolved.root) : ctx.emit(resolved.root);
       const rootExpr = isNativeBinaryOp(resolved.root) ? `(${root})` : root;
       const keys = resolved.path.map(
         key => sqlStringConstant(assertSafeIdentifier(key, 'member_access property'))

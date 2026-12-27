@@ -144,6 +144,22 @@ export interface Emitter {
 export interface WalkOptions {
   /** Drop `guard`/`check` assertions, for `--strip-guards`. */
   stripGuards: boolean;
+  /**
+   * The text `emitOnce` reuses. Created per compile, so nothing outlives it.
+   * An entry is reused only under the same scope and helper set it was made
+   * with, because the text depends on both.
+   */
+  memo: Map<IRExpr, EmittedMemo>;
+}
+
+interface EmittedMemo {
+  text: string;
+  scope: ReadonlySet<string>;
+  requiredHelpers: Set<string>;
+}
+
+function sameNames(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every(name => b.has(name));
 }
 
 /**
@@ -162,11 +178,30 @@ export function emit(
   // emission is a recursion, so the node in hand is always the piece of source
   // the refusal is about, and a refusal added later is positioned the same way.
   try {
-    return emitNode(ir, emitter, options, requiredHelpers, scope);
+    const text = emitNode(ir, emitter, options, requiredHelpers, scope);
+    // Checked at every node, so no node returns more than the limit. A parent
+    // joins its children after they are checked, so its own text is bounded by
+    // the limit times its width, not by the whole output.
+    if (text.length > MAX_OUTPUT_LENGTH) {
+      throw new Error(
+        `The compiled code for this expression is longer than ${MAX_OUTPUT_LENGTH} characters, ` +
+        'so it is refused. Split the expression, or reduce its nesting.'
+      );
+    }
+    return text;
   } catch (error) {
     throw locate(error, ir.loc);
   }
 }
+
+/**
+ * The longest code one expression may compile to, in characters. Nested calls
+ * that each repeat their operands grow without bound: a program of a few hundred
+ * characters can compile to hundreds of megabytes. Linear output rarely comes
+ * near this; a refusal is an Elo error, where a host would otherwise get a
+ * RangeError or a process that runs out of memory.
+ */
+export const MAX_OUTPUT_LENGTH = 10_000_000;
 
 function emitNode(
   ir: IRExpr,
@@ -180,6 +215,13 @@ function emitNode(
 
   const ctx: EmitContext<string> = {
     emit: recurse,
+    emitOnce: (child) => {
+      const known = options.memo.get(child);
+      if (known && known.requiredHelpers === requiredHelpers && sameNames(known.scope, scope)) return known.text;
+      const text = recurse(child);
+      options.memo.set(child, { text, scope, requiredHelpers });
+      return text;
+    },
     emitWithParens: (child, parentOp, side) => {
       const emitted = recurse(child);
       return emitter.needsParens(child, parentOp, side) ? `(${emitted})` : emitted;

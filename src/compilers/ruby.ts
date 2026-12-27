@@ -111,7 +111,7 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
   const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic });
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, rubyEmitter, { stripGuards: options?.stripGuards || false }, requiredHelpers);
+  const code = emit(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
   const helperDefs = resolveHelpers(requiredHelpers, RUBY_HELPER_DEPS)
     .map(name => RUBY_HELPERS[name].replace(/\n\s*/g, '; ').replace(/; end/, ' end'))

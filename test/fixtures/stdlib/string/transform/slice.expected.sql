@@ -1,5 +1,5 @@
-CASE WHEN SUBSTRING('hello' FROM 0 + 1 FOR (2) - (0)) = 'he' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN SUBSTRING('hello' FROM 1 + 1 FOR (3) - (1)) = 'el' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN SUBSTRING('hello world' FROM 6 + 1 FOR (11) - (6)) = 'world' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN SUBSTRING('hello' FROM 2 + 1 FOR (100) - (2)) = 'llo' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN SUBSTRING('hello' FROM 0 + 1 FOR (0) - (0)) = '' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT SUBSTRING(_r.s FROM _r.a + 1 FOR (_r.b) - (_r.a)) FROM (SELECT 'hello' AS s, 0 AS a, 2 AS b) AS _r) = 'he' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT SUBSTRING(_r.s FROM _r.a + 1 FOR (_r.b) - (_r.a)) FROM (SELECT 'hello' AS s, 1 AS a, 3 AS b) AS _r) = 'el' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT SUBSTRING(_r.s FROM _r.a + 1 FOR (_r.b) - (_r.a)) FROM (SELECT 'hello world' AS s, 6 AS a, 11 AS b) AS _r) = 'world' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT SUBSTRING(_r.s FROM _r.a + 1 FOR (_r.b) - (_r.a)) FROM (SELECT 'hello' AS s, 2 AS a, 100 AS b) AS _r) = 'llo' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (SELECT SUBSTRING(_r.s FROM _r.a + 1 FOR (_r.b) - (_r.a)) FROM (SELECT 'hello' AS s, 0 AS a, 0 AS b) AS _r) = '' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

@@ -1,4 +1,4 @@
-(lambda _: kAssert("hello"[0:0 + 2] == "he"))(None)
-(lambda _: kAssert("hello"[1:1 + 3] == "ell"))(None)
-(lambda _: kAssert("hello world"[6:6 + 5] == "world"))(None)
-(lambda _: kAssert("hello"[2:2 + 100] == "llo"))(None)
+(lambda _: kAssert(kSubstring("hello", 0, 2) == "he"))(None)
+(lambda _: kAssert(kSubstring("hello", 1, 3) == "ell"))(None)
+(lambda _: kAssert(kSubstring("hello world", 6, 5) == "world"))(None)
+(lambda _: kAssert(kSubstring("hello", 2, 100) == "llo"))(None)

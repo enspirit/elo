@@ -12,7 +12,7 @@
 (lambda _: kAssert(("bc" in "ab" + "cd") == True))(None)
 (lambda _: kAssert(kEq(kIndexOf("ab" + "cd", "c"), 2)))(None)
 (lambda _: kAssert("ab" + "cd" + "e" == "abcde"))(None)
-(lambda _: kAssert(("ab" + "cd")[1:1 + 2] == "bc"))(None)
+(lambda _: kAssert(kSubstring("ab" + "cd", 1, 2) == "bc"))(None)
 (lambda _: kAssert(("ab" + "cd")[1:3] == "bc"))(None)
 (lambda _: kAssert(("ab" + "cd").replace("c", "Z", 1) == "abZd"))(None)
 (lambda _: kAssert(("ab" + "cdc").replace("c", "Z") == "abZdZ"))(None)

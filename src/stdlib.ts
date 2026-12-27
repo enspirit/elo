@@ -95,6 +95,13 @@ export function typeGeneralizations(argTypes: EloType[]): EloType[][] {
  */
 export interface EmitContext<T> {
   emit: (ir: IRExpr) => T;
+  /**
+   * `emit`, reusing the text of a node already emitted in this compile under the
+   * same scope and helper set. For a node a target asks for at each level of a
+   * chain, so the work does not multiply per level. Only the emitter that walks
+   * the tree supplies it; a mock or a caller that does not may leave it out.
+   */
+  emitOnce?: (ir: IRExpr) => T;
   emitWithParens: (ir: IRExpr, parentOp: string, side: 'left' | 'right') => T;
   /**
    * Track a required helper function (e.g., 'kAdd', 'kSub').

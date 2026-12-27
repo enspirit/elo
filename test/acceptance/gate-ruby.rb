@@ -91,6 +91,9 @@ ALLOWED_CALLS = %w[
   # a non-function; it calls nothing the expression can name.
   Integer lambda method
   k_add k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
+  # k_union: the hull of two intervals, each operand written once; it only reads
+  # .first and .last of its arguments.
+  k_union
   k_apply k_intersection k_mod k_mul k_pad k_patch k_pow k_proc k_round_to k_str_mul
   k_string k_sub k_to_string
   p_array p_raise p_schema p_subtype p_union p_unwrap

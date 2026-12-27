@@ -51,10 +51,15 @@ ALLOWED_NAMES = {
     # Prelude helpers
     # kApply: the call guard in front of every application; it raises a typed
     # failure for a non-callable and otherwise calls the value it was given.
-    'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge',
+    # kSubstring: a substring with each argument written once; the emission is the
+    # slice of its receiver, and nothing it names is reachable from the expression.
+    'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge', 'kSubstring',
     'kDiv', 'kEq', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
+    # kUnion: the hull of two intervals, with each operand written once; it only
+    # reads .start and .end of its arguments and builds an EloInterval.
+    'kUnion',
     'kSplit', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
     # Schema-parser helpers
     'pAny', 'pArray', 'pAssert', 'pBool', 'pData', 'pDate', 'pDatetime',

@@ -8,6 +8,7 @@ import { transform } from '../../src/transform';
 import { defaultFormats } from '../../src/formats';
 import { sqlPrelude } from '../../src/preludes/sql';
 import { MAX_STRING_LENGTH } from '../../src/runtime';
+import { MAX_OUTPUT_LENGTH } from '../../src/compilers/_emit';
 import { MAX_SIGNATURE_ARITY, typeGeneralizations } from '../../src/stdlib';
 import { Types } from '../../src/types';
 import { typeExprType } from '../../src/ir';
@@ -1481,6 +1482,122 @@ describe('Security - an operand is written once, so nested calls stay linear in 
     for (let i = 0; i < 20; i++) src = `substring('abcdef', length(${src}), 4)`;
     const py = compileToPython(parse(src));
     assert.ok(py.length < MAX_OUTPUT, `Python is ${py.length} characters for 20 nested substring calls`);
+  });
+});
+
+/**
+ * Security: the bindings that still wrote an operand twice after the first
+ * "written once" fix (report 15, reopened). union() repeated both operands in
+ * every target, typeOf() and sum()'s init repeated theirs in SQL, and
+ * intersection() repeated them in SQL. Each doubled per nesting level.
+ */
+describe('Security - union, intersection, typeOf and sum write each operand once', () => {
+  const MAX_OUTPUT = 100000;
+  const nestedUnion = (depth: number) => {
+    let src = '_.x';
+    for (let i = 0; i < depth; i++) src = `union(${src}, _.x)`;
+    return src;
+  };
+
+  it('a nested union stays linear on JavaScript', () => {
+    const js = compileToJavaScript(parse(nestedUnion(12)));
+    assert.ok(js.length < MAX_OUTPUT, `JavaScript is ${js.length} characters for 12 nested union calls`);
+  });
+
+  it('a nested union stays linear on Ruby', () => {
+    const rb = compileToRuby(parse(nestedUnion(12)));
+    assert.ok(rb.length < MAX_OUTPUT, `Ruby is ${rb.length} characters for 12 nested union calls`);
+  });
+
+  it('a nested union stays linear on Python', () => {
+    const py = compileToPython(parse(nestedUnion(12)));
+    assert.ok(py.length < MAX_OUTPUT, `Python is ${py.length} characters for 12 nested union calls`);
+  });
+
+  it('a nested union stays linear on SQL', () => {
+    const sql = compileToSQL(parse(nestedUnion(12)));
+    assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 12 nested union calls`);
+  });
+
+  it('a nested intersection compiles within the budget on SQL', () => {
+    let src = '_.x';
+    for (let i = 0; i < 12; i++) src = `intersection(${src}, _.x)`;
+    const started = Date.now();
+    const sql = compileToSQL(parse(src));
+    assert.ok(Date.now() - started < 2000 && sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters`);
+  });
+
+  it('a nested typeOf is written once per operand on SQL', () => {
+    let src = '_.x';
+    for (let i = 0; i < 10; i++) src = `typeOf(${src})`;
+    const sql = compileToSQL(parse(src));
+    assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested typeOf calls`);
+  });
+
+  it('a nested sum init is written once on SQL', () => {
+    let src = '0';
+    for (let i = 0; i < 10; i++) src = `sum([1], ${src})`;
+    const sql = compileToSQL(parse(src));
+    assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested sum calls`);
+  });
+});
+
+/**
+ * Security: a type reused at every level is described once, not once per path
+ * (report 14, reopened). The conditional message walked the shared type as a tree,
+ * doubling per level, and ended in a native RangeError.
+ */
+/**
+ * Security: the emitted code has a size limit, and a refusal is an Elo error. Nested
+ * calls that repeat an operand grow without bound (report 15), and a limit keeps
+ * the compiler from building hundreds of megabytes of code for a short program.
+ */
+describe('Security - emitted code is limited in size, and the refusal is an Elo error', () => {
+  // 1000 lists of 97 nested replace calls: about 2 MB of source, which compiles to
+  // more than the limit.
+  const wideReplace = (chains: number, depth: number) => {
+    const chain = (() => {
+      let src = '_.x';
+      for (let i = 0; i < depth; i++) src = `replace(${src}, 'a', 'b')`;
+      return src;
+    })();
+    return `[${Array.from({ length: chains }, () => chain).join(', ')}]`;
+  };
+
+  it('the limit is ten million characters', () => {
+    assert.strictEqual(MAX_OUTPUT_LENGTH, 10_000_000);
+  });
+
+  it('refuses code longer than the limit with an Elo error, not a RangeError', () => {
+    const started = Date.now();
+    assert.throws(
+      () => compileToSQL(parse(wideReplace(1000, 97))),
+      (e: Error) => !(e instanceof RangeError) && /longer than 10000000 characters/.test(e.message),
+    );
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 10000, `took ${elapsed}ms, budget 10000ms`);
+  });
+
+  it('compiles code under the limit as before', () => {
+    const sql = compileToSQL(parse(wideReplace(200, 97)));
+    assert.ok(sql.length < MAX_OUTPUT_LENGTH && sql.length > 1_000_000, `SQL is ${sql.length} characters`);
+  });
+});
+
+describe('Security - a reused object type is described in bounded time', () => {
+  it('a conditional on a 24-level reused object fails as an Elo error, not a RangeError', () => {
+    const levels = 24;
+    const lets = ['v0 = {a: 1}'];
+    for (let i = 1; i <= levels; i++) lets.push(`v${i} = {a: v${i - 1}, b: v${i - 1}}`);
+    const src = `let ${lets.join(', ')} in if v${levels} then 1 else 2`;
+    const started = Date.now();
+    try {
+      compileToJavaScript(parse(src));
+    } catch (e) {
+      assert.ok(!(e instanceof RangeError), `native RangeError: ${(e as Error).message}`);
+    }
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 2000, `took ${elapsed}ms, budget 2000ms`);
   });
 });
 

@@ -605,9 +605,8 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
 
   // Interval arithmetic
   rubyLib.register('union', [Types.interval, Types.interval], (args, ctx) => {
-    const a = ctx.emit(args[0]);
-    const b = ctx.emit(args[1]);
-    return `([${a}.first, ${b}.first].min..[${a}.last, ${b}.last].max)`;
+    ctx.requireHelper('k_union');
+    return `k_union(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
   });
   rubyLib.register('intersection', [Types.interval, Types.interval], (args, ctx) => {
     ctx.requireHelper('k_intersection');

@@ -607,6 +607,7 @@ export function createSQLBinding(): StdLib<string> {
     const initType = inferType(args[1]);
     const init = ctx.emit(args[1]);
     const arr = arrayArg(args[0], ctx, initType);
+    // The init is written once, in a subquery: the fold and the COALESCE both read it as _r.i.
     // COALESCE outside the fold, not inside it. Folding against a literal zero
     // meant the init had to be numeric for the two to match —
     // `sum([P1D, P2D], P0D)` could not put an interval next to an integer.
@@ -614,9 +615,9 @@ export function createSQLBinding(): StdLib<string> {
     // COALESCE answers with the init: the identity of the fold, already the
     // right type by construction.
     const fold = typeEquals(initType, Types.string)
-      ? `${init} || (SELECT STRING_AGG(v, '') FROM UNNEST(${arr}) AS v)`
-      : `${init} + (SELECT SUM(v) FROM UNNEST(${arr}) AS v)`;
-    return `COALESCE(${fold}, ${init})`;
+      ? `_r.i || (SELECT STRING_AGG(v, '') FROM UNNEST(${arr}) AS v)`
+      : `_r.i + (SELECT SUM(v) FROM UNNEST(${arr}) AS v)`;
+    return `(SELECT COALESCE(${fold}, _r.i) FROM (SELECT ${init} AS i) AS _r)`;
   });
   sqlLib.register('isEmpty', [Types.array], (args, ctx) =>
     `(COALESCE(CARDINALITY(${arrayArg(args[0], ctx)}), 0) = 0)`);
@@ -647,8 +648,10 @@ export function createSQLBinding(): StdLib<string> {
   sqlLib.register('substring', [Types.string, Types.int, Types.int], (args, ctx) =>
     `SUBSTRING(${ctx.emit(args[0])} FROM ${ctx.emit(args[1])} + 1 FOR ${ctx.emit(args[2])})`);
   // slice(s, start, end): end is exclusive, so the length is end - start
+  // Each operand is written once, in a subquery, and the rest refer to it by
+  // column: writing an operand twice doubled the text at each nesting level.
   sqlLib.register('slice', [Types.string, Types.int, Types.int], (args, ctx) =>
-    `SUBSTRING(${ctx.emit(args[0])} FROM ${ctx.emit(args[1])} + 1 FOR (${ctx.emit(args[2])}) - (${ctx.emit(args[1])}))`);
+    `(SELECT SUBSTRING(_r.s FROM _r.a + 1 FOR (_r.b) - (_r.a)) FROM (SELECT ${ctx.emit(args[0])} AS s, ${ctx.emit(args[1])} AS a, ${ctx.emit(args[2])} AS b) AS _r)`);
   sqlLib.register('concat', [Types.string, Types.string], (args, ctx) =>
     `CONCAT(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
   // indexOf returns NULL when not found, 0-based index otherwise
@@ -659,12 +662,8 @@ export function createSQLBinding(): StdLib<string> {
   // (matching JS/Ruby/Python). replace() replaces the first occurrence;
   // PostgreSQL has no literal first-replace builtin, so splice around the first
   // match found with POSITION. replaceAll() uses REPLACE (literal, all).
-  sqlLib.register('replace', [Types.string, Types.string, Types.string], (args, ctx) => {
-    const s = ctx.emit(args[0]);
-    const search = ctx.emit(args[1]);
-    const repl = ctx.emit(args[2]);
-    return `(CASE WHEN POSITION(${search} IN ${s}) > 0 THEN LEFT(${s}, POSITION(${search} IN ${s}) - 1) || ${repl} || SUBSTRING(${s} FROM POSITION(${search} IN ${s}) + LENGTH(${search})) ELSE ${s} END)`;
-  });
+  sqlLib.register('replace', [Types.string, Types.string, Types.string], (args, ctx) =>
+    `(SELECT CASE WHEN POSITION(_r.q IN _r.s) > 0 THEN LEFT(_r.s, POSITION(_r.q IN _r.s) - 1) || _r.p || SUBSTRING(_r.s FROM POSITION(_r.q IN _r.s) + LENGTH(_r.q)) ELSE _r.s END FROM (SELECT ${ctx.emit(args[0])} AS s, ${ctx.emit(args[1])} AS q, ${ctx.emit(args[2])} AS p) AS _r)`);
   sqlLib.register('replaceAll', [Types.string, Types.string, Types.string], (args, ctx) =>
     `REPLACE(${ctx.emit(args[0])}, ${ctx.emit(args[1])}, ${ctx.emit(args[2])})`);
   sqlLib.register('isEmpty', [Types.string], (args, ctx) =>
@@ -735,11 +734,12 @@ export function createSQLBinding(): StdLib<string> {
   sqlLib.register('minute', [Types.datetime], (args, ctx) => `EXTRACT(MINUTE FROM ${ctx.emit(args[0])})`);
 
   // Type introspection - map PostgreSQL types to Elo type names
+  // The operand is written once, in a subquery, and the CASE reads it as _r.v.
   sqlLib.register('typeOf', [Types.any], (args, ctx) => {
     const v = ctx.emit(args[0]);
-    return `CASE WHEN ${v} IS NULL THEN 'Null' ` +
-      `WHEN pg_typeof(${v})::text LIKE '%[]' THEN 'List' ` +
-      `ELSE CASE pg_typeof(${v})::text ` +
+    return `(SELECT CASE WHEN _r.v IS NULL THEN 'Null' ` +
+      `WHEN pg_typeof(_r.v)::text LIKE '%[]' THEN 'List' ` +
+      `ELSE CASE pg_typeof(_r.v)::text ` +
       `WHEN 'integer' THEN 'Int' ` +
       `WHEN 'bigint' THEN 'Int' ` +
       `WHEN 'double precision' THEN 'Float' ` +
@@ -752,7 +752,7 @@ export function createSQLBinding(): StdLib<string> {
       `WHEN 'date' THEN 'DateTime' ` +
       `WHEN 'timestamp without time zone' THEN 'DateTime' ` +
       `WHEN 'timestamp with time zone' THEN 'DateTime' ` +
-      `ELSE 'Tuple' END END`;
+      `ELSE 'Tuple' END END FROM (SELECT ${v} AS v) AS _r)`;
   });
 
   // Null handling
@@ -894,18 +894,14 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
   sqlLib.register('end', [Types.interval], (args, ctx) => `upper(${ctx.emit(args[0])})`);
 
   // Interval arithmetic
-  sqlLib.register('union', [Types.interval, Types.interval], (args, ctx) => {
-    const a = ctx.emit(args[0]);
-    const b = ctx.emit(args[1]);
-    return `tstzrange(LEAST(lower(${a}), lower(${b})), GREATEST(upper(${a}), upper(${b})))`;
-  });
-  sqlLib.register('intersection', [Types.interval, Types.interval], (args, ctx) => {
-    const a = ctx.emit(args[0]);
-    const b = ctx.emit(args[1]);
-    // PostgreSQL: intersection is *, handle empty case with CASE
-    // Use '[]' bounds for the empty case to make lower/upper return the same value
-    return `(CASE WHEN ${a} && ${b} THEN ${a} * ${b} ELSE tstzrange(GREATEST(lower(${a}), lower(${b})), GREATEST(lower(${a}), lower(${b})), '[]') END)`;
-  });
+  // Each operand is written once, in a subquery, and the rest refer to it by column.
+  sqlLib.register('union', [Types.interval, Types.interval], (args, ctx) =>
+    `(SELECT tstzrange(LEAST(lower(_r.a), lower(_r.b)), GREATEST(upper(_r.a), upper(_r.b))) FROM (SELECT ${ctx.emit(args[0])} AS a, ${ctx.emit(args[1])} AS b) AS _r)`);
+  // PostgreSQL: intersection is *, handle empty case with CASE
+  // Use '[]' bounds for the empty case to make lower/upper return the same value
+  // Each operand is written once, in a subquery (see union).
+  sqlLib.register('intersection', [Types.interval, Types.interval], (args, ctx) =>
+    `(SELECT CASE WHEN _r.a && _r.b THEN _r.a * _r.b ELSE tstzrange(GREATEST(lower(_r.a), lower(_r.b)), GREATEST(lower(_r.a), lower(_r.b)), '[]') END FROM (SELECT ${ctx.emit(args[0])} AS a, ${ctx.emit(args[1])} AS b) AS _r)`);
 
   // Duration(Interval) - get the length of an interval
   sqlLib.register('Duration', [Types.interval], (args, ctx) => {
