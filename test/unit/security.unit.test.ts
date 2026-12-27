@@ -1352,3 +1352,22 @@ describe('Security - inherited names in name-keyed tables', () => {
     assert.throws(() => getFormat(defaultFormats, 'constructor'), /Unknown format 'constructor'/);
   });
 });
+
+/**
+ * Security: sibling type definitions that share a name each scan every suffix
+ * from 2 upward, so N of them cost about N²/2 checks. A 20,000-definition
+ * program took about 12 s before the fix (report 03, quadratic on the same
+ * name); the same count with distinct names takes well under a second.
+ */
+describe('Security - many sibling type definitions sharing one name stay linear', () => {
+  const BUDGET_MS = 2000;
+  const source = '[' + Array(20000).fill('let T = Int in 1').join(', ') + ']';
+
+  it('compiles 20,000 same-name type definitions within the budget', () => {
+    const ast = parse(source);
+    const started = Date.now();
+    compileToJavaScript(ast);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
+  });
+});

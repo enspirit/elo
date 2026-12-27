@@ -161,6 +161,14 @@ interface TransformContext {
    */
   typeNames: Set<string>;
   /**
+   * The next suffix `unusedName` tries for each base name. The scan resumes
+   * here instead of at 2, which is what keeps N same-name definitions linear.
+   * Candidates below it were taken when they were examined. A name taken by a
+   * binding whose scope has since closed is free again, and is not reused: the
+   * emitted name can then differ from a scan from 2, but it never clashes.
+   */
+  nextSuffix: Map<string, number>;
+  /**
    * What each type definition in scope stands for, by the name it is emitted
    * under — which is the name an `IRTypeRef` carries, so `typeExprType` can
    * resolve a definition that builds on an earlier one.
@@ -202,6 +210,7 @@ export function transform(
     inScope: new Map(),
     fieldBound: new Set(),
     typeNames: new Set(),
+    nextSuffix: new Map(),
     typeShapes: new Map(),
   };
   return transformWithDepth(expr, env, defining, 0, ctx);
@@ -231,9 +240,10 @@ function emittedName(name: string, ctx: TransformContext): string {
  * type definition has ever been emitted under.
  */
 function unusedName(name: string, env: TypeEnv, ctx: TransformContext): string {
-  for (let suffix = 2; ; suffix++) {
+  for (let suffix = ctx.nextSuffix.get(name) ?? 2; ; suffix++) {
     const candidate = `${name}__${suffix}`;
     if (!env.has(candidate) && !ctx.inScope.has(candidate) && !ctx.typeNames.has(candidate)) {
+      ctx.nextSuffix.set(name, suffix + 1);
       return candidate;
     }
   }
