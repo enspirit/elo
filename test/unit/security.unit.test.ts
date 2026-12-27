@@ -13,6 +13,7 @@ import { Types } from '../../src/types';
 import { typeExprType } from '../../src/ir';
 import { getFormat } from '../../src/formats';
 import { createJavaScriptBinding } from '../../src/bindings/javascript';
+import { DateTime, Duration, Interval } from 'luxon';
 
 /**
  * Security: Ensure that values in date/datetime/duration literals are properly
@@ -1409,5 +1410,29 @@ describe('Security - a shared type graph is walked once, not as a tree', () => {
     compileToJavaScript(parse(source));
     const elapsed = Date.now() - started;
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
+  });
+});
+
+/**
+ * Security: JavaScript `==` on records checked `key in r`, which also finds
+ * inherited names, so an input with an own `__proto__` key compared equal to
+ * `{}`. A host that checks an input against a record could be passed by an
+ * input that never had the field (report 10, sub-issue 3). Keys must be own.
+ */
+describe('Security - record equality reads own keys only (JavaScript)', () => {
+  const equal = (source: string, input: unknown): unknown =>
+    compile<(input: unknown) => unknown>(source, { runtime: { DateTime, Duration, Interval } })(input);
+
+  it('an input whose own __proto__ key is {} is not equal to {role: admin}', () => {
+    const input = JSON.parse('{"__proto__": {}}');
+    assert.strictEqual(equal(`_ == {role: 'admin'}`, input), false);
+  });
+
+  it('an input with role admin is equal to {role: admin}', () => {
+    assert.strictEqual(equal(`_ == {role: 'admin'}`, { role: 'admin' }), true);
+  });
+
+  it('an empty input is not equal to {role: admin}', () => {
+    assert.strictEqual(equal(`_ == {role: 'admin'}`, {}), false);
   });
 });
