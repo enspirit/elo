@@ -67,6 +67,7 @@ export const JS_HELPER_DEPS: Record<string, string[]> = {
   kRepeat: [],
   kApply: ['pRaise'],
   kOrdered: ['pRaise'],
+  kLength: ['pRaise'],
   kLt: ['kOrdered', 'pRaise'],
   kGt: ['kOrdered', 'pRaise'],
   kLte: ['kOrdered', 'pRaise'],
@@ -137,6 +138,12 @@ export const JS_HELPERS: Record<string, string> = {
   // Applying a value that is not a function is a typed failure, not a host TypeError.
   // An absent value is not ordered: JavaScript would read null as 0 here, where
   // Ruby and Python stop. The untyped comparisons go through these.
+  // length counts a text or a list. Anything else is a host object with a length of
+  // its own, which Elo does not read.
+  kLength: `function kLength(x) {
+  if (typeof x === 'string' || Array.isArray(x)) return x.length;
+  pRaise('schema', null, 'expected Text or List, got ' + (x === null ? 'Null' : typeof x));
+}`,
   kOrdered: `function kOrdered(l, r) {
   if (l === null || l === undefined || r === null || r === undefined) pRaise('schema', null, 'expected a comparable value, got Null');
   return [l, r];

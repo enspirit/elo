@@ -1,0 +1,8 @@
+# length counts a list or a text. Anything else is refused, not read.
+#
+# A date is a library object: JavaScript read `.length` on it and got whatever
+# the library defines there, where Ruby and Python have no such answer and stop.
+# The lambda parameter is untyped, so the call takes the dynamic path.
+assert(assertFails(fn( ~> (let f = fn( x ~> length(x) ) in f(TODAY)) )))
+assert((let f = fn( x ~> length(x) ) in f([1, 2, 3])) == 3)
+assert((let f = fn( x ~> length(x) ) in f('abc')) == 3)

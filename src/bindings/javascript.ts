@@ -382,8 +382,11 @@ export function createJavaScriptBinding(): StdLib<string> {
     return `${operand}${method}`;
   };
 
+  // An untyped length counts a text or a list and refuses anything else: a
+  // library object has a `length` of its own, which is not the Elo one.
+  jsLib.register('length', [Types.any], helperCall('kLength'));
   for (const t of [Types.string, Types.any]) {
-    jsLib.register('length', [t], methodCall('.length'));
+    if (t === Types.string) jsLib.register('length', [t], methodCall('.length'));
     jsLib.register('upper', [t], methodCall('.toUpperCase()'));
     jsLib.register('lower', [t], methodCall('.toLowerCase()'));
     jsLib.register('trim', [t], methodCall('.trim()'));
