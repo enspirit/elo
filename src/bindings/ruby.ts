@@ -19,6 +19,18 @@ export const RUBY_OP_MAP: Record<string, string> = {
 };
 
 /**
+ * A function argument of a list function, as the block `&` passes it.
+ *
+ * Only a Proc may stand there: `&` turns a Symbol into a method call, so a data
+ * path such as `.instance_eval` would run that method. `k_proc` refuses anything
+ * else with an Elo error.
+ */
+function procArg(code: string, ctx: EmitContext<string>): string {
+  ctx.requireHelper('k_proc');
+  return `k_proc(${code})`;
+}
+
+/**
  * Check if a call will be emitted as a native Ruby binary operator
  */
 export function isNativeBinaryOp(ir: IRExpr): boolean {
@@ -310,24 +322,24 @@ export function createRubyBinding(): StdLib<string> {
   // Array iteration functions (register for both array and any to support dynamic types)
   for (const t of [Types.array, Types.any]) {
     rubyLib.register('map', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.map(&${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.map(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('filter', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.select(&${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.select(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('reduce', [t, Types.any, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.reduce(${ctx.emit(args[1])}, &${ctx.emit(args[2])})`);
+      `${ctx.emit(args[0])}.reduce(${ctx.emit(args[1])}, &${procArg(ctx.emit(args[2]), ctx)})`);
     rubyLib.register('any', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.any?(&${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.any?(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('all', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.all?(&${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.all?(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('find', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.find(&${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.find(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('sortBy', [t, Types.fn], (args, ctx) => {
       const list = ctx.emit(args[0]);
       if (args[1].type === 'datapath') {
         const fetchLambda = '->(d, p) { p.reduce(d) { |cur, seg| break nil if cur.nil?; seg.is_a?(Integer) ? (cur.is_a?(Array) ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg] : nil) } }';
         return `(lambda { |a| f = ${fetchLambda}; a.sort_by { |e| f.call(e, ${ctx.emit(args[1])}) } }).call(${list})`;
       }
-      return `${list}.sort_by(&${ctx.emit(args[1])})`;
+      return `${list}.sort_by(&${procArg(ctx.emit(args[1]), ctx)})`;
     });
   }
 

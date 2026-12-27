@@ -1,3 +1,3 @@
-->(_) { (raise "Assertion failed" unless ["banana", "apple", "cherry"].sort_by(&->(v_x) { v_x.length }) == ["apple", "banana", "cherry"]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless [3, 1, 2].sort_by(&->(v_x) { v_x }) == [1, 2, 3]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless [].sort_by(&->(v_x) { v_x }) == []; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless ["banana", "apple", "cherry"].sort_by(&k_proc(->(v_x) { v_x.length })) == ["apple", "banana", "cherry"]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless [3, 1, 2].sort_by(&k_proc(->(v_x) { v_x })) == [1, 2, 3]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless [].sort_by(&k_proc(->(v_x) { v_x })) == []; true) }.call(nil);
