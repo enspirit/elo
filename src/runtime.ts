@@ -542,6 +542,7 @@ export const RUBY_HELPER_DEPS: Record<string, string[]> = {
   k_mod: [],
   k_str_mul: [],
   k_pad: [],
+  k_proc: [],
   k_float: [],
   k_fetch: [],
   k_fetch_object: ['k_fetch'],
@@ -591,6 +592,12 @@ end`,
   return '' if n <= 0
   raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > ${MAX_STRING_LENGTH}
   s * n
+end`,
+  // A function reaches a list function's block only as a Proc. A Symbol would
+  // be turned into a method call by `&`, and a host object into its method.
+  k_proc: `def k_proc(f)
+  raise "Expected a function, got #{f.class}" unless Proc === f
+  f
 end`,
   k_pad: `def k_pad(s, n, p, at_start)
   raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > ${MAX_STRING_LENGTH}

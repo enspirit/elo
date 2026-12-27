@@ -1,0 +1,9 @@
+# A data path used where a function is expected is not a function.
+#
+# On Ruby a Symbol after `&` is a method call: `reduce(…, &:instance_eval)`
+# calls `instance_eval` on the accumulator with the list element as its text.
+# The list functions must refuse anything that is not a function, on every
+# target. The lines are the report's own shapes, with a harmless expression.
+assert(assertFails(fn( ~> (fn(p ~> reduce(['6 * 7'], 1, at(p, 0))))(.instance_eval) )))
+assert(assertFails(fn( ~> reduce(['1 + 1'], '', fetch(.instance_eval, .0)) )))
+assert(assertFails(fn( ~> (fn(p ~> map(['1 + 1'], at(p, 0))))(.instance_eval) )))

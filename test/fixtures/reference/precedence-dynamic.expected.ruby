@@ -41,17 +41,17 @@
 
 
 
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["abc"].map(&->(v_x) { (v_a + "cd").start_with?(v_x) })) == [true]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["bcd"].map(&->(v_x) { (v_a + "cd").end_with?(v_x) })) == [true]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["bc"].map(&->(v_x) { (v_a + "cd").include?(v_x) })) == [true]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["z"].map(&->(v_x) { (v_a + "cd").include?(v_x) })) == [false]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["c"].map(&->(v_x) { (v_a + "cd").index(v_x) })) == [2]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["e"].map(&->(v_x) { (v_a + "cd").concat(v_x) })) == ["abcde"]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; [1].map(&->(v_x) { (v_a + "cd")[v_x, 2] })) == ["bc"]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; [1].map(&->(v_x) { (v_a + "cd")[v_x...3] })) == ["bc"]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["c"].map(&->(v_x) { (v_a + "cd").sub(v_x) { "Z" } })) == ["abZd"]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; ["c"].map(&->(v_x) { (v_a + "cdc").gsub(v_x) { "Z" } })) == ["abZdZ"]; true) }.call(nil);
-->(_) { def k_pad(s, n, p, at_start); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000; at_start ? s.rjust(n, p) : s.ljust(n, p) end; (raise "Assertion failed" unless (v_a = "ab"; ["0"].map(&->(v_x) { k_pad((v_a + "cd"), 6, v_x, true) })) == ["00abcd"]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = "ab"; [","].map(&->(v_x) { (v_a + ",cd").split(v_x) })) == [["ab", "cd"]]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = [1]; [2].map(&->(v_x) { (v_a + [3]).include?(v_x) })) == [false]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_a = [1]; [3].map(&->(v_x) { (v_a + [3]).include?(v_x) })) == [true]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["abc"].map(&k_proc(->(v_x) { (v_a + "cd").start_with?(v_x) }))) == [true]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["bcd"].map(&k_proc(->(v_x) { (v_a + "cd").end_with?(v_x) }))) == [true]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["bc"].map(&k_proc(->(v_x) { (v_a + "cd").include?(v_x) }))) == [true]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["z"].map(&k_proc(->(v_x) { (v_a + "cd").include?(v_x) }))) == [false]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["c"].map(&k_proc(->(v_x) { (v_a + "cd").index(v_x) }))) == [2]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["e"].map(&k_proc(->(v_x) { (v_a + "cd").concat(v_x) }))) == ["abcde"]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; [1].map(&k_proc(->(v_x) { (v_a + "cd")[v_x, 2] }))) == ["bc"]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; [1].map(&k_proc(->(v_x) { (v_a + "cd")[v_x...3] }))) == ["bc"]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["c"].map(&k_proc(->(v_x) { (v_a + "cd").sub(v_x) { "Z" } }))) == ["abZd"]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["c"].map(&k_proc(->(v_x) { (v_a + "cdc").gsub(v_x) { "Z" } }))) == ["abZdZ"]; true) }.call(nil);
+->(_) { def k_pad(s, n, p, at_start); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000; at_start ? s.rjust(n, p) : s.ljust(n, p) end; def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; ["0"].map(&k_proc(->(v_x) { k_pad((v_a + "cd"), 6, v_x, true) }))) == ["00abcd"]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = "ab"; [","].map(&k_proc(->(v_x) { (v_a + ",cd").split(v_x) }))) == [["ab", "cd"]]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = [1]; [2].map(&k_proc(->(v_x) { (v_a + [3]).include?(v_x) }))) == [false]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless (v_a = [1]; [3].map(&k_proc(->(v_x) { (v_a + [3]).include?(v_x) }))) == [true]; true) }.call(nil);

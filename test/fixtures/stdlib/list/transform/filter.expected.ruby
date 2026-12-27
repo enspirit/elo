@@ -1,2 +1,2 @@
-->(_) { (raise "Assertion failed" unless [1, 2, 3, 4].select(&->(v_x) { v_x > 2 }) == [3, 4]; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless [].select(&->(v_x) { v_x > 0 }) == []; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless [1, 2, 3, 4].select(&k_proc(->(v_x) { v_x > 2 })) == [3, 4]; true) }.call(nil);
+->(_) { def k_proc(f); raise "Expected a function, got #{f.class}" unless Proc === f; f end; (raise "Assertion failed" unless [].select(&k_proc(->(v_x) { v_x > 0 })) == []; true) }.call(nil);
