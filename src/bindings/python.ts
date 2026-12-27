@@ -111,8 +111,10 @@ export function createPythonBinding(): StdLib<string> {
   };
   pyLib.register('neg', [Types.int], unaryOp('-'));
   pyLib.register('neg', [Types.float], unaryOp('-'));
-  pyLib.register('pos', [Types.int], unaryOp('+'));
-  pyLib.register('pos', [Types.float], unaryOp('+'));
+  // A typed positive sign is the identity on a number, as the untyped path
+  // already emits it. Python's unary `+` is not part of the emitted grammar.
+  pyLib.register('pos', [Types.int], identity());
+  pyLib.register('pos', [Types.float], identity());
   pyLib.register('not', [Types.bool], (args, ctx) => {
     const emitted = ctx.emit(args[0]);
     // Always wrap in parens to ensure correct precedence (not has low precedence in Python)

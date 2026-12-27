@@ -349,6 +349,18 @@ export function fnCall(fnName: string): FunctionEmitter<string> {
 }
 
 /**
+ * A unary `-` or `+` in front of an operand.
+ *
+ * The operand is parenthesised when it is a binary operation, and also when it
+ * starts with the same sign: `- -1` written as `--1` is a comment in SQL and a
+ * decrement or a syntax error in JavaScript. The `needsParens` flag is the
+ * target's own test for a binary operation.
+ */
+export function prefixSign(sign: '-' | '+', operand: string, needsParens: boolean): string {
+  return needsParens || operand.startsWith(sign) ? `${sign}(${operand})` : `${sign}${operand}`;
+}
+
+/**
  * Helper for runtime helper function call (tracks the helper as required)
  * Used for dynamically-typed operations that need runtime support.
  */

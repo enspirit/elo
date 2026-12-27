@@ -124,7 +124,8 @@ describe('Python Compiler - Unary Operators', () => {
 
   it('should compile unary plus', () => {
     const ast = unary('+', literal(5));
-    assert.strictEqual(compileToPython(ast), wrapPy('+5'));
+    // A typed unary plus is the identity: Python's `+` is not in the emitted grammar.
+    assert.strictEqual(compileToPython(ast), wrapPy('5'));
   });
 });
 

@@ -116,7 +116,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'min:float,int': 'widening',
     'mul:float,duration': 'widening',
     'pos:float': 'widening',
-    'pos:int': 'widening',
     'round:int': 'widening',
     'sub:float,int': 'widening',
   },
@@ -184,7 +183,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'max:float,int': 'widening',
     'min:float,int': 'widening',
     'pos:float': 'widening',
-    'pos:int': 'widening',
     'round:int': 'widening',
     'sub:float,int': 'widening',
   },
@@ -205,7 +203,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     // expression can produce an array-typed value of unknown Elo type. The
     // other three targets reach their `fetch:any,any` through a lambda.
     'fetch:any,any': 'dynamic',
-    'pos:any': 'dynamic',
     // widening
     'Interval:interval': 'widening',
     'String:null': 'widening',

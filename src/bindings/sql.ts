@@ -6,7 +6,7 @@
 
 import { IRExpr, IRArrayLiteral, inferType } from '../ir';
 import { Types, EloType, typeEquals } from '../types';
-import { StdLib, EmitContext, nullary, fnCall } from '../stdlib';
+import { StdLib, EmitContext, nullary, fnCall, prefixSign } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 import { assertSafeIdentifier } from '../compilers/_validate';
 
@@ -546,13 +546,11 @@ export function createSQLBinding(): StdLib<string> {
   // Unary operators - type generalization handles int, float, and any
   sqlLib.register('neg', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    if (isNativeBinaryOp(args[0])) return `-(${operand})`;
-    return `-${operand}`;
+    return prefixSign('-', operand, isNativeBinaryOp(args[0]));
   });
   sqlLib.register('pos', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    if (isNativeBinaryOp(args[0])) return `+(${operand})`;
-    return `+${operand}`;
+    return prefixSign('+', operand, isNativeBinaryOp(args[0]));
   });
   sqlLib.register('not', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
