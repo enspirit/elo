@@ -5,7 +5,8 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createPythonBinding, isNativeBinaryOp, PYTHON_OP_MAP } from '../bindings/python';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, ownEntry, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { ownEntry } from '../lookup';
 
 /**
  * Python compilation options

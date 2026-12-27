@@ -6,7 +6,8 @@ import { EmitContext } from '../stdlib';
 import { createRubyBinding, isNativeBinaryOp, RUBY_OP_MAP } from '../bindings/ruby';
 import { RUBY_HELPERS, RUBY_HELPER_DEPS } from '../runtime';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, ownEntry, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { ownEntry } from '../lookup';
 
 /**
  * Ruby compilation options

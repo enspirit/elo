@@ -305,17 +305,6 @@ function emitNode(
 }
 
 /**
- * The value a table maps `key` to, for its own keys only.
- *
- * A name is a value of the program, and a plain object answers for inherited
- * names too: `table['constructor']` is Object's constructor. Every table an
- * emitter looks a user-written name up in goes through this.
- */
-export function ownEntry<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
-  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
-}
-
-/**
  * What a failed `guard`, `check` or constraint says.
  *
  * One wording for every target. A label holding a space is taken as the whole
