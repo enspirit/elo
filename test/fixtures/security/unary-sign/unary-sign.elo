@@ -1,0 +1,11 @@
+# A sign in front of a sign is two signs, not a comment or a decrement.
+#
+# In SQL `--` starts a comment, and in JavaScript `--1` is not valid code and
+# `--v` is a decrement. Ruby and Python read `--1` correctly and pass these
+# lines unchanged, so they are the control.
+assert(-(-1) == 1)
+assert(- -1 == 1)
+assert((let x = 5 in -(-x)) == 5)
+assert((let x = 5 in - -x) == 5)
+assert((let x = 5 in +(+x)) == 5)
+assert(true or - -5 > 0)

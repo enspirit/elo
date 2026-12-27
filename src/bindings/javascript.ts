@@ -7,7 +7,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, simpleBinaryOp, nullary, fnCall, helperCall, FunctionEmitter } from '../stdlib';
+import { StdLib, identity, simpleBinaryOp, nullary, fnCall, helperCall, prefixSign, FunctionEmitter } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -239,13 +239,11 @@ export function createJavaScriptBinding(): StdLib<string> {
   for (const t of [Types.int, Types.float]) {
     jsLib.register('neg', [t], (args, ctx) => {
       const operand = ctx.emit(args[0]);
-      if (isNativeBinaryOp(args[0])) return `-(${operand})`;
-      return `-${operand}`;
+      return prefixSign('-', operand, isNativeBinaryOp(args[0]));
     });
     jsLib.register('pos', [t], (args, ctx) => {
       const operand = ctx.emit(args[0]);
-      if (isNativeBinaryOp(args[0])) return `+(${operand})`;
-      return `+${operand}`;
+      return prefixSign('+', operand, isNativeBinaryOp(args[0]));
     });
   }
 
