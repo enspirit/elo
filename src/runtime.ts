@@ -191,7 +191,7 @@ export const JS_HELPERS: Record<string, string> = {
     const keysL = Object.keys(l);
     const keysR = Object.keys(r);
     if (keysL.length !== keysR.length) return false;
-    for (const key of keysL) if (!(key in r) || !kEq(l[key], r[key])) return false;
+    for (const key of keysL) if (!Object.prototype.hasOwnProperty.call(r, key) || !kEq(l[key], r[key])) return false;
     return true;
   }
   return l == r;
