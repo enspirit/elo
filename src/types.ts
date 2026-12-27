@@ -159,9 +159,17 @@ export function join(types: readonly EloType[]): EloType {
   if (types.length === 0) return Types.any;
   if (types.some(isUnknown)) return Types.any;
 
+  // Deduplicate by canonical key, not by pairwise comparison: two types share a
+  // key exactly when structurallyEquals calls them equal, and the key is built
+  // once per member, so a union of N distinct members is linear, not N squared.
   const unique: EloType[] = [];
+  const seen = new Set<string>();
   for (const type of types) {
-    if (!unique.some((seen) => structurallyEquals(seen, type))) unique.push(type);
+    const key = typeKey(type);
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(type);
+    }
   }
   if (unique.length === 1) return unique[0];
 
@@ -234,6 +242,33 @@ function extrasEqual(a?: Extras, b?: Extras): boolean {
   if (a === undefined || b === undefined) return a === b;
   if (typeof a === 'string' || typeof b === 'string') return a === b;
   return structurallyEquals(a, b);
+}
+
+/**
+ * A canonical string for a type, equal for two types exactly when
+ * structurallyEquals says they are equal. It encodes the same fields in the
+ * same way, including the difference between an absent field and a present one.
+ */
+function typeKey(t: EloType): string {
+  // Length-prefixed fields, so a child's key is embedded as it is: no escaping,
+  // and the key is linear in the size of the type. Every field is tagged, so
+  // the encoding is unambiguous.
+  const lp = (text: string) => `${text.length}:${text}`;
+  let key = lp(t.kind);
+  if (t.members !== undefined) {
+    key += `m${t.members.length}(${t.members.map((m) => lp(typeKey(m))).join('')})`;
+  }
+  if (t.element !== undefined) key += `e${lp(typeKey(t.element))}`;
+  if (t.result !== undefined) key += `r${lp(typeKey(t.result))}`;
+  if (t.extras !== undefined) {
+    key += typeof t.extras === 'string' ? `x${lp(t.extras)}` : `X${lp(typeKey(t.extras))}`;
+  }
+  if (t.props !== undefined) {
+    const props = t.props.map((prop) =>
+      lp(prop.key) + (prop.optional === undefined ? 'u' : prop.optional ? 't' : 'f') + lp(typeKey(prop.type)));
+    key += `p${t.props.length}(${props.join('')})`;
+  }
+  return key;
 }
 
 /**
