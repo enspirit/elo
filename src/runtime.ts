@@ -885,11 +885,12 @@ end`,
   path = given.call(err[:path], '.')
   raise p_err("#{path}: #{given.call(err[:message], 'type error')}", given.call(err[:kind], 'schema'), path, err[:label])
 end`,
+  // Block forms: a replacement string would read \\' and \\\\ as back-references.
   k_string: `def k_string(v)
   return 'null' if v.nil?
   return v ? 'true' : 'false' if v == true || v == false
   return v.to_s if v.is_a?(Numeric)
-  return "'" + v.gsub("\\\\", "\\\\\\\\").gsub("'", "\\\\'") + "'" if v.is_a?(String)
+  return "'" + v.gsub("\\\\") { "\\\\\\\\" }.gsub("'") { "\\\\'" } + "'" if v.is_a?(String)
   return v.iso8601 if v.is_a?(ActiveSupport::Duration)
   return v.strftime(v.to_time == v.to_date.to_time ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
   return '[' + v.map { |e| k_string(e) }.join(', ') + ']' if v.is_a?(Array)
