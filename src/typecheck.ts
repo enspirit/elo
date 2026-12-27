@@ -44,6 +44,7 @@
  * overloaded signature table is all that is needed — unification would be the
  * wrong tool, not a more powerful one.
  */
+import { ownEntry } from './lookup';
 
 import { assertAst } from './ast-validator';
 import { Constraint, Expr, Lambda, locate, SourceLocation, TypeExpr } from './ast';
@@ -829,7 +830,7 @@ class Checker {
 
     switch (typeExpr.kind) {
       case 'type_ref': {
-        const builtin = BUILTIN_TYPES[typeExpr.name];
+        const builtin = ownEntry(BUILTIN_TYPES, typeExpr.name);
         if (builtin) return builtin;
         const named = types.get(typeExpr.name);
         if (named) return named;

@@ -8,6 +8,7 @@
  *
  * This allows target compilers to generate optimal code based on types.
  */
+import { ownEntry } from './lookup';
 
 import { Located } from './ast';
 import { BUILTIN_TYPES, EloType, Types, arrayOf, join, objectOf } from './types';
@@ -522,7 +523,7 @@ export function typeExprType(
 ): EloType {
   switch (typeExpr.kind) {
     case 'type_ref':
-      return BUILTIN_TYPES[typeExpr.name] ?? resolve(typeExpr.name) ?? Types.any;
+      return ownEntry(BUILTIN_TYPES, typeExpr.name) ?? resolve(typeExpr.name) ?? Types.any;
 
     case 'type_schema': {
       const props = typeExpr.properties.map(prop => ({

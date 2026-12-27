@@ -20,6 +20,7 @@
  *   serialize: (v) => Papa.unparse(v)
  * };
  */
+import { ownEntry } from './lookup';
 
 import { parseCSV, toCSV } from './csv';
 import { toEloCode } from './serialize';
@@ -124,7 +125,7 @@ export const defaultFormats: FormatRegistry = {
  * @throws Error if format is not found
  */
 export function getFormat(formats: FormatRegistry, name: string): FormatAdapter {
-  const adapter = formats[name];
+  const adapter = ownEntry(formats, name);
   if (!adapter) {
     const available = Object.keys(formats).join(', ');
     throw new Error(`Unknown format '${name}'. Available: ${available}`);

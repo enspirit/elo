@@ -10,6 +10,8 @@ import { sqlPrelude } from '../../src/preludes/sql';
 import { MAX_STRING_LENGTH } from '../../src/runtime';
 import { MAX_SIGNATURE_ARITY, typeGeneralizations } from '../../src/stdlib';
 import { Types } from '../../src/types';
+import { typeExprType } from '../../src/ir';
+import { getFormat } from '../../src/formats';
 import { createJavaScriptBinding } from '../../src/bindings/javascript';
 
 /**
@@ -1331,5 +1333,22 @@ describe('Security - inherited property names are not type names (AST API)', () 
     assert.doesNotThrow(() => compileToJavaScript(ast as never));
     assert.doesNotThrow(() => compileToRuby(ast as never));
     assert.doesNotThrow(() => compileToPython(ast as never));
+  });
+});
+
+/**
+ * Security: the same inherited-name lookup as #1, at the other name-keyed
+ * tables. A plain object answers `constructor` with Object's constructor, so a
+ * built-in type or format named by the program or by a host becomes that
+ * function instead of an answer.
+ */
+describe('Security - inherited names in name-keyed tables', () => {
+  it('a type named constructor is not a built-in type in the type-expression resolver', () => {
+    const resolved = typeExprType({ kind: 'type_ref', name: 'constructor' } as never, () => undefined);
+    assert.strictEqual(resolved, Types.any, `resolved to ${typeof resolved}, not Any`);
+  });
+
+  it('an unknown format named constructor is refused as an unknown format', () => {
+    assert.throws(() => getFormat(defaultFormats, 'constructor'), /Unknown format 'constructor'/);
   });
 });

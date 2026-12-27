@@ -6,7 +6,8 @@ import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
 import { JS_HELPERS, JS_HELPER_DEPS } from '../runtime';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, ownEntry, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { ownEntry } from '../lookup';
 
 /**
  * JavaScript compilation options
