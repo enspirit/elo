@@ -1371,3 +1371,22 @@ describe('Security - many sibling type definitions sharing one name stay linear'
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });
 });
+
+/**
+ * Security: `join` collapses a union by comparing each member with every
+ * member kept so far, so N distinct record members cost about N²/2 structural
+ * comparisons. A 20,000-member union took about 10 s before the fix (report
+ * 04). Deduplication by a canonical key is linear.
+ */
+describe('Security - a union of many distinct record members stays linear', () => {
+  const BUDGET_MS = 2000;
+  const members = Array.from({ length: 20000 }, (_, i) => `{a${i}: Int}`).join(' | ');
+
+  it('compiles a 20,000-member union of distinct records within the budget', () => {
+    const ast = parse(`let T = ${members} in 1`);
+    const started = Date.now();
+    compileToJavaScript(ast);
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
+  });
+});
