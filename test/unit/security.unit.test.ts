@@ -1390,3 +1390,24 @@ describe('Security - a union of many distinct record members stays linear', () =
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });
 });
+
+/**
+ * Security: each type definition here refers to the previous one twice, so the
+ * definitions form a shared graph of 2^n leaves. The checker walks it as a
+ * tree and doubles its work per level: 22 levels took about 3 s, 23 about 5 s
+ * (report 14). The walk must visit each shared type once.
+ */
+describe('Security - a shared type graph is walked once, not as a tree', () => {
+  const BUDGET_MS = 2000;
+  const levels = 23;
+  const defs = ['T0 = {a: Int}'];
+  for (let i = 1; i < levels; i++) defs.push(`T${i} = {a: T${i - 1}, b: T${i - 1}}`);
+  const source = `let ${defs.join(', ')} in [T${levels - 1}(_), T${levels - 1}(_)]`;
+
+  it(`compiles ${levels} definitions that share their predecessor within the budget`, () => {
+    const started = Date.now();
+    compileToJavaScript(parse(source));
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
+  });
+});

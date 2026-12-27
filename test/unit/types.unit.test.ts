@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { Types, typeEquals, isNumeric, isTemporal, isKnown, typeName } from '../../src/types';
+import { Types, typeEquals, isNumeric, isTemporal, isKnown, typeName, join, structurallyEquals, EloType } from '../../src/types';
 
 describe('Types constants', () => {
   it('should have all expected type kinds', () => {
@@ -108,5 +108,54 @@ describe('typeName', () => {
     assert.strictEqual(typeName(Types.datetime), 'datetime');
     assert.strictEqual(typeName(Types.duration), 'duration');
     assert.strictEqual(typeName(Types.any), 'any');
+  });
+});
+
+describe('structurallyEquals and join on deep or shared types', () => {
+  // A chain of `depth` arrays around `leaf`, built without recursion.
+  const nest = (leaf: EloType, depth: number): EloType => {
+    let t = leaf;
+    for (let i = 0; i < depth; i++) t = { kind: 'array', element: t };
+    return t;
+  };
+
+  it('compares a 100,000-level type without overflowing the call stack', () => {
+    const a = nest(Types.int, 100_000);
+    const b = nest(Types.int, 100_000);
+    assert.strictEqual(structurallyEquals(a, b), true);
+  });
+
+  it('tells two 100,000-level types apart by their leaf', () => {
+    assert.strictEqual(structurallyEquals(nest(Types.int, 100_000), nest(Types.string, 100_000)), false);
+  });
+
+  it('joins deep types without overflowing the call stack', () => {
+    const a = nest(Types.int, 100_000);
+    const b = nest(Types.int, 100_000);
+    assert.strictEqual(join([a, b]).kind, 'array');
+    const union = join([a, nest(Types.string, 100_000)]);
+    assert.strictEqual(union.kind, 'array');
+    assert.strictEqual(union.members?.length, 2);
+  });
+
+  it('compares a type that reuses an earlier one twice in linear time', () => {
+    // Each level names the previous one twice: 2^40 nodes as a tree, 40 as a graph.
+    const build = (leaf: EloType) => {
+      let t = leaf;
+      for (let i = 0; i < 40; i++) {
+        t = { kind: 'object', props: [{ key: 'a', type: t, optional: false }, { key: 'b', type: t, optional: false }] };
+      }
+      return t;
+    };
+    const started = Date.now();
+    assert.strictEqual(structurallyEquals(build(Types.int), build(Types.int)), true);
+    assert.strictEqual(structurallyEquals(build(Types.int), build(Types.string)), false);
+    assert.ok(Date.now() - started < 2000, 'shared structure must be numbered once');
+  });
+
+  it('refuses a type that contains itself, instead of looping', () => {
+    const cyclic: EloType = { kind: 'array' };
+    cyclic.element = cyclic;
+    assert.throws(() => structurallyEquals(cyclic, cyclic), /contain itself/);
   });
 });

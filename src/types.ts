@@ -159,15 +159,15 @@ export function join(types: readonly EloType[]): EloType {
   if (types.length === 0) return Types.any;
   if (types.some(isUnknown)) return Types.any;
 
-  // Deduplicate by canonical key, not by pairwise comparison: two types share a
-  // key exactly when structurallyEquals calls them equal, and the key is built
-  // once per member, so a union of N distinct members is linear, not N squared.
+  // Deduplicate by interned id: two types share an id exactly when
+  // structurallyEquals calls them equal, and each shared subtree is numbered once.
+  const interner = new TypeInterner();
   const unique: EloType[] = [];
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   for (const type of types) {
-    const key = typeKey(type);
-    if (!seen.has(key)) {
-      seen.add(key);
+    const id = interner.idOf(type);
+    if (!seen.has(id)) {
+      seen.add(id);
       unique.push(type);
     }
   }
@@ -212,63 +212,93 @@ export function typeEquals(a: EloType, b: EloType): boolean {
  * call two different types the same and lose something.
  */
 export function structurallyEquals(a: EloType, b: EloType): boolean {
-  if (a.kind !== b.kind) return false;
-  if (!membersEqual(a.members, b.members)) return false;
-  if ((a.element === undefined) !== (b.element === undefined)) return false;
-  if (a.element && b.element && !structurallyEquals(a.element, b.element)) return false;
-  if ((a.result === undefined) !== (b.result === undefined)) return false;
-  if (a.result && b.result && !structurallyEquals(a.result, b.result)) return false;
-  if (!extrasEqual(a.extras, b.extras)) return false;
-  return propsEqual(a.props, b.props);
-}
-
-function membersEqual(a?: readonly EloType[], b?: readonly EloType[]): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.length === b.length && a.every((m, i) => structurallyEquals(m, b[i]));
-}
-
-function propsEqual(a?: readonly SchemaProp[], b?: readonly SchemaProp[]): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return (
-    a.length === b.length &&
-    a.every((prop, i) =>
-      prop.key === b[i].key &&
-      prop.optional === b[i].optional &&
-      structurallyEquals(prop.type, b[i].type))
-  );
-}
-
-function extrasEqual(a?: Extras, b?: Extras): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  if (typeof a === 'string' || typeof b === 'string') return a === b;
-  return structurallyEquals(a, b);
+  const interner = new TypeInterner();
+  return interner.idOf(a) === interner.idOf(b);
 }
 
 /**
- * A canonical string for a type, equal for two types exactly when
- * structurallyEquals says they are equal. It encodes the same fields in the
- * same way, including the difference between an absent field and a present one.
+ * Numbers each distinct structure once, so equality is a comparison of ids.
+ *
+ * A type is a tree in principle but a graph in practice: one definition can
+ * name an earlier one twice. Walking it as a tree doubles the work per shared
+ * level. Here each node is numbered after its children, and a node reached
+ * again is answered from the table, so the work is linear in the number of
+ * distinct nodes. Two types get the same id exactly when they have the same
+ * kind, members, element, result, extras and properties (the fields
+ * `structurallyEquals` has always compared), in the same order.
  */
-function typeKey(t: EloType): string {
-  // Length-prefixed fields, so a child's key is embedded as it is: no escaping,
-  // and the key is linear in the size of the type. Every field is tagged, so
-  // the encoding is unambiguous.
-  const lp = (text: string) => `${text.length}:${text}`;
-  let key = lp(t.kind);
-  if (t.members !== undefined) {
-    key += `m${t.members.length}(${t.members.map((m) => lp(typeKey(m))).join('')})`;
+class TypeInterner {
+  private readonly ids = new Map<string, number>();
+  private readonly memo = new Map<EloType, number>();
+
+  idOf(root: EloType): number {
+    const known = this.memo.get(root);
+    if (known !== undefined) return known;
+    // Post-order with an explicit stack: a type may nest deeper than the call
+    // stack allows, so it is never walked by recursion.
+    const stack: { node: EloType; expanded: boolean }[] = [{ node: root, expanded: false }];
+    const open = new Set<EloType>();
+    while (stack.length > 0) {
+      const frame = stack[stack.length - 1];
+      if (this.memo.has(frame.node)) {
+        stack.pop();
+      } else if (!frame.expanded) {
+        // A node still open below us is one of its own descendants: a cycle.
+        if (open.has(frame.node)) throw new Error('A type cannot contain itself');
+        frame.expanded = true;
+        open.add(frame.node);
+        for (const child of childrenOf(frame.node)) {
+          if (!this.memo.has(child)) stack.push({ node: child, expanded: false });
+        }
+      } else {
+        // Every child is numbered by now, so the node's own id is a lookup.
+        stack.pop();
+        open.delete(frame.node);
+        this.memoize(frame.node);
+      }
+    }
+    return this.memo.get(root)!;
   }
-  if (t.element !== undefined) key += `e${lp(typeKey(t.element))}`;
-  if (t.result !== undefined) key += `r${lp(typeKey(t.result))}`;
-  if (t.extras !== undefined) {
-    key += typeof t.extras === 'string' ? `x${lp(t.extras)}` : `X${lp(typeKey(t.extras))}`;
+
+  private memoize(t: EloType): void {
+    const signature = this.signature(t);
+    let id = this.ids.get(signature);
+    if (id === undefined) {
+      id = this.ids.size;
+      this.ids.set(signature, id);
+    }
+    this.memo.set(t, id);
   }
-  if (t.props !== undefined) {
-    const props = t.props.map((prop) =>
-      lp(prop.key) + (prop.optional === undefined ? 'u' : prop.optional ? 't' : 'f') + lp(typeKey(prop.type)));
-    key += `p${t.props.length}(${props.join('')})`;
+
+  private signature(t: EloType): string {
+    // Length-prefixed text, so no field can run into the next one.
+    const text = (value: string) => `${value.length}:${value}`;
+    const id = (child: EloType) => this.memo.get(child)!;
+    let sig = text(t.kind);
+    if (t.members !== undefined) sig += `m${t.members.length}(${t.members.map(id).join(',')})`;
+    if (t.element !== undefined) sig += `e${id(t.element)}`;
+    if (t.result !== undefined) sig += `r${id(t.result)}`;
+    if (t.extras !== undefined) {
+      sig += typeof t.extras === 'string' ? `x${text(t.extras)}` : `X${id(t.extras)}`;
+    }
+    if (t.props !== undefined) {
+      const props = t.props.map((prop) =>
+        text(prop.key) + (prop.optional === undefined ? 'u' : prop.optional ? 't' : 'f') + id(prop.type));
+      sig += `p${t.props.length}(${props.join('')})`;
+    }
+    return sig;
   }
-  return key;
+}
+
+/** The types a type is built from, in the order `signature` reads them. */
+function childrenOf(t: EloType): EloType[] {
+  const children: EloType[] = [];
+  if (t.members !== undefined) children.push(...t.members);
+  if (t.element !== undefined) children.push(t.element);
+  if (t.result !== undefined) children.push(t.result);
+  if (t.extras !== undefined && typeof t.extras !== 'string') children.push(t.extras);
+  if (t.props !== undefined) for (const prop of t.props) children.push(prop.type);
+  return children;
 }
 
 /**
@@ -352,17 +382,32 @@ export function typeName(t: EloType): string {
  * wrote it.
  */
 export function describeType(t: EloType): string {
-  if (t.members !== undefined) return t.members.map(describeType).join('|');
+  return describeWithin(t, { left: MAX_DESCRIBED_NAMES });
+}
+
+/**
+ * Most names one description writes. A type reused at every level has 2^N paths,
+ * so the walk stops here and writes '…' for the rest: the text, and the depth of
+ * the recursion, are bounded by this number whatever the type.
+ */
+const MAX_DESCRIBED_NAMES = 500;
+
+/** `describeType`, spending one unit of `budget` per name written. */
+function describeWithin(t: EloType, budget: { left: number }): string {
+  if (budget.left <= 0) return '…';
+  budget.left--;
+  const describe = (u: EloType) => describeWithin(u, budget);
+  if (t.members !== undefined) return t.members.map(describe).join('|');
   switch (t.kind) {
     case 'object': {
       if (t.props === undefined) return 'Object';
-      const props = t.props.map((p) => `${p.key}${p.optional ? ' :?' : ':'} ${describeType(p.type)}`);
+      const props = t.props.map((p) => `${p.key}${p.optional ? ' :?' : ':'} ${describe(p.type)}`);
       if (t.extras === 'ignored') props.push('...');
-      else if (t.extras !== undefined && t.extras !== 'closed') props.push(`...: ${describeType(t.extras)}`);
+      else if (t.extras !== undefined && t.extras !== 'closed') props.push(`...: ${describe(t.extras)}`);
       return `{ ${props.join(', ')} }`;
     }
     case 'array':
-      return t.element === undefined ? 'List' : `[${describeType(t.element)}]`;
+      return t.element === undefined ? 'List' : `[${describe(t.element)}]`;
     case 'fn':
       return 'Function';
     case 'any':
