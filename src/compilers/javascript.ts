@@ -196,11 +196,8 @@ const jsEmitter: Emitter = {
   lambda: (params, body) =>
     `(${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}) => ${body}`,
 
-  apply: (fn, args, ir) => {
-    // Wrap the function in parens if it is a lambda expression
-    const fnExpr = ir.fn.type === 'lambda' ? `(${fn})` : fn;
-    return `${fnExpr}(${args.join(', ')})`;
-  },
+  applyHelper: 'kApply',
+  apply: (fn, args) => `kApply(${fn}, ${args.join(', ')})`,
 
   // A nullish coalescing chain: a ?? b ?? c, each branch parenthesised when
   // it is a complex expression.

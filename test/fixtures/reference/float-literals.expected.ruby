@@ -15,7 +15,7 @@
 ->(_) { (raise "Assertion failed" unless 5.0.fdiv(2) == 2.5; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 1.0.fdiv(3) > 0.33; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_n = 2; 5.0.fdiv(v_n)) == 2.5; true) }.call(nil);
-->(_) { def k_div(l, r); return l / r if ActiveSupport::Duration === l; return l.fdiv(r) if Integer === l && Integer === r; l / r end; (raise "Assertion failed" unless (v_f = ->(v_x) { k_div(9.0, v_x) }; v_f.call(2)) == 4.5; true) }.call(nil);
+->(_) { def k_apply(f, *args); p_raise('schema', nil, "expected Function, got #{f.nil? ? 'Null' : f.class}") unless Proc === f; f.call(*args) end; def k_div(l, r); return l / r if ActiveSupport::Duration === l; return l.fdiv(r) if Integer === l && Integer === r; l / r end; def p_err(m, k, pa, l); e = StandardError.new(m); e.define_singleton_method(:kind) { k }; e.define_singleton_method(:path) { pa }; e.define_singleton_method(:label) { l }; e end; def p_raise(k, l, m); raise p_err(m, k, nil, l) end; (raise "Assertion failed" unless (v_f = ->(v_x) { k_div(9.0, v_x) }; k_apply(v_f, 2)) == 4.5; true) }.call(nil);
 
 
 ->(_) { (raise "Assertion failed" unless 1.0 == 1; true) }.call(nil);

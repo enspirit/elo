@@ -190,7 +190,8 @@ const rubyEmitter: Emitter = {
   lambda: (params, body) =>
     `->(${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}) { ${body} }`,
 
-  apply: (fn, args) => `${fn}.call(${args.join(', ')})`,
+  applyHelper: 'k_apply',
+  apply: (fn, args) => `k_apply(${fn}, ${args.join(', ')})`,
 
   // A lambda with an early return per branch: Ruby has no nil-coalescing
   // operator, and `||` would also take a `false` for a missing value.

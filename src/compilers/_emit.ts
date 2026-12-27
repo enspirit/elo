@@ -118,6 +118,8 @@ export interface Emitter {
   lambda?(params: string[], body: string): string;
   /** Applying one. Absent when the target has none — SQL. */
   apply?(fn: string, args: string[], ir: IRApply): string;
+  /** The helper `apply` calls through, which the shared emitter must require. */
+  applyHelper?: string;
   alternative(alternatives: EmittedAlternative[], ir: IRAlternative, ctx: EmitContext<string>): string;
   datapath(segments: Array<string | number>): string;
 
@@ -257,6 +259,7 @@ function emitNode(
 
     case 'apply':
       if (!emitter.apply) return refuse();
+      if (emitter.applyHelper) requiredHelpers.add(emitter.applyHelper);
       return emitter.apply(recurse(ir.fn), ir.args.map(recurse), ir);
 
     case 'alternative':

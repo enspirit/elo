@@ -174,10 +174,8 @@ const pyEmitter: Emitter = {
   lambda: (params, body) =>
     `lambda ${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}: ${body}`,
 
-  apply: (fn, args, ir) => {
-    const fnExpr = ir.fn.type === 'lambda' ? `(${fn})` : fn;
-    return `${fnExpr}(${args.join(', ')})`;
-  },
+  applyHelper: 'kApply',
+  apply: (fn, args) => `kApply(${fn}, ${args.join(', ')})`,
 
   // Built from the right: the last branch is the default, each prior one binds
   // a walrus and checks it for None.

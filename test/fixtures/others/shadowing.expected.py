@@ -9,5 +9,5 @@
 (lambda _: kAssert((v_x := 1, kEq(list(map(lambda v_x: kMul(v_x, 2), [10])), [20]) and v_x == 1)[-1]))(None)
 (lambda _: kAssert((v____2 := 1, v____2)[-1] == 1))(None)
 
-(lambda _: kAssert(kEq((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (_p_v_T__2 := pArray(_p_v_T), v_T__2 := lambda v: pUnwrap(_p_v_T__2(v, '')), v_T__2(["1", "2"]))[-1])[-1], [1, 2])))(None)
-(lambda _: kAssert((v_i := 100, (_p_v_T := pSubtype(pInt, [("constraint failed", None, lambda v_i__2: (v_i__2 > 0))]), v_T := lambda v: pUnwrap(_p_v_T(v, '')), v_T("5") + v_i)[-1])[-1] == 105))(None)
+(lambda _: kAssert(kEq((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (_p_v_T__2 := pArray(_p_v_T), v_T__2 := lambda v: pUnwrap(_p_v_T__2(v, '')), kApply(v_T__2, ["1", "2"]))[-1])[-1], [1, 2])))(None)
+(lambda _: kAssert((v_i := 100, (_p_v_T := pSubtype(pInt, [("constraint failed", None, lambda v_i__2: (v_i__2 > 0))]), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "5") + v_i)[-1])[-1] == 105))(None)
