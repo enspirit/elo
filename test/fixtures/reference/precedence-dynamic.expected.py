@@ -5,19 +5,19 @@
 
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(12, kAdd(v_x, v_y)), v_f(1, 2))[-1], 36)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(kAdd(v_x, v_y), 12), v_f(1, 2))[-1], 36)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kSub(12, kAdd(v_x, v_y)), v_f(1, 2))[-1], 9)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kDiv(12, kAdd(v_x, v_y)), v_f(1, 2))[-1], 4)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMod(12, kAdd(v_x, v_y)), v_f(5, 2))[-1], 5)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kPow(kAdd(v_x, v_y), 2), v_f(1, 2))[-1], 9)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kNeg(kAdd(v_x, v_y)), v_f(40, 15))[-1], -55)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(2, kSub(v_x, v_y)), v_f(5, 1))[-1], 8)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kDiv(100, kMul(v_x, v_y)), v_f(2, 5))[-1], 10)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y, v_z: kSub(kMul(v_x, kAdd(v_y, v_z)), 1), v_f(2, 3, 4))[-1], 13)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(kAdd(v_x, 1), kAdd(v_y, 1)), v_f(2, 3))[-1], 12)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kSub(1, kSub(v_x, v_y)), v_f(5, 2))[-1], -2)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kDiv(24, kDiv(v_x, v_y)), v_f(6, 2))[-1], 8)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(12, kAdd(v_x, v_y)), kApply(v_f, 1, 2))[-1], 36)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(kAdd(v_x, v_y), 12), kApply(v_f, 1, 2))[-1], 36)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kSub(12, kAdd(v_x, v_y)), kApply(v_f, 1, 2))[-1], 9)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kDiv(12, kAdd(v_x, v_y)), kApply(v_f, 1, 2))[-1], 4)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMod(12, kAdd(v_x, v_y)), kApply(v_f, 5, 2))[-1], 5)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kPow(kAdd(v_x, v_y), 2), kApply(v_f, 1, 2))[-1], 9)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kNeg(kAdd(v_x, v_y)), kApply(v_f, 40, 15))[-1], -55)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(2, kSub(v_x, v_y)), kApply(v_f, 5, 1))[-1], 8)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kDiv(100, kMul(v_x, v_y)), kApply(v_f, 2, 5))[-1], 10)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y, v_z: kSub(kMul(v_x, kAdd(v_y, v_z)), 1), kApply(v_f, 2, 3, 4))[-1], 13)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kMul(kAdd(v_x, 1), kAdd(v_y, 1)), kApply(v_f, 2, 3))[-1], 12)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kSub(1, kSub(v_x, v_y)), kApply(v_f, 5, 2))[-1], -2)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kDiv(24, kDiv(v_x, v_y)), kApply(v_f, 6, 2))[-1], 8)))(None)
 
 
 (lambda _: kAssert(12 * (1 + 2) == 36))(None)
@@ -26,16 +26,16 @@
 (lambda _: kAssert(24 / (6 / 2) == 8))(None)
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: (kAdd(v_x, v_y) > 10), v_f(6, 5))[-1], True)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: ((v_x > v_y)) == True, v_f(2, 1))[-1], True)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: not ((v_x > v_y)), v_f(1, 2))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: (kAdd(v_x, v_y) > 10), kApply(v_f, 6, 5))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: ((v_x > v_y)) == True, kApply(v_f, 2, 1))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: not ((v_x > v_y)), kApply(v_f, 1, 2))[-1], True)))(None)
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_x: kAdd(v_x, ((10) if (True) else (20))), v_f(1))[-1], 11)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: kAdd(v_x, ((10) if (False) else (20))), v_f(1))[-1], 21)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: kAdd(((10) if (False) else (20)), v_x), v_f(1))[-1], 21)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: kMul(v_x, ((3) if (False) else (4))), v_f(2))[-1], 8)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: kNeg(((v_x) if (False) else (kAdd(v_x, 1)))), v_f(3))[-1], -4)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kAdd(v_x, ((10) if (True) else (20))), kApply(v_f, 1))[-1], 11)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kAdd(v_x, ((10) if (False) else (20))), kApply(v_f, 1))[-1], 21)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kAdd(((10) if (False) else (20)), v_x), kApply(v_f, 1))[-1], 21)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kMul(v_x, ((3) if (False) else (4))), kApply(v_f, 2))[-1], 8)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kNeg(((v_x) if (False) else (kAdd(v_x, 1)))), kApply(v_f, 3))[-1], -4)))(None)
 
 
 

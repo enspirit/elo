@@ -65,6 +65,7 @@ export interface EloFailure extends Error {
  */
 export const JS_HELPER_DEPS: Record<string, string[]> = {
   kRepeat: [],
+  kApply: ['pRaise'],
   kMul: ['kRepeat'],
   kPad: [],
   kMin2: [],
@@ -127,6 +128,11 @@ export const JS_HELPERS: Record<string, string> = {
   if (DateTime.isDateTime(l) && DateTime.isDateTime(r)) return Duration.fromMillis(l.toMillis() - r.toMillis());
   if (Duration.isDuration(l) && Duration.isDuration(r)) return l.minus(r);
   return l - r;
+}`,
+  // Applying a value that is not a function is a typed failure, not a host TypeError.
+  kApply: `function kApply(f, ...args) {
+  if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
+  return f(...args);
 }`,
   kMul: `function kMul(l, r) {
   if (Array.isArray(l) || Array.isArray(r)) throw new Error("Array multiplication is not supported");
@@ -544,6 +550,7 @@ export const RUBY_HELPER_DEPS: Record<string, string[]> = {
   k_round_to: [],
   k_pow: [],
   k_div: [],
+  k_apply: ['p_raise', 'p_err'],
   k_mul: ['k_str_mul'],
   k_mod: [],
   k_str_mul: [],
@@ -622,6 +629,11 @@ end`,
   // operands are not statically typed, so route a String here rather than let
   // Ruby's unbounded `String#*` run. Everything else (numbers, durations) keeps
   // the native operator.
+  // Applying a value that is not a Proc is a typed failure, not a NoMethodError.
+  k_apply: `def k_apply(f, *args)
+  p_raise('schema', nil, "expected Function, got #{f.nil? ? 'Null' : f.class}") unless Proc === f
+  f.call(*args)
+end`,
   k_mul: `def k_mul(l, r)
   raise "Array multiplication is not supported" if Array === l || Array === r
   return k_str_mul(l, r) if String === l && Integer === r
@@ -912,6 +924,7 @@ export const PY_HELPER_DEPS: Record<string, string[]> = {
   kAssertFails: [],
   kAdd: [],
   kSub: [],
+  kApply: ['EloFailure', '_import_types'],
   kMul: ['kStrMul'],
   kDiv: [],
   kMod: [],
@@ -956,6 +969,7 @@ export const PY_HELPERS: Record<string, string> = {
   _import_functools: `import functools`,
   _import_datetime: `import datetime as _dt`,
   _import_re: `import re`,
+  _import_types: `import types as _types`,
   _import_collections: `from collections import namedtuple`,
   _EloInterval: `EloInterval = namedtuple('EloInterval', ['start', 'end'])`,
   // A duration keeps its year and month components apart from its time
@@ -1236,6 +1250,12 @@ def _elo_end_of_year(dt):
     if isinstance(l, _dt.datetime) and isinstance(r, _dt.datetime): return _elo_dt_diff(l, r)
     if isinstance(l, EloDuration) and isinstance(r, EloDuration): return l.minus(r)
     return l - r`,
+  // Applying a value that is not an Elo function is a typed failure. `callable`
+  // is too wide: it accepts a host class or a bound method of a host object.
+  kApply: `def kApply(f, *args):
+  if not isinstance(f, _types.FunctionType):
+    raise EloFailure('expected Function, got ' + ('Null' if f is None else type(f).__name__), 'schema')
+  return f(*args)`,
   kMul: `def kMul(l, r):
     if isinstance(l, list) or isinstance(r, list): raise ValueError("Array multiplication is not supported")
     if isinstance(l, str) and isinstance(r, int) and not isinstance(r, bool): return kStrMul(l, r)

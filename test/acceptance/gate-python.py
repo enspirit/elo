@@ -49,7 +49,9 @@ import sys
 # adding a name is a decision about what the emitted language may reach.
 ALLOWED_NAMES = {
     # Prelude helpers
-    'kAdd', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge',
+    # kApply: the call guard in front of every application; it raises a typed
+    # failure for a non-callable and otherwise calls the value it was given.
+    'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge',
     'kDiv', 'kEq', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
