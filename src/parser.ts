@@ -622,6 +622,14 @@ const FACTOR_OPS: BinaryOps = { STAR: '*', SLASH: '/', PERCENT: '%' };
 export class Parser {
   private lexer: Lexer;
   private currentToken: Token;
+  /**
+   * Token positions after an `in` where a range speculation already failed.
+   * Whether a range follows depends only on the tokens from there, so the
+   * answer is the same every time, and a body that is parsed again is not
+   * speculated again. Bounds the speculation to once per position: one memo
+   * covers every start a range cannot take, not only the keyword ones.
+   */
+  private failedRangeStarts: Set<number> = new Set();
   private depth: number = 0;
   private maxDepth: number;
   private locations: boolean;
@@ -1189,6 +1197,12 @@ export class Parser {
       return null;
     }
 
+    const startPosition = this.currentToken.position;
+    if (this.failedRangeStarts.has(startPosition)) {
+      this.restoreState(savedState);
+      return null;
+    }
+
     const rangeStart = this.addition();
 
     let inclusive: boolean;
@@ -1199,8 +1213,10 @@ export class Parser {
       this.eat('RANGE_EXCL');
       inclusive = false;
     } else {
-      // No range operator found - this is not a range expression
-      // Restore state and return null
+      // No range operator found - this is not a range expression.
+      // Remember it, so a later parse of the same body is not speculated
+      // again, then restore state and return null.
+      this.failedRangeStarts.add(startPosition);
       this.restoreState(savedState);
       return null;
     }

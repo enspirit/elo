@@ -194,3 +194,32 @@ describe('Parser - range membership is unchanged', () => {
     assert.ok(parses('TODAY in SOW...EOW'));
   });
 });
+
+/**
+ * The same doubling, after a token other than `let`, `guard` or `check`.
+ *
+ * `CANNOT_START_A_RANGE` names only the keyword starts, so `in (`, `in [`,
+ * `in if` and `in -` still speculate a range, fail, rewind and parse the body
+ * again. Reported as 1.1.1 being incomplete. Before the fix, at 22 levels the
+ * four shapes took 4.7 s to 12.6 s, against a 2 s budget, so each is red.
+ */
+describe('Parser - termination after a non-keyword start of a binding body', () => {
+  const BUDGET_MS = 2000;
+  const levels = 22;
+
+  const shapes: Array<[string, (n: number) => string]> = [
+    ['bracket', (n) => 'let a = 1 in ('.repeat(n) + '1' + ')'.repeat(n)],
+    ['array', (n) => 'let a = 1 in ['.repeat(n) + '1' + ']'.repeat(n)],
+    ['if', (n) => 'let a = 1 in if true then 1 else '.repeat(n) + '2'],
+    ['minus', (n) => 'let a = 1 in -'.repeat(n) + '1'],
+  ];
+
+  for (const [name, build] of shapes) {
+    it(`parses ${levels} nested bindings with a ${name} body promptly`, () => {
+      const started = Date.now();
+      parse(build(levels));
+      const elapsed = Date.now() - started;
+      assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
+    });
+  }
+});
