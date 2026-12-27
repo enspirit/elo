@@ -1,0 +1,9 @@
+# String renders a text inside a list with its quote escaped.
+#
+# Ruby's gsub reads \' in a replacement as "the text after the match", so the
+# quote was replaced by the rest of the text: ['it's'] came out as ['itss'].
+# The rendered form of ["it's"] is ['it\'s'], nine characters. A lambda
+# parameter is untyped, so the value takes the dynamic rendering path. The
+# quote is chr(39), since Elo has no escape inside a string literal.
+assert((let f = fn( xs ~> length(String(xs)) ) in f(['it' + chr(39) + 's'])) == 9)
+assert((let f = fn( xs ~> length(String(xs)) ) in f(['it' + chr(39) + 's', 'it' + chr(39) + 's', 'it' + chr(39) + 's', 'it' + chr(39) + 's'])) == 36)
