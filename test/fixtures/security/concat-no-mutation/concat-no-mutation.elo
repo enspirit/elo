@@ -1,0 +1,6 @@
+# concat returns a new string and leaves its operand alone.
+#
+# Ruby's String#concat changes the receiver in place, so the caller's binding
+# would read 'abX' afterwards. The first line is the check that it does not.
+assert((let s = 'ab' in let r = concat(s, 'X') in s) == 'ab')
+assert((let s = 'ab' in concat(s, 'X')) == 'abX')

@@ -11,7 +11,7 @@
 ->(_) { (raise "Assertion failed" unless ("ab" + "cd").end_with?("bcd") == true; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ("ab" + "cd").include?("bc") == true; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ("ab" + "cd").index("c") == 2; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless ("ab" + "cd").concat("e") == "abcde"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (("ab" + "cd") + "e") == "abcde"; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ("ab" + "cd")[1, 2] == "bc"; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ("ab" + "cd")[1...3] == "bc"; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ("ab" + "cd").sub("c") { "Z" } == "abZd"; true) }.call(nil);
