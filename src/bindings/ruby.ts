@@ -365,7 +365,8 @@ export function createRubyBinding(): StdLib<string> {
     rubyLib.register('contains', [t, Types.string], (args, ctx) =>
       `${wrapReceiver(args, ctx)}.include?(${ctx.emit(args[1])})`);
     rubyLib.register('concat', [t, Types.string], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}.concat(${ctx.emit(args[1])})`);
+      `(${wrapReceiver(args, ctx)} + ${ctx.emit(args[1])})`);
+    // `+` returns a new string; `.concat` would change the caller's own string.
     // indexOf returns nil when not found (Ruby's index already does this)
     rubyLib.register('indexOf', [t, Types.string], (args, ctx) =>
       `${wrapReceiver(args, ctx)}.index(${ctx.emit(args[1])})`);
