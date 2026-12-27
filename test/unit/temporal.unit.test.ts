@@ -223,9 +223,10 @@ describe('Temporal - Date Comparisons', () => {
       compileToRuby(ast),
       wrapRuby("Date.parse(\"2024-01-15\") < Date.parse(\"2024-12-31\")")
     );
-    assert.strictEqual(
+    // The untyped ordering is guarded; the call is what matters here.
+    assert.match(
       compileToJavaScript(ast),
-      wrapJS("DateTime.fromISO(\"2024-01-15\", { zone: \"utc\" }) < DateTime.fromISO(\"2024-12-31\", { zone: \"utc\" })")
+      /kLt\(DateTime\.fromISO\("2024-01-15", \{ zone: "utc" \}\), DateTime\.fromISO\("2024-12-31", \{ zone: "utc" \}\)\)/
     );
     assert.strictEqual(
       compileToSQL(ast),

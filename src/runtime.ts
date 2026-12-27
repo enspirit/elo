@@ -66,6 +66,11 @@ export interface EloFailure extends Error {
 export const JS_HELPER_DEPS: Record<string, string[]> = {
   kRepeat: [],
   kApply: ['pRaise'],
+  kOrdered: ['pRaise'],
+  kLt: ['kOrdered', 'pRaise'],
+  kGt: ['kOrdered', 'pRaise'],
+  kLte: ['kOrdered', 'pRaise'],
+  kGte: ['kOrdered', 'pRaise'],
   kMul: ['kRepeat'],
   kPad: [],
   kMin2: [],
@@ -130,6 +135,16 @@ export const JS_HELPERS: Record<string, string> = {
   return l - r;
 }`,
   // Applying a value that is not a function is a typed failure, not a host TypeError.
+  // An absent value is not ordered: JavaScript would read null as 0 here, where
+  // Ruby and Python stop. The untyped comparisons go through these.
+  kOrdered: `function kOrdered(l, r) {
+  if (l === null || l === undefined || r === null || r === undefined) pRaise('schema', null, 'expected a comparable value, got Null');
+  return [l, r];
+}`,
+  kLt: `function kLt(l, r) { const [a, b] = kOrdered(l, r); return a < b; }`,
+  kGt: `function kGt(l, r) { const [a, b] = kOrdered(l, r); return a > b; }`,
+  kLte: `function kLte(l, r) { const [a, b] = kOrdered(l, r); return a <= b; }`,
+  kGte: `function kGte(l, r) { const [a, b] = kOrdered(l, r); return a >= b; }`,
   kApply: `function kApply(f, ...args) {
   if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
   return f(...args);

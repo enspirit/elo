@@ -221,12 +221,22 @@ export function createJavaScriptBinding(): StdLib<string> {
       jsLib.register('neq', [leftType, rightType], simpleBinaryOp('!='));
     }
   }
+  // A typed ordering is native: both operands are known to be numbers or strings.
+  // Other pairs stay on the guarded helpers below.
+  for (const [op, name] of [['<', 'lt'], ['>', 'gt'], ['<=', 'lte'], ['>=', 'gte']] as const) {
+    for (const leftType of [Types.int, Types.float]) {
+      for (const rightType of [Types.int, Types.float]) {
+        jsLib.register(name, [leftType, rightType], simpleBinaryOp(op));
+      }
+    }
+    jsLib.register(name, [Types.string, Types.string], simpleBinaryOp(op));
+  }
 
   // All other comparisons use native JS operators
-  jsLib.register('lt', [Types.any, Types.any], simpleBinaryOp('<'));
-  jsLib.register('gt', [Types.any, Types.any], simpleBinaryOp('>'));
-  jsLib.register('lte', [Types.any, Types.any], simpleBinaryOp('<='));
-  jsLib.register('gte', [Types.any, Types.any], simpleBinaryOp('>='));
+  jsLib.register('lt', [Types.any, Types.any], helperCall('kLt'));
+  jsLib.register('gt', [Types.any, Types.any], helperCall('kGt'));
+  jsLib.register('lte', [Types.any, Types.any], helperCall('kLte'));
+  jsLib.register('gte', [Types.any, Types.any], helperCall('kGte'));
   // Fallback for unknown types - needs helper for duration/date comparison
   jsLib.register('eq', [Types.any, Types.any], helperCall('kEq'));
   jsLib.register('neq', [Types.any, Types.any], helperCall('kNeq'));

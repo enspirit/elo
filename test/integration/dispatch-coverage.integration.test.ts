@@ -161,12 +161,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'or:any,any': 'dynamic',
     // cross-type
     'eq:int,float': 'cross-type',
-    'gt:int,float': 'cross-type',
-    'gte:float,int': 'cross-type',
-    'gte:int,float': 'cross-type',
-    'lt:int,float': 'cross-type',
-    'lte:float,int': 'cross-type',
-    'lte:int,float': 'cross-type',
     'neq:float,int': 'cross-type',
     'neq:int,float': 'cross-type',
     // widening
@@ -176,10 +170,8 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'floor:int': 'widening',
     'gt:duration,duration': 'widening',
     'gte:duration,duration': 'widening',
-    'gte:float,float': 'widening',
     'lt:duration,duration': 'widening',
     'lte:duration,duration': 'widening',
-    'lte:float,float': 'widening',
     'max:float,int': 'widening',
     'min:float,int': 'widening',
     'pos:float': 'widening',

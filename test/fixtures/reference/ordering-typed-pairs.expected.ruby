@@ -1,0 +1,11 @@
+->(_) { (raise "Assertion failed" unless 1 < 2.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 1 > 0.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 1 >= 1.0; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 2.0 >= 1; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 1.5 >= 1.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 1 <= 1.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 2.0 <= 3; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 1.5 <= 1.5; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless "b" > "a"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless "a" >= "a"; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless "a" <= "b"; true) }.call(nil);

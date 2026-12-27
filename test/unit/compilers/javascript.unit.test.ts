@@ -153,7 +153,8 @@ describe('JavaScript Compiler - Comparison Operators', () => {
   it('should use native operators for comparison with unknown types', () => {
     // JS comparison always uses native operators, even with unknown types
     const ast = binary('<', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kMember(_, "x") < 10', 'kMember'));
+    // An untyped ordering is guarded: an absent field is refused, not read as 0.
+    assert.match(compileToJavaScript(ast), /kLt\(kMember\(_, "x"\), 10\)/);
   });
 });
 
@@ -246,7 +247,7 @@ describe('JavaScript Compiler - Complex Expressions (unknown types)', () => {
       binary('>', memberAccess(variable('_'), 'x'), literal(0)),
       binary('<', memberAccess(variable('_'), 'x'), literal(100))
     );
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kMember(_, "x") > 0 && kMember(_, "x") < 100', 'kMember'));
+    assert.match(compileToJavaScript(ast), /kGt\(kMember\(_, "x"\), 0\) && kLt\(kMember\(_, "x"\), 100\)/);
   });
 
   it('should compile (_.x + 5) * (_.y - 3) / 2', () => {
@@ -269,7 +270,7 @@ describe('JavaScript Compiler - Complex Expressions (unknown types)', () => {
       binary('*', memberAccess(variable('_'), 'total'), literal(1.1)),
       literal(1000)
     );
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kMul(kMember(_, "total"), 1.1) > 1000', 'kMul', 'kMember', 'kRepeat'));
+    assert.match(compileToJavaScript(ast), /kGt\(kMul\(kMember\(_, "total"\), 1\.1\), 1000\)/);
   });
 });
 

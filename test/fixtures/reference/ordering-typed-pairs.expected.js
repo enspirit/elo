@@ -1,0 +1,11 @@
+(function(_) { return (function() { if (!(1 < 2.5)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(1 > 0.5)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(1 >= 1.0)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(2.0 >= 1)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(1.5 >= 1.5)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(1 <= 1.5)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(2.0 <= 3)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(1.5 <= 1.5)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!("b" > "a")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!("a" >= "a")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!("a" <= "b")) throw new Error("Assertion failed"); return true; })(); })(null);

@@ -1,0 +1,9 @@
+# A missing field is not a number, so an ordering comparison with it fails.
+#
+# JavaScript reads an absent field as null and counts null as 0 in `>=`, so a
+# rule about untrusted input passed although the field was missing. Ruby and
+# Python stop on the same input. The lambda parameter is untyped, so the
+# comparison takes the dynamic path.
+assert(assertFails(fn( ~> (let f = fn( x ~> x.score >= 0 ) in f({})) )))
+assert((let f = fn( x ~> x.score >= 0 ) in f({score: 1})) == true)
+assert((let f = fn( x ~> x.score >= 0 ) in f({score: -1})) == false)
