@@ -118,6 +118,19 @@ def each_node_outside_helpers(sexp, &block)
   sexp.each { |child| each_node_outside_helpers(child, &block) }
 end
 
+# A block-pass is guarded when it is a lambda literal, or k_proc(...) around one.
+def guarded_block?(block)
+  case block[0]
+  when :lambda
+    true
+  when :method_add_arg
+    fn = block[1]
+    fn.is_a?(Array) && fn[0] == :fcall && fn[1].is_a?(Array) && fn[1][1] == 'k_proc'
+  else
+    false
+  end
+end
+
 def violations_in(code)
   found = []
 
@@ -146,6 +159,21 @@ def violations_in(code)
       found << ['no-constant-assignment',
                 'assigning a constant rebinds it for the whole host process; ' \
                 'an Elo binding must be a local']
+    end
+  end
+
+  # A block passed with `&` is a call of the value's to_proc: a Symbol becomes
+  # a method call, a Hash or an object its own method. Only a lambda literal,
+  # or k_proc(...) wrapping one, may stand there. Each list function's block is
+  # refused otherwise, anywhere it is written.
+  each_node(sexp) do |node|
+    next unless node[0] == :args_add_block
+    block = node[2]
+    next unless block.is_a?(Array) && block[0].is_a?(Symbol)
+    unless guarded_block?(block)
+      found << ['unguarded-block-pass',
+                '`&` passes a value that is not a lambda or k_proc(...); ' \
+                'a Symbol there is a method call']
     end
   end
 
@@ -227,6 +255,10 @@ SELF_TEST = [
    'compiler-authored prose over a lambda parameter'],
   [:accept, 'def k_mul(l, r); l * r; end; k_mul(2, 3)',
    'a prelude helper, which is the trusted base'],
+  [:reject, '[1].map(&y)', 'a block passed from a variable, which may be a Symbol'],
+  [:reject, '[1].map(&:upcase)', 'a Symbol block, which `&` turns into a method call'],
+  [:accept, '[1].map(&->(v) { v })', 'a lambda literal block'],
+  [:accept, '[1].map(&k_proc(->(v) { v }))', 'a lambda behind the k_proc guard'],
 ].freeze
 
 if ARGV.first == '--self-test'
