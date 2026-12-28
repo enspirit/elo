@@ -311,12 +311,14 @@ export function unaryMethod(method: string): FunctionEmitter<string> {
 }
 
 /**
- * Check if an IR expression is a binary operation (needs parens for postfix method calls)
+ * Check if an IR expression must be grouped before a postfix method call or a
+ * conversion. A unary operator counts: `-x.abs` is `-(x.abs)` in Ruby, and
+ * `-x.abs()` is `-(x.abs())` in Python.
  */
-export function isBinaryOp(ir: IRExpr): boolean {
+export function needsGrouping(ir: IRExpr): boolean {
   if (ir.type !== 'call') return false;
-  const binaryOps = ['add', 'sub', 'mul', 'div', 'mod', 'pow', 'lt', 'gt', 'lte', 'gte', 'eq', 'neq', 'and', 'or'];
-  return binaryOps.includes(ir.fn);
+  const groupedOps = ['add', 'sub', 'mul', 'div', 'mod', 'pow', 'lt', 'gt', 'lte', 'gte', 'eq', 'neq', 'and', 'or', 'neg', 'pos', 'not'];
+  return groupedOps.includes(ir.fn);
 }
 
 /**
@@ -333,14 +335,14 @@ export function isBinaryOp(ir: IRExpr): boolean {
 export function identity(): FunctionEmitter<string> {
   return (args, ctx) => {
     const emitted = ctx.emit(args[0]);
-    return isBinaryOp(args[0]) ? `(${emitted})` : emitted;
+    return needsGrouping(args[0]) ? `(${emitted})` : emitted;
   };
 }
 
 export function rubyMethod(method: string): FunctionEmitter<string> {
   return (args, ctx) => {
     const emitted = ctx.emit(args[0]);
-    const needsParens = isBinaryOp(args[0]);
+    const needsParens = needsGrouping(args[0]);
     return needsParens ? `(${emitted}).${method}` : `${emitted}.${method}`;
   };
 }

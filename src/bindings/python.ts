@@ -6,7 +6,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, simpleBinaryOp, helperCall, isBinaryOp, FunctionEmitter } from '../stdlib';
+import { StdLib, identity, simpleBinaryOp, helperCall, needsGrouping, FunctionEmitter } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -37,7 +37,7 @@ export function isNativeBinaryOp(ir: IRExpr): boolean {
 function pyMethod(method: string): FunctionEmitter<string> {
   return (args, ctx) => {
     const emitted = ctx.emit(args[0]);
-    const needsParens = isBinaryOp(args[0]);
+    const needsParens = needsGrouping(args[0]);
     return needsParens ? `(${emitted}).${method}` : `${emitted}.${method}`;
   };
 }
@@ -214,7 +214,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
   // built it, so `a + 'cd'.startswith(x)` is `a + ('cd'.startswith(x))`.
   const wrapReceiver = (args: IRExpr[], ctx: { emit: (e: IRExpr) => string }) => {
     const operand = ctx.emit(args[0]);
-    return isBinaryOp(args[0]) ? `(${operand})` : operand;
+    return needsGrouping(args[0]) ? `(${operand})` : operand;
   };
 
   pyLib.register('length', [Types.string], (args, ctx) => `len(${ctx.emit(args[0])})`);

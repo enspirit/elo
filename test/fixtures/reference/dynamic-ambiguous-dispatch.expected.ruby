@@ -43,11 +43,11 @@
 
 
 ->(_) { (raise "Assertion failed" unless 3.7.floor == 3; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless -3.2.floor == -4; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (-3.2).floor == -4; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 3.2.ceil == 4; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless -3.9.ceil == -3; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (-3.9).ceil == -3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 3.5.round == 4; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless -2.5.round == -3; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (-2.5).round == -3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless DateTime.parse("2024-06-15T10:30:00Z").beginning_of_day == DateTime.parse("2024-06-15T00:00:00Z"); true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless Date.parse("2024-06-15").to_datetime.beginning_of_day == DateTime.parse("2024-06-15T00:00:00Z"); true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless Date.parse("2024-06-12").to_datetime.beginning_of_week == DateTime.parse("2024-06-10T00:00:00Z"); true) }.call(nil);

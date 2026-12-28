@@ -25,5 +25,5 @@
 
 
 ->(_) { (raise "Assertion failed" unless 2.0.round == 2; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless -3.0.abs == 3; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (-3.0).abs == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless [2.0, 1].min == 1; true) }.call(nil);

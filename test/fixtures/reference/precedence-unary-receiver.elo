@@ -1,0 +1,15 @@
+# A negated operand used as the receiver of a method call.
+#
+# `-x.abs` parses in Ruby as `-(x.abs)`, so the sign is applied after the
+# method. The receiver of abs, floor, ceil and String must be grouped when it
+# is a unary operation, as it is when it is a binary one.
+
+assert((let f = fn( x ~> abs(-x) ) in f(3)) == 3)
+assert((let f = fn( x ~> abs(-x) ) in f(2.5)) == 2.5)
+assert((let f = fn( x ~> floor(-x) ) in f(2.5)) == -3)
+assert((let f = fn( x ~> ceil(-x) ) in f(2.5)) == -2)
+assert((let f = fn( x ~> String(-x) ) in f(3)) == '-3')
+
+# The same shapes when the operand type is known statically.
+assert(abs(-3) == 3)
+assert(floor(-2.5) == -3)

@@ -6,7 +6,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, EmitContext, simpleBinaryOp, nullary, rubyMethod, isBinaryOp, helperCall } from '../stdlib';
+import { StdLib, identity, EmitContext, simpleBinaryOp, nullary, rubyMethod, needsGrouping, helperCall } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -17,6 +17,17 @@ export const RUBY_OP_MAP: Record<string, string> = {
   'lt': '<', 'gt': '>', 'lte': '<=', 'gte': '>=',
   'eq': '==', 'neq': '!=', 'and': '&&', 'or': '||',
 };
+
+/**
+ * The receiver of a postfix method call, grouped when it is an operation.
+ *
+ * `-x.first` is `-(x.first)` in Ruby, so every method emitter goes through
+ * here, not through a raw `${emit}.method`.
+ */
+function receiverOf(ir: IRExpr, ctx: EmitContext<string>): string {
+  const emitted = ctx.emit(ir);
+  return needsGrouping(ir) ? `(${emitted})` : emitted;
+}
 
 /**
  * A function argument of a list function, as the block `&` passes it.
@@ -88,13 +99,13 @@ export function createRubyBinding(): StdLib<string> {
     });
   }
   for (const [fn, method] of Object.entries(camelCaseMap)) {
-    rubyLib.register(fn, [Types.datetime], (args, ctx) => `${ctx.emit(args[0])}.${method}`);
-    rubyLib.register(fn, [Types.date], (args, ctx) => `${ctx.emit(args[0])}.to_datetime.${method}`);
+    rubyLib.register(fn, [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.${method}`);
+    rubyLib.register(fn, [Types.date], (args, ctx) => `${receiverOf(args[0], ctx)}.to_datetime.${method}`);
     // An unknown type must not fall back to the Datetime emission: `Date#end_of_week`
     // yields a Date at midnight, where the boundary is the last instant of the day.
     // `to_datetime` is the identity on a DateTime, so the Date emission is the one
     // that is correct for both.
-    rubyLib.register(fn, [Types.any], (args, ctx) => `${ctx.emit(args[0])}.to_datetime.${method}`);
+    rubyLib.register(fn, [Types.any], (args, ctx) => `${receiverOf(args[0], ctx)}.to_datetime.${method}`);
   }
 
   // Ruby uses native operators for all types due to operator overloading
@@ -281,8 +292,8 @@ export function createRubyBinding(): StdLib<string> {
   });
 
   // Array functions
-  rubyLib.register('length', [Types.array], (args, ctx) => `${ctx.emit(args[0])}.length`);
-  rubyLib.register('count', [Types.array], (args, ctx) => `${ctx.emit(args[0])}.length`);
+  rubyLib.register('length', [Types.array], (args, ctx) => `${receiverOf(args[0], ctx)}.length`);
+  rubyLib.register('count', [Types.array], (args, ctx) => `${receiverOf(args[0], ctx)}.length`);
   // Use lambda to ensure nil for negative indices (Ruby's native [-1] returns last element)
   rubyLib.register('at', [Types.array, Types.int], (args, ctx) =>
     `(->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
@@ -291,14 +302,11 @@ export function createRubyBinding(): StdLib<string> {
   // not an index). Ruby cannot reach a constructor through [] regardless.
   rubyLib.register('at', [Types.any, Types.any], (args, ctx) =>
     `(->(a, i) { a.is_a?(Array) && i.is_a?(Integer) && i >= 0 && i < a.length ? a[i] : nil }).call(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
-  rubyLib.register('first', [Types.array], (args, ctx) => `${ctx.emit(args[0])}.first`);
-  rubyLib.register('last', [Types.array], (args, ctx) => `${ctx.emit(args[0])}.last`);
-  rubyLib.register('isEmpty', [Types.array], (args, ctx) => `${ctx.emit(args[0])}.empty?`);
+  rubyLib.register('first', [Types.array], (args, ctx) => `${receiverOf(args[0], ctx)}.first`);
+  rubyLib.register('last', [Types.array], (args, ctx) => `${receiverOf(args[0], ctx)}.last`);
+  rubyLib.register('isEmpty', [Types.array], (args, ctx) => `${receiverOf(args[0], ctx)}.empty?`);
   // Helper for method calls with arguments - wraps receiver in parens if needed
-  const wrapReceiver = (args: IRExpr[], ctx: { emit: (e: IRExpr) => string }) => {
-    const operand = ctx.emit(args[0]);
-    return isBinaryOp(args[0]) ? `(${operand})` : operand;
-  };
+  const wrapReceiver = (args: IRExpr[], ctx: EmitContext<string>) => receiverOf(args[0], ctx);
 
   // The fallback for a receiver or a needle whose type is not known, as well
   // as the list case: `.include?` reads a string and a list alike.
@@ -317,22 +325,22 @@ export function createRubyBinding(): StdLib<string> {
   rubyLib.register('avg', [Types.array], (args, ctx) =>
     `(lambda { |a| a.empty? ? nil : a.sum.to_f / a.length }).call(${ctx.emit(args[0])})`);
   rubyLib.register('sum', [Types.array, Types.any], (args, ctx) =>
-    `${ctx.emit(args[0])}.sum(${ctx.emit(args[1])})`);
+    `${receiverOf(args[0], ctx)}.sum(${ctx.emit(args[1])})`);
 
   // Array iteration functions (register for both array and any to support dynamic types)
   for (const t of [Types.array, Types.any]) {
     rubyLib.register('map', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.map(&${procArg(ctx.emit(args[1]), ctx)})`);
+      `${receiverOf(args[0], ctx)}.map(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('filter', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.select(&${procArg(ctx.emit(args[1]), ctx)})`);
+      `${receiverOf(args[0], ctx)}.select(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('reduce', [t, Types.any, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.reduce(${ctx.emit(args[1])}, &${procArg(ctx.emit(args[2]), ctx)})`);
+      `${receiverOf(args[0], ctx)}.reduce(${ctx.emit(args[1])}, &${procArg(ctx.emit(args[2]), ctx)})`);
     rubyLib.register('any', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.any?(&${procArg(ctx.emit(args[1]), ctx)})`);
+      `${receiverOf(args[0], ctx)}.any?(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('all', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.all?(&${procArg(ctx.emit(args[1]), ctx)})`);
+      `${receiverOf(args[0], ctx)}.all?(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('find', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.find(&${procArg(ctx.emit(args[1]), ctx)})`);
+      `${receiverOf(args[0], ctx)}.find(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('sortBy', [t, Types.fn], (args, ctx) => {
       const list = ctx.emit(args[0]);
       if (args[1].type === 'datapath') {
@@ -416,31 +424,31 @@ export function createRubyBinding(): StdLib<string> {
   // Duration unit conversion functions
   // Approximate units use standard conversions: 1y=365.25d, 1m=30.4375d, 1q=91.3125d
   rubyLib.register('inYears', [Types.duration], (args, ctx) =>
-    `(${ctx.emit(args[0])}.to_i / 31557600.0)`);
+    `(${receiverOf(args[0], ctx)}.to_i / 31557600.0)`);
   rubyLib.register('inQuarters', [Types.duration], (args, ctx) =>
-    `(${ctx.emit(args[0])}.to_i / 7889400.0)`);
+    `(${receiverOf(args[0], ctx)}.to_i / 7889400.0)`);
   rubyLib.register('inMonths', [Types.duration], (args, ctx) =>
-    `(${ctx.emit(args[0])}.to_i / 2629800.0)`);
+    `(${receiverOf(args[0], ctx)}.to_i / 2629800.0)`);
   rubyLib.register('inWeeks', [Types.duration], (args, ctx) =>
-    `(${ctx.emit(args[0])}.to_i / 604800.0)`);
+    `(${receiverOf(args[0], ctx)}.to_i / 604800.0)`);
   rubyLib.register('inDays', [Types.duration], (args, ctx) =>
-    `(${ctx.emit(args[0])}.to_i / 86400.0)`);
+    `(${receiverOf(args[0], ctx)}.to_i / 86400.0)`);
   rubyLib.register('inHours', [Types.duration], (args, ctx) =>
-    `(${ctx.emit(args[0])}.to_i / 3600.0)`);
+    `(${receiverOf(args[0], ctx)}.to_i / 3600.0)`);
   rubyLib.register('inMinutes', [Types.duration], (args, ctx) =>
-    `(${ctx.emit(args[0])}.to_i / 60.0)`);
+    `(${receiverOf(args[0], ctx)}.to_i / 60.0)`);
   rubyLib.register('inSeconds', [Types.duration], (args, ctx) =>
-    `${ctx.emit(args[0])}.to_i.to_f`);
+    `${receiverOf(args[0], ctx)}.to_i.to_f`);
 
   // Temporal extraction functions
-  rubyLib.register('year', [Types.date], (args, ctx) => `${ctx.emit(args[0])}.year`);
-  rubyLib.register('year', [Types.datetime], (args, ctx) => `${ctx.emit(args[0])}.year`);
-  rubyLib.register('month', [Types.date], (args, ctx) => `${ctx.emit(args[0])}.month`);
-  rubyLib.register('month', [Types.datetime], (args, ctx) => `${ctx.emit(args[0])}.month`);
-  rubyLib.register('day', [Types.date], (args, ctx) => `${ctx.emit(args[0])}.day`);
-  rubyLib.register('day', [Types.datetime], (args, ctx) => `${ctx.emit(args[0])}.day`);
-  rubyLib.register('hour', [Types.datetime], (args, ctx) => `${ctx.emit(args[0])}.hour`);
-  rubyLib.register('minute', [Types.datetime], (args, ctx) => `${ctx.emit(args[0])}.minute`);
+  rubyLib.register('year', [Types.date], (args, ctx) => `${receiverOf(args[0], ctx)}.year`);
+  rubyLib.register('year', [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.year`);
+  rubyLib.register('month', [Types.date], (args, ctx) => `${receiverOf(args[0], ctx)}.month`);
+  rubyLib.register('month', [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.month`);
+  rubyLib.register('day', [Types.date], (args, ctx) => `${receiverOf(args[0], ctx)}.day`);
+  rubyLib.register('day', [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.day`);
+  rubyLib.register('hour', [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.hour`);
+  rubyLib.register('minute', [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.minute`);
 
   // Type introspection
   rubyLib.register('typeOf', [Types.any], (args, ctx) => {
@@ -600,8 +608,8 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
   });
 
   // Interval accessors
-  rubyLib.register('start', [Types.interval], (args, ctx) => `${ctx.emit(args[0])}.first`);
-  rubyLib.register('end', [Types.interval], (args, ctx) => `${ctx.emit(args[0])}.last`);
+  rubyLib.register('start', [Types.interval], (args, ctx) => `${receiverOf(args[0], ctx)}.first`);
+  rubyLib.register('end', [Types.interval], (args, ctx) => `${receiverOf(args[0], ctx)}.last`);
 
   // Interval arithmetic
   rubyLib.register('union', [Types.interval, Types.interval], (args, ctx) => {
@@ -655,15 +663,15 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
 
   // List manipulation functions
   rubyLib.register('reverse', [Types.array], (args, ctx) =>
-    `${ctx.emit(args[0])}.reverse`);
+    `${receiverOf(args[0], ctx)}.reverse`);
   rubyLib.register('unique', [Types.array], rubyMethod('uniq'));
   rubyLib.register('flat', [Types.array], (args, ctx) =>
-    `${ctx.emit(args[0])}.flatten(1)`);
+    `${receiverOf(args[0], ctx)}.flatten(1)`);
 
   // Join list elements with separator
   for (const t of [Types.array, Types.any]) {
     rubyLib.register('join', [t, Types.string], (args, ctx) =>
-      `${ctx.emit(args[0])}.join(${ctx.emit(args[1])})`);
+      `${receiverOf(args[0], ctx)}.join(${ctx.emit(args[1])})`);
   }
 
   // Split string into list
