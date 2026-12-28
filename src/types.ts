@@ -145,6 +145,9 @@ export function fnOf(result: EloType): EloType {
   return { kind: 'fn', result };
 }
 
+/** Most distinct members a union keeps before it counts as unknown. */
+const MAX_UNION_MEMBERS = 256;
+
 /**
  * Combine the types of several alternatives into one.
  *
@@ -158,13 +161,19 @@ export function fnOf(result: EloType): EloType {
 export function join(types: readonly EloType[]): EloType {
   if (types.length === 0) return Types.any;
   if (types.some(isUnknown)) return Types.any;
+  if (types.length === 1) return types[0];
+
+  // A union is flat: a member that is itself a union contributes its members.
+  // So a chain of `T | Null` definitions never nests, and whether null is among
+  // the members is answered by looking at them.
+  const flat = types.flatMap((type) => type.members ?? [type]);
 
   // Deduplicate by interned id: two types share an id exactly when
   // structurallyEquals calls them equal, and each shared subtree is numbered once.
-  const interner = new TypeInterner();
+  const interner = sharedInterner();
   const unique: EloType[] = [];
   const seen = new Set<number>();
-  for (const type of types) {
+  for (const type of flat) {
     const id = interner.idOf(type);
     if (!seen.has(id)) {
       seen.add(id);
@@ -172,6 +181,9 @@ export function join(types: readonly EloType[]): EloType {
     }
   }
   if (unique.length === 1) return unique[0];
+  // Every use of a union looks at each member, so a very wide one is unknown
+  // instead: the same answer `expandUnions` gives when it stops exploring.
+  if (unique.length > MAX_UNION_MEMBERS) return Types.any;
 
   const kinds = new Set(unique.map((t) => t.kind));
   return { kind: kinds.size === 1 ? unique[0].kind : 'any', members: unique };
@@ -212,7 +224,7 @@ export function typeEquals(a: EloType, b: EloType): boolean {
  * call two different types the same and lose something.
  */
 export function structurallyEquals(a: EloType, b: EloType): boolean {
-  const interner = new TypeInterner();
+  const interner = sharedInterner();
   return interner.idOf(a) === interner.idOf(b);
 }
 
@@ -229,7 +241,9 @@ export function structurallyEquals(a: EloType, b: EloType): boolean {
  */
 class TypeInterner {
   private readonly ids = new Map<string, number>();
-  private readonly memo = new Map<EloType, number>();
+  private readonly memo = new WeakMap<EloType, number>();
+  /** The text the ids are keyed on, in characters: what this table retains. */
+  size = 0;
 
   idOf(root: EloType): number {
     const known = this.memo.get(root);
@@ -266,6 +280,7 @@ class TypeInterner {
     if (id === undefined) {
       id = this.ids.size;
       this.ids.set(signature, id);
+      this.size += signature.length;
     }
     this.memo.set(t, id);
   }
@@ -288,6 +303,20 @@ class TypeInterner {
     }
     return sig;
   }
+}
+
+/**
+ * The table two comparisons share, so that a wide type compared N times is
+ * numbered once and not N times. Ids mean nothing across tables: a caller takes
+ * the table once and compares ids it got from that one. Replaced when it has
+ * grown, so a long-lived host does not keep every type it ever compiled.
+ */
+let currentInterner = new TypeInterner();
+const MAX_INTERNED_CHARACTERS = 1_000_000;
+
+function sharedInterner(): TypeInterner {
+  if (currentInterner.size > MAX_INTERNED_CHARACTERS) currentInterner = new TypeInterner();
+  return currentInterner;
 }
 
 /** The types a type is built from, in the order `signature` reads them. */
@@ -349,6 +378,31 @@ export function stripNull(t: EloType): EloType {
   return join(members);
 }
 
+/** The declared attributes by name, for a shape read often enough to need it. */
+const propertyIndex = new WeakMap<readonly SchemaProp[], ReadonlyMap<string, SchemaProp>>();
+
+/**
+ * The attribute a shape declares under a name. The first one wins, as it does
+ * for a reader of the list. Indexed: N reads of a shape of N attributes scan it
+ * N times otherwise.
+ */
+function declaredProperty(type: EloType, property: string): SchemaProp | undefined {
+  if (type.props === undefined) return undefined;
+  let index = propertyIndex.get(type.props);
+  if (index === undefined) {
+    const byName = new Map<string, SchemaProp>();
+    for (const prop of type.props) if (!byName.has(prop.key)) byName.set(prop.key, prop);
+    index = byName;
+    propertyIndex.set(type.props, index);
+  }
+  return index.get(property);
+}
+
+/** Whether an object type declares an attribute of this name. */
+export function declaresProperty(type: EloType, property: string): boolean {
+  return declaredProperty(type, property) !== undefined;
+}
+
 /**
  * The type reading `property` off `type` produces, where that is known.
  *
@@ -357,7 +411,7 @@ export function stripNull(t: EloType): EloType {
  * optional attribute reads as nullable, because that is what it is.
  */
 export function propertyType(type: EloType, property: string): EloType {
-  const prop = type.props?.find((p) => p.key === property);
+  const prop = declaredProperty(type, property);
   // `:?` is the author's own statement that the attribute may be absent, so an
   // optional one reads as `T|Null` and using it as a T is reported.
   if (prop) return prop.optional ? nullable(prop.type) : prop.type;
@@ -382,8 +436,16 @@ export function typeName(t: EloType): string {
  * wrote it.
  */
 export function describeType(t: EloType): string {
-  return describeWithin(t, { left: MAX_DESCRIBED_NAMES });
+  let described = descriptions.get(t);
+  if (described === undefined) {
+    described = describeWithin(t, { left: MAX_DESCRIBED_NAMES });
+    descriptions.set(t, described);
+  }
+  return described;
 }
+
+/** One type can be named by thousands of diagnostics, so its text is made once. */
+const descriptions = new WeakMap<EloType, string>();
 
 /**
  * Most names one description writes. A type reused at every level has 2^N paths,

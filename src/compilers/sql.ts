@@ -348,13 +348,11 @@ export const sqlEmitter: Emitter = {
   // own scope and they are nested here — the other targets emit a flat
   // sequence from the same flattened list.
   letExpr: (bindings, body) => {
-    const nest = (index: number): string => {
-      const binding = bindings[index];
-      const column = `${binding.value} AS ${bindingName(binding.name, 'let binding name')}`;
-      const inner = index === bindings.length - 1 ? body : nest(index + 1);
-      return `(SELECT ${inner} FROM (SELECT ${column}) AS _let)`;
-    };
-    return nest(0);
+    // Written flat rather than by recursion: the number of bindings is the
+    // author's, and no depth guard counts them.
+    const closings = bindings.map(({ name, value }) =>
+      ` FROM (SELECT ${value} AS ${bindingName(name, 'let binding name')}) AS _let)`);
+    return '(SELECT '.repeat(bindings.length) + body + closings.reverse().join('');
   },
 
   ifExpr: (condition, then, otherwise) =>

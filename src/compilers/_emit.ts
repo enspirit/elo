@@ -38,6 +38,7 @@ import {
   IRObjectLiteral,
   IRTypeExpr,
 } from '../ir';
+import { NameScope } from '../scope';
 import { EmitContext, StdLib } from '../stdlib';
 import { assertNumericLiteral, formatFloatLiteral } from './_validate';
 
@@ -154,12 +155,10 @@ export interface WalkOptions {
 
 interface EmittedMemo {
   text: string;
-  scope: ReadonlySet<string>;
+  scope: NameScope;
+  /** How many names the scope held: a `let` adds to its scope as it goes. */
+  scopeSize: number;
   requiredHelpers: Set<string>;
-}
-
-function sameNames(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  return a.size === b.size && [...a].every(name => b.has(name));
 }
 
 /**
@@ -170,7 +169,7 @@ export function emit(
   emitter: Emitter,
   options: WalkOptions,
   requiredHelpers: Set<string>,
-  scope: ReadonlySet<string> = new Set()
+  scope: NameScope = new NameScope()
 ): string {
   // The position travels with the node, so a refusal — a signature the target
   // has no implementation of, a list SQL cannot hold — says where in the
@@ -179,15 +178,9 @@ export function emit(
   // the refusal is about, and a refusal added later is positioned the same way.
   try {
     const text = emitNode(ir, emitter, options, requiredHelpers, scope);
-    // Checked at every node, so no node returns more than the limit. A parent
-    // joins its children after they are checked, so its own text is bounded by
-    // the limit times its width, not by the whole output.
-    if (text.length > MAX_OUTPUT_LENGTH) {
-      throw new Error(
-        `The compiled code for this expression is longer than ${MAX_OUTPUT_LENGTH} characters, ` +
-        'so it is refused. Split the expression, or reduce its nesting.'
-      );
-    }
+    // Checked at every node, and `emitNode` checks what the children add up to
+    // before it joins them, so nothing much longer than the limit is ever built.
+    assertOutputLength(text.length);
     return text;
   } catch (error) {
     throw locate(error, ir.loc);
@@ -203,27 +196,59 @@ export function emit(
  */
 export const MAX_OUTPUT_LENGTH = 10_000_000;
 
+function assertOutputLength(length: number): void {
+  if (length <= MAX_OUTPUT_LENGTH) return;
+  throw new Error(
+    `The compiled code for this expression is longer than ${MAX_OUTPUT_LENGTH} characters, ` +
+    'so it is refused. Split the expression, or reduce its nesting.'
+  );
+}
+
 function emitNode(
   ir: IRExpr,
   emitter: Emitter,
   options: WalkOptions,
   requiredHelpers: Set<string>,
-  scope: ReadonlySet<string>
+  scope: NameScope
 ): string {
-  const recurse = (child: IRExpr) => emit(child, emitter, options, requiredHelpers, scope);
-  const withNames = (names: string[]): ReadonlySet<string> => new Set([...scope, ...names]);
+  // What this node's children add up to. Refused as soon as it passes the limit,
+  // before they are joined: a wide node of large children would otherwise build
+  // many times the limit before its own text was checked.
+  let produced = 0;
+  const emitIn = (child: IRExpr, childScope: NameScope): string => {
+    const text = emit(child, emitter, options, requiredHelpers, childScope);
+    produced += text.length;
+    assertOutputLength(produced);
+    return text;
+  };
+  const recurse = (child: IRExpr) => emitIn(child, scope);
+
+  // A stdlib emission may write an operand more than once, and asks for its text
+  // each time. The operand is walked once: walked again, it would double the
+  // work at every level of nesting.
+  const operands = new Map<IRExpr, string>();
+  const emitOperand = (child: IRExpr): string => {
+    let text = operands.get(child);
+    if (text === undefined) {
+      text = recurse(child);
+      operands.set(child, text);
+    }
+    return text;
+  };
 
   const ctx: EmitContext<string> = {
-    emit: recurse,
+    emit: emitOperand,
     emitOnce: (child) => {
       const known = options.memo.get(child);
-      if (known && known.requiredHelpers === requiredHelpers && sameNames(known.scope, scope)) return known.text;
+      if (known && known.requiredHelpers === requiredHelpers && known.scope === scope && known.scopeSize === scope.ownSize) {
+        return known.text;
+      }
       const text = recurse(child);
-      options.memo.set(child, { text, scope, requiredHelpers });
+      options.memo.set(child, { text, scope, scopeSize: scope.ownSize, requiredHelpers });
       return text;
     },
     emitWithParens: (child, parentOp, side) => {
-      const emitted = recurse(child);
+      const emitted = emitOperand(child);
       return emitter.needsParens(child, parentOp, side) ? `(${emitted})` : emitted;
     },
     requireHelper: (name) => requiredHelpers.add(name),
@@ -286,15 +311,15 @@ function emitNode(
       // free one.
       const bindings: EmittedBinding[] = [];
       let current: IRExpr = ir;
-      let inScope = scope;
+      const inScope = new NameScope(scope);
       while (current.type === 'let') {
         for (const binding of current.bindings) {
-          bindings.push({ name: binding.name, value: emit(binding.value, emitter, options, requiredHelpers, inScope) });
-          inScope = new Set([...inScope, binding.name]);
+          bindings.push({ name: binding.name, value: emitIn(binding.value, inScope) });
+          inScope.add(binding.name);
         }
         current = current.body;
       }
-      return emitter.letExpr(bindings, emit(current, emitter, options, requiredHelpers, inScope));
+      return emitter.letExpr(bindings, emitIn(current, inScope));
     }
 
     case 'call':
@@ -305,7 +330,7 @@ function emitNode(
 
     case 'lambda':
       if (!emitter.lambda) return refuse();
-      return emitter.lambda(ir.params.map(p => p.name), emit(ir.body, emitter, options, requiredHelpers, withNames(ir.params.map(p => p.name))));
+      return emitter.lambda(ir.params.map(p => p.name), emitIn(ir.body, new NameScope(scope, ir.params.map(p => p.name))));
 
     case 'apply':
       if (!emitter.apply) return refuse();

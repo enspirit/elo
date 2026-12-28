@@ -47,6 +47,7 @@
 import { ownEntry } from './lookup';
 
 import { assertAst } from './ast-validator';
+import { Bindings, NameScope, Names, Scope } from './scope';
 import { Constraint, Expr, Lambda, locate, SourceLocation, TypeExpr } from './ast';
 import {
   BUILTIN_TYPES,
@@ -56,6 +57,7 @@ import {
   TypeAnnotations,
   Types,
   arrayOf,
+  declaresProperty,
   describeType,
   fnOf,
   isNullable,
@@ -173,11 +175,14 @@ const DEFAULT_MAX_DEPTH = 100;
  */
 const MAX_UNION_COMBINATIONS = 32;
 
+/** Most declared fields an `unknown-field` message lists. */
+const MAX_LISTED_FIELDS = 20;
+
 /** Variable name to type. */
-type TypeEnv = Map<string, EloType>;
+type TypeEnv = Bindings<EloType>;
 
 /** Type name to the structure it stands for. */
-type TypeNameEnv = Map<string, EloType>;
+type TypeNameEnv = Bindings<EloType>;
 
 /**
  * Access paths a null check has established something about, keyed by their
@@ -188,7 +193,7 @@ type TypeNameEnv = Map<string, EloType>;
  * operator. No negation algebra, no general path sensitivity — that is where
  * this kind of thing stops being simple, and `|` covers the rest.
  */
-type Narrowing = ReadonlySet<string>;
+type Narrowing = Names;
 
 /**
  * Check an expression and return everything that could not be justified.
@@ -310,7 +315,7 @@ class Checker {
     // Every typecheck entry point reaches this: the AST is validated before it
     // is read (see src/ast-validator).
     assertAst(expr);
-    const env: TypeEnv = new Map();
+    const env = new Scope<EloType>();
     if (this.inputType) {
       env.set('_', this.typeExprToCheckType(this.inputType, env, new Map(), 0));
     }
@@ -443,7 +448,7 @@ class Checker {
 
       case 'let': {
         // Bindings see the ones before them, so the environment grows as we go.
-        const scope = new Map(env);
+        const scope = new Scope(env);
         for (const binding of expr.bindings) {
           scope.set(binding.name, this.check(binding.value, scope, types, next));
         }
@@ -509,8 +514,8 @@ class Checker {
         return fnOf(Types.any);
 
       case 'typedef': {
-        const scope = new Map(env);
-        const typeScope = new Map(types);
+        const scope = new Scope(env);
+        const typeScope = new Scope(types);
         for (const definition of expr.definitions) {
           // Each definition sees the ones before it, so `People = [Person]`
           // resolves `Person`.
@@ -616,7 +621,7 @@ class Checker {
     types: TypeNameEnv,
     depth: number
   ): EloType {
-    const scope = new Map(env);
+    const scope = new Scope(env);
     lambda.params.forEach((param, index) => {
       scope.set(param, paramTypes[index] ?? Types.any);
     });
@@ -653,12 +658,12 @@ class Checker {
       // `propertyType` answers what a read produces — including the `T|Null`
       // of an optional field, which is the author's own statement that it may
       // be absent, and the type of a typed extra.
-      const declared = object.props.find((p) => p.key === property);
-      if (declared || (object.extras !== undefined && typeof object.extras !== 'string')) {
+      if (declaresProperty(object, property) || (object.extras !== undefined && typeof object.extras !== 'string')) {
         return propertyType(object, property);
       }
 
-      const names = object.props.map((p) => p.key);
+      const names = object.props.slice(0, MAX_LISTED_FIELDS).map((p) => p.key);
+      if (object.props.length > names.length) names.push('…');
       const known = names.length > 0 ? ` Declared: ${names.join(', ')}.` : '';
       const why =
         object.extras === 'ignored'
@@ -862,7 +867,7 @@ class Checker {
         // The constrained variable has the base type, so a predicate that
         // misuses it is reportable — `Int(i | upper(i))` is not a valid
         // constraint.
-        const scope = new Map(env);
+        const scope = new Scope(env);
         scope.set(typeExpr.variable, base);
         this.checkConstraints(typeExpr.constraints, scope, types, next);
         return base;
@@ -900,7 +905,7 @@ class Checker {
   private withNarrowing<T>(paths: ReadonlySet<string>, run: () => T): T {
     if (paths.size === 0) return run();
     const previous = this.narrowed;
-    this.narrowed = new Set([...previous, ...paths]);
+    this.narrowed = new NameScope(previous, paths);
     try {
       return run();
     } finally {

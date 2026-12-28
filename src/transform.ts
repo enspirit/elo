@@ -44,6 +44,7 @@ import {
   typeExprType,
 } from './ir';
 import { TypeExpr } from './ast';
+import { Bindings, NameScope, Names, Scope } from './scope';
 import { EloType, Types, TypeKind, TypeAnnotations, fnOf, propertyType } from './types';
 import { eloTypeDefs } from './typedefs';
 import { refuseMissingSignature } from './typecheck';
@@ -63,12 +64,12 @@ const FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set([
 /**
  * Type environment: maps variable names to their inferred types
  */
-export type TypeEnv = Map<string, EloType>;
+export type TypeEnv = Bindings<EloType>;
 
 /**
  * Set of function names currently being defined (to detect recursion)
  */
-type DefiningSet = Set<string>;
+type DefiningSet = Names;
 
 /**
  * Options for the transform function
@@ -521,7 +522,7 @@ function transformNode(
     case 'typedef': {
       // Transform the type definitions, each in scope for the ones after it,
       // as the names were when one definition was one nested node
-      const newEnv = new Map(env);
+      const newEnv = new Scope(env);
       const opened: Array<[string, string]> = [];
       const definitions = expr.definitions.map((definition) => {
         const emitted = typeDefName(definition.name, newEnv, ctx);
@@ -590,7 +591,7 @@ export const BUILTIN_TYPE_SELECTORS = new Set([
 function transformTypeExprWithContext(
   typeExpr: TypeExpr,
   env: TypeEnv,
-  defining: Set<string>,
+  defining: DefiningSet,
   depth: number,
   ctx: TransformContext
 ): IRTypeExpr {
@@ -641,7 +642,7 @@ function transformTypeExprWithContext(
       // a local, not a parameter: Ruby assigns it inside the parser lambda,
       // which captures the enclosing locals, so `let i = 100 in let T = Int(i
       // | i > 0) in …` would leave `i` holding the value the type checked.
-      const constraintEnv = new Map(env);
+      const constraintEnv = new Scope(env);
       const emitted = localName(typeExpr.variable, constraintEnv, ctx);
       constraintEnv.set(typeExpr.variable, Types.any);
       openBinding(typeExpr.variable, emitted, ctx);
@@ -891,7 +892,7 @@ function transformLet(
   ctx: TransformContext
 ): IRExpr {
   // Build a new environment with the bindings
-  const newEnv = new Map(env);
+  const newEnv = new Scope(env);
   const opened: Array<[string, string]> = [];
   const irBindings = bindings.map((binding) => {
     // What the binding is emitted as is settled before its value is walked,
@@ -906,7 +907,7 @@ function transformLet(
     // If the value is a lambda, add the binding name to the defining set
     // to detect recursive calls within the lambda body
     const isLambda = binding.value.type === 'lambda';
-    const newDefining = isLambda ? new Set([...defining, emitted]) : defining;
+    const newDefining = isLambda ? new NameScope(defining, [emitted]) : defining;
 
     const valueIR = transformWithDepth(binding.value, newEnv, newDefining, depth, ctx);
     const valueType = inferType(valueIR);
@@ -937,7 +938,7 @@ function transformLambda(
   ctx: TransformContext
 ): IRExpr {
   // Build a new environment with params as 'any' type
-  const newEnv = new Map(env);
+  const newEnv = new Scope(env);
   const opened: Array<[string, string]> = [];
   const irParams = params.map((name) => {
     const emitted = paramName(name, newEnv, ctx);

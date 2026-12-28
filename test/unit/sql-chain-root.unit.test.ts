@@ -4,6 +4,7 @@ import { parse } from '../../src/parser';
 import { transform } from '../../src/transform';
 import { emit } from '../../src/compilers/_emit';
 import { sqlEmitter } from '../../src/compilers/sql';
+import { NameScope } from '../../src/scope';
 import { IRExpr } from '../../src/ir';
 
 // The same IR node emitted under two scopes: `x` is a let-bound name in the
@@ -13,7 +14,7 @@ describe('SQL member chain root', () => {
   const chain = (ir as Extract<IRExpr, { type: 'let' }>).body;
   // One memo for the whole compile, as compileToSQL makes it: the two emissions share it.
   const options = { stripGuards: false, memo: new Map() };
-  const emitIn = (scope: string[]) => emit(chain, sqlEmitter, options, new Set(), new Set(scope));
+  const emitIn = (scope: string[]) => emit(chain, sqlEmitter, options, new Set(), new NameScope(undefined, scope));
 
   it('emits the root in the scope it is asked in, not the one emitted before', () => {
     const bound = emitIn(['x']);
