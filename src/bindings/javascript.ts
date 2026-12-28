@@ -7,7 +7,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, simpleBinaryOp, nullary, fnCall, helperCall, prefixSign, FunctionEmitter } from '../stdlib';
+import { StdLib, identity, simpleBinaryOp, nullary, fnCall, helperCall, prefixSign, FunctionEmitter, EmitContext } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -65,6 +65,12 @@ export function isNativeBinaryOp(ir: IRExpr): boolean {
 /**
  * Create the JavaScript standard library binding
  */
+/** A list function's block, checked to be a function at run time (kFn). */
+function fnArg(e: IRExpr, ctx: EmitContext<string>): string {
+  ctx.requireHelper('kFn');
+  return `kFn(${ctx.emit(e)})`;
+}
+
 export function createJavaScriptBinding(): StdLib<string> {
   const jsLib = new StdLib<string>();
 
@@ -351,23 +357,23 @@ export function createJavaScriptBinding(): StdLib<string> {
   // Array iteration functions (register for both array and any to support dynamic types)
   for (const t of [Types.array, Types.any]) {
     jsLib.register('map', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.map(${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.map(${fnArg(args[1], ctx)})`);
     jsLib.register('filter', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.filter(${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.filter(${fnArg(args[1], ctx)})`);
     jsLib.register('reduce', [t, Types.any, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.reduce(${ctx.emit(args[2])}, ${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.reduce(${fnArg(args[2], ctx)}, ${ctx.emit(args[1])})`);
     jsLib.register('any', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.some(${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.some(${fnArg(args[1], ctx)})`);
     jsLib.register('all', [t, Types.fn], (args, ctx) =>
-      `${ctx.emit(args[0])}.every(${ctx.emit(args[1])})`);
+      `${ctx.emit(args[0])}.every(${fnArg(args[1], ctx)})`);
     jsLib.register('find', [t, Types.fn], (args, ctx) =>
-      `(${ctx.emit(args[0])}.find(${ctx.emit(args[1])}) ?? null)`);
+      `(${ctx.emit(args[0])}.find(${fnArg(args[1], ctx)}) ?? null)`);
     jsLib.register('sortBy', [t, Types.fn], (args, ctx) => {
       if (args[1].type === 'datapath') {
         ctx.requireHelper('kFetch');
         return `[...${ctx.emit(args[0])}].sort((a, b) => { const ka = kFetch(a, ${ctx.emit(args[1])}), kb = kFetch(b, ${ctx.emit(args[1])}); return ka < kb ? -1 : ka > kb ? 1 : 0; })`;
       }
-      return `((f, a) => [...a].sort((x, y) => { const ka = f(x), kb = f(y); return ka < kb ? -1 : ka > kb ? 1 : 0; }))(${ctx.emit(args[1])}, ${ctx.emit(args[0])})`;
+      return `((f, a) => [...a].sort((x, y) => { const ka = f(x), kb = f(y); return ka < kb ? -1 : ka > kb ? 1 : 0; }))(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])})`;
     });
   }
 

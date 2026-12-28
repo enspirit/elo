@@ -53,7 +53,9 @@ ALLOWED_NAMES = {
     # failure for a non-callable and otherwise calls the value it was given.
     # kSubstring: a substring with each argument written once; the emission is the
     # slice of its receiver, and nothing it names is reachable from the expression.
-    'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge', 'kSubstring',
+    # kFn: the guard on a list function's block; it raises a typed failure for a
+    # non-function and otherwise returns the value unchanged, so it reaches nothing.
+    'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge', 'kFn', 'kSubstring',
     'kDiv', 'kEq', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate', 'kPos',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',

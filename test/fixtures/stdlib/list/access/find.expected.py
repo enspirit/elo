@@ -1,4 +1,4 @@
-(lambda _: kAssert(kEq(next(filter(lambda v_x: (v_x > 1), [1, 2, 3]), None), 2)))(None)
-(lambda _: kAssert(kEq(next(filter(lambda v_x: (v_x > 5), [1, 2, 3]), None), None)))(None)
-(lambda _: kAssert(kEq(next(filter(lambda v_x: (v_x > 0), []), None), None)))(None)
-(lambda _: kAssert(kEq(next(filter(lambda v_x: (len(v_x) > 5), ["apple", "banana", "cherry"]), None), "banana")))(None)
+(lambda _: kAssert(kEq(next(filter(kFn(lambda v_x: (v_x > 1)), [1, 2, 3]), None), 2)))(None)
+(lambda _: kAssert(kEq(next(filter(kFn(lambda v_x: (v_x > 5)), [1, 2, 3]), None), None)))(None)
+(lambda _: kAssert(kEq(next(filter(kFn(lambda v_x: (v_x > 0)), []), None), None)))(None)
+(lambda _: kAssert(kEq(next(filter(kFn(lambda v_x: (len(v_x) > 5)), ["apple", "banana", "cherry"]), None), "banana")))(None)

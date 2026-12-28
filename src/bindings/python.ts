@@ -6,7 +6,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, simpleBinaryOp, helperCall, needsGrouping, FunctionEmitter } from '../stdlib';
+import { StdLib, identity, simpleBinaryOp, helperCall, needsGrouping, FunctionEmitter, EmitContext } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -45,6 +45,12 @@ function pyMethod(method: string): FunctionEmitter<string> {
 /**
  * Create the Python standard library binding
  */
+/** A list function's block, checked to be a function at run time (kFn). */
+function fnArg(e: IRExpr, ctx: EmitContext<string>): string {
+  ctx.requireHelper('kFn');
+  return `kFn(${ctx.emit(e)})`;
+}
+
 export function createPythonBinding(): StdLib<string> {
   const pyLib = new StdLib<string>();
 
@@ -323,21 +329,21 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
 
   // Array iteration
   pyLib.register('map', [Types.array, Types.fn], (args, ctx) =>
-    `list(map(${ctx.emit(args[1])}, ${ctx.emit(args[0])}))`);
+    `list(map(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])}))`);
   pyLib.register('filter', [Types.array, Types.fn], (args, ctx) =>
-    `list(filter(${ctx.emit(args[1])}, ${ctx.emit(args[0])}))`);
+    `list(filter(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])}))`);
   pyLib.register('reduce', [Types.array, Types.any, Types.fn], (args, ctx) => {
     ctx.requireHelper('_import_functools');
-    return `functools.reduce(${ctx.emit(args[2])}, ${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
+    return `functools.reduce(${fnArg(args[2], ctx)}, ${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
   });
   pyLib.register('any', [Types.array, Types.fn], (args, ctx) =>
-    `any(map(${ctx.emit(args[1])}, ${ctx.emit(args[0])}))`);
+    `any(map(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])}))`);
   pyLib.register('all', [Types.array, Types.fn], (args, ctx) =>
-    `all(map(${ctx.emit(args[1])}, ${ctx.emit(args[0])}))`);
+    `all(map(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])}))`);
   pyLib.register('find', [Types.array, Types.fn], (args, ctx) =>
-    `next(filter(${ctx.emit(args[1])}, ${ctx.emit(args[0])}), None)`);
+    `next(filter(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])}), None)`);
   pyLib.register('sortBy', [Types.array, Types.fn], (args, ctx) =>
-    `sorted(${ctx.emit(args[0])}, key=${ctx.emit(args[1])})`);
+    `sorted(${ctx.emit(args[0])}, key=${fnArg(args[1], ctx)})`);
 
   // Data/object functions
   pyLib.register('merge', [Types.object, Types.object], (args, ctx) =>

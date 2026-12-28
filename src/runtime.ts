@@ -68,6 +68,7 @@ export const JS_HELPER_DEPS: Record<string, string[]> = {
   kUnion: [],
   kSplit: [],
   kApply: ['pRaise'],
+  kFn: ['pRaise'],
   kNeg: ['pRaise'],
   kPos: ['pRaise'],
   kOrdered: ['pRaise'],
@@ -159,6 +160,11 @@ export const JS_HELPERS: Record<string, string> = {
   kApply: `function kApply(f, ...args) {
   if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
   return f(...args);
+}`,
+  // A list function's block must be a function: anything else is a typed failure.
+  kFn: `function kFn(f) {
+  if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
+  return f;
 }`,
   kMul: `function kMul(l, r) {
   if (Array.isArray(l) || Array.isArray(r)) throw new Error("Array multiplication is not supported");
@@ -592,7 +598,7 @@ export const RUBY_HELPER_DEPS: Record<string, string[]> = {
   k_mod: [],
   k_str_mul: [],
   k_pad: [],
-  k_proc: [],
+  k_proc: ['p_raise', 'p_err'],
   k_neg: ['p_raise', 'p_err'],
   k_pos: ['p_raise', 'p_err'],
   k_float: [],
@@ -648,7 +654,7 @@ end`,
   // A function reaches a list function's block only as a Proc. A Symbol would
   // be turned into a method call by `&`, and a host object into its method.
   k_proc: `def k_proc(f)
-  raise "Expected a function, got #{f.class}" unless Proc === f
+  p_raise('schema', nil, "expected Function, got #{f.nil? ? 'Null' : f.class}") unless Proc === f
   f
 end`,
   k_neg: `def k_neg(v)
@@ -977,6 +983,7 @@ export const PY_HELPER_DEPS: Record<string, string[]> = {
   kAdd: [],
   kSub: [],
   kApply: ['EloFailure', '_import_types'],
+  kFn: ['EloFailure'],
   kMul: ['kStrMul'],
   kSubstring: [],
   kDiv: [],
@@ -1312,6 +1319,11 @@ def _elo_end_of_year(dt):
   if not isinstance(f, _types.FunctionType):
     raise EloFailure('expected Function, got ' + ('Null' if f is None else type(f).__name__), 'schema')
   return f(*args)`,
+  // A list function's block must be a function: anything else is a typed failure.
+  kFn: `def kFn(f):
+  if not isinstance(f, _types.FunctionType):
+    raise EloFailure('expected Function, got ' + ('Null' if f is None else type(f).__name__), 'schema')
+  return f`,
   // Each argument is written once: a substring nested in an index is no longer
   // written twice per level.
   kSubstring: `def kSubstring(s, a, n):

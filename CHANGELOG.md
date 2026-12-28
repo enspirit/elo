@@ -91,7 +91,9 @@ every target.
   is a Symbol there, and `&` turned it into a method call, so an expression could
   call a Ruby method of the host's objects.
   Each function argument now goes through `k_proc`, which accepts only a
-  function and raises an Elo error for anything else.
+  function and raises an Elo error for anything else. JavaScript and Python refuse
+  a non-function block the same way, as a `schema` failure, where they raised a
+  native error.
 
 - **Record equality on inherited key names, reported by Reyyan Ahmed.**
   On JavaScript, `==` between records checked `key in` the other record, which

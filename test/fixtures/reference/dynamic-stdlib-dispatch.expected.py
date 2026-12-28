@@ -34,13 +34,13 @@
 (lambda _: kAssert(kEq((v_f := lambda v_s: kMember((lambda s: (lambda _m: {"n": _m.group(1)} if _m else {"n": None})(re.search('id=(.*)$', s) if isinstance(s, str) else None))(v_s), "n"), kApply(v_f, "id=42"))[-1], "42")))(None)
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_xs: list(map(lambda v_x: kMul(v_x, 2), v_xs)), kApply(v_f, [1, 2]))[-1], [2, 4])))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_xs: list(filter(lambda v_x: (v_x > 1), v_xs)), kApply(v_f, [1, 2]))[-1], [2])))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_xs: all(map(lambda v_x: (v_x > 0), v_xs)), kApply(v_f, [1, 2]))[-1], True)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_xs: any(map(lambda v_x: (v_x > 1), v_xs)), kApply(v_f, [1, 2]))[-1], True)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_xs: next(filter(lambda v_x: (v_x > 1), v_xs), None), kApply(v_f, [1, 2]))[-1], 2)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_xs: sorted(v_xs, key=lambda v_x: kNeg(v_x)), kApply(v_f, [1, 2]))[-1], [2, 1])))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_xs: functools.reduce(lambda v_a, v_x: kAdd(v_a, v_x), v_xs, 0), kApply(v_f, [1, 2]))[-1], 3)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_xs: list(map(kFn(lambda v_x: kMul(v_x, 2)), v_xs)), kApply(v_f, [1, 2]))[-1], [2, 4])))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_xs: list(filter(kFn(lambda v_x: (v_x > 1)), v_xs)), kApply(v_f, [1, 2]))[-1], [2])))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_xs: all(map(kFn(lambda v_x: (v_x > 0)), v_xs)), kApply(v_f, [1, 2]))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_xs: any(map(kFn(lambda v_x: (v_x > 1)), v_xs)), kApply(v_f, [1, 2]))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_xs: next(filter(kFn(lambda v_x: (v_x > 1)), v_xs), None), kApply(v_f, [1, 2]))[-1], 2)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_xs: sorted(v_xs, key=kFn(lambda v_x: kNeg(v_x))), kApply(v_f, [1, 2]))[-1], [2, 1])))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_xs: functools.reduce(kFn(lambda v_a, v_x: kAdd(v_a, v_x)), v_xs, 0), kApply(v_f, [1, 2]))[-1], 3)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_xs: "-".join(v_xs), kApply(v_f, ["a", "b"]))[-1], "a-b")))(None)
 
 
@@ -57,8 +57,8 @@
 (lambda _: kAssert("aba".replace("a", "z") == "zbz"))(None)
 (lambda _: kAssert(kPad("7", 3, "0", True) == "007"))(None)
 (lambda _: kAssert(kEq(kMember((lambda s: (lambda _m: {"n": _m.group(1)} if _m else {"n": None})(re.search('id=(.*)$', s) if isinstance(s, str) else None))("id=42"), "n"), "42")))(None)
-(lambda _: kAssert(kEq(list(map(lambda v_x: kMul(v_x, 2), [1, 2])), [2, 4])))(None)
-(lambda _: kAssert(kEq(functools.reduce(lambda v_a, v_x: kAdd(v_a, v_x), [1, 2], 0), 3)))(None)
+(lambda _: kAssert(kEq(list(map(kFn(lambda v_x: kMul(v_x, 2)), [1, 2])), [2, 4])))(None)
+(lambda _: kAssert(kEq(functools.reduce(kFn(lambda v_a, v_x: kAdd(v_a, v_x)), [1, 2], 0), 3)))(None)
 (lambda _: kAssert("-".join(["a", "b"]) == "a-b"))(None)
 (lambda _: kAssert(not False == True))(None)
 (lambda _: kAssert(kRoundTo(1.25, 1) == 1.3))(None)
