@@ -258,15 +258,15 @@ export function createRubyBinding(): StdLib<string> {
   rubyLib.register('or', [Types.any, Types.any], simpleBinaryOp('||'));
 
   // Unary operators - type generalization handles int, float, and any
+  // The dynamic sign refuses a non-number, as the other targets do: Ruby's own
+  // `-` on a list is an unstructured NoMethodError, and `+` is no check at all.
   rubyLib.register('neg', [Types.any], (args, ctx) => {
-    const operand = ctx.emit(args[0]);
-    if (isNativeBinaryOp(args[0])) return `-(${operand})`;
-    return `-${operand}`;
+    ctx.requireHelper('k_neg');
+    return `k_neg(${ctx.emit(args[0])})`;
   });
   rubyLib.register('pos', [Types.any], (args, ctx) => {
-    const operand = ctx.emit(args[0]);
-    if (isNativeBinaryOp(args[0])) return `+(${operand})`;
-    return `+${operand}`;
+    ctx.requireHelper('k_pos');
+    return `k_pos(${ctx.emit(args[0])})`;
   });
   rubyLib.register('not', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);

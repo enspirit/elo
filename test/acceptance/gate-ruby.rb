@@ -94,6 +94,9 @@ ALLOWED_CALLS = %w[
   # k_union: the hull of two intervals, each operand written once; it only reads
   # .first and .last of its arguments.
   k_union
+  # k_neg, k_pos: the sign of an untyped operand. They refuse a non-number and
+  # otherwise apply the sign to a number; they call nothing the expression names.
+  k_neg k_pos
   k_apply k_intersection k_mod k_mul k_pad k_patch k_pow k_proc k_round_to k_str_mul
   k_string k_sub k_to_string
   p_array p_raise p_schema p_subtype p_union p_unwrap

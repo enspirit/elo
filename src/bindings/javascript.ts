@@ -510,6 +510,7 @@ export function createJavaScriptBinding(): StdLib<string> {
     ctx.requireHelper('kNeg');
     return `kNeg(${ctx.emit(args[0])})`;
   });
+  // kPos refuses a non-number (see runtime.ts)
   jsLib.register('pos', [Types.any], (args, ctx) => {
     ctx.requireHelper('kPos');
     return `kPos(${ctx.emit(args[0])})`;

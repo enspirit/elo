@@ -1,7 +1,7 @@
 ->(_) { (raise "Assertion failed" unless (->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([1, 2, 3], 0) == 1; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([1, 2, 3], 2) == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ((->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([1, 2, 3], 100)).nil? == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless ((->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([1, 2, 3], -1)).nil? == true; true) }.call(nil);
+->(_) { def k_neg(v); return -v if v.is_a?(Numeric) || v.is_a?(ActiveSupport::Duration); p_raise('schema', nil, "expected Int or Float, got #{v.nil? ? 'Null' : v.class}") end; def p_err(m, k, pa, l); e = StandardError.new(m); e.define_singleton_method(:kind) { k }; e.define_singleton_method(:path) { pa }; e.define_singleton_method(:label) { l }; e end; def p_raise(k, l, m); raise p_err(m, k, nil, l) end; (raise "Assertion failed" unless ((->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([1, 2, 3], k_neg(1))).nil? == true; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([1, 2, 3], 1 + 1) == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_i = 1; (->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([10, 20, 30], v_i)) == 20; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_i = 9; ((->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call([10, 20, 30], v_i)).nil?) == true; true) }.call(nil);

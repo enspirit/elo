@@ -194,7 +194,7 @@ describe('JavaScript Compiler - Unary Operators', () => {
 
   it('should use kNeg helper for negated variable (unknown type)', () => {
     const ast = unary('-', memberAccess(variable('_'), 'x'));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kNeg(kMember(_, "x"))', 'kNeg', 'kMember'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kNeg(kMember(_, "x"))', 'kNeg', 'kMember', 'pRaise'));
   });
 });
 

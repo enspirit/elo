@@ -248,19 +248,27 @@ describe('Ruby Compiler - Logical Operators', () => {
 });
 
 describe('Ruby Compiler - Unary Operators', () => {
+  // Without a type the sign goes through k_neg / k_pos, which refuse a
+  // non-number. The helper text is checked once below, not per test.
   it('should compile unary minus', () => {
     const ast = unary('-', literal(5));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('-5'));
+    assert.match(compileToRuby(ast), /; k_neg\(5\) \}$/);
   });
 
   it('should compile unary plus', () => {
     const ast = unary('+', literal(5));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('+5'));
+    assert.match(compileToRuby(ast), /; k_pos\(5\) \}$/);
   });
 
   it('should compile negated variable', () => {
     const ast = unary('-', memberAccess(variable('_'), 'x'));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('-(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_)'));
+    assert.match(compileToRuby(ast), /k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\) \}$/);
+  });
+
+  it('refuses a non-number in the dynamic sign helpers', () => {
+    const code = compileToRuby(unary('-', literal(5)));
+    assert.match(code, /def k_neg\(v\);.*p_raise\('schema', nil,/);
+    assert.match(compileToRuby(unary('+', literal(5))), /def k_pos\(v\);.*p_raise\('schema', nil,/);
   });
 });
 
@@ -382,12 +390,12 @@ describe('Ruby Compiler - Edge Cases', () => {
 
   it('should handle multiple unary operators', () => {
     const ast = unary('-', unary('-', literal(5)));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('--5'));
+    assert.match(compileToRuby(ast), /; k_neg\(k_neg\(5\)\) \}$/);
   });
 
   it('should handle unary with binary', () => {
     const ast = binary('+', unary('-', memberAccess(variable('_'), 'x')), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby(`${K_ADD}k_add(-(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)`));
+    assert.match(compileToRuby(ast), /k_add\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), 10\) \}$/);
   });
 });
 

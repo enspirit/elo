@@ -20,10 +20,10 @@
 
 ->(_) { (raise "Assertion failed" unless 1.0 == 1; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 2.0 + 1 == 3; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless -0.0 == 0; true) }.call(nil);
+->(_) { def k_neg(v); return -v if v.is_a?(Numeric) || v.is_a?(ActiveSupport::Duration); p_raise('schema', nil, "expected Int or Float, got #{v.nil? ? 'Null' : v.class}") end; def p_err(m, k, pa, l); e = StandardError.new(m); e.define_singleton_method(:kind) { k }; e.define_singleton_method(:path) { pa }; e.define_singleton_method(:label) { l }; e end; def p_raise(k, l, m); raise p_err(m, k, nil, l) end; (raise "Assertion failed" unless k_neg(0.0) == 0; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 42.0 == 42; true) }.call(nil);
 
 
 ->(_) { (raise "Assertion failed" unless 2.0.round == 2; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (-3.0).abs == 3; true) }.call(nil);
+->(_) { def k_neg(v); return -v if v.is_a?(Numeric) || v.is_a?(ActiveSupport::Duration); p_raise('schema', nil, "expected Int or Float, got #{v.nil? ? 'Null' : v.class}") end; def p_err(m, k, pa, l); e = StandardError.new(m); e.define_singleton_method(:kind) { k }; e.define_singleton_method(:path) { pa }; e.define_singleton_method(:label) { l }; e end; def p_raise(k, l, m); raise p_err(m, k, nil, l) end; (raise "Assertion failed" unless (k_neg(3.0)).abs == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless [2.0, 1].min == 1; true) }.call(nil);

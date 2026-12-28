@@ -576,7 +576,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
   pyLib.register('mod', [Types.any, Types.any], helperCall('kMod'));
   pyLib.register('pow', [Types.any, Types.any], helperCall('kPow'));
   pyLib.register('neg', [Types.any], helperCall('kNeg'));
-  pyLib.register('pos', [Types.any], identity());
+  pyLib.register('pos', [Types.any], helperCall('kPos'));
   pyLib.register('eq', [Types.any, Types.any], helperCall('kEq'));
   pyLib.register('neq', [Types.any, Types.any], (args, ctx) => {
     ctx.requireHelper('kEq');

@@ -68,6 +68,8 @@ export const JS_HELPER_DEPS: Record<string, string[]> = {
   kUnion: [],
   kSplit: [],
   kApply: ['pRaise'],
+  kNeg: ['pRaise'],
+  kPos: ['pRaise'],
   kOrdered: ['pRaise'],
   kLength: ['pRaise'],
   kLt: ['kOrdered', 'pRaise'],
@@ -231,9 +233,13 @@ export const JS_HELPERS: Record<string, string> = {
 }`,
   kNeg: `function kNeg(v) {
   if (Duration.isDuration(v)) return Duration.fromMillis(-v.toMillis());
+  if (typeof v !== 'number') pRaise('schema', null, 'expected Int or Float, got ' + (v === null ? 'Null' : typeof v));
   return -v;
 }`,
-  kPos: `function kPos(v) { return +v; }`,
+  kPos: `function kPos(v) {
+  if (typeof v !== 'number') pRaise('schema', null, 'expected Int or Float, got ' + (v === null ? 'Null' : typeof v));
+  return +v;
+}`,
   kTypeOf: `function kTypeOf(v) {
   if (v === null || v === undefined) return 'Null';
   if (Duration.isDuration(v)) return 'Duration';
@@ -587,6 +593,8 @@ export const RUBY_HELPER_DEPS: Record<string, string[]> = {
   k_str_mul: [],
   k_pad: [],
   k_proc: [],
+  k_neg: ['p_raise', 'p_err'],
+  k_pos: ['p_raise', 'p_err'],
   k_float: [],
   k_fetch: [],
   k_fetch_object: ['k_fetch'],
@@ -642,6 +650,14 @@ end`,
   k_proc: `def k_proc(f)
   raise "Expected a function, got #{f.class}" unless Proc === f
   f
+end`,
+  k_neg: `def k_neg(v)
+  return -v if v.is_a?(Numeric) || v.is_a?(ActiveSupport::Duration)
+  p_raise('schema', nil, "expected Int or Float, got #{v.nil? ? 'Null' : v.class}")
+end`,
+  k_pos: `def k_pos(v)
+  return +v if v.is_a?(Numeric) || v.is_a?(ActiveSupport::Duration)
+  p_raise('schema', nil, "expected Int or Float, got #{v.nil? ? 'Null' : v.class}")
 end`,
   k_pad: `def k_pad(s, n, p, at_start)
   raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > ${MAX_STRING_LENGTH}
@@ -966,7 +982,8 @@ export const PY_HELPER_DEPS: Record<string, string[]> = {
   kDiv: [],
   kMod: [],
   kPow: [],
-  kNeg: [],
+  kNeg: ['EloFailure'],
+  kPos: ['EloFailure'],
   kBool: [],
   kString: ['_elo_dur_to_iso'],
   kParseDate: ['_elo_dt_helpers'],
@@ -1323,7 +1340,13 @@ def _elo_end_of_year(dt):
     return l ** r`,
   kNeg: `def kNeg(v):
     if isinstance(v, EloDuration): return v.negate()
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise EloFailure('expected Int or Float, got ' + ('Null' if v is None else type(v).__name__), 'schema')
     return -v`,
+  kPos: `def kPos(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise EloFailure('expected Int or Float, got ' + ('Null' if v is None else type(v).__name__), 'schema')
+    return +v`,
   kBool: `def kBool(v):
     if isinstance(v, bool): return v
     if isinstance(v, str):
