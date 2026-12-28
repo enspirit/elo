@@ -9,3 +9,9 @@
 - [manus-use](https://github.com/manus-use) — security vulnerability report
 - [Torch4084](https://github.com/Torch4084) — security vulnerability report
 - [axelixy](https://github.com/axelixy) — security vulnerability reports
+- Atsushi Sada — security vulnerability reports
+- Dirga Busri — security vulnerability reports
+- Mustafa Raed — security vulnerability reports
+- Reyyan Ahmed — security vulnerability reports
+- Sorey Evm — security vulnerability reports
+- nonbangkok — security vulnerability reports
