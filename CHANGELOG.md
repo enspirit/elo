@@ -27,6 +27,116 @@ New fixtures `numeric-portability` and `numeric-portability-dynamic` pin
 floored modulo near 2^53, integer products past 2^31 and fractional powers on
 every target.
 
+### Security
+
+- **Applying a value that is not a function, reported by Reyyan Ahmed.** Calling a value that turns out
+  not to be a function raised the host's own error on JavaScript, Python and
+  Ruby (a `TypeError` or a `NoMethodError`) instead of an Elo failure. Every
+  application now goes through a guard that raises a `schema` failure, which
+  the failure harness checks on all three targets.
+
+- **Array repeat on the Ruby dynamic path, reported by Atsushi Sada.** A `*` whose operands are not
+  statically typed repeated a list on Ruby, where JavaScript and Python refuse
+  it with "Array multiplication is not supported". Ruby now refuses it too. A
+  statically typed `[1] * 2` was already a compile error on every target.
+
+- **`String` of a list or record on Ruby, reported by Reyyan Ahmed.** Text inside a
+  list or record was escaped with a replacement that Ruby reads as back-references,
+  so a quote came out wrong and a backslash was not escaped. The text is now escaped
+  with a block, and the output matches the other targets.
+
+- **Inherited property names as type names, reported by Mustafa Raed.** A
+  programmatic AST could name a type `constructor` (or another inherited
+  JavaScript property). The type-parser emitters looked the name up in a plain
+  object and got Object's constructor: JavaScript and Ruby failed with a native
+  `TypeError`, and Python wrote JavaScript text into its output. A type name must
+  now start with an uppercase letter, as the parser requires, and the parser
+  lookups read own keys only.
+
+- **Parser time on nested bindings with a non-keyword body, reported by Dirga Busri.**
+  A range membership speculation after `in` was only skipped for the keyword
+  starts `let`, `guard` and `check`. A body starting with `(`, `[`, `if` or `-`
+  was parsed twice at every nesting level, so a few dozen levels took minutes.
+  The parser now remembers the positions where a speculation failed, so each
+  body is speculated once.
+
+- **Compile time on many type definitions sharing one name, reported by Dirga Busri.**
+  Each definition searched for an unused name from `__2` upward, so N definitions
+  with one name cost about N² checks: 20,000 of them took about 12 seconds. The
+  search now resumes from the last suffix it handed out for that name, so the
+  compile is linear. Emitted names stay unique; a name freed by a closed scope is
+  not reused, so a name can differ from before in that rare case.
+
+- **Compile time on a union of many distinct record types, reported by Dirga Busri.**
+  Combining the members of a union compared each one with every member kept
+  so far, so a union of 20,000 distinct records took about 10 seconds. Members
+  are now deduplicated by a canonical key, which is linear. The result is the
+  same: two members collapse exactly when they are structurally equal.
+
+- **Compile time on a type that reuses an earlier type twice, reported by Sorey Evm.**
+  A definition that names an earlier one twice made the checker and the
+  transform walk the whole type as a tree, doubling the work at every level:
+  23 levels took several seconds. Each type is now numbered once, so shared
+  types cost once. The result is unchanged.
+
+- **A sign in front of a sign in SQL and JavaScript, reported by nonbangkok.**
+  `- -1` was emitted as `--1`. In SQL `--` starts a comment, which removed the
+  rest of the host's line; in JavaScript it was a syntax error or a decrement.
+  An operand that starts with the same sign is now parenthesised. A positive
+  sign on a typed number is emitted as the number itself on Python, as the
+  untyped path already did.
+
+- **Ruby code execution through a data path passed as a function, reported by Reyyan Ahmed.**
+  The Ruby list functions passed their function argument with `&`. A data path
+  is a Symbol there, and `&` turned it into a method call, so an expression could
+  call a Ruby method of the host's objects.
+  Each function argument now goes through `k_proc`, which accepts only a
+  function and raises an Elo error for anything else.
+
+- **Record equality on inherited key names, reported by Reyyan Ahmed.**
+  On JavaScript, `==` between records checked `key in` the other record, which
+  also finds inherited names. An input with an own `__proto__` key was equal to
+  `{}`, so a check against a record could be passed by an input that lacked the
+  field. Keys are now read as own keys only.
+
+- **`concat` changed the caller's string on Ruby, reported by Reyyan Ahmed.**
+  Ruby's `String#concat` appends in place, so `concat(s, 'X')` left the caller's
+  own `s` changed. It now builds a new string and leaves its operand alone.
+
+- **Ordering a missing field on JavaScript, reported by Reyyan Ahmed.** `>=` and the
+  other ordering operators read an absent field as `null` and counted it as 0, so
+  `guard _.score >= 0` passed when `score` was missing. An ordering with an absent
+  value is now a `schema` failure, as on Ruby and Python. Typed comparisons are
+  unchanged. This is a change for programs that relied on the old answer: test
+  for a missing value first, with `isNull`, where a missing field is expected.
+
+- **`length` of a library object on JavaScript, reported by Reyyan Ahmed.** An untyped
+  `length` read `.length` on whatever it was given, so an interval returned a
+  library method. It now counts a text or a list and raises a `schema` failure for
+  anything else, including an absent value. A program that measured a value that
+  may be missing should test it with `isNull` first.
+
+- **A field read on a value that is not a row, in SQL, reported by Sorey Evm.** `x.name`
+  was emitted unchanged, and PostgreSQL reads that as a function call `name(x)`
+  whenever `x` has no such column. A field read on a text value ran the text as
+  a query through `ts_stat`, and `lo_create` wrote a large object. A read from
+  the input row stays a column reference; any other field read answers from the
+  value's JSON form, and calls no function. A field of a column of the input
+  (`_.person.age`) is refused at compile time on PostgreSQL unless the input
+  type is declared and the program is compiled with `--optimize`, which reads it
+  from the JSON document. Programs that read such a field without a declared
+  type no longer compile to SQL.
+  A field read on a value of unknown type is read from its JSON form, which is
+  text. Arithmetic or a comparison with a number on such a read fails in
+  PostgreSQL; a field whose type is known keeps that type.
+
+- **Compile time and output size on nested calls, reported by Sorey Evm.** A nested member
+  read, `replace`, `slice` and `substring` wrote an operand more than once. Each
+  level doubled the compiled text, so a few dozen levels took minutes, or ran out
+  of memory, in the compiler. Each operand is now written once. The output is
+  unchanged. Code longer than 10,000,000 characters is now refused with an Elo
+  error, so a program that compiled to more than that no longer compiles.
+
 ### Changed
 
 - **A Float is a double in SQL too.** PostgreSQL read a decimal literal such
