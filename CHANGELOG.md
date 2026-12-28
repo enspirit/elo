@@ -2,6 +2,94 @@
 
 All notable changes to Elo are documented in this file.
 
+## [Unreleased]
+
+Security fixes triaged after 1.2.5, backported without any change that alters
+a program which already worked. Each got a red-first test, seen failing on
+every affected target before the fix.
+
+### Security
+
+- **Applying a value that is not a function, reported by Reyyan Ahmed.** Calling a value that turns out
+  not to be a function raised the host's own error on JavaScript, Python and
+  Ruby (a `TypeError` or a `NoMethodError`) instead of an Elo failure. Every
+  application now goes through a guard that raises a `schema` failure, which
+  the failure harness checks on all three targets.
+
+- **`String` of a list or record on Ruby, reported by Reyyan Ahmed.** Text inside a
+  list or record was escaped with a replacement that Ruby reads as back-references,
+  so a quote came out wrong and a backslash was not escaped. The text is now escaped
+  with a block, and the output matches the other targets.
+
+- **Inherited property names as type names, reported by Mustafa Raed.** A
+  programmatic AST could name a type `constructor` (or another inherited
+  JavaScript property). The type-parser emitters looked the name up in a plain
+  object and got Object's constructor: JavaScript and Ruby failed with a native
+  `TypeError`, and Python wrote JavaScript text into its output. A type name must
+  now start with an uppercase letter, as the parser requires, and the parser
+  lookups read own keys only.
+
+- **Parser time on nested bindings with a non-keyword body, reported by Dirga Busri.**
+  A range membership speculation after `in` was only skipped for the keyword
+  starts `let`, `guard` and `check`. A body starting with `(`, `[`, `if` or `-`
+  was parsed twice at every nesting level, so a few dozen levels took minutes.
+  The parser now remembers the positions where a speculation failed, so each
+  body is speculated once.
+
+- **Compile time on many type definitions sharing one name, reported by Dirga Busri.**
+  Each definition searched for an unused name from `__2` upward, so N definitions
+  with one name cost about N² checks: 20,000 of them took about 12 seconds. The
+  search now resumes from the last suffix it handed out for that name, so the
+  compile is linear. Emitted names stay unique; a name freed by a closed scope is
+  not reused, so a name can differ from before in that rare case.
+
+- **Compile time on a union of many distinct record types, reported by Dirga Busri.**
+  Combining the members of a union compared each one with every member kept
+  so far, so a union of 20,000 distinct records took about 10 seconds. Members
+  are now deduplicated by a canonical key, which is linear. The result is the
+  same: two members collapse exactly when they are structurally equal.
+
+- **Compile time on a type that reuses an earlier type twice, reported by Sorey Evm.**
+  A definition that names an earlier one twice made the checker and the
+  transform walk the whole type as a tree, doubling the work at every level:
+  23 levels took several seconds. Each type is now numbered once, so shared
+  types cost once. The result is unchanged.
+
+- **A sign in front of a sign in SQL and JavaScript, reported by nonbangkok.**
+  `- -1` was emitted as `--1`. In SQL `--` starts a comment, which removed the
+  rest of the host's line; in JavaScript it was a syntax error or a decrement.
+  An operand that starts with the same sign is now parenthesised. A positive
+  sign on a typed number is emitted as the number itself on Python, as the
+  untyped path already did.
+
+- **Ruby code execution through a data path passed as a function, reported by Reyyan Ahmed.**
+  The Ruby list functions passed their function argument with `&`. A data path
+  is a Symbol there, and `&` turned it into a method call, so an expression could
+  call a Ruby method of the host's objects.
+  Each function argument now goes through `k_proc`, which accepts only a
+  function and raises an Elo error for anything else.
+
+- **Record equality on inherited key names, reported by Reyyan Ahmed.**
+  On JavaScript, `==` between records checked `key in` the other record, which
+  also finds inherited names. An input with an own `__proto__` key was equal to
+  `{}`, so a check against a record could be passed by an input that lacked the
+  field. Keys are now read as own keys only.
+
+- **`concat` changed the caller's string on Ruby, reported by Reyyan Ahmed.**
+  Ruby's `String#concat` appends in place, so `concat(s, 'X')` left the caller's
+  own `s` changed. It now builds a new string and leaves its operand alone.
+
+- **Extract templates and extract on a non-string input, reported by axelixy.** A template
+  field named `__proto__` was emitted as a bare key in the JavaScript object literal, so
+  its value was dropped. Such a field is now refused on every target, as member access
+  and `fetch` already refuse it. `extract()` on a non-string input (null, a number) crashed
+  the JavaScript, Ruby and Python emissions with a host error; a non-string input is now
+  no match, so every field is null, as for a failed match.
+
+- **Field read on a non-object input on Ruby and Python.** `_.h` on a value that is not an
+  object raised a host exception (`nil[:h]` on Ruby, `None.get` on Python). Both targets
+  now answer null, as JavaScript already did.
+
 ## [1.2.5] - 2026-12-04
 
 Security fixes for the advisories triaged after 1.2.4. Each got a red-first
