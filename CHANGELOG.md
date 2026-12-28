@@ -2,7 +2,7 @@
 
 All notable changes to Elo are documented in this file.
 
-## [Unreleased]
+## [1.2.6] - 2026-12-28
 
 Security fixes triaged after 1.2.5, backported without any change that alters
 a program which already worked. Each got a red-first test, seen failing on
