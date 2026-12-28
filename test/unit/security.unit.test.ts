@@ -1611,9 +1611,19 @@ describe('Security - field reads through the input row (SQL)', () => {
     assert.throws(() => compileToSQL(parse('_.title.ts_stat')), /cannot be compiled to SQL/);
   });
 
-  it('keeps a flat input column as a column reference', () => {
-    const sql = compileToSQL(parse("_.title == 'a'"));
-    assert.match(sql, /\$1\."title"/);
-    assert.doesNotMatch(sql, /to_jsonb/);
+  it('reads a field of the input from its JSON form, never as $1.name', () => {
+    // `$1.name` is name($1) to PostgreSQL when $1 is bound as a text: `_.ts_stat`
+    // ran the input string as a query.
+    for (const name of ['title', 'ts_stat', 'lo_create', 'length', 'pg_sleep']) {
+      const sql = compileToSQL(parse(`_.${name} == 'a'`));
+      assert.strictEqual(sql, `(to_jsonb($1) ->> '${name}') = 'a'`);
+    }
   });
+
+  it('writes no member of the input parameter, whatever the expression', () => {
+    for (const source of ['_.a', 'upper(_.a)', '_.a + _.b', 'if _.a then _.b else _.c', '[_.a, {k: _.b}]', 'let x = _.a in x']) {
+      assert.doesNotMatch(compileToSQL(parse(source)), /\$1\s*\.\s*["a-zA-Z_]/, source);
+    }
+  });
+
 });

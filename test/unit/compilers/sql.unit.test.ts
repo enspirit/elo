@@ -52,7 +52,6 @@ describe('SQL Compiler - Variables', () => {
     // Bare, these are values PostgreSQL computes, not columns of the data.
     for (const name of ['current_user', 'session_user', 'user', 'current_date', 'localtime', 'current_schema']) {
       assert.strictEqual(compileToSQL(variable(name)), `"${name}"`);
-      assert.strictEqual(compileToSQL(parse(`_.${name} == 'a'`)), `$1."${name}" = 'a'`);
     }
   });
 

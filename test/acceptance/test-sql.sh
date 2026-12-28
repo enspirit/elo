@@ -188,6 +188,39 @@ row_probe() {
     printf 'BEGIN;\nCREATE TYPE elo_probe_row AS (title text);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(%s)::elo_probe_row);\nROLLBACK;\n' \
         "$emitted" "'select 1 as x'" | psql_run >/dev/null 2>&1
 }
+# The same read when the input is not a row at all. A host that binds `$1` as a
+# text hands PostgreSQL `$1.name`, which is then name($1): `_.ts_stat` ran the
+# input string as a query, and `_.lo_create`, `_.pg_sleep` or `_.length` are
+# calls too. A field of a value that has no fields is null, as on the other
+# targets, whatever the name. Each probe is `expression|input|type of $1` and
+# must evaluate to TRUE.
+SCALAR_PROBES=(
+    "assert(isNull(_.ts_stat))|select 1 as x|text"
+    "assert(isNull(_.lo_create))|1|text"
+    "assert(isNull(_.length))|abc|text"
+    "assert(isNull(_.upper))|abc|text"
+    "assert(isNull(_.pg_sleep))|0|float8"
+    "assert(isNull(_.abs))|-1|integer"
+    "assert(isNull(_.query_to_xml))|select 1|text"
+    "assert(_.title == 'a')|{\"title\": \"a\"}|jsonb"
+)
+scalar_probe() {
+    local expr input type emitted
+    IFS='|' read -r expr input type <<< "$1"
+    emitted=$($ELOC -t sql -e "$expr" 2>/dev/null) || return 1
+    printf "PREPARE elo_probe(%s) AS SELECT %s;\nEXECUTE elo_probe('%s');\n" \
+        "$type" "$emitted" "$input" | psql_run >/dev/null 2>&1
+}
+echo "Scalar-input probes:"
+for probe in "${SCALAR_PROBES[@]}"; do
+    if scalar_probe "$probe"; then
+        echo "  ✓ ${probe%%|*} [${probe##*|}]"
+    else
+        echo "  ✗ ${probe%%|*} [${probe##*|}]"
+        ((FAILED++)) || true
+    fi
+done
+
 echo "Input-row probes:"
 for expr in "${ROW_PROBES[@]}"; do
     if row_probe "$expr"; then

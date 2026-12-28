@@ -61,6 +61,10 @@ person reading a section called security.
   `sqlStringConstant` (the quote *and* the backslash), never a hand-written
   `'${...}'`. For an identifier position use `assertSafeIdentifier` — SQL has no
   identifier escaper, only the whitelist.
+* In SQL, `x.name` is `name(x)` whenever `x` has no such column, quoted or
+  not. Never emit a member of a parameter or of an expression: read the field
+  from `to_jsonb(x)`. How `$1` is bound is the host's choice, not something an
+  emitter may assume.
 * The threat model covers values arriving through the **compiler AST API**, not
   only through the parser. "The lexer cannot produce that character" is not a
   defence; it is a reason the bug is quiet.

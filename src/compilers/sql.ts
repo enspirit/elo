@@ -206,15 +206,6 @@ function sqlStringConstant(value: string): string {
   return `${prefix}'${escaped}'`;
 }
 
-/**
- * Whether a member read is directly on the input row (`_.f`). Only that read is a
- * column reference: a read through a column (`_.person.age`) is a function call to
- * PostgreSQL when the column's value is text, so it goes through the JSON form.
- */
-function isInputRowField(node: IRExpr): boolean {
-  return node.type === 'variable' && node.name === '_';
-}
-
 /** Whether a member chain starts at the input row (`_`), and only goes through fields. */
 function rootedAtInputRow(node: IRExpr): boolean {
   let current: IRExpr = node;
@@ -318,16 +309,17 @@ export const sqlEmitter: Emitter = {
       return pg ? `(${read})::${pg}` : `(${read})`;
     }
 
-    // A field of the input row is a column reference: `_.person` is what a host
-    // passing a record expects, and PostgreSQL resolves it as a column.
-    if (isInputRowField(ir.object)) {
-      const objectExpr = isNativeBinaryOp(ir.object) ? `(${object})` : object;
-      return `${objectExpr}.${sqlColumnName(prop, 'member_access property')}`;
-    }
+    // A field of the input is read from the input's JSON form, like a field of
+    // anything else, and never written `$1.name`. That is a column only when
+    // the host binds `$1` as a row that has it: bound as a text, a number or a
+    // row without it, PostgreSQL reads it as name($1), and `_.ts_stat` ran the
+    // input string as a query. Nothing here knows how `$1` will be bound, so
+    // no name is safe to write that way. The read is text unless the input's
+    // declared type says more.
     // A field of a column of the input row has no type here (only --optimize
     // carries the declared input type), and its JSON text would not compare with
-    // a number. Refuse it rather than guess; a flat column is still a column.
-    if (rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
+    // a number. Refuse it rather than guess.
+    if (ir.object.type === 'member_access' && rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
       throw new Error(
         `The field '${prop}' of a column of the input cannot be compiled to SQL ` +
         `without a type: PostgreSQL would read it as a function call on the column. ` +

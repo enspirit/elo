@@ -37,6 +37,15 @@ enumerate what the reports kept finding by hand.
   the data, as on every other name. `Price` still means the column `price`.
   **The SQL prelude has changed: install it again**
   (`eloc --prelude-only -t sql | psql …`).
+- **SQL: a field of the input is read from its JSON form.** `_.name` was
+  emitted as `$1.name`, which is a column only when the host binds `$1` as a
+  row that has it. Bound as a text, PostgreSQL reads it as `name($1)`:
+  `_.ts_stat` ran the input string as a query, with what that query can reach
+  (reported by 0xYoung). It is now `(to_jsonb($1) ->> 'name')`, for every name
+  and however `$1` is bound: the field of a row or of a json object, and null
+  for a value that has no fields. The read is text unless the input's type is
+  declared, so `_.price * 2` on a row needs `Int(_.price)` or a declared
+  `--input-type`.
 - **`avg` and a conditional with branches of different types are of unknown
   type** to the checker and to `--optimize`, which emitted an unchecked
   operation from the type of the first branch, or from Float for an empty
