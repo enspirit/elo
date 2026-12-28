@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { Code, codeKit } from '../../src/compilers/code';
 import * as sql from '../../src/compilers/sql-code';
 import * as js from '../../src/compilers/js-code';
+import * as rb from '../../src/compilers/ruby-code';
 
 /**
  * What every target's code file is held to.
@@ -74,6 +75,22 @@ const TARGETS: Target[] = [
     fillers: x => [x, [['HOSTILE', x]], ['HOSTILE'], [x], [], 'guard', 'kEq', true, [{ label: 'HOSTILE', condition: x, message: 'HOSTILE' }]],
     textOf: made => (typeof made === 'string' ? made : js.toText(made as js.Js)),
   },
+  {
+    name: 'ruby',
+    constructors: rb,
+    emitters: ['src/bindings/ruby.ts', 'src/compilers/ruby.ts'],
+    exits: { 'src/bindings/ruby.ts': 0, 'src/compilers/ruby.ts': 1 },
+    hostile: `x"); system('id'); #{system('id')} #@x ("`,
+    marks: ['system'],
+    codeOf: text => text
+      .replace(/\.match\(\/(?:[^/\\\n]|\\.)*\/\)/g, '.match(//)')
+      // A double-quoted string interpolates: one that holds an unescaped `#{`,
+      // `#@` or `#$` is code, and is left in.
+      .replace(/"(?:[^"\\]|\\.)*"/g, m => (/(^|[^\\])(\\\\)*#[{@$]/.test(m) ? m : '""'))
+      .replace(/'(?:[^'\\]|\\.)*'/g, "''"),
+    fillers: x => [x, [['HOSTILE', x]], ['HOSTILE'], [x], [], 'guard', 'k_eq', true, [{ label: 'HOSTILE', condition: x, message: 'HOSTILE' }]],
+    textOf: made => (typeof made === 'string' ? made : rb.toText(made as rb.Ruby)),
+  },
 ];
 
 /** `HOSTILE` placeholders replaced, at any depth. */
@@ -110,7 +127,7 @@ describe('Code comes from the constructors of its target', () => {
       }
     };
     walk('src');
-    assert.deepStrictEqual(importers.sort(), ['src/compilers/js-code.ts', 'src/compilers/sql-code.ts']);
+    assert.deepStrictEqual(importers.sort(), ['src/compilers/js-code.ts', 'src/compilers/ruby-code.ts', 'src/compilers/sql-code.ts']);
   });
 
   it('the code of one target is refused by another', () => {
@@ -169,7 +186,7 @@ for (const target of TARGETS) {
     for (const path of target.emitters) {
       it(`${path} holds no code as text and nothing round the type`, () => {
         const source = read(path).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-        for (const escape of [/\bas\s+any\b/, /\bas\s+unknown\b/, /\bas\s+(Sql|Js|Code)\b/, /(^|[^\w])<(Sql|Js|Code)[<>]/, /@ts-/, /\bnew\s+Code\b/, /\btextOf\b/, /\bcodeKit\b/]) {
+        for (const escape of [/\bas\s+any\b/, /\bas\s+unknown\b/, /\bas\s+(Sql|Js|Ruby|Python|Code)\b/, /(^|[^\w])<(Sql|Js|Ruby|Python|Code)[<>]/, /@ts-/, /\bnew\s+Code\b/, /\btextOf\b/, /\bcodeKit\b/]) {
           assert.doesNotMatch(source, escape, `${path} goes round the type with ${escape}`);
         }
         // A template literal is how code used to be written. The ones left are

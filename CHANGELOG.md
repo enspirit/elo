@@ -68,6 +68,10 @@ enumerate what the reports kept finding by hand.
   and operators, helpers by the names the prelude defines, an element only at
   a number, and no computed member access at all. Five expected lines change:
   a lambda applied to no argument was written `kApply(f, )`.
+- **Nor the Ruby compiler.** `src/compilers/ruby-code.ts`: one writer of
+  string literals, which escapes `#`; listed methods and constants, so `send`,
+  `eval` and `system` have no spelling; helpers by the names the prelude
+  defines. The same five lines change, for the same trailing comma.
 - The pattern of `extract` is written by the same string-constant writer as
   every other string, so its backslashes are doubled under an `E'…'` prefix
   like theirs. Twelve lines of expected SQL change for that; nothing else does.

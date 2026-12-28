@@ -3,8 +3,7 @@ import assert from 'node:assert';
 import { eloTypeDefs, parseSignatureKey } from '../../src/typedefs';
 import { signatureKey } from '../../src/stdlib';
 import { StdLib } from '../../src/stdlib';
-import { createRubyBinding } from '../../src/bindings/ruby';
-import { jsBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
+import { jsBindingAsText, rubyBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
 import { createPythonBinding } from '../../src/bindings/python';
 
 /**
@@ -32,7 +31,7 @@ import { createPythonBinding } from '../../src/bindings/python';
 
 const targets: Array<[string, StdLib<string>]> = [
   ['javascript', jsBindingAsText()],
-  ['ruby', createRubyBinding()],
+  ['ruby', rubyBindingAsText()],
   ['sql', sqlBindingAsText()],
   ['python', createPythonBinding()],
 ];

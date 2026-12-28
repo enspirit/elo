@@ -5,8 +5,9 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createRubyBinding, isNativeBinaryOp, RUBY_OP_MAP } from '../bindings/ruby';
 import { RUBY_HELPERS } from '../runtime';
-import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, resolveHelpers, textCode } from './_emit';
+import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import * as rb from './ruby-code';
+import { Ruby } from './ruby-code';
 import { ownEntry } from '../lookup';
 
 /**
@@ -113,15 +114,8 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
   const requiredHelpers = new Set<string>();
   const code = emit(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
-  const helperDefs = resolveHelpers(requiredHelpers, RUBY_HELPERS)
-    .map(name => RUBY_HELPERS[name].replace(/\n\s*/g, '; ').replace(/; end/, ' end'))
-    .join('; ');
-
-  // Always wrap as a lambda taking _ as input parameter
-  // When execute is true, add .call(nil) to call the lambda and ; to make it a statement
-  const suffix = options?.execute ? '.call(nil);' : '';
-  const prefix = helperDefs ? `${helperDefs}; ` : '';
-  return { code: `->(_) { ${prefix}${code} }${suffix}`, usesInput: actuallyUsesInput };
+  const text = rb.program(resolveHelpers(requiredHelpers, RUBY_HELPERS), code, options?.execute === true);
+  return { code: text, usesInput: actuallyUsesInput };
 }
 
 /**
@@ -130,100 +124,59 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
  * `#$gvar` cannot trigger Ruby string interpolation — otherwise attacker-controlled
  * text (string literals, constraint labels, etc.) becomes executable code.
  */
-function escapeRubyDQ(s: string): string {
-  return s
-    .replace(/\\/g, '\\\\')
-    .replace(/#/g, '\\#')
-    .replace(/"/g, '\\"')
-    .replace(/\n/g, '\\n')
-    .replace(/\t/g, '\\t')
-    .replace(/\r/g, '\\r');
-}
-
-/**
- * How Ruby spells each kind of IR node.
- *
- * The walk itself lives in `_emit.ts`; this is the whole of what makes the
- * emission Ruby. Children arrive already emitted.
- */
-const rubyEmitter: Emitter = {
+const rubyEmitter: Emitter<Ruby> = {
   lib: rubyLib,
   operandHelper: 'k_arg',
   needsParens,
-  code: textCode,
+  code: {
+    length: code => code.length,
+    number: rb.num,
+    paren: rb.paren,
+    checked: (helper, code, kinds) => rb.helperCall(helper, code, ...kinds.map(rb.kind)),
+  },
 
-  boolLiteral: (value) => value.toString(),
-  nullLiteral: 'nil',
-  stringLiteral: (value) => `"${escapeRubyDQ(value)}"`,
+  boolLiteral: (value) => rb.keyword(value ? 'true' : 'false'),
+  nullLiteral: rb.keyword('nil'),
+  stringLiteral: (value) => rb.str(value),
   // escapeRubyDQ, not JSON.stringify: a double-quoted Ruby string interpolates
   // `#{...}`, `#@ivar` and `#$global`, and JSON.stringify does not escape `#`.
   // A value reaching here through the AST API would otherwise execute code.
-  dateLiteral: (value) => `Date.parse("${escapeRubyDQ(value)}")`,
-  datetimeLiteral: (value) => `DateTime.parse("${escapeRubyDQ(value)}")`,
-  durationLiteral: (value) => `ActiveSupport::Duration.parse("${escapeRubyDQ(value)}")`,
+  dateLiteral: (value) => rb.globalCall('Date.parse', rb.str(value)),
+  datetimeLiteral: (value) => rb.globalCall('DateTime.parse', rb.str(value)),
+  durationLiteral: (value) => rb.globalCall('ActiveSupport::Duration.parse', rb.str(value)),
 
   objectLiteral: (properties) =>
-    `{${properties.map(p => `${assertSafeIdentifier(p.key, 'object_literal key')}: ${p.value}`).join(', ')}}`,
+    rb.hash(properties.map(p => [p.key, p.value] as const), 'object_literal key'),
 
-  arrayLiteral: (elements) => `[${elements.join(', ')}]`,
+  arrayLiteral: (elements) => rb.array(elements),
 
-  variable: (name) => bindingName(name, 'variable name'),
+  variable: (name) => rb.name(name, 'variable name'),
 
   memberAccess: (object, property, ir) => {
-    const objectExpr = ir.object.type === 'call' && isNativeBinaryOp(ir.object) ? `(${object})` : object;
+    const objectExpr = ir.object.type === 'call' && isNativeBinaryOp(ir.object) ? rb.paren(object) : object;
     // Only a Hash has fields. Anything else (nil, a number, an array) reads as
     // null, as it does on JavaScript, rather than raising NoMethodError.
-    const key = assertSafeIdentifier(property, 'member_access property');
-    return `(->(o) { o.is_a?(Hash) ? o[:${key}] : nil }).call(${objectExpr})`;
+    return rb.memberRead(objectExpr, property, 'member_access property');
   },
 
-  letExpr: (bindings, body) => {
-    const assignments = bindings
-      .map(b => `${bindingName(b.name, 'let binding name')} = ${b.value}`)
-      .join('; ');
-    return `(${assignments}; ${body})`;
-  },
+  letExpr: (bindings, body) => rb.letBlock(bindings.map(b => [b.name, b.value] as const), body),
 
-  // Parenthesised as a whole: a conditional operator binds looser than
-  // almost everything, so an unwrapped one lets the operator around it
-  // swallow the condition — `a + cond ? x : y` is `(a + cond) ? x : y`.
-  ifExpr: (condition, then, otherwise) => `((${condition}) ? (${then}) : (${otherwise}))`,
+  ifExpr: (condition, then, otherwise) => rb.conditional(condition, then, otherwise),
 
-  lambda: (params, body) =>
-    `->(${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}) { ${body} }`,
+  lambda: (params, body) => rb.lambda(params, body, 'lambda parameter'),
 
   applyHelper: 'k_apply',
-  apply: (fn, args) => `k_apply(${fn}, ${args.join(', ')})`,
+  apply: (fn, args) => rb.helperCall('k_apply', fn, ...args),
 
   // A lambda with an early return per branch: Ruby has no nil-coalescing
   // operator, and `||` would also take a `false` for a missing value.
-  alternative: (alternatives) => {
-    const parts = alternatives.slice(0, -1).map(({ code }) => `v = ${code}; return v unless v.nil?`);
-    parts.push(alternatives[alternatives.length - 1].code);
-    return `->() { ${parts.join('; ')} }.call`;
-  },
+  alternative: (alternatives) => rb.firstPresent(alternatives.map(({ code }) => code)),
 
-  // Symbols for names, integers for indices
-  datapath: (segments) => {
-    const emitted = segments.map(s => {
-      const safe = assertSafeDatapathSegment(s);
-      return typeof safe === 'string' ? `:${safe}` : safe.toString();
-    });
-    return `[${emitted.join(', ')}]`;
-  },
+  datapath: (segments) => rb.pathArray(segments),
 
-  // One assignment per definition in a single sequence, so a long prelude
-  // costs one level of parentheses rather than one per type. The type name
-  // becomes a lambda that calls the parser and unwraps the result.
   typedef: (definitions, body, ctx) => {
     ctx.requireHelper('p_unwrap');
-    const decls = definitions.map(({ name, parser }) => {
-      // A bound name is always lowercase after bindingName, so Ruby reads it as
-      // a scoped local, never as a process-wide constant.
-      const safe = bindingName(name, 'typedef name');
-      return `_p_${safe} = ${parser}; ${safe} = ->(v) { p_unwrap(_p_${safe}.call(v, '')) }`;
-    }).join('; ');
-    return `(${decls}; ${body})`;
+    return rb.typedefBlock(definitions.map(d => [d.name, d.parser] as const), body);
   },
 
   typeParser: emitTypeExprParser,
@@ -232,11 +185,7 @@ const rubyEmitter: Emitter = {
     // The error says which kind of assertion it was and what it was called,
     // so a host does not have to read that back out of the message.
     ctx.requireHelper('p_raise');
-    const checks = constraints.map(({ label, condition, message }) => {
-      const name = label ? `"${escapeRubyDQ(label)}"` : 'nil';
-      return `p_raise('${guardType}', ${name}, "${escapeRubyDQ(message)}") unless ${condition}`;
-    }).join('; ');
-    return `(${checks}; ${body})`;
+    return rb.guardBlock(guardType, constraints, body);
   },
 
   unsupported: {},
@@ -247,8 +196,8 @@ const rubyEmitter: Emitter = {
  */
 function emitTypeExprParser(
   typeExpr: import('../ir').IRTypeExpr,
-  ctx: EmitContext<string>
-): string {
+  ctx: EmitContext<Ruby>
+): Ruby {
   switch (typeExpr.kind) {
     case 'type_ref': {
       // Map type name to parser helper
@@ -268,13 +217,13 @@ function emitTypeExprParser(
       const parserName = ownEntry(parserMap, typeExpr.name);
       if (parserName) {
         ctx.requireHelper(parserName);
-        return `method(:${parserName})`;
+        return rb.helper(parserName);
       }
       // Check if it's a user-defined type (uppercase identifier not in built-ins)
       // User-defined types are referenced as _p_TypeName
       const firstChar = typeExpr.name.charAt(0);
       if (firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase()) {
-        return `_p_${bindingName(typeExpr.name, 'type reference')}`;
+        return rb.parserName(typeExpr.name, 'type reference');
       }
       throw new Error(`Unknown type in type definition: ${typeExpr.name}`);
     }
@@ -283,28 +232,27 @@ function emitTypeExprParser(
       ctx.requireHelper('p_schema');
       const props = typeExpr.properties.map(prop => {
         const propParser = emitTypeExprParser(prop.typeExpr, ctx);
-        const key = assertSafeIdentifier(prop.key, 'type_schema property key');
-        return `[:${key}, ${propParser}, ${prop.optional ? 'true' : 'false'}]`;
+        const key = rb.symbol(prop.key, 'type_schema property key');
+        return rb.array([key, propParser, rb.keyword(prop.optional ? 'true' : 'false')]);
       });
 
-      let extrasMode: string;
-      let extrasParser = 'nil';
+      let extrasMode: Ruby;
+      let extrasParser = rb.keyword('nil');
       if (typeExpr.extras === undefined || typeExpr.extras === 'closed') {
-        extrasMode = "'closed'";
+        extrasMode = rb.word('closed');
       } else if (typeExpr.extras === 'ignored') {
-        extrasMode = "'ignored'";
+        extrasMode = rb.word('ignored');
       } else {
-        extrasMode = "'typed'";
+        extrasMode = rb.word('typed');
         extrasParser = emitTypeExprParser(typeExpr.extras, ctx);
       }
 
-      return `p_schema([${props.join(', ')}], ${extrasMode}, ${extrasParser})`;
+      return rb.helperCall('p_schema', rb.array(props), extrasMode, extrasParser);
     }
 
     case 'subtype_constraint': {
       ctx.requireHelper('p_subtype');
       const baseParser = emitTypeExprParser(typeExpr.baseType, ctx);
-      const varName = bindingName(typeExpr.variable, 'subtype_constraint variable');
 
       // A constraint is its own kind of failure, and carries the label it was
       // written under. The message is escaped for a double-quoted Ruby string:
@@ -313,22 +261,23 @@ function emitTypeExprParser(
         const conditionCode = ctx.emit(c.condition);
         const label = c.label;
         const errorMsg = constraintMessage('constraint', label);
-        const labelCode = label ? `"${escapeRubyDQ(label)}"` : 'nil';
-        return `["${escapeRubyDQ(errorMsg)}", ${labelCode}, ->(${varName}) { ${conditionCode} }]`;
+        const labelCode = label ? rb.str(label) : rb.keyword('nil');
+        const check = rb.lambda([typeExpr.variable], conditionCode, 'subtype_constraint variable');
+        return rb.array([rb.str(errorMsg), labelCode, check]);
       });
 
-      return `p_subtype(${baseParser}, [${checks.join(', ')}])`;
+      return rb.helperCall('p_subtype', baseParser, rb.array(checks));
     }
 
     case 'array_type': {
       ctx.requireHelper('p_array');
-      return `p_array(${emitTypeExprParser(typeExpr.elementType, ctx)})`;
+      return rb.helperCall('p_array', emitTypeExprParser(typeExpr.elementType, ctx));
     }
 
     case 'union_type': {
       ctx.requireHelper('p_union');
       const parsers = typeExpr.types.map(t => emitTypeExprParser(t, ctx));
-      return `p_union([${parsers.join(', ')}])`;
+      return rb.helperCall('p_union', rb.array(parsers));
     }
   }
 }

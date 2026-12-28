@@ -3,9 +3,8 @@ import assert from 'node:assert';
 import { EloType, Types } from '../../src/types';
 import { IRExpr, irVariable, irDataPath } from '../../src/ir';
 import { StdLib, EmitContext } from '../../src/stdlib';
-import { createRubyBinding } from '../../src/bindings/ruby';
 import { createPythonBinding } from '../../src/bindings/python';
-import { jsBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
+import { jsBindingAsText, rubyBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
 
 /**
  * Every path through a bounded primitive is bounded.
@@ -261,7 +260,7 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
 
 const TARGETS: Record<string, () => StdLib<string>> = {
   javascript: jsBindingAsText,
-  ruby: createRubyBinding,
+  ruby: rubyBindingAsText,
   python: createPythonBinding,
   sql: sqlBindingAsText,
 };

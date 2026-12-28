@@ -6,6 +6,9 @@ import { Sql, column, str, toText } from '../../src/compilers/sql-code';
 import { createJavaScriptBinding } from '../../src/bindings/javascript';
 import * as js from '../../src/compilers/js-code';
 import { Js } from '../../src/compilers/js-code';
+import { createRubyBinding } from '../../src/bindings/ruby';
+import * as rb from '../../src/compilers/ruby-code';
+import { Ruby } from '../../src/compilers/ruby-code';
 
 /**
  * The SQL binding, for a test that reads every target's emission as text.
@@ -43,6 +46,25 @@ export function jsBindingAsText(): StdLib<string> {
     text.register(name, argTypes, (args, outer) => {
       const ctx: EmitContext<Js> = { emit: standIn, emitWithParens: standIn, requireHelper: outer.requireHelper };
       return js.toText(impl(args, ctx));
+    });
+  }
+  return text;
+}
+
+/** The Ruby binding, read as text in the same way. */
+export function rubyBindingAsText(): StdLib<string> {
+  const lib = createRubyBinding();
+  const standIn = (ir: IRExpr): Ruby =>
+    ir.type === 'variable' ? rb.name(ir.name, 'stand-in') : rb.str(`<${ir.type}>`);
+
+  const text = new StdLib<string>();
+  for (const key of lib.signatureKeys()) {
+    const { name, argTypes } = parseSignatureKey(key);
+    const impl = lib.lookup(name, argTypes);
+    if (!impl) continue;
+    text.register(name, argTypes, (args, outer) => {
+      const ctx: EmitContext<Ruby> = { emit: standIn, emitWithParens: standIn, requireHelper: outer.requireHelper };
+      return rb.toText(impl(args, ctx));
     });
   }
   return text;
