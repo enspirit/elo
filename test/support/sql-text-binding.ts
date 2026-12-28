@@ -7,6 +7,9 @@ import { createJavaScriptBinding } from '../../src/bindings/javascript';
 import * as js from '../../src/compilers/js-code';
 import { Js } from '../../src/compilers/js-code';
 import { createRubyBinding } from '../../src/bindings/ruby';
+import { createPythonBinding } from '../../src/bindings/python';
+import * as py from '../../src/compilers/python-code';
+import { Python } from '../../src/compilers/python-code';
 import * as rb from '../../src/compilers/ruby-code';
 import { Ruby } from '../../src/compilers/ruby-code';
 
@@ -65,6 +68,25 @@ export function rubyBindingAsText(): StdLib<string> {
     text.register(name, argTypes, (args, outer) => {
       const ctx: EmitContext<Ruby> = { emit: standIn, emitWithParens: standIn, requireHelper: outer.requireHelper };
       return rb.toText(impl(args, ctx));
+    });
+  }
+  return text;
+}
+
+/** The Python binding, read as text in the same way. */
+export function pythonBindingAsText(): StdLib<string> {
+  const lib = createPythonBinding();
+  const standIn = (ir: IRExpr): Python =>
+    ir.type === 'variable' ? py.name(ir.name, 'stand-in') : py.str(`<${ir.type}>`);
+
+  const text = new StdLib<string>();
+  for (const key of lib.signatureKeys()) {
+    const { name, argTypes } = parseSignatureKey(key);
+    const impl = lib.lookup(name, argTypes);
+    if (!impl) continue;
+    text.register(name, argTypes, (args, outer) => {
+      const ctx: EmitContext<Python> = { emit: standIn, emitWithParens: standIn, requireHelper: outer.requireHelper };
+      return py.toText(impl(args, ctx));
     });
   }
   return text;

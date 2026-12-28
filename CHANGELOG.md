@@ -72,6 +72,14 @@ enumerate what the reports kept finding by hand.
   string literals, which escapes `#`; listed methods and constants, so `send`,
   `eval` and `system` have no spelling; helpers by the names the prelude
   defines. The same five lines change, for the same trailing comma.
+- **Nor the Python compiler**, which was the last. `src/compilers/python-code.ts`:
+  listed functions, methods and attributes, so `eval`, `getattr`, `__import__`
+  and every dunder have no spelling. The pattern of `extract` is now a string
+  literal like any other (it had its own quoting, safe only by what
+  `src/extract.ts` did before it), and its field names are checked where they
+  are written. With the
+  four targets ported, the helpers that wrote code as text are removed from
+  `src/stdlib.ts`.
 - The pattern of `extract` is written by the same string-constant writer as
   every other string, so its backslashes are doubled under an `E'…'` prefix
   like theirs. Twelve lines of expected SQL change for that; nothing else does.

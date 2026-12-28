@@ -4,13 +4,9 @@ import {
   StdLib,
   signatureKey,
   typeGeneralizations,
-  simpleBinaryOp,
   binaryOp,
   unaryOp,
-  methodCall,
   nullary,
-  unaryMethod,
-  fnCall,
   EmitContext,
   NO_HELPERS,
 } from '../../src/stdlib';
@@ -302,37 +298,6 @@ describe('StdLib', () => {
   });
 });
 
-describe('simpleBinaryOp', () => {
-  it('should create emitter for addition', () => {
-    const emitter = simpleBinaryOp('+');
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      emitWithParens: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irInt(1), irInt(2)];
-
-    assert.strictEqual(emitter(args, ctx), '1 + 2');
-  });
-
-  it('should work with different operators', () => {
-    const ops = ['+', '-', '*', '/', '%', '&&', '||', '<', '>', '<=', '>=', '==', '!='];
-    const args: IRExpr[] = [irInt(1), irInt(2)];
-
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      emitWithParens: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      requireHelper: NO_HELPERS,
-    };
-
-    for (const op of ops) {
-      const emitter = simpleBinaryOp(op);
-      assert.strictEqual(emitter(args, ctx), `1 ${op} 2`);
-    }
-  });
-});
-
 describe('binaryOp', () => {
   it('should create custom binary operator', () => {
     const emitter = binaryOp<string>('+', (left, right) => `ADD(${left}, ${right})`);
@@ -416,24 +381,6 @@ describe('unaryOp', () => {
   });
 });
 
-describe('methodCall', () => {
-  it('should create method call with one argument', () => {
-    const emitter = methodCall('add');
-    const ctx = {
-      emit: (ir: IRExpr) => {
-        if (ir.type === 'variable') return ir.name;
-        return 'duration';
-      },
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irVariable('date', Types.date), irDuration('P1D')];
-
-    assert.strictEqual(emitter(args, ctx), 'date.add(duration)');
-  });
-});
-
 describe('nullary', () => {
   it('should return constant value', () => {
     const emitter = nullary('CURRENT_DATE');
@@ -464,72 +411,5 @@ describe('nullary', () => {
 
     assert.strictEqual(stringEmitter([], stringCtx), "DateTime.now().startOf('day')");
     assert.strictEqual(numberEmitter([], numberCtx), 42);
-  });
-});
-
-describe('unaryMethod', () => {
-  it('should create method call without arguments', () => {
-    const emitter = unaryMethod('beginning_of_day');
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { name: string }).name,
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irVariable('date', Types.date)];
-
-    assert.strictEqual(emitter(args, ctx), 'date.beginning_of_day');
-  });
-});
-
-describe('fnCall', () => {
-  it('should create function call with no arguments', () => {
-    const emitter = fnCall('NOW');
-    const ctx = {
-      emit: () => '',
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    assert.strictEqual(emitter([], ctx), 'NOW()');
-  });
-
-  it('should create function call with one argument', () => {
-    const emitter = fnCall('ABS');
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irInt(-5)];
-
-    assert.strictEqual(emitter(args, ctx), 'ABS(-5)');
-  });
-
-  it('should create function call with multiple arguments', () => {
-    const emitter = fnCall('POWER');
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irInt(2), irInt(3)];
-
-    assert.strictEqual(emitter(args, ctx), 'POWER(2, 3)');
-  });
-
-  it('should work with Math.pow style function names', () => {
-    const emitter = fnCall('Math.pow');
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irInt(2), irInt(8)];
-
-    assert.strictEqual(emitter(args, ctx), 'Math.pow(2, 8)');
   });
 });

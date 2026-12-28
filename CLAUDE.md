@@ -31,7 +31,7 @@ Elo currently has the following components :
 * Import resolution, by inlining (`src/modules.ts`, filesystem part in `src/node-loader.ts`)
 * Standard library abstraction for type-based dispatch (`src/stdlib.ts`)
 * One compiler per target language (`src/compilers/*.ts`)
-* The code Elo can write, as constructors: `src/compilers/code.ts` (shared), `sql-code.ts`, `js-code.ts`, `ruby-code.ts`
+* The code Elo can write, as constructors: `src/compilers/code.ts` (shared), `sql-code.ts`, `js-code.ts`, `ruby-code.ts`, `python-code.ts`
 * A binary command (`bin/eloc` and `src/cli.ts`)
 * A try-elo website to demonstrate Elo (`web/`)
 
@@ -60,13 +60,13 @@ person reading a section called security.
   `JSON.stringify` for Ruby** — a Ruby double-quoted string interpolates
   `#{...}`, `#@ivar`, `#@@cvar` and `#$gvar`, and `JSON.stringify` does not
   escape `#`. For an identifier position use `assertSafeIdentifier`.
-* **SQL, JavaScript and Ruby are not written as text at all.** Their compilers
-  and bindings build `Code` values with the constructors of
-  `src/compilers/sql-code.ts`, `js-code.ts` and `ruby-code.ts`, and each file
-  is the whole of what an emission may contain: its lists of functions,
-  operators, types, methods, properties and names, one string writer, and no
-  form for a field of an SQL expression, for a computed member access in
-  JavaScript or for `send` in Ruby. A string
+* **No target is written as text.** Every compiler and binding builds `Code`
+  values with the constructors of its code file — `src/compilers/sql-code.ts`,
+  `js-code.ts`, `ruby-code.ts`, `python-code.ts` — and each file is the whole
+  of what an emission may contain: its lists of functions, operators, types,
+  methods, properties and names, one string writer, and no form for a field of
+  an SQL expression, for a computed member access in JavaScript, for `send` in
+  Ruby or for a dunder in Python. A string
   cannot become code, at build time (`Code<'sql'>` is its own type) or at run
   time (the constructors check, and `src/compilers/code.ts` issues the one
   function that makes a `Code` to one file per target). If the code you need

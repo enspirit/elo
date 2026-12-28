@@ -4,8 +4,9 @@ import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createPythonBinding, isNativeBinaryOp, PYTHON_OP_MAP } from '../bindings/python';
-import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, resolveHelpers, textCode } from './_emit';
+import { constraintMessage, Emitter, emit } from './_emit';
+import * as py from './python-code';
+import { Python } from './python-code';
 import { ownEntry } from '../lookup';
 
 /**
@@ -108,8 +109,7 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
   const code = emit(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
   // Wrap as lambda: (lambda _: CODE)(None)
-  const suffix = options?.execute ? '(None)' : '';
-  return { code: `(lambda _: ${code})${suffix}`, usesInput: actuallyUsesInput };
+  return { code: py.program(code, options?.execute || false), usesInput: actuallyUsesInput };
 }
 
 
@@ -122,120 +122,77 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
  * Python has no block expression, so a sequence is a tuple read at `[-1]` and
  * a binding is a walrus.
  */
-const pyEmitter: Emitter = {
+const pyEmitter: Emitter<Python> = {
   lib: pyLib,
   operandHelper: 'kArg',
   needsParens,
-  code: textCode,
-
-  boolLiteral: (value) => (value ? 'True' : 'False'),
-  nullLiteral: 'None',
-  stringLiteral: (value) => JSON.stringify(value),
-
-  dateLiteral: (value) => {
-    const [y, m, d] = value.split('-').map(Number);
-    return `_elo_dt(${y}, ${m}, ${d})`;
+  code: {
+    length: code => code.length,
+    number: py.num,
+    paren: py.paren,
+    checked: (helper, code, kinds) => py.helperCall(helper, code, ...kinds.map(py.kind)),
   },
+
+  boolLiteral: (value) => py.keyword(value ? 'True' : 'False'),
+  nullLiteral: py.keyword('None'),
+  stringLiteral: (value) => py.str(value),
+
+  dateLiteral: (value) => py.call('_elo_dt', ...value.split('-').map(Number).map(py.num)),
 
   datetimeLiteral: (value) => {
-    // "2024-01-15T10:30:00" or "2024-01-15T10:30:00Z"
     const [datePart, timePart] = value.replace(/Z$/, '').split('T');
-    const [dy, dm, dd] = datePart.split('-').map(Number);
-    if (!timePart) return `_elo_dt(${dy}, ${dm}, ${dd})`;
+    const date = datePart.split('-').map(Number);
+    if (!timePart) return py.call('_elo_dt', ...date.map(py.num));
     const [th, tm, ts] = timePart.split(':').map(Number);
-    return `_elo_dt(${dy}, ${dm}, ${dd}, ${th}, ${tm}, ${ts || 0})`;
+    return py.call('_elo_dt', ...[...date, th, tm, ts || 0].map(py.num));
   },
 
-  durationLiteral: (value) => `EloDuration.from_iso(${JSON.stringify(value)})`,
+  durationLiteral: (value) => py.call('EloDuration.from_iso', py.str(value)),
 
-  objectLiteral: (properties) =>
-    `{${properties.map(p => `${JSON.stringify(p.key)}: ${p.value}`).join(', ')}}`,
+  objectLiteral: (properties) => py.dict(properties.map(p => [p.key, p.value] as const)),
 
-  arrayLiteral: (elements) => `[${elements.join(', ')}]`,
+  arrayLiteral: (elements) => py.array(elements),
 
-  variable: (name) => bindingName(name, 'variable name'),
+  variable: (name) => py.name(name, 'variable name'),
 
-  // Only a dict has fields. A helper, so that the non-dict guard is written once
-  // and the emitted expression stays inside the gated grammar.
+  // A field is read by the guard helper, never by `x[k]` or `x.k`.
   memberAccess: (object, property, ir, ctx) => {
     ctx.requireHelper('kMember');
-    return `kMember(${object}, ${JSON.stringify(assertSafeIdentifier(property, 'member_access property'))})`;
+    return py.helperCall('kMember', object, py.identifierString(property, 'member_access property'));
   },
 
-  letExpr: (bindings, body) => {
-    const assignments = bindings
-      .map(b => `${bindingName(b.name, 'let binding name')} := ${b.value}`);
-    return `(${[...assignments, body].join(', ')})[-1]`;
-  },
+  letExpr: (bindings, body) => py.letBlock(bindings.map(b => [b.name, b.value] as const), body),
 
-  // Parenthesised as a whole: a conditional expression binds looser than
-  // almost everything, so an unwrapped one lets the operator around it
-  // swallow the then-branch — `a + x if cond else y` is `(a + x) if cond else y`.
-  ifExpr: (condition, then, otherwise) => `((${then}) if (${condition}) else (${otherwise}))`,
+  ifExpr: (condition, then, otherwise) => py.conditional(condition, then, otherwise),
 
-  lambda: (params, body) =>
-    `lambda ${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}: ${body}`,
+  lambda: (params, body) => py.lambda(params, body, 'lambda parameter'),
 
   applyHelper: 'kApply',
-  apply: (fn, args) => `kApply(${fn}, ${args.join(', ')})`,
+  apply: (fn, args) => py.helperCall('kApply', fn, ...args),
 
-  // Built from the right: the last branch is the default, each prior one binds
-  // a walrus and checks it for None.
-  alternative: (alternatives) => {
-    if (alternatives.length === 1) return alternatives[0].code;
-    let result = alternatives[alternatives.length - 1].code;
-    for (let i = alternatives.length - 2; i >= 0; i--) {
-      const tmpVar = `_alt${i}`;
-      result = `(${tmpVar}) if (${tmpVar} := ${alternatives[i].code}) is not None else (${result})`;
-    }
-    return `(${result})`;
-  },
+  alternative: (alternatives) => py.firstPresent(alternatives.map(({ code }) => code)),
 
-  datapath: (segments) => {
-    const emitted = segments.map(s => {
-      const safe = assertSafeDatapathSegment(s);
-      return typeof safe === 'string' ? JSON.stringify(safe) : safe.toString();
-    });
-    return `[${emitted.join(', ')}]`;
-  },
+  datapath: (segments) => py.pathArray(segments),
 
-  // All definitions go in one tuple, so a long prelude costs one level of
-  // nesting rather than one per type. The type name becomes a lambda that
-  // calls the parser and unwraps the result.
   typedef: (definitions, body, ctx) => {
     ctx.requireHelper('pUnwrap');
-    const decls = definitions.flatMap(({ name, parser }) => {
-      const safe = bindingName(name, 'typedef name');
-      return [`_p_${safe} := ${parser}`, `${safe} := lambda v: pUnwrap(_p_${safe}(v, ''))`];
-    });
-    return `(${[...decls, body].join(', ')})[-1]`;
+    return py.typedefBlock(definitions.map(d => [d.name, d.parser] as const), body);
   },
 
   typeParser: emitTypeExprParser,
 
   guard: (constraints, body, guardType, ctx) => {
-    // The error says which kind of assertion it was and what it was called,
-    // so a host does not have to read that back out of the message.
     ctx.requireHelper('pAssert');
-    const checks = constraints.map(({ label, condition, message }) => {
-      const name = label ? JSON.stringify(label) : 'None';
-      return `pAssert(${condition}, ${JSON.stringify(guardType)}, ${name}, ${JSON.stringify(message)})`;
-    });
-    return `(${[...checks, body].join(', ')})[-1]`;
+    return py.guardBlock(guardType, constraints, body);
   },
 
   unsupported: {},
 };
 
-/**
- * Emit a parser expression for a type expression in Python.
- * Uses combinator helpers (pSchema, pArray, pUnion, pSubtype) so that
- * each result is a single expression compatible with walrus-operator chains.
- */
 function emitTypeExprParser(
   typeExpr: import('../ir').IRTypeExpr,
-  ctx: EmitContext<string>
-): string {
+  ctx: EmitContext<Python>
+): Python {
   switch (typeExpr.kind) {
     case 'type_ref': {
       const parserMap: Record<string, string> = {
@@ -254,66 +211,50 @@ function emitTypeExprParser(
       const parserName = ownEntry(parserMap, typeExpr.name);
       if (parserName) {
         ctx.requireHelper(parserName);
-        return parserName;
+        return py.helper(parserName);
       }
-      // User-defined type reference
       const firstChar = typeExpr.name.charAt(0);
       if (firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase()) {
-        return `_p_${bindingName(typeExpr.name, 'type reference')}`;
+        return py.parserName(typeExpr.name, 'type reference');
       }
       throw new Error(`Unknown type in type definition: ${typeExpr.name}`);
     }
 
     case 'type_schema': {
       ctx.requireHelper('pSchema');
-      const propEntries = typeExpr.properties.map(prop => {
-        const propParser = emitTypeExprParser(prop.typeExpr, ctx);
-        const key = assertSafeIdentifier(prop.key, 'type_schema property key');
-        return `(${JSON.stringify(key)}, ${propParser}, ${prop.optional ? 'True' : 'False'})`;
-      });
-
-      let extrasMode: string;
-      let extrasParser = 'None';
+      const entries = typeExpr.properties.map(prop => py.tuple(
+        py.identifierString(prop.key, 'type_schema property key'),
+        emitTypeExprParser(prop.typeExpr, ctx),
+        py.keyword(prop.optional ? 'True' : 'False')
+      ));
       if (typeExpr.extras === undefined || typeExpr.extras === 'closed') {
-        extrasMode = '"closed"';
-      } else if (typeExpr.extras === 'ignored') {
-        extrasMode = '"ignored"';
-      } else {
-        extrasMode = '"typed"';
-        extrasParser = emitTypeExprParser(typeExpr.extras, ctx);
+        return py.helperCall('pSchema', py.array(entries), py.word('closed'), py.keyword('None'));
       }
-
-      return `pSchema([${propEntries.join(', ')}], ${extrasMode}, ${extrasParser})`;
+      if (typeExpr.extras === 'ignored') {
+        return py.helperCall('pSchema', py.array(entries), py.word('ignored'), py.keyword('None'));
+      }
+      return py.helperCall('pSchema', py.array(entries), py.word('typed'), emitTypeExprParser(typeExpr.extras, ctx));
     }
 
     case 'subtype_constraint': {
       ctx.requireHelper('pSubtype');
       const baseParser = emitTypeExprParser(typeExpr.baseType, ctx);
-      const varName = bindingName(typeExpr.variable, 'subtype_constraint variable');
-
-      // A constraint is its own kind of failure, and carries the label it was
-      // written under.
-      const checks = typeExpr.constraints.map(c => {
-        const conditionCode = ctx.emit(c.condition);
-        const label = c.label;
-        const errorMsg = constraintMessage('constraint', label);
-        const labelCode = label ? JSON.stringify(label) : 'None';
-        return `(${JSON.stringify(errorMsg)}, ${labelCode}, lambda ${varName}: ${conditionCode})`;
-      });
-
-      return `pSubtype(${baseParser}, [${checks.join(', ')}])`;
+      const checks = typeExpr.constraints.map(c => py.tuple(
+        py.str(constraintMessage('constraint', c.label)),
+        c.label ? py.str(c.label) : py.keyword('None'),
+        py.lambda([typeExpr.variable], ctx.emit(c.condition), 'subtype_constraint variable')
+      ));
+      return py.helperCall('pSubtype', baseParser, py.array(checks));
     }
 
     case 'array_type': {
       ctx.requireHelper('pArray');
-      const elemParser = emitTypeExprParser(typeExpr.elementType, ctx);
-      return `pArray(${elemParser})`;
+      return py.helperCall('pArray', emitTypeExprParser(typeExpr.elementType, ctx));
     }
 
     case 'union_type': {
       ctx.requireHelper('pUnion');
-      const parsers = typeExpr.types.map(t => emitTypeExprParser(t, ctx));
-      return `pUnion([${parsers.join(', ')}])`;
+      return py.helperCall('pUnion', py.array(typeExpr.types.map(t => emitTypeExprParser(t, ctx))));
     }
   }
 }

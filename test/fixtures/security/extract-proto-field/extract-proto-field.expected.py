@@ -1,2 +1,2 @@
-(lambda _: kAssert(((v_f := lambda v_x: kMember((lambda s: (lambda _m: {"name": _m.group(1)} if _m else {"name": None})(re.search('(.*)$', s) if isinstance(s, str) else None))(v_x), "name"), kApply(v_f, None))[-1] is None)))(None)
-(lambda _: kAssert(((v_f := lambda v_x: kMember((lambda s: (lambda _m: {"name": _m.group(1)} if _m else {"name": None})(re.search('(.*)$', s) if isinstance(s, str) else None))(v_x), "name"), kApply(v_f, 5))[-1] is None)))(None)
+(lambda _: kAssert(((v_f := lambda v_x: kMember((lambda s: (lambda _m: {"name": _m.group(1)} if _m else {"name": None})(re.search("(.*)$", s) if isinstance(s, str) else None))(v_x), "name"), kApply(v_f, None))[-1] is None)))(None)
+(lambda _: kAssert(((v_f := lambda v_x: kMember((lambda s: (lambda _m: {"name": _m.group(1)} if _m else {"name": None})(re.search("(.*)$", s) if isinstance(s, str) else None))(v_x), "name"), kApply(v_f, 5))[-1] is None)))(None)

@@ -265,13 +265,6 @@ export function binaryOp<T>(
 }
 
 /**
- * Helper to create a simple binary operator that just joins with the operator
- */
-export function simpleBinaryOp(op: string): FunctionEmitter<string> {
-  return binaryOp(op, (left, right) => `${left} ${op} ${right}`);
-}
-
-/**
  * Helper to create a unary operator emitter
  */
 export function unaryOp<T>(
@@ -286,28 +279,10 @@ export function unaryOp<T>(
 }
 
 /**
- * Helper for method call style: arg0.method(arg1)
- */
-export function methodCall(method: string): FunctionEmitter<string> {
-  return (args, ctx) => {
-    const obj = ctx.emit(args[0]);
-    const arg = ctx.emit(args[1]);
-    return `${obj}.${method}(${arg})`;
-  };
-}
-
-/**
  * Helper for nullary function (no args)
  */
 export function nullary<T>(value: T): FunctionEmitter<T> {
   return () => value;
-}
-
-/**
- * Helper for unary method call: arg0.method()
- */
-export function unaryMethod(method: string): FunctionEmitter<string> {
-  return (args, ctx) => `${ctx.emit(args[0])}.${method}`;
 }
 
 /**
@@ -321,68 +296,8 @@ export function needsGrouping(ir: IRExpr): boolean {
   return groupedOps.includes(ir.fn);
 }
 
-/**
- * Helper for Ruby-style postfix method call that wraps binary expressions in parens.
- * Use for: arg0.method() where Ruby's precedence requires parens around binary ops.
- */
-/**
- * Helper for a conversion that is a no-op in the target language.
- *
- * Returning the operand untouched loses its grouping: the parent sees a call
- * node, decides it needs no parentheses, and re-associates the bare operand.
- * `Float(a - b) / c` would emit as `a - b / c`.
- */
-export function identity(): FunctionEmitter<string> {
-  return (args, ctx) => {
-    const emitted = ctx.emit(args[0]);
-    return needsGrouping(args[0]) ? `(${emitted})` : emitted;
-  };
-}
-
-export function rubyMethod(method: string): FunctionEmitter<string> {
-  return (args, ctx) => {
-    const emitted = ctx.emit(args[0]);
-    const needsParens = needsGrouping(args[0]);
-    return needsParens ? `(${emitted}).${method}` : `${emitted}.${method}`;
-  };
-}
-
-/**
- * Helper for function call style: fn(arg0, arg1, ...)
- */
-export function fnCall(fnName: string): FunctionEmitter<string> {
-  return (args, ctx) => {
-    const emittedArgs = args.map(a => ctx.emit(a)).join(', ');
-    return `${fnName}(${emittedArgs})`;
-  };
-}
-
-/**
- * A unary `-` or `+` in front of an operand.
- *
- * The operand is parenthesised when it is a binary operation, and also when it
- * starts with the same sign: `- -1` written as `--1` is a comment in SQL and a
- * decrement or a syntax error in JavaScript. The `needsParens` flag is the
- * target's own test for a binary operation.
- */
-export function prefixSign(sign: '-' | '+', operand: string, needsParens: boolean): string {
-  return needsParens || operand.startsWith(sign) ? `${sign}(${operand})` : `${sign}${operand}`;
-}
-
 /** Whether an operand is known to be a Date or a Datetime. */
 export function isDateTimeKind(ir: IRExpr): boolean {
   const { kind } = inferType(ir);
   return kind === 'date' || kind === 'datetime';
-}
-
-/**
- * Helper for runtime helper function call (tracks the helper as required)
- * Used for dynamically-typed operations that need runtime support.
- */
-export function helperCall(helperName: string): FunctionEmitter<string> {
-  return (args, ctx) => {
-    ctx.requireHelper(helperName);
-    const emittedArgs = args.map(a => ctx.emit(a)).join(', ');
-    return `${helperName}(${emittedArgs})`;
-  };
 }

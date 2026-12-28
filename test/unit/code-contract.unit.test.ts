@@ -6,6 +6,7 @@ import { Code, codeKit } from '../../src/compilers/code';
 import * as sql from '../../src/compilers/sql-code';
 import * as js from '../../src/compilers/js-code';
 import * as rb from '../../src/compilers/ruby-code';
+import * as py from '../../src/compilers/python-code';
 
 /**
  * What every target's code file is held to.
@@ -91,6 +92,19 @@ const TARGETS: Target[] = [
     fillers: x => [x, [['HOSTILE', x]], ['HOSTILE'], [x], [], 'guard', 'k_eq', true, [{ label: 'HOSTILE', condition: x, message: 'HOSTILE' }]],
     textOf: made => (typeof made === 'string' ? made : rb.toText(made as rb.Ruby)),
   },
+  {
+    name: 'python',
+    constructors: py,
+    emitters: ['src/bindings/python.ts', 'src/compilers/python.ts'],
+    exits: { 'src/bindings/python.ts': 0, 'src/compilers/python.ts': 1 },
+    hostile: `x"); __import__('os').system('id'); {0.__class__} ("`,
+    marks: ['__import__', '__class__', 'system'],
+    codeOf: text => text
+      .replace(/"(?:[^"\\\n]|\\.)*"/g, '""')
+      .replace(/'(?:[^'\\\n]|\\.)*'/g, "''"),
+    fillers: x => [x, [['HOSTILE', x]], ['HOSTILE'], [x], [], 'guard', 'kEq', true, [{ label: 'HOSTILE', condition: x, message: 'HOSTILE' }]],
+    textOf: made => (typeof made === 'string' ? made : py.toText(made as py.Python)),
+  },
 ];
 
 /** `HOSTILE` placeholders replaced, at any depth. */
@@ -127,7 +141,7 @@ describe('Code comes from the constructors of its target', () => {
       }
     };
     walk('src');
-    assert.deepStrictEqual(importers.sort(), ['src/compilers/js-code.ts', 'src/compilers/ruby-code.ts', 'src/compilers/sql-code.ts']);
+    assert.deepStrictEqual(importers.sort(), ['src/compilers/js-code.ts', 'src/compilers/python-code.ts', 'src/compilers/ruby-code.ts', 'src/compilers/sql-code.ts']);
   });
 
   it('the code of one target is refused by another', () => {

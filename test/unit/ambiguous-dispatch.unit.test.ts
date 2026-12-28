@@ -4,8 +4,7 @@ import { StdLib, EmitContext, signatureKey } from '../../src/stdlib';
 import { parseSignatureKey } from '../../src/typedefs';
 import { Types } from '../../src/types';
 import { IRExpr, irVariable } from '../../src/ir';
-import { jsBindingAsText, rubyBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
-import { createPythonBinding } from '../../src/bindings/python';
+import { jsBindingAsText, pythonBindingAsText, rubyBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
 
 /**
  * Ambiguous arity fallback.
@@ -38,7 +37,7 @@ const targets: Array<[string, StdLib<string>]> = [
   ['javascript', jsBindingAsText()],
   ['ruby', rubyBindingAsText()],
   ['sql', sqlBindingAsText()],
-  ['python', createPythonBinding()],
+  ['python', pythonBindingAsText()],
 ];
 
 /**

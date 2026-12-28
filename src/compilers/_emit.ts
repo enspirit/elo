@@ -81,9 +81,8 @@ export interface EmittedAlternative<T = string> {
 }
 
 /**
- * The few things the walk writes itself. A target whose code is text uses
- * `textCode`; SQL's code is not text, so that nothing but its constructors can
- * write any (`sql-code.ts`).
+ * The few things the walk writes itself, given by each target from the
+ * constructors of its code file: no target's code is text.
  */
 export interface CodeOps<T> {
   /** How many characters a piece of code prints to. */
@@ -94,14 +93,6 @@ export interface CodeOps<T> {
   /** `helper(code, 'kind', …)`: the check of an operand of unknown kind. */
   checked?(helper: string, code: T, kinds: readonly string[]): T;
 }
-
-/** `CodeOps` for a target that emits text. */
-export const textCode: CodeOps<string> = {
-  length: code => code.length,
-  number: digits => digits,
-  paren: code => `(${code})`,
-  checked: (helper, code, kinds) => `${helper}(${code}, ${kinds.map(kind => `'${kind}'`).join(', ')})`,
-};
 
 /** How a target spells each kind of IR node. */
 export interface Emitter<T = string> {
