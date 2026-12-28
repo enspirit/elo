@@ -5,7 +5,7 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createPythonBinding, isNativeBinaryOp, PYTHON_OP_MAP } from '../bindings/python';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emit, resolveHelpers, textCode } from './_emit';
 import { ownEntry } from '../lookup';
 
 /**
@@ -126,6 +126,7 @@ const pyEmitter: Emitter = {
   lib: pyLib,
   operandHelper: 'kArg',
   needsParens,
+  code: textCode,
 
   boolLiteral: (value) => (value ? 'True' : 'False'),
   nullLiteral: 'None',

@@ -6,7 +6,7 @@ import { StdLib, EmitContext } from '../../src/stdlib';
 import { createJavaScriptBinding } from '../../src/bindings/javascript';
 import { createRubyBinding } from '../../src/bindings/ruby';
 import { createPythonBinding } from '../../src/bindings/python';
-import { createSQLBinding } from '../../src/bindings/sql';
+import { sqlBindingAsText } from '../support/sql-text-binding';
 
 /**
  * Every path through a bounded primitive is bounded.
@@ -264,7 +264,7 @@ const TARGETS: Record<string, () => StdLib<string>> = {
   javascript: createJavaScriptBinding,
   ruby: createRubyBinding,
   python: createPythonBinding,
-  sql: createSQLBinding,
+  sql: sqlBindingAsText,
 };
 
 const TYPE_BY_NAME: Record<string, EloType> = {

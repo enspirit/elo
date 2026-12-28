@@ -6,14 +6,20 @@
 
 import { IRExpr, IRArrayLiteral, inferType } from '../ir';
 import { Types, EloType, typeEquals } from '../types';
-import { StdLib, EmitContext, nullary, fnCall, prefixSign } from '../stdlib';
+import { StdLib, EmitContext, nullary } from '../stdlib';
+import {
+  Sql, SqlOperator, SqlFunction, PgType, SqlDatePart,
+  array, arrayAggOrdered, assertFailsUnsupported, call, caseOf, caseWhen, cast, castAs, equalsAny, extract,
+  fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText,
+  keyword, like, listName, not, num, op, paren, position, rowColumn, sign, str, subquery, subscript, substring,
+  terminateSession, typedConstant,
+} from '../compilers/sql-code';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
-import { assertSafeIdentifier } from '../compilers/_validate';
 
 /**
  * Map IR function names to SQL operators
  */
-export const SQL_OP_MAP: Record<string, string> = {
+export const SQL_OP_MAP: Record<string, SqlOperator> = {
   'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'mod': '%',
   'lt': '<', 'gt': '>', 'lte': '<=', 'gte': '>=',
   'eq': '=', 'neq': '<>', 'and': 'AND', 'or': 'OR',
@@ -31,7 +37,7 @@ export function isNativeBinaryOp(ir: IRExpr): boolean {
  * The PostgreSQL type an Elo type lands on, for the one thing that needs to
  * name it: an array's element type.
  */
-export const PG_TYPE: Partial<Record<string, string>> = {
+export const PG_TYPE: Partial<Record<string, PgType>> = {
   int: 'integer',
   float: 'double precision',
   bool: 'boolean',
@@ -53,7 +59,7 @@ export const PG_TYPE: Partial<Record<string, string>> = {
  * String still matters — it is what sends `+` to `||` instead of to numeric
  * addition — but it is the type that carries that, not a cast.
  */
-export function jsonFieldPgType(type: EloType): string | undefined {
+export function jsonFieldPgType(type: EloType): PgType | undefined {
   if (type.kind === 'int' || type.kind === 'float') return 'numeric';
   if (type.kind === 'string') return undefined;
   return PG_TYPE[type.kind];
@@ -79,14 +85,14 @@ function isEmptyList(ir: IRExpr): boolean {
  */
 function arrayArg(
   ir: IRExpr,
-  ctx: EmitContext<string>,
+  ctx: EmitContext<Sql>,
   demand: EloType = Types.string
-): string {
+): Sql {
   if (!isEmptyList(ir)) return ctx.emit(ir);
   const element = (ir as IRArrayLiteral).elementType.kind === 'any'
     ? demand
     : (ir as IRArrayLiteral).elementType;
-  return `'{}'::${PG_TYPE[element.kind] ?? 'text'}[]`;
+  return cast(str('{}'), `${PG_TYPE[element.kind] ?? 'text'}[]`);
 }
 
 /**
@@ -95,11 +101,11 @@ function arrayArg(
  * Falling back to the input is both the right value and the right type: when
  * the aggregate is NULL the input *was* the empty list.
  */
-function aggregatedArray(ir: IRExpr, aggregate: string, input: string): string {
+function aggregatedArray(ir: IRExpr, aggregate: Sql, input: Sql): Sql {
   // A list written in place with elements in it cannot aggregate to nothing,
   // so the common case keeps the shorter emission.
   if (ir.type === 'array_literal' && ir.elements.length > 0) return aggregate;
-  return `COALESCE(${aggregate}, ${input})`;
+  return call('COALESCE', aggregate, input);
 }
 
 /**
@@ -164,11 +170,11 @@ export function jsonPath(ir: IRExpr): { root: IRExpr; path: string[] } | null {
  * it wants. An array constructor already carries its type, and a value that is
  * jsonb already needs nothing.
  */
-export function toJsonb(ir: IRExpr, ctx: EmitContext<string>): string {
+export function toJsonb(ir: IRExpr, ctx: EmitContext<Sql>): Sql {
   if (isJsonb(ir)) return ctx.emit(ir);
   const pg = PG_TYPE[inferType(ir).kind];
   const emitted = ctx.emit(ir);
-  return pg ? `to_jsonb(${emitted}::${pg})` : `to_jsonb(${emitted})`;
+  return pg ? call('to_jsonb', cast(emitted, pg)) : call('to_jsonb', emitted);
 }
 
 /**
@@ -219,14 +225,14 @@ export function readsJsonField(ir: IRExpr): boolean {
  * canonical, and `||` is text by definition — so they are absent rather than
  * guessed at.
  */
-const OPERATOR_DEMAND: Partial<Record<string, string>> = {
+const OPERATOR_DEMAND: Partial<Record<string, PgType>> = {
   '+': 'numeric', '-': 'numeric', '*': 'numeric', '/': 'numeric', '%': 'numeric',
   '<': 'numeric', '>': 'numeric', '<=': 'numeric', '>=': 'numeric',
   'AND': 'boolean', 'OR': 'boolean',
 };
 
-function demandedPgType(sibling: IRExpr, op: string): string | null {
-  if (readsJsonField(sibling)) return OPERATOR_DEMAND[op] ?? null;
+function demandedPgType(sibling: IRExpr, operator: string): PgType | null {
+  if (readsJsonField(sibling)) return OPERATOR_DEMAND[operator] ?? null;
   switch (inferType(sibling).kind) {
     case 'int':
     case 'float':
@@ -252,7 +258,7 @@ function demandedPgType(sibling: IRExpr, op: string): string | null {
  * PostgreSQL decide" — a parameter or a subquery it will unify on its own —
  * and only two *known* and different types are a conflict worth casting away.
  */
-export function pgTypeOf(ir: IRExpr): string | null {
+export function pgTypeOf(ir: IRExpr): PgType | null {
   if (readsJsonField(ir)) return 'text';
   switch (ir.type) {
     case 'let':
@@ -286,28 +292,28 @@ export function pgTypeOf(ir: IRExpr): string | null {
  * null check is there because `null == []` is false in Elo, while
  * `CARDINALITY(NULL)` is null rather than a count.
  */
-function sqlComparison(op: '=' | '<>'): (args: IRExpr[], ctx: EmitContext<string>) => string {
+function sqlComparison(operator: '=' | '<>'): (args: IRExpr[], ctx: EmitContext<Sql>) => Sql {
   return (args, ctx) => {
     const emptyLeft = isEmptyList(args[0]);
     const emptyRight = isEmptyList(args[1]);
-    if (emptyLeft && emptyRight) return op === '=' ? 'TRUE' : 'FALSE';
+    if (emptyLeft && emptyRight) return keyword(operator === '=' ? 'TRUE' : 'FALSE');
     if (emptyLeft || emptyRight) {
       const other = ctx.emit(emptyLeft ? args[1] : args[0]);
-      const isEmpty = `(${other} IS NOT NULL AND CARDINALITY(${other}) = 0)`;
-      return op === '=' ? isEmpty : `(NOT ${isEmpty})`;
+      const isEmpty = paren(op(isNotNull(other), 'AND', op(call('CARDINALITY', other), '=', num(0))));
+      return operator === '=' ? isEmpty : paren(not(isEmpty));
     }
-    return sqlBinaryOp(op)(args, ctx);
+    return sqlBinaryOp(operator)(args, ctx);
   };
 }
 
 /**
  * Helper for SQL binary operators
  */
-function sqlBinaryOp(op: string): (args: IRExpr[], ctx: EmitContext<string>) => string {
+function sqlBinaryOp(operator: SqlOperator): (args: IRExpr[], ctx: EmitContext<Sql>) => Sql {
   return (args, ctx) => {
-    const left = operandOf(args[0], args[1], op, 'left', ctx);
-    const right = operandOf(args[1], args[0], op, 'right', ctx);
-    return `${left} ${op} ${right}`;
+    const left = operandOf(args[0], args[1], operator, 'left', ctx);
+    const right = operandOf(args[1], args[0], operator, 'right', ctx);
+    return op(left, operator, right);
   };
 }
 
@@ -319,78 +325,85 @@ function sqlBinaryOp(op: string): (args: IRExpr[], ctx: EmitContext<string>) => 
 function operandOf(
   ir: IRExpr,
   sibling: IRExpr,
-  op: string,
+  operator: string,
   side: 'left' | 'right',
-  ctx: EmitContext<string>
-): string {
+  ctx: EmitContext<Sql>
+): Sql {
   // A jsonb value only compares against another jsonb: `fetch(d, .name) =
   // 'Alice'` makes PostgreSQL read 'Alice' *as json*, where a bare word is not
   // valid json, so the error is about the literal rather than the types.
   if (isJsonb(sibling) && !isJsonb(ir)) return toJsonb(ir, ctx);
 
-  const emitted = ctx.emitWithParens(ir, op, side);
+  const emitted = ctx.emitWithParens(ir, operator, side);
   if (!readsJsonField(ir)) return emitted;
-  const demand = demandedPgType(sibling, op);
-  return demand ? `(${emitted})::${demand}` : emitted;
+  const demand = demandedPgType(sibling, operator);
+  return demand ? cast(paren(emitted), demand) : emitted;
 }
 
 /**
  * Create the SQL standard library binding
  */
-export function createSQLBinding(): StdLib<string> {
-  const sqlLib = new StdLib<string>();
+export function createSQLBinding(): StdLib<Sql> {
+  const sqlLib = new StdLib<Sql>();
+  // `(data)::jsonb #> (path)::text[]`: the value at a path, as json.
+  const fetchPath = (data: Sql, path: Sql): Sql =>
+    op(cast(paren(data), 'jsonb'), '#>', cast(paren(path), 'text[]'));
 
   // Temporal nullary functions
-  sqlLib.register('today', [], nullary('CURRENT_DATE'));
-  sqlLib.register('now', [], nullary('CURRENT_TIMESTAMP'));
-  sqlLib.register('bot', [], nullary("TIMESTAMP '0001-01-01 00:00:00'"));
-  sqlLib.register('eot', [], nullary("TIMESTAMP '9999-12-31 23:59:59'"));
+  sqlLib.register('today', [], nullary(keyword('CURRENT_DATE')));
+  sqlLib.register('now', [], nullary(keyword('CURRENT_TIMESTAMP')));
+  sqlLib.register('bot', [], nullary(typedConstant('TIMESTAMP', '0001-01-01 00:00:00')));
+  sqlLib.register('eot', [], nullary(typedConstant('TIMESTAMP', '9999-12-31 23:59:59')));
 
   // Period boundary functions using date_trunc
   const periodBoundarySQL: Record<string, { truncate: string; end?: string }> = {
     'start_of_day': { truncate: 'day' },
-    'end_of_day': { truncate: 'day', end: "+ INTERVAL '1 day' - INTERVAL '1 second'" },
+    'end_of_day': { truncate: 'day', end: '1 day' },
     'start_of_week': { truncate: 'week' },
-    'end_of_week': { truncate: 'week', end: "+ INTERVAL '7 days' - INTERVAL '1 second'" },
+    'end_of_week': { truncate: 'week', end: '7 days' },
     'start_of_month': { truncate: 'month' },
-    'end_of_month': { truncate: 'month', end: "+ INTERVAL '1 month' - INTERVAL '1 second'" },
+    'end_of_month': { truncate: 'month', end: '1 month' },
     'start_of_quarter': { truncate: 'quarter' },
-    'end_of_quarter': { truncate: 'quarter', end: "+ INTERVAL '3 months' - INTERVAL '1 second'" },
+    'end_of_quarter': { truncate: 'quarter', end: '3 months' },
     'start_of_year': { truncate: 'year' },
-    'end_of_year': { truncate: 'year', end: "+ INTERVAL '1 year' - INTERVAL '1 second'" },
+    'end_of_year': { truncate: 'year', end: '1 year' },
   };
 
   const camelCaseSQLMap: Record<string, { truncate: string; end?: string }> = {
     'startOfDay': { truncate: 'day' },
-    'endOfDay': { truncate: 'day', end: "+ INTERVAL '1 day' - INTERVAL '1 second'" },
+    'endOfDay': { truncate: 'day', end: '1 day' },
     'startOfWeek': { truncate: 'week' },
-    'endOfWeek': { truncate: 'week', end: "+ INTERVAL '7 days' - INTERVAL '1 second'" },
+    'endOfWeek': { truncate: 'week', end: '7 days' },
     'startOfMonth': { truncate: 'month' },
-    'endOfMonth': { truncate: 'month', end: "+ INTERVAL '1 month' - INTERVAL '1 second'" },
+    'endOfMonth': { truncate: 'month', end: '1 month' },
     'startOfQuarter': { truncate: 'quarter' },
-    'endOfQuarter': { truncate: 'quarter', end: "+ INTERVAL '3 months' - INTERVAL '1 second'" },
+    'endOfQuarter': { truncate: 'quarter', end: '3 months' },
     'startOfYear': { truncate: 'year' },
-    'endOfYear': { truncate: 'year', end: "+ INTERVAL '1 year' - INTERVAL '1 second'" },
+    'endOfYear': { truncate: 'year', end: '1 year' },
   };
 
+  // The end of a period is its start, plus the period, less a second.
+  const periodBoundary = (truncate: string, base: Sql, end?: string): Sql => {
+    const truncated = call('date_trunc', str(truncate), base);
+    if (!end) return truncated;
+    return op(op(truncated, '+', typedConstant('INTERVAL', end)), '-', typedConstant('INTERVAL', '1 second'));
+  };
   for (const [fn, { truncate, end }] of Object.entries(periodBoundarySQL)) {
     sqlLib.register(fn, [Types.datetime], (args, ctx) => {
       const arg = args[0];
-      let baseExpr: string;
+      let baseExpr: Sql;
       if (arg.type === 'call' && arg.fn === 'now') {
-        baseExpr = fn.includes('_day') ? 'CURRENT_TIMESTAMP' : 'CURRENT_DATE';
+        baseExpr = keyword(fn.includes('_day') ? 'CURRENT_TIMESTAMP' : 'CURRENT_DATE');
       } else {
         baseExpr = ctx.emit(arg);
       }
-      const truncated = `date_trunc('${truncate}', ${baseExpr})`;
-      return end ? `${truncated} ${end}` : truncated;
+      return periodBoundary(truncate, baseExpr, end);
     });
   }
   for (const [fn, { truncate, end }] of Object.entries(camelCaseSQLMap)) {
     for (const t of [Types.date, Types.datetime]) {
       sqlLib.register(fn, [t], (args, ctx) => {
-        const truncated = `date_trunc('${truncate}', ${ctx.emit(args[0])})`;
-        return end ? `${truncated} ${end}` : truncated;
+        return periodBoundary(truncate, ctx.emit(args[0]), end);
       });
     }
   }
@@ -402,9 +415,9 @@ export function createSQLBinding(): StdLib<string> {
   // ELO_MAX_STRING_LENGTH, as kRepeat does on the other targets; bare REPEAT
   // would let a short expression allocate an arbitrarily large string.
   sqlLib.register('mul', [Types.string, Types.int], (args, ctx) =>
-    `elo_repeat(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
+    call('elo_repeat', ctx.emit(args[0]), ctx.emit(args[1])));
   sqlLib.register('mul', [Types.int, Types.string], (args, ctx) =>
-    `elo_repeat(${ctx.emit(args[1])}, ${ctx.emit(args[0])})`);
+    call('elo_repeat', ctx.emit(args[1]), ctx.emit(args[0])));
 
   // List concatenation uses || in PostgreSQL (array concatenation). Appending
   // `[]` is the identity, which spares PostgreSQL an element type an empty
@@ -427,15 +440,15 @@ export function createSQLBinding(): StdLib<string> {
   // JavaScript target can represent exactly. Statically-integer case only,
   // for the same reason as `div` below.
   const WIDENED = new Set(['add', 'sub', 'mul']);
-  for (const [name, op] of [['add', '+'], ['sub', '-'], ['mul', '*']] as const) {
+  for (const [name, operator] of [['add', '+'], ['sub', '-'], ['mul', '*']] as const) {
     sqlLib.register(name, [Types.int, Types.int], (args, ctx) => {
-      const right = ctx.emitWithParens(args[1], op, 'right');
+      const right = ctx.emitWithParens(args[1], operator, 'right');
       // An integer `+ - *` on the left is bigint already: no second cast.
       const l = args[0];
       if (l.type === 'call' && WIDENED.has(l.fn) && l.argTypes.every(t => t.kind === 'int')) {
-        return `${ctx.emitWithParens(l, op, 'left')} ${op} ${right}`;
+        return op(ctx.emitWithParens(l, operator, 'left'), operator, right);
       }
-      return `CAST(${ctx.emit(l)} AS bigint) ${op} ${right}`;
+      return op(castAs(ctx.emit(l), 'bigint'), operator, right);
     });
   }
   // SQL uses native operators for all types - type generalization handles all combinations
@@ -456,7 +469,7 @@ export function createSQLBinding(): StdLib<string> {
   sqlLib.register('div', [Types.int, Types.int], (args, ctx) => {
     const left = ctx.emitWithParens(args[0], '/', 'left');
     const right = ctx.emitWithParens(args[1], '/', 'right');
-    return `${left}::double precision / ${right}`;
+    return op(cast(left, 'double precision'), '/', right);
   });
   sqlLib.register('div', [Types.any, Types.any], sqlBinaryOp('/'));
   // Elo's `%` is floored: the result takes the sign of the divisor, as it does
@@ -473,12 +486,12 @@ export function createSQLBinding(): StdLib<string> {
     [Types.float, Types.float], [Types.float, Types.int], [Types.int, Types.float],
   ]) {
     sqlLib.register('mod', [leftType, rightType], (args, ctx) =>
-      `elo_mod(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
+      call('elo_mod', ctx.emit(args[0]), ctx.emit(args[1])));
   }
   sqlLib.register('mod', [Types.any, Types.any], (args, ctx) => {
     const left = ctx.emitWithParens(args[0], '%', 'left');
     const right = ctx.emitWithParens(args[1], '%', 'right');
-    return `((${left} % ${right}) + ${right}) % ${right}`;
+    return op(paren(op(paren(op(left, '%', right)), '+', right)), '%', right);
   });
   // A decimal literal such as `0.5` is `numeric` in PostgreSQL, and
   // POWER(numeric, numeric) rounds to numeric precision: POWER(2, 0.5) is
@@ -486,7 +499,7 @@ export function createSQLBinding(): StdLib<string> {
   // 1.4142135623730951. Casting the base makes PostgreSQL pick
   // POWER(double precision, double precision), the same operation as theirs.
   sqlLib.register('pow', [Types.any, Types.any], (args, ctx) =>
-    `POWER(CAST(${ctx.emit(args[0])} AS double precision), ${ctx.emit(args[1])})`);
+    call('POWER', castAs(ctx.emit(args[0]), 'double precision'), ctx.emit(args[1])));
 
   // Temporal arithmetic
   // Special case: today() + duration('P1D') -> CURRENT_DATE + INTERVAL '1 day' (for TOMORROW)
@@ -495,11 +508,11 @@ export function createSQLBinding(): StdLib<string> {
     const rightArg = args[1];
     if (leftArg.type === 'call' && leftArg.fn === 'today' &&
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
-      return "CURRENT_DATE + INTERVAL '1 day'";
+      return op(keyword('CURRENT_DATE'), '+', typedConstant('INTERVAL', '1 day'));
     }
     const left = ctx.emitWithParens(args[0], '+', 'left');
     const right = ctx.emitWithParens(args[1], '+', 'right');
-    return `${left} + ${right}`;
+    return op(left, '+', right);
   });
 
   // Other temporal additions are covered by any,any registration
@@ -510,23 +523,23 @@ export function createSQLBinding(): StdLib<string> {
     const rightArg = args[1];
     if (leftArg.type === 'call' && leftArg.fn === 'today' &&
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
-      return "CURRENT_DATE - INTERVAL '1 day'";
+      return op(keyword('CURRENT_DATE'), '-', typedConstant('INTERVAL', '1 day'));
     }
     const left = ctx.emitWithParens(args[0], '-', 'left');
     const right = ctx.emitWithParens(args[1], '-', 'right');
-    return `${left} - ${right}`;
+    return op(left, '-', right);
   });
 
   // Date - Date returns an INTERVAL (PostgreSQL returns integer days, convert to interval)
   sqlLib.register('sub', [Types.date, Types.date], (args, ctx) => {
     const left = ctx.emitWithParens(args[0], '-', 'left');
     const right = ctx.emitWithParens(args[1], '-', 'right');
-    return `(${left} - ${right}) * INTERVAL '1 day'`;
+    return op(paren(op(left, '-', right)), '*', typedConstant('INTERVAL', '1 day'));
   });
   sqlLib.register('sub', [Types.datetime, Types.datetime], (args, ctx) => {
     const left = ctx.emitWithParens(args[0], '-', 'left');
     const right = ctx.emitWithParens(args[1], '-', 'right');
-    return `${left} - ${right}`;  // TIMESTAMP - TIMESTAMP already returns INTERVAL in PostgreSQL
+    return op(left, '-', right);  // TIMESTAMP - TIMESTAMP already returns INTERVAL in PostgreSQL
   });
 
   // Other temporal subtractions and duration scaling are covered by any,any registrations
@@ -546,26 +559,25 @@ export function createSQLBinding(): StdLib<string> {
   // Unary operators - type generalization handles int, float, and any
   sqlLib.register('neg', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return prefixSign('-', operand, isNativeBinaryOp(args[0]));
+    return sign('-', operand, isNativeBinaryOp(args[0]));
   });
   sqlLib.register('pos', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return prefixSign('+', operand, isNativeBinaryOp(args[0]));
+    return sign('+', operand, isNativeBinaryOp(args[0]));
   });
   sqlLib.register('not', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    if (isNativeBinaryOp(args[0])) return `NOT (${operand})`;
-    return `NOT ${operand}`;
+    return not(isNativeBinaryOp(args[0]) ? paren(operand) : operand);
   });
 
   // Assert function - type generalization handles bool and any
   sqlLib.register('assert', [Types.any], (args, ctx) => {
     const condition = ctx.emit(args[0]);
-    return `CASE WHEN ${condition} THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END`;
+    return caseWhen([[condition, keyword('TRUE')]], terminateSession());
   });
   sqlLib.register('assert', [Types.any, Types.string], (args, ctx) => {
     const condition = ctx.emit(args[0]);
-    return `CASE WHEN ${condition} THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END`;
+    return caseWhen([[condition, keyword('TRUE')]], terminateSession());
   });
 
   // AssertFails - expects a function to throw when called
@@ -573,36 +585,36 @@ export function createSQLBinding(): StdLib<string> {
   sqlLib.register('assertFails', [Types.fn], (args, ctx) => {
     // For SQL, assertFails tests are skipped since PostgreSQL exception handling
     // requires procedural context that's not available in pure SQL expressions
-    return `TRUE /* assertFails not supported in SQL */`;
+    return assertFailsUnsupported();
   });
 
   // Array functions
   sqlLib.register('length', [Types.array], (args, ctx) =>
-    `COALESCE(CARDINALITY(${arrayArg(args[0], ctx)}), 0)`);
+    call('COALESCE', call('CARDINALITY', arrayArg(args[0], ctx)), num(0)));
   sqlLib.register('count', [Types.array], (args, ctx) =>
-    `COALESCE(CARDINALITY(${arrayArg(args[0], ctx)}), 0)`);
+    call('COALESCE', call('CARDINALITY', arrayArg(args[0], ctx)), num(0)));
   // PostgreSQL only subscripts a parenthesised expression: `ARRAY[1, 2][1]` is
   // a syntax error where `(ARRAY[1, 2])[1]` is 1. A column reference parses
   // either way, which is why every list literal indexed in place used to emit
   // SQL that psql rejected. Always parenthesising is both correct and the
   // shortest rule to keep.
-  const subscript = (receiver: string, index: string) => `(${receiver})[${index}]`;
+  const element = (receiver: Sql, index: Sql) => subscript(paren(receiver), index);
   sqlLib.register('at', [Types.array, Types.int], (args, ctx) =>
-    subscript(arrayArg(args[0], ctx), `${ctx.emit(args[1])} + 1`));
+    element(arrayArg(args[0], ctx), op(ctx.emit(args[1]), '+', num(1))));
   sqlLib.register('first', [Types.array], (args, ctx) =>
-    subscript(arrayArg(args[0], ctx), '1'));
+    element(arrayArg(args[0], ctx), num(1)));
   sqlLib.register('last', [Types.array], (args, ctx) =>
-    subscript(arrayArg(args[0], ctx), `CARDINALITY(${arrayArg(args[0], ctx)})`));
+    element(arrayArg(args[0], ctx), call('CARDINALITY', arrayArg(args[0], ctx))));
   sqlLib.register('min', [Types.array], (args, ctx) =>
-    `(SELECT MIN(v) FROM UNNEST(${arrayArg(args[0], ctx)}) AS v)`);
+    subquery(call('MIN', listName('v')), fromList(arrayArg(args[0], ctx), 'v')));
   sqlLib.register('max', [Types.array], (args, ctx) =>
-    `(SELECT MAX(v) FROM UNNEST(${arrayArg(args[0], ctx)}) AS v)`);
-  sqlLib.register('min', [Types.any, Types.any], fnCall('LEAST'));
-  sqlLib.register('max', [Types.any, Types.any], fnCall('GREATEST'));
+    subquery(call('MAX', listName('v')), fromList(arrayArg(args[0], ctx), 'v')));
+  sqlLib.register('min', [Types.any, Types.any], (args, ctx) => call('LEAST', ...args.map(a => ctx.emit(a))));
+  sqlLib.register('max', [Types.any, Types.any], (args, ctx) => call('GREATEST', ...args.map(a => ctx.emit(a))));
   sqlLib.register('sum', [Types.array], (args, ctx) =>
-    `COALESCE((SELECT SUM(v) FROM UNNEST(${arrayArg(args[0], ctx, Types.float)}) AS v), 0)`);
+    call('COALESCE', subquery(call('SUM', listName('v')), fromList(arrayArg(args[0], ctx, Types.float), 'v')), num(0)));
   sqlLib.register('avg', [Types.array], (args, ctx) =>
-    `(SELECT AVG(v) FROM UNNEST(${arrayArg(args[0], ctx, Types.float)}) AS v)`);
+    subquery(call('AVG', listName('v')), fromList(arrayArg(args[0], ctx, Types.float), 'v')));
   sqlLib.register('sum', [Types.array, Types.any], (args, ctx) => {
     const initType = inferType(args[1]);
     const init = ctx.emit(args[1]);
@@ -615,101 +627,118 @@ export function createSQLBinding(): StdLib<string> {
     // COALESCE answers with the init: the identity of the fold, already the
     // right type by construction.
     const fold = typeEquals(initType, Types.string)
-      ? `_r.i || (SELECT STRING_AGG(v, '') FROM UNNEST(${arr}) AS v)`
-      : `_r.i + (SELECT SUM(v) FROM UNNEST(${arr}) AS v)`;
-    return `(SELECT COALESCE(${fold}, _r.i) FROM (SELECT ${init} AS i) AS _r)`;
+      ? op(rowColumn('i'), '||', subquery(call('STRING_AGG', listName('v'), str('')), fromList(arr, 'v')))
+      : op(rowColumn('i'), '+', subquery(call('SUM', listName('v')), fromList(arr, 'v')));
+    return subquery(call('COALESCE', fold, rowColumn('i')), fromRow([['i', init]]));
   });
   sqlLib.register('isEmpty', [Types.array], (args, ctx) =>
-    `(COALESCE(CARDINALITY(${arrayArg(args[0], ctx)}), 0) = 0)`);
+    paren(op(call('COALESCE', call('CARDINALITY', arrayArg(args[0], ctx)), num(0)), '=', num(0))));
   // `= ANY` compares the needle against the elements, so an empty list has to
   // take its element type from the needle or the comparison has no operator.
   sqlLib.register('contains', [Types.array, Types.any], (args, ctx) =>
-    `(${ctx.emit(args[1])} = ANY(${arrayArg(args[0], ctx, inferType(args[1]))}))`);
+    paren(equalsAny(ctx.emit(args[1]), arrayArg(args[0], ctx, inferType(args[1])))));
   sqlLib.register('sort', [Types.array], (args, ctx) => {
     const arr = arrayArg(args[0], ctx);
-    return aggregatedArray(args[0], `(SELECT ARRAY_AGG(v ORDER BY v) FROM UNNEST(${arr}) AS v)`, arr);
+    return aggregatedArray(args[0], subquery(arrayAggOrdered('v', 'v'), fromList(arr, 'v')), arr);
   });
 
   // String functions
-  sqlLib.register('length', [Types.string], (args, ctx) => `LENGTH(${ctx.emit(args[0])})`);
-  sqlLib.register('upper', [Types.string], (args, ctx) => `UPPER(${ctx.emit(args[0])})`);
-  sqlLib.register('lower', [Types.string], (args, ctx) => `LOWER(${ctx.emit(args[0])})`);
-  sqlLib.register('trim', [Types.string], (args, ctx) => `TRIM(${ctx.emit(args[0])})`);
-  sqlLib.register('trimStart', [Types.string], (args, ctx) => `LTRIM(${ctx.emit(args[0])})`);
-  sqlLib.register('trimEnd', [Types.string], (args, ctx) => `RTRIM(${ctx.emit(args[0])})`);
-  sqlLib.register('reverse', [Types.string], (args, ctx) => `REVERSE(${ctx.emit(args[0])})`);
+  sqlLib.register('length', [Types.string], (args, ctx) => call('LENGTH', ctx.emit(args[0])));
+  sqlLib.register('upper', [Types.string], (args, ctx) => call('UPPER', ctx.emit(args[0])));
+  sqlLib.register('lower', [Types.string], (args, ctx) => call('LOWER', ctx.emit(args[0])));
+  sqlLib.register('trim', [Types.string], (args, ctx) => call('TRIM', ctx.emit(args[0])));
+  sqlLib.register('trimStart', [Types.string], (args, ctx) => call('LTRIM', ctx.emit(args[0])));
+  sqlLib.register('trimEnd', [Types.string], (args, ctx) => call('RTRIM', ctx.emit(args[0])));
+  sqlLib.register('reverse', [Types.string], (args, ctx) => call('REVERSE', ctx.emit(args[0])));
   sqlLib.register('startsWith', [Types.string, Types.string], (args, ctx) =>
-    `starts_with(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
+    call('starts_with', ctx.emit(args[0]), ctx.emit(args[1])));
   // Not LIKE: the suffix is data, and `%` and `_` in it would be wildcards.
   // Each operand is written once.
   sqlLib.register('endsWith', [Types.string, Types.string], (args, ctx) =>
-    `starts_with(REVERSE(${ctx.emit(args[0])}), REVERSE(${ctx.emit(args[1])}))`);
+    call('starts_with', call('REVERSE', ctx.emit(args[0])), call('REVERSE', ctx.emit(args[1]))));
   sqlLib.register('contains', [Types.string, Types.string], (args, ctx) =>
-    `(POSITION(${ctx.emit(args[1])} IN ${ctx.emit(args[0])}) > 0)`);
+    paren(op(position(ctx.emit(args[1]), ctx.emit(args[0])), '>', num(0))));
   // PostgreSQL SUBSTRING is 1-based, Elo is 0-based
   sqlLib.register('substring', [Types.string, Types.int, Types.int], (args, ctx) =>
-    `SUBSTRING(${ctx.emit(args[0])} FROM ${ctx.emit(args[1])} + 1 FOR ${ctx.emit(args[2])})`);
+    substring(ctx.emit(args[0]), op(ctx.emit(args[1]), '+', num(1)), ctx.emit(args[2])));
   // slice(s, start, end): end is exclusive, so the length is end - start
   // Each operand is written once, in a subquery, and the rest refer to it by
   // column: writing an operand twice doubled the text at each nesting level.
   sqlLib.register('slice', [Types.string, Types.int, Types.int], (args, ctx) =>
-    `(SELECT SUBSTRING(_r.s FROM _r.a + 1 FOR (_r.b) - (_r.a)) FROM (SELECT ${ctx.emit(args[0])} AS s, ${ctx.emit(args[1])} AS a, ${ctx.emit(args[2])} AS b) AS _r)`);
+    subquery(
+      substring(rowColumn('s'), op(rowColumn('a'), '+', num(1)), op(paren(rowColumn('b')), '-', paren(rowColumn('a')))),
+      fromRow([['s', ctx.emit(args[0])], ['a', ctx.emit(args[1])], ['b', ctx.emit(args[2])]])
+    ));
   sqlLib.register('concat', [Types.string, Types.string], (args, ctx) =>
-    `CONCAT(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
+    call('CONCAT', ctx.emit(args[0]), ctx.emit(args[1])));
   // indexOf returns NULL when not found, 0-based index otherwise
   // POSITION returns 1-based (or 0 if not found), NULLIF converts 0 to NULL
   sqlLib.register('indexOf', [Types.string, Types.string], (args, ctx) =>
-    `(NULLIF(POSITION(${ctx.emit(args[1])} IN ${ctx.emit(args[0])}), 0) - 1)`);
+    paren(op(call('NULLIF', position(ctx.emit(args[1]), ctx.emit(args[0])), num(0)), '-', num(1))));
   // Literal replacement, not regex: the search string is matched verbatim
   // (matching JS/Ruby/Python). replace() replaces the first occurrence;
   // PostgreSQL has no literal first-replace builtin, so splice around the first
   // match found with POSITION. replaceAll() uses REPLACE (literal, all).
   sqlLib.register('replace', [Types.string, Types.string, Types.string], (args, ctx) =>
-    `(SELECT CASE WHEN POSITION(_r.q IN _r.s) > 0 THEN LEFT(_r.s, POSITION(_r.q IN _r.s) - 1) || _r.p || SUBSTRING(_r.s FROM POSITION(_r.q IN _r.s) + LENGTH(_r.q)) ELSE _r.s END FROM (SELECT ${ctx.emit(args[0])} AS s, ${ctx.emit(args[1])} AS q, ${ctx.emit(args[2])} AS p) AS _r)`);
+    {
+    const s = rowColumn('s');
+    const q = rowColumn('q');
+    const found = position(q, s);
+    const replaced = op(
+      op(call('LEFT', s, op(found, '-', num(1))), '||', rowColumn('p')),
+      '||',
+      substring(s, op(found, '+', call('LENGTH', q)))
+    );
+    return subquery(
+      caseWhen([[op(found, '>', num(0)), replaced]], s),
+      fromRow([['s', ctx.emit(args[0])], ['q', ctx.emit(args[1])], ['p', ctx.emit(args[2])]])
+    );
+  });
   sqlLib.register('replaceAll', [Types.string, Types.string, Types.string], (args, ctx) =>
-    `REPLACE(${ctx.emit(args[0])}, ${ctx.emit(args[1])}, ${ctx.emit(args[2])})`);
+    call('REPLACE', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
   sqlLib.register('isEmpty', [Types.string], (args, ctx) =>
-    `(LENGTH(${ctx.emit(args[0])}) = 0)`);
+    paren(op(call('LENGTH', ctx.emit(args[0])), '=', num(0))));
   sqlLib.register('isBlank', [Types.string], (args, ctx) =>
-    `(LENGTH(TRIM(${ctx.emit(args[0])})) = 0)`);
+    paren(op(call('LENGTH', call('TRIM', ctx.emit(args[0]))), '=', num(0))));
   // elo_lpad/elo_rpad bound the target length by ELO_MAX_STRING_LENGTH, as
   // kPad does on the other targets.
   sqlLib.register('padStart', [Types.string, Types.int, Types.string], (args, ctx) =>
-    `elo_lpad(${ctx.emit(args[0])}, ${ctx.emit(args[1])}, ${ctx.emit(args[2])})`);
+    call('elo_lpad', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
   sqlLib.register('padEnd', [Types.string, Types.int, Types.string], (args, ctx) =>
-    `elo_rpad(${ctx.emit(args[0])}, ${ctx.emit(args[1])}, ${ctx.emit(args[2])})`);
+    call('elo_rpad', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
 
   // Numeric functions
-  sqlLib.register('abs', [Types.int], (args, ctx) => `ABS(${ctx.emit(args[0])})`);
-  sqlLib.register('abs', [Types.float], (args, ctx) => `ABS(${ctx.emit(args[0])})`);
+  sqlLib.register('abs', [Types.int], (args, ctx) => call('ABS', ctx.emit(args[0])));
+  sqlLib.register('abs', [Types.float], (args, ctx) => call('ABS', ctx.emit(args[0])));
   sqlLib.register('round', [Types.int], (args, ctx) => ctx.emit(args[0]));
   // ROUND(double precision) is banker's rounding in PostgreSQL, while
   // ROUND(numeric) rounds away from zero like the other targets. POWER() and
   // friends yield double precision, so the cast is not optional.
-  sqlLib.register('round', [Types.float], (args, ctx) => `ROUND((${ctx.emit(args[0])})::numeric)`);
-  sqlLib.register('round', [Types.any], (args, ctx) => `ROUND((${ctx.emit(args[0])})::numeric)`);
+  sqlLib.register('round', [Types.float], (args, ctx) => call('ROUND', cast(paren(ctx.emit(args[0])), 'numeric')));
+  sqlLib.register('round', [Types.any], (args, ctx) => call('ROUND', cast(paren(ctx.emit(args[0])), 'numeric')));
   // Same definition as the other targets: round(x * 10^n) / 10^n.
   for (const t of [Types.int, Types.float]) {
     sqlLib.register('round', [t, Types.int], (args, ctx) => {
       const x = ctx.emit(args[0]);
       const n = ctx.emit(args[1]);
-      return `(ROUND(((${x}) * POWER(10, ${n}))::numeric) / POWER(10, ${n}))`;
+      const scale = call('POWER', num(10), n);
+      return paren(op(call('ROUND', cast(paren(op(paren(x), '*', scale)), 'numeric')), '/', scale));
     });
   }
   sqlLib.register('floor', [Types.int], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('floor', [Types.float], (args, ctx) => `FLOOR(${ctx.emit(args[0])})`);
+  sqlLib.register('floor', [Types.float], (args, ctx) => call('FLOOR', ctx.emit(args[0])));
   // Without an explicit Any, the arity fallback took the Int identity and
   // `floor(x)` on an unknown type compiled to `x`. FLOOR() is correct for an
   // integer too, so the all-types emission is the Float one.
-  sqlLib.register('floor', [Types.any], (args, ctx) => `FLOOR(${ctx.emit(args[0])})`);
+  sqlLib.register('floor', [Types.any], (args, ctx) => call('FLOOR', ctx.emit(args[0])));
   sqlLib.register('ceil', [Types.int], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('ceil', [Types.float], (args, ctx) => `CEIL(${ctx.emit(args[0])})`);
-  sqlLib.register('ceil', [Types.any], (args, ctx) => `CEIL(${ctx.emit(args[0])})`);
+  sqlLib.register('ceil', [Types.float], (args, ctx) => call('CEIL', ctx.emit(args[0])));
+  sqlLib.register('ceil', [Types.any], (args, ctx) => call('CEIL', ctx.emit(args[0])));
   // SQRT(numeric) rounds to numeric precision; the double one is correctly
   // rounded, like the other targets, and raises on a negative number. An
   // operand of unknown type reaches the same form through the arity fallback.
   for (const t of [Types.int, Types.float]) {
-    sqlLib.register('sqrt', [t], (args, ctx) => `SQRT(CAST(${ctx.emit(args[0])} AS double precision))`);
+    sqlLib.register('sqrt', [t], (args, ctx) => call('SQRT', castAs(ctx.emit(args[0]), 'double precision')));
   }
 
   // 32-bit operations, inline on bigint: `& 4294967295` is the floored
@@ -720,93 +749,89 @@ export function createSQLBinding(): StdLib<string> {
   // Only Int is registered: an operand of unknown type reaches the same
   // integer form through the arity fallback, as for `%`, and an explicit Any
   // signature would be one no fixture can reach (SQL has no lambdas).
-  const u32 = (e: string) => `(CAST(${e} AS bigint) & 4294967295)`;
-  const shift = (e: string) => `CAST(CAST(${e} AS bigint) & 31 AS integer)`;
+  const u32 = (e: Sql) => paren(op(castAs(e, 'bigint'), '&', num(4294967295)));
+  const shift = (e: Sql) => castAs(op(castAs(e, 'bigint'), '&', num(31)), 'integer');
   const int2 = [Types.int, Types.int];
   sqlLib.register('u32', [Types.int], (args, ctx) => u32(ctx.emit(args[0])));
-  sqlLib.register('xor32', int2, (args, ctx) => `(${u32(ctx.emit(args[0]))} # ${u32(ctx.emit(args[1]))})`);
-  sqlLib.register('and32', int2, (args, ctx) => `(${u32(ctx.emit(args[0]))} & ${u32(ctx.emit(args[1]))})`);
-  sqlLib.register('or32', int2, (args, ctx) => `(${u32(ctx.emit(args[0]))} | ${u32(ctx.emit(args[1]))})`);
+  sqlLib.register('xor32', int2, (args, ctx) => paren(op(u32(ctx.emit(args[0])), '#', u32(ctx.emit(args[1])))));
+  sqlLib.register('and32', int2, (args, ctx) => paren(op(u32(ctx.emit(args[0])), '&', u32(ctx.emit(args[1])))));
+  sqlLib.register('or32', int2, (args, ctx) => paren(op(u32(ctx.emit(args[0])), '|', u32(ctx.emit(args[1])))));
   sqlLib.register('shl32', int2, (args, ctx) =>
-    `((${u32(ctx.emit(args[0]))} << ${shift(ctx.emit(args[1]))}) & 4294967295)`);
+    paren(op(paren(op(u32(ctx.emit(args[0])), '<<', shift(ctx.emit(args[1])))), '&', num(4294967295))));
   sqlLib.register('shr32', int2, (args, ctx) =>
-    `(${u32(ctx.emit(args[0]))} >> ${shift(ctx.emit(args[1]))})`);
+    paren(op(u32(ctx.emit(args[0])), '>>', shift(ctx.emit(args[1])))));
   sqlLib.register('mul32', int2, (args, ctx) =>
-    `CAST((CAST(${u32(ctx.emit(args[0]))} AS numeric) * ${u32(ctx.emit(args[1]))}) % 4294967296 AS bigint)`);
+    castAs(op(paren(op(castAs(u32(ctx.emit(args[0])), 'numeric'), '*', u32(ctx.emit(args[1])))), '%', num(4294967296)), 'bigint'));
 
   // Duration unit conversion functions
   // Approximate units use standard conversions: 1y=365.25d, 1m=30.4375d, 1q=91.3125d
   sqlLib.register('inYears', [Types.duration], (args, ctx) =>
-    `(EXTRACT(EPOCH FROM ${ctx.emit(args[0])}) / 31557600.0)`);
+    paren(op(extract('EPOCH', ctx.emit(args[0])), '/', num('31557600.0'))));
   sqlLib.register('inQuarters', [Types.duration], (args, ctx) =>
-    `(EXTRACT(EPOCH FROM ${ctx.emit(args[0])}) / 7889400.0)`);
+    paren(op(extract('EPOCH', ctx.emit(args[0])), '/', num('7889400.0'))));
   sqlLib.register('inMonths', [Types.duration], (args, ctx) =>
-    `(EXTRACT(EPOCH FROM ${ctx.emit(args[0])}) / 2629800.0)`);
+    paren(op(extract('EPOCH', ctx.emit(args[0])), '/', num('2629800.0'))));
   sqlLib.register('inWeeks', [Types.duration], (args, ctx) =>
-    `(EXTRACT(EPOCH FROM ${ctx.emit(args[0])}) / 604800.0)`);
+    paren(op(extract('EPOCH', ctx.emit(args[0])), '/', num('604800.0'))));
   sqlLib.register('inDays', [Types.duration], (args, ctx) =>
-    `(EXTRACT(EPOCH FROM ${ctx.emit(args[0])}) / 86400.0)`);
+    paren(op(extract('EPOCH', ctx.emit(args[0])), '/', num('86400.0'))));
   sqlLib.register('inHours', [Types.duration], (args, ctx) =>
-    `(EXTRACT(EPOCH FROM ${ctx.emit(args[0])}) / 3600.0)`);
+    paren(op(extract('EPOCH', ctx.emit(args[0])), '/', num('3600.0'))));
   sqlLib.register('inMinutes', [Types.duration], (args, ctx) =>
-    `(EXTRACT(EPOCH FROM ${ctx.emit(args[0])}) / 60.0)`);
+    paren(op(extract('EPOCH', ctx.emit(args[0])), '/', num('60.0'))));
   sqlLib.register('inSeconds', [Types.duration], (args, ctx) =>
-    `EXTRACT(EPOCH FROM ${ctx.emit(args[0])})`);
+    extract('EPOCH', ctx.emit(args[0])));
 
   // Temporal extraction functions
-  sqlLib.register('year', [Types.date], (args, ctx) => `EXTRACT(YEAR FROM ${ctx.emit(args[0])})`);
-  sqlLib.register('year', [Types.datetime], (args, ctx) => `EXTRACT(YEAR FROM ${ctx.emit(args[0])})`);
-  sqlLib.register('month', [Types.date], (args, ctx) => `EXTRACT(MONTH FROM ${ctx.emit(args[0])})`);
-  sqlLib.register('month', [Types.datetime], (args, ctx) => `EXTRACT(MONTH FROM ${ctx.emit(args[0])})`);
-  sqlLib.register('day', [Types.date], (args, ctx) => `EXTRACT(DAY FROM ${ctx.emit(args[0])})`);
-  sqlLib.register('day', [Types.datetime], (args, ctx) => `EXTRACT(DAY FROM ${ctx.emit(args[0])})`);
-  sqlLib.register('hour', [Types.datetime], (args, ctx) => `EXTRACT(HOUR FROM ${ctx.emit(args[0])})`);
-  sqlLib.register('minute', [Types.datetime], (args, ctx) => `EXTRACT(MINUTE FROM ${ctx.emit(args[0])})`);
+  sqlLib.register('year', [Types.date], (args, ctx) => extract('YEAR', ctx.emit(args[0])));
+  sqlLib.register('year', [Types.datetime], (args, ctx) => extract('YEAR', ctx.emit(args[0])));
+  sqlLib.register('month', [Types.date], (args, ctx) => extract('MONTH', ctx.emit(args[0])));
+  sqlLib.register('month', [Types.datetime], (args, ctx) => extract('MONTH', ctx.emit(args[0])));
+  sqlLib.register('day', [Types.date], (args, ctx) => extract('DAY', ctx.emit(args[0])));
+  sqlLib.register('day', [Types.datetime], (args, ctx) => extract('DAY', ctx.emit(args[0])));
+  sqlLib.register('hour', [Types.datetime], (args, ctx) => extract('HOUR', ctx.emit(args[0])));
+  sqlLib.register('minute', [Types.datetime], (args, ctx) => extract('MINUTE', ctx.emit(args[0])));
 
   // Type introspection - map PostgreSQL types to Elo type names
   // The operand is written once, in a subquery, and the CASE reads it as _r.v.
   sqlLib.register('typeOf', [Types.any], (args, ctx) => {
     const v = ctx.emit(args[0]);
-    return `(SELECT CASE WHEN _r.v IS NULL THEN 'Null' ` +
-      `WHEN pg_typeof(_r.v)::text LIKE '%[]' THEN 'List' ` +
-      `ELSE CASE pg_typeof(_r.v)::text ` +
-      `WHEN 'integer' THEN 'Int' ` +
-      `WHEN 'bigint' THEN 'Int' ` +
-      `WHEN 'double precision' THEN 'Float' ` +
-      `WHEN 'numeric' THEN 'Float' ` +
-      `WHEN 'boolean' THEN 'Bool' ` +
-      `WHEN 'text' THEN 'String' ` +
-      `WHEN 'character varying' THEN 'String' ` +
-      `WHEN 'unknown' THEN 'String' ` +
-      `WHEN 'interval' THEN 'Duration' ` +
-      `WHEN 'date' THEN 'DateTime' ` +
-      `WHEN 'timestamp without time zone' THEN 'DateTime' ` +
-      `WHEN 'timestamp with time zone' THEN 'DateTime' ` +
-      `ELSE 'Tuple' END END FROM (SELECT ${v} AS v) AS _r)`;
+    const type = cast(call('pg_typeof', rowColumn('v')), 'text');
+    const names: Array<[string, string]> = [
+      ['integer', 'Int'], ['bigint', 'Int'], ['double precision', 'Float'], ['numeric', 'Float'],
+      ['boolean', 'Bool'], ['text', 'String'], ['character varying', 'String'], ['unknown', 'String'],
+      ['interval', 'Duration'], ['date', 'DateTime'], ['timestamp without time zone', 'DateTime'],
+      ['timestamp with time zone', 'DateTime'],
+    ];
+    const byName = caseOf(type, names.map(([pg, elo]) => [str(pg), str(elo)] as const), str('Tuple'));
+    return subquery(
+      caseWhen([[isNull(rowColumn('v')), str('Null')], [like(type, '%[]'), str('List')]], byName),
+      fromRow([['v', v]])
+    );
   });
 
   // Null handling
-  sqlLib.register('isNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} IS NULL`);
-sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} IS NOT NULL`);
+  sqlLib.register('isNull', [Types.any], (args, ctx) => isNull(ctx.emit(args[0])));
+sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args[0])));
 
   // Data path navigation - uses PostgreSQL jsonb #> operator with text array path
   sqlLib.register('fetch', [Types.any, Types.fn], (args, ctx) => {
     const data = ctx.emit(args[0]);
     const path = ctx.emit(args[1]);
     // Convert path array to text array and use jsonb #> operator
-    return `(${data})::jsonb #> (${path})::text[]`;
+    return fetchPath(data, path);
   });
   sqlLib.register('fetch', [Types.any, Types.string], (args, ctx) => {
     const data = ctx.emit(args[0]);
     const key = ctx.emit(args[1]);
     // Wrap string in ARRAY for single-segment path
-    return `(${data})::jsonb #> ARRAY[${key}]::text[]`;
+    return op(cast(paren(data), 'jsonb'), '#>', cast(array([key]), 'text[]'));
   });
   sqlLib.register('fetch', [Types.any, Types.array], (args, ctx) => {
     const data = ctx.emit(args[0]);
     const path = ctx.emit(args[1]);
     // Array is treated as path segments directly
-    return `(${data})::jsonb #> (${path})::text[]`;
+    return fetchPath(data, path);
   });
   sqlLib.register('fetch', [Types.any, Types.object], (args, ctx) => {
     const data = ctx.emit(args[0]);
@@ -819,11 +844,9 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
     // the object_literal emitter requires. A parser-produced key is always an
     // IDENTIFIER token; this only rejects a key injected through the AST API.
     const pairs = pathsObj.properties.map(({ key, value }) => {
-      const safeKey = assertSafeIdentifier(key, 'fetch object key');
-      const pathEmitted = ctx.emit(value);
-      return `'${safeKey}', (${data})::jsonb #> (${pathEmitted})::text[]`;
+      return [key, fetchPath(data, ctx.emit(value))] as const;
     });
-    return `jsonb_build_object(${pairs.join(', ')})`;
+    return jsonObject(pairs, 'fetch object key');
   });
   // PostgreSQL has no runtime shape dispatch to offer here, and the mapping
   // form above needs the object *literal* at compile time, so an unknown path
@@ -833,12 +856,12 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
   // path whose type the checker cannot name; a mapping arriving that way is a
   // cast error PostgreSQL reports at plan time, which is the honest answer.
   sqlLib.register('fetch', [Types.any, Types.any], (args, ctx) =>
-    `(${ctx.emit(args[0])})::jsonb #> (${ctx.emit(args[1])})::text[]`);
+    fetchPath(ctx.emit(args[0]), ctx.emit(args[1])));
   sqlLib.register('patch', [Types.any, Types.fn, Types.any], (args, ctx) => {
     const data = ctx.emit(args[0]);
     const path = ctx.emit(args[1]);
     // Use the elo_patch function which handles path creation
-    return `elo_patch((${data})::jsonb, (${path})::text[], ${toJsonb(args[2], ctx)})`;
+    return call('elo_patch', cast(paren(data), 'jsonb'), cast(paren(path), 'text[]'), toJsonb(args[2], ctx));
   });
 
   // Data merge functions
@@ -846,52 +869,52 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
     const a = ctx.emit(args[0]);
     const b = ctx.emit(args[1]);
     // PostgreSQL jsonb || operator performs shallow merge
-    return `(${a})::jsonb || (${b})::jsonb`;
+    return op(cast(paren(a), 'jsonb'), '||', cast(paren(b), 'jsonb'));
   });
   sqlLib.register('deepMerge', [Types.any, Types.any], (args, ctx) => {
     const a = ctx.emit(args[0]);
     const b = ctx.emit(args[1]);
-    return `elo_deep_merge((${a})::jsonb, (${b})::jsonb)`;
+    return call('elo_deep_merge', cast(paren(a), 'jsonb'), cast(paren(b), 'jsonb'));
   });
 
   // Error handling - uses elo_fail() PL/pgSQL function that raises an exception
-  sqlLib.register('fail', [Types.string], (args, ctx) => `elo_fail(${ctx.emit(args[0])})`);
+  sqlLib.register('fail', [Types.string], (args, ctx) => call('elo_fail', ctx.emit(args[0])));
 
   // Type selectors (information contracts)
   // These use elo_* PL/pgSQL functions that return NULL on parse failure
 
   // Int - identity for int, truncate for float, parse for string
-  sqlLib.register('chr', [Types.int], (args, ctx) => `CHR(${ctx.emit(args[0])})`);
+  sqlLib.register('chr', [Types.int], (args, ctx) => call('CHR', ctx.emit(args[0])));
   sqlLib.register('Int', [Types.int], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Int', [Types.float], (args, ctx) => `TRUNC(${ctx.emit(args[0])})::INTEGER`);
-  sqlLib.register('Int', [Types.string], (args, ctx) => `elo_int(${ctx.emit(args[0])})`);
-  sqlLib.register('Int', [Types.any], (args, ctx) => `elo_int(${ctx.emit(args[0])})`);
+  sqlLib.register('Int', [Types.float], (args, ctx) => cast(call('TRUNC', ctx.emit(args[0])), 'INTEGER'));
+  sqlLib.register('Int', [Types.string], (args, ctx) => call('elo_int', ctx.emit(args[0])));
+  sqlLib.register('Int', [Types.any], (args, ctx) => call('elo_int', ctx.emit(args[0])));
 
   // Float - identity for float, convert for int, parse for string
   sqlLib.register('Float', [Types.float], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Float', [Types.int], (args, ctx) => `${ctx.emit(args[0])}::DOUBLE PRECISION`);
-  sqlLib.register('Float', [Types.string], (args, ctx) => `elo_float(${ctx.emit(args[0])})`);
-  sqlLib.register('Float', [Types.any], (args, ctx) => `elo_float(${ctx.emit(args[0])})`);
+  sqlLib.register('Float', [Types.int], (args, ctx) => cast(ctx.emit(args[0]), 'DOUBLE PRECISION'));
+  sqlLib.register('Float', [Types.string], (args, ctx) => call('elo_float', ctx.emit(args[0])));
+  sqlLib.register('Float', [Types.any], (args, ctx) => call('elo_float', ctx.emit(args[0])));
 
   // Bool - identity for bool, parse "true"/"false" for string
   sqlLib.register('Bool', [Types.bool], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Bool', [Types.string], (args, ctx) => `elo_bool(${ctx.emit(args[0])})`);
-  sqlLib.register('Bool', [Types.any], (args, ctx) => `elo_bool(${ctx.emit(args[0])})`);
+  sqlLib.register('Bool', [Types.string], (args, ctx) => call('elo_bool', ctx.emit(args[0])));
+  sqlLib.register('Bool', [Types.any], (args, ctx) => call('elo_bool', ctx.emit(args[0])));
 
   // Date - identity for date, parse ISO for string
   sqlLib.register('Date', [Types.date], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Date', [Types.string], (args, ctx) => `elo_date(${ctx.emit(args[0])})`);
-  sqlLib.register('Date', [Types.any], (args, ctx) => `elo_date(${ctx.emit(args[0])})`);
+  sqlLib.register('Date', [Types.string], (args, ctx) => call('elo_date', ctx.emit(args[0])));
+  sqlLib.register('Date', [Types.any], (args, ctx) => call('elo_date', ctx.emit(args[0])));
 
   // Datetime - identity for datetime, parse ISO for string
   sqlLib.register('Datetime', [Types.datetime], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Datetime', [Types.string], (args, ctx) => `elo_datetime(${ctx.emit(args[0])})`);
-  sqlLib.register('Datetime', [Types.any], (args, ctx) => `elo_datetime(${ctx.emit(args[0])})`);
+  sqlLib.register('Datetime', [Types.string], (args, ctx) => call('elo_datetime', ctx.emit(args[0])));
+  sqlLib.register('Datetime', [Types.any], (args, ctx) => call('elo_datetime', ctx.emit(args[0])));
 
   // Duration - identity for duration, parse ISO for string
   sqlLib.register('Duration', [Types.duration], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Duration', [Types.string], (args, ctx) => `elo_duration(${ctx.emit(args[0])})`);
-  sqlLib.register('Duration', [Types.any], (args, ctx) => `elo_duration(${ctx.emit(args[0])})`);
+  sqlLib.register('Duration', [Types.string], (args, ctx) => call('elo_duration', ctx.emit(args[0])));
+  sqlLib.register('Duration', [Types.any], (args, ctx) => call('elo_duration', ctx.emit(args[0])));
 
   // Interval - construct from object with start/end properties
   sqlLib.register('Interval', [Types.interval], (args, ctx) => ctx.emit(args[0]));
@@ -901,54 +924,67 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
       if (startProp && endProp) {
-        return `tstzrange(${ctx.emit(startProp.value)}, ${ctx.emit(endProp.value)})`;
+        return call('tstzrange', ctx.emit(startProp.value), ctx.emit(endProp.value));
       }
     }
     const v = ctx.emit(args[0]);
-    return `tstzrange((${v})->>'start', (${v})->>'end')`;
+    return call('tstzrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
   });
   sqlLib.register('Interval', [Types.any], (args, ctx) => {
     const v = ctx.emit(args[0]);
-    return `tstzrange((${v})->>'start', (${v})->>'end')`;
+    return call('tstzrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
   });
 
   // Interval accessors
-  sqlLib.register('start', [Types.interval], (args, ctx) => `lower(${ctx.emit(args[0])})`);
-  sqlLib.register('end', [Types.interval], (args, ctx) => `upper(${ctx.emit(args[0])})`);
+  sqlLib.register('start', [Types.interval], (args, ctx) => call('lower', ctx.emit(args[0])));
+  sqlLib.register('end', [Types.interval], (args, ctx) => call('upper', ctx.emit(args[0])));
 
   // Interval arithmetic
   // Each operand is written once, in a subquery, and the rest refer to it by column.
   sqlLib.register('union', [Types.interval, Types.interval], (args, ctx) =>
-    `(SELECT tstzrange(LEAST(lower(_r.a), lower(_r.b)), GREATEST(upper(_r.a), upper(_r.b))) FROM (SELECT ${ctx.emit(args[0])} AS a, ${ctx.emit(args[1])} AS b) AS _r)`);
+    subquery(
+      call('tstzrange',
+        call('LEAST', call('lower', rowColumn('a')), call('lower', rowColumn('b'))),
+        call('GREATEST', call('upper', rowColumn('a')), call('upper', rowColumn('b')))),
+      fromRow([['a', ctx.emit(args[0])], ['b', ctx.emit(args[1])]])
+    ));
   // PostgreSQL: intersection is *, handle empty case with CASE
   // Use '[]' bounds for the empty case to make lower/upper return the same value
   // Each operand is written once, in a subquery (see union).
   sqlLib.register('intersection', [Types.interval, Types.interval], (args, ctx) =>
-    `(SELECT CASE WHEN _r.a && _r.b THEN _r.a * _r.b ELSE tstzrange(GREATEST(lower(_r.a), lower(_r.b)), GREATEST(lower(_r.a), lower(_r.b)), '[]') END FROM (SELECT ${ctx.emit(args[0])} AS a, ${ctx.emit(args[1])} AS b) AS _r)`);
+    {
+    const a = rowColumn('a');
+    const b = rowColumn('b');
+    const latestStart = call('GREATEST', call('lower', a), call('lower', b));
+    return subquery(
+      caseWhen([[op(a, '&&', b), op(a, '*', b)]], call('tstzrange', latestStart, latestStart, str('[]'))),
+      fromRow([['a', ctx.emit(args[0])], ['b', ctx.emit(args[1])]])
+    );
+  });
 
   // Duration(Interval) - get the length of an interval
   sqlLib.register('Duration', [Types.interval], (args, ctx) => {
     const v = ctx.emit(args[0]);
-    return `(upper(${v}) - lower(${v}))`;
+    return paren(op(call('upper', v), '-', call('lower', v)));
   });
 
   // Data - identity for non-strings, parse JSON for strings
   sqlLib.register('Data', [Types.array], (args, ctx) => ctx.emit(args[0]));
   sqlLib.register('Data', [Types.object], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Data', [Types.string], (args, ctx) => `elo_data(${ctx.emit(args[0])})`);
-  sqlLib.register('Data', [Types.any], (args, ctx) => `elo_data(${ctx.emit(args[0])})`);
+  sqlLib.register('Data', [Types.string], (args, ctx) => call('elo_data', ctx.emit(args[0])));
+  sqlLib.register('Data', [Types.any], (args, ctx) => call('elo_data', ctx.emit(args[0])));
 
   // String - convert any value to string (Elo literal format for complex types)
   sqlLib.register('String', [Types.string], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('String', [Types.int], (args, ctx) => `(${ctx.emit(args[0])})::TEXT`);
-  sqlLib.register('String', [Types.float], (args, ctx) => `(${ctx.emit(args[0])})::TEXT`);
-  sqlLib.register('String', [Types.bool], (args, ctx) => `(${ctx.emit(args[0])})::TEXT`);
-  sqlLib.register('String', [Types.null], (args, ctx) => `(${ctx.emit(args[0])})::TEXT`);
-  sqlLib.register('String', [Types.array], (args, ctx) => `elo_string(${ctx.emit(args[0])})`);
-  sqlLib.register('String', [Types.object], (args, ctx) => `elo_string(to_jsonb(${ctx.emit(args[0])}))`);
+  sqlLib.register('String', [Types.int], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
+  sqlLib.register('String', [Types.float], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
+  sqlLib.register('String', [Types.bool], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
+  sqlLib.register('String', [Types.null], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
+  sqlLib.register('String', [Types.array], (args, ctx) => call('elo_string', ctx.emit(args[0])));
+  sqlLib.register('String', [Types.object], (args, ctx) => call('elo_string', call('to_jsonb', ctx.emit(args[0]))));
   // Not elo_string: that renders, and renders a string *quoted*. Reached with
   // the type unknown it has to convert, like `String:string` does.
-  sqlLib.register('String', [Types.any], (args, ctx) => `elo_to_string(to_jsonb(${ctx.emit(args[0])}))`);
+  sqlLib.register('String', [Types.any], (args, ctx) => call('elo_to_string', call('to_jsonb', ctx.emit(args[0]))));
 
   // List manipulation functions
   // PostgreSQL doesn't have built-in array_reverse, use subquery with ordinality
@@ -956,7 +992,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
     const arr = arrayArg(args[0], ctx);
     return aggregatedArray(
       args[0],
-      `(SELECT ARRAY_AGG(elem ORDER BY ord DESC) FROM UNNEST(${arr}) WITH ORDINALITY AS t(elem, ord))`,
+      subquery(arrayAggOrdered('elem', 'ord', true), fromNumberedList(arr, 'elem')),
       arr
     );
   });
@@ -964,7 +1000,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
     const arr = arrayArg(args[0], ctx);
     return aggregatedArray(
       args[0],
-      `(SELECT ARRAY_AGG(v ORDER BY ord) FROM (SELECT DISTINCT ON (v) v, ord FROM UNNEST(${arr}) WITH ORDINALITY AS t(v, ord) ORDER BY v, ord) sub)`,
+      subquery(arrayAggOrdered('v', 'ord'), fromDistinctList(arr)),
       arr
     );
   });
@@ -988,33 +1024,39 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
         .map(e => (e.type === 'array_literal' ? e.elementType : Types.any))
         .find(t => t.kind !== 'any') ?? Types.string;
       const parts = outer.elements.map(e => arrayArg(e, ctx, sibling));
-      return parts.length === 1 ? parts[0] : `(${parts.join(' || ')})`;
+      return parts.length === 1 ? parts[0] : paren(parts.reduce((all, part) => op(all, '||', part)));
     }
     // Otherwise one UNNEST, which flattens a rectangular two-dimensional array
     // in a single step and leaves a flat list alone — the most SQL can do for a
     // value it only sees at runtime.
     const arr = arrayArg(outer, ctx);
-    return aggregatedArray(outer, `(SELECT ARRAY_AGG(elem) FROM UNNEST(${arr}) AS elem)`, arr);
+    return aggregatedArray(outer, subquery(call('ARRAY_AGG', listName('elem')), fromList(arr, 'elem')), arr);
   });
 
   // Join list elements with separator
   sqlLib.register('join', [Types.array, Types.string], (args, ctx) =>
-    `array_to_string(${arrayArg(args[0], ctx)}, ${ctx.emit(args[1])})`);
+    call('array_to_string', arrayArg(args[0], ctx), ctx.emit(args[1])));
 
   // Split string into list. elo_split rather than string_to_array: an empty
   // separator splits into characters, which string_to_array does not do.
   sqlLib.register('split', [Types.string, Types.string], (args, ctx) =>
-    `elo_split(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
+    call('elo_split', ctx.emit(args[0]), ctx.emit(args[1])));
 
   // Extract - pattern matching with mustache-style templates
   sqlLib.register('extract', [Types.string, Types.string], (args, ctx) => {
     const template = parseExtractTemplate((args[1] as { value: string }).value);
     const pattern = buildExtractPattern(template);
     // Escape single quotes for SQL string
-    const escapedPattern = pattern.replace(/'/g, "''");
-    const matchPairs = template.fields.map((f, i) => `'${f}', _m[${i + 1}]`).join(', ');
-    const nullPairs = template.fields.map(f => `'${f}', NULL`).join(', ');
-    return `(SELECT CASE WHEN _m IS NOT NULL THEN jsonb_build_object(${matchPairs}) ELSE jsonb_build_object(${nullPairs}) END FROM (SELECT regexp_match(${ctx.emit(args[0])}, '${escapedPattern}')) AS _t(_m))`;
+    const groups = listName('_m');
+    const matched = template.fields.map((f, i) => [f, subscript(groups, num(i + 1))] as const);
+    const unmatched = template.fields.map(f => [f, keyword('NULL')] as const);
+    return subquery(
+      caseWhen(
+        [[isNotNull(groups), jsonObject(matched, 'extract field')]],
+        jsonObject(unmatched, 'extract field')
+      ),
+      fromMatch(call('regexp_match', ctx.emit(args[0]), str(pattern)))
+    );
   });
 
   // No fallback - unknown functions should fail at compile time

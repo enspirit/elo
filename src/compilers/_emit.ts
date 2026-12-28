@@ -45,27 +45,27 @@ import { EmitContext, StdLib } from '../stdlib';
 import { assertNumericLiteral, formatFloatLiteral } from './_validate';
 
 /** One `let` binding, its value already emitted. */
-export interface EmittedBinding {
+export interface EmittedBinding<T = string> {
   name: string;
-  value: string;
+  value: T;
 }
 
 /** One object property, its value already emitted. */
-export interface EmittedProperty {
+export interface EmittedProperty<T = string> {
   key: string;
-  value: string;
+  value: T;
 }
 
 /** One type definition of a `typedef`, its parser already emitted. */
-export interface EmittedDefinition {
+export interface EmittedDefinition<T = string> {
   name: string;
-  parser: string;
+  parser: T;
 }
 
 /** One constraint of a `guard` or `check`, its condition already emitted. */
-export interface EmittedConstraint {
+export interface EmittedConstraint<T = string> {
   label?: string;
-  condition: string;
+  condition: T;
   /**
    * What to say when it does not hold. Built here rather than per target: the
    * wording is the same in all of them, and a label written as a sentence *is*
@@ -75,15 +75,41 @@ export interface EmittedConstraint {
 }
 
 /** One branch of an `alternative`, emitted and with the node it came from. */
-export interface EmittedAlternative {
-  code: string;
+export interface EmittedAlternative<T = string> {
+  code: T;
   node: IRExpr;
 }
 
+/**
+ * The few things the walk writes itself. A target whose code is text uses
+ * `textCode`; SQL's code is not text, so that nothing but its constructors can
+ * write any (`sql-code.ts`).
+ */
+export interface CodeOps<T> {
+  /** How many characters a piece of code prints to. */
+  length(code: T): number;
+  /** A number, from the digits every target spells the same way. */
+  number(digits: string): T;
+  paren(code: T): T;
+  /** `helper(code, 'kind', …)`: the check of an operand of unknown kind. */
+  checked?(helper: string, code: T, kinds: readonly string[]): T;
+}
+
+/** `CodeOps` for a target that emits text. */
+export const textCode: CodeOps<string> = {
+  length: code => code.length,
+  number: digits => digits,
+  paren: code => `(${code})`,
+  checked: (helper, code, kinds) => `${helper}(${code}, ${kinds.map(kind => `'${kind}'`).join(', ')})`,
+};
+
 /** How a target spells each kind of IR node. */
-export interface Emitter {
+export interface Emitter<T = string> {
   /** The stdlib binding: how a `call` is emitted, by name and argument types. */
-  lib: StdLib<string>;
+  lib: StdLib<T>;
+
+  /** What the walk itself has to write, whatever the target. */
+  code: CodeOps<T>;
 
   /**
    * Whether a child needs parentheses inside a native binary operator.
@@ -91,28 +117,28 @@ export interface Emitter {
    */
   needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean;
 
-  boolLiteral(value: boolean): string;
+  boolLiteral(value: boolean): T;
   /**
    * A Float literal, given as the digits every target spells the same way.
    * Absent where those digits already denote an IEEE double. SQL has it:
    * PostgreSQL reads `0.1` as an exact `numeric`, not a double.
    */
-  floatLiteral?(digits: string): string;
-  nullLiteral: string;
-  stringLiteral(value: string): string;
-  dateLiteral(value: string): string;
-  datetimeLiteral(value: string): string;
-  durationLiteral(value: string): string;
+  floatLiteral?(digits: string): T;
+  nullLiteral: T;
+  stringLiteral(value: string): T;
+  dateLiteral(value: string): T;
+  datetimeLiteral(value: string): T;
+  durationLiteral(value: string): T;
 
-  objectLiteral(properties: EmittedProperty[]): string;
-  arrayLiteral(elements: string[], ir: IRArrayLiteral, ctx: EmitContext<string>): string;
+  objectLiteral(properties: EmittedProperty<T>[]): T;
+  arrayLiteral(elements: T[], ir: IRArrayLiteral, ctx: EmitContext<T>): T;
   /**
    * A variable reference. `bound` is true when an enclosing `let` (or lambda)
    * binds the name; false when it is free. Only SQL distinguishes the two: a
    * free name there is a column of the data, and is not renamed.
    */
-  variable(name: string, bound: boolean): string;
-  memberAccess(object: string, property: string, ir: IRMemberAccess, ctx: EmitContext<string>): string;
+  variable(name: string, bound: boolean): T;
+  memberAccess(object: T, property: string, ir: IRMemberAccess, ctx: EmitContext<T>): T;
 
   /**
    * A `let`, its bindings flattened. A chain of them is one scope: the walk
@@ -120,24 +146,24 @@ export interface Emitter {
    * is unnested. A binding that shadows another cannot arrive here — the
    * transform emits it under a name of its own.
    */
-  letExpr(bindings: EmittedBinding[], body: string): string;
+  letExpr(bindings: EmittedBinding<T>[], body: T): T;
 
-  ifExpr(condition: string, then: string, otherwise: string): string;
+  ifExpr(condition: T, then: T, otherwise: T): T;
   /** A lambda. Absent when the target has none — SQL. */
-  lambda?(params: string[], body: string): string;
+  lambda?(params: string[], body: T): T;
   /** Applying one. Absent when the target has none — SQL. */
-  apply?(fn: string, args: string[], ir: IRApply): string;
+  apply?(fn: T, args: T[], ir: IRApply): T;
   /** The helper `apply` calls through, which the shared emitter must require. */
   applyHelper?: string;
-  alternative(alternatives: EmittedAlternative[], ir: IRAlternative, ctx: EmitContext<string>): string;
-  datapath(segments: Array<string | number>): string;
+  alternative(alternatives: EmittedAlternative<T>[], ir: IRAlternative, ctx: EmitContext<T>): T;
+  datapath(segments: Array<string | number>): T;
 
   /** A type definition. Absent when the target has none — SQL. */
-  typedef?(definitions: EmittedDefinition[], body: string, ctx: EmitContext<string>): string;
+  typedef?(definitions: EmittedDefinition<T>[], body: T, ctx: EmitContext<T>): T;
   /** A parser for one type expression, for `typedef` to bind. */
-  typeParser?(typeExpr: IRTypeExpr, ctx: EmitContext<string>): string;
+  typeParser?(typeExpr: IRTypeExpr, ctx: EmitContext<T>): T;
   /** A `guard` or `check`. Absent when the target has none — SQL. */
-  guard?(constraints: EmittedConstraint[], body: string, guardType: 'guard' | 'check', ctx: EmitContext<string>): string;
+  guard?(constraints: EmittedConstraint<T>[], body: T, guardType: 'guard' | 'check', ctx: EmitContext<T>): T;
 
   /**
    * The helper that checks the kind of an operand the compiler could not type,
@@ -151,7 +177,7 @@ export interface Emitter {
 }
 
 /** What the walk is told about the run, as opposed to about the target. */
-export interface WalkOptions {
+export interface WalkOptions<T = string> {
   /** Drop `guard`/`check` assertions, for `--strip-guards`. */
   stripGuards: boolean;
   /**
@@ -159,11 +185,11 @@ export interface WalkOptions {
    * An entry is reused only under the same scope and helper set it was made
    * with, because the text depends on both.
    */
-  memo: Map<IRExpr, EmittedMemo>;
+  memo: Map<IRExpr, EmittedMemo<T>>;
 }
 
-interface EmittedMemo {
-  text: string;
+interface EmittedMemo<T> {
+  text: T;
   scope: NameScope;
   /** How many names the scope held: a `let` adds to its scope as it goes. */
   scopeSize: number;
@@ -173,13 +199,13 @@ interface EmittedMemo {
 /**
  * Emit `ir` for `emitter`, collecting the helpers it needs along the way.
  */
-export function emit(
+export function emit<T = string>(
   ir: IRExpr,
-  emitter: Emitter,
-  options: WalkOptions,
+  emitter: Emitter<T>,
+  options: WalkOptions<T>,
   requiredHelpers: Set<string>,
   scope: NameScope = new NameScope()
-): string {
+): T {
   // The position travels with the node, so a refusal — a signature the target
   // has no implementation of, a list SQL cannot hold — says where in the
   // source it is about. Positioned here rather than at each throw site:
@@ -189,7 +215,7 @@ export function emit(
     const text = emitNode(ir, emitter, options, requiredHelpers, scope);
     // Checked at every node, and `emitNode` checks what the children add up to
     // before it joins them, so nothing much longer than the limit is ever built.
-    assertOutputLength(text.length);
+    assertOutputLength(emitter.code.length(text));
     return text;
   } catch (error) {
     throw locate(error, ir.loc);
@@ -218,7 +244,7 @@ function assertOutputLength(length: number): void {
  * kinds they may have. This is the one place it is decided: a binding asks for
  * the text of an operand and gets it checked, so no binding can leave it out.
  */
-function unprovenOperands(ir: IRExpr, emitter: Emitter): ReadonlyMap<IRExpr, readonly string[]> {
+function unprovenOperands<T>(ir: IRExpr, emitter: Emitter<T>): ReadonlyMap<IRExpr, readonly string[]> {
   const unproven = new Map<IRExpr, readonly string[]>();
   if (ir.type !== 'call' || !emitter.operandHelper) return unproven;
   const kinds = operandKinds(ir.fn, ir.args.length);
@@ -229,20 +255,21 @@ function unprovenOperands(ir: IRExpr, emitter: Emitter): ReadonlyMap<IRExpr, rea
   return unproven;
 }
 
-function emitNode(
+function emitNode<T>(
   ir: IRExpr,
-  emitter: Emitter,
-  options: WalkOptions,
+  emitter: Emitter<T>,
+  options: WalkOptions<T>,
   requiredHelpers: Set<string>,
   scope: NameScope
-): string {
+): T {
+  const { code } = emitter;
   // What this node's children add up to. Refused as soon as it passes the limit,
   // before they are joined: a wide node of large children would otherwise build
   // many times the limit before its own text was checked.
   let produced = 0;
-  const emitIn = (child: IRExpr, childScope: NameScope): string => {
+  const emitIn = (child: IRExpr, childScope: NameScope): T => {
     const text = emit(child, emitter, options, requiredHelpers, childScope);
-    produced += text.length;
+    produced += code.length(text);
     assertOutputLength(produced);
     return text;
   };
@@ -251,23 +278,24 @@ function emitNode(
   // A stdlib emission may write an operand more than once, and asks for its text
   // each time. The operand is walked once: walked again, it would double the
   // work at every level of nesting.
-  const operands = new Map<IRExpr, string>();
+  const operands = new Map<IRExpr, T>();
   const unproven = unprovenOperands(ir, emitter);
-  const emitOperand = (child: IRExpr): string => {
+  const emitOperand = (child: IRExpr): T => {
     let text = operands.get(child);
     if (text === undefined) {
       text = recurse(child);
       const kinds = unproven.get(child);
       if (kinds) {
+        if (!code.checked) throw new Error('This target names an operand helper and cannot write its call');
         requiredHelpers.add(emitter.operandHelper!);
-        text = `${emitter.operandHelper}(${text}, ${kinds.map(kind => `'${kind}'`).join(', ')})`;
+        text = code.checked(emitter.operandHelper!, text, kinds);
       }
       operands.set(child, text);
     }
     return text;
   };
 
-  const ctx: EmitContext<string> = {
+  const ctx: EmitContext<T> = {
     emit: emitOperand,
     emitOnce: (child) => {
       const known = options.memo.get(child);
@@ -280,7 +308,7 @@ function emitNode(
     },
     emitWithParens: (child, parentOp, side) => {
       const emitted = emitOperand(child);
-      return !unproven.has(child) && emitter.needsParens(child, parentOp, side) ? `(${emitted})` : emitted;
+      return !unproven.has(child) && emitter.needsParens(child, parentOp, side) ? code.paren(emitted) : emitted;
     },
     requireHelper: (name) => requiredHelpers.add(name),
   };
@@ -293,11 +321,11 @@ function emitNode(
     // Numbers are spelled the same by every target, down to how a float that
     // happens to be integral is written.
     case 'int_literal':
-      return assertNumericLiteral(ir.value).toString();
+      return code.number(assertNumericLiteral(ir.value).toString());
 
     case 'float_literal': {
       const digits = formatFloatLiteral(ir.value);
-      return emitter.floatLiteral ? emitter.floatLiteral(digits) : digits;
+      return emitter.floatLiteral ? emitter.floatLiteral(digits) : code.number(digits);
     }
 
     case 'bool_literal':
@@ -340,7 +368,7 @@ function emitNode(
       // Each value sees the names bound before it, and the body sees all of
       // them: the scope the variable emitter needs to tell a bound name from a
       // free one.
-      const bindings: EmittedBinding[] = [];
+      const bindings: EmittedBinding<T>[] = [];
       let current: IRExpr = ir;
       const inScope = new NameScope(scope);
       while (current.type === 'let') {

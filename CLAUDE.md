@@ -31,6 +31,7 @@ Elo currently has the following components :
 * Import resolution, by inlining (`src/modules.ts`, filesystem part in `src/node-loader.ts`)
 * Standard library abstraction for type-based dispatch (`src/stdlib.ts`)
 * One compiler per target language (`src/compilers/*.ts`)
+* The SQL Elo can write, as constructors (`src/compilers/sql-code.ts`)
 * A binary command (`bin/eloc` and `src/cli.ts`)
 * A try-elo website to demonstrate Elo (`web/`)
 
@@ -57,10 +58,17 @@ person reading a section called security.
 
 * Use the target's escaper. **Never `JSON.stringify` for Ruby** — a Ruby
   double-quoted string interpolates `#{...}`, `#@ivar`, `#@@cvar` and `#$gvar`,
-  and `JSON.stringify` does not escape `#`. Use `escapeRubyDQ`. For SQL use
-  `sqlStringConstant` (the quote *and* the backslash), never a hand-written
-  `'${...}'`. For an identifier position use `assertSafeIdentifier` — SQL has no
-  identifier escaper, only the whitelist.
+  and `JSON.stringify` does not escape `#`. Use `escapeRubyDQ`. For an
+  identifier position use `assertSafeIdentifier`.
+* **SQL is not written as text at all.** The SQL compiler and binding build
+  `Sql` values with the constructors of `src/compilers/sql-code.ts`, and that
+  file is the whole of what an emission may contain: its lists of functions,
+  operators, types and names, one string-constant writer, and no form for a
+  field of an expression. A string cannot become `Sql`, at build time (the
+  type is nominal) or at run time (the constructors check). If the SQL you
+  need has no constructor, add one there, with its names in a list — that is
+  the decision about what Elo may write, and `sql-code.unit.test.ts` feeds
+  every constructor hostile text. Do not add one that takes SQL as a string.
 * In SQL, `x.name` is `name(x)` whenever `x` has no such column, quoted or
   not. Never emit a member of a parameter or of an expression: read the field
   from `to_jsonb(x)`. How `$1` is bound is the host's choice, not something an
@@ -133,7 +141,11 @@ review. Elo's output is a tiny sub-grammar of each target, written down in:
   `gate-grammar.sh` from `test-all.sh`, in both the plain and `ELO_OPTIMIZE`
   passes
 
-All three targets are gated; SQL is not, for want of a parser in reach.
+JavaScript, Ruby and Python are gated. SQL needs no gate: its compiler cannot
+write SQL outside `src/compilers/sql-code.ts` (see the security invariants), and
+`sql-replay.unit.test.ts` replays every past SQL security bug against that. The
+SQL prelude, which the constructors do not cover, is enumerated in
+`sql-prelude-consistency.unit.test.ts`.
 
 If your change makes one of these fail, the emitter is the suspect, not the
 gate. The allowlists are lists someone edits **on purpose**, like

@@ -1,0 +1,423 @@
+/**
+ * The SQL Elo can write.
+ *
+ * The SQL compiler and its stdlib binding do not build text. They build `Sql`
+ * values, and the functions below are the only way to get one: each writes one
+ * form of PostgreSQL expression, from operands that are `Sql` already and from
+ * names taken in closed lists. There is no function here that turns a string
+ * into `Sql` as it stands — a string from the program becomes a string
+ * constant (`str`), a validated identifier (`column`, `binding`) or a refusal.
+ *
+ * So what an emission may contain is decided in this file and nowhere else:
+ *
+ * * there is no form for a field of an expression. `x.name` is `name(x)` to
+ *   PostgreSQL when `x` has no such column, so a field is read with `->>` off
+ *   a json value. The only dotted names are `_r.s` and its like, whose two
+ *   halves are both literals of this file;
+ * * a function is called by a name of `SqlFunction`. `pg_read_file` is a type
+ *   error in the compiler's own source;
+ * * a pattern (`like`) is a string of the compiler's, never an operand;
+ * * every string constant is written by `stringConstant`.
+ *
+ * `Sql` has a private member, which makes the type nominal: an object that
+ * merely looks like one does not type-check, and `toText` refuses anything
+ * this file did not make.
+ */
+
+import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName, sqlColumnName } from './_validate';
+
+/** An SQL expression this file wrote. */
+export class Sql {
+  private readonly made = true;
+  /** @internal Use the constructors below. */
+  constructor(private readonly text: string, key: typeof KEY) {
+    if (key !== KEY) throw new Error('An Sql value is built with the constructors of sql-code, not from text');
+  }
+  /** How many characters it prints to. */
+  get length(): number {
+    return this.text.length;
+  }
+  /** @internal */
+  static textOf(sql: Sql): string {
+    return sql.text;
+  }
+}
+
+/** What follows FROM in a subquery this file wrote. Not an expression. */
+export class SqlFrom {
+  private readonly made = true;
+  /** @internal */
+  constructor(private readonly text: string, key: typeof KEY) {
+    if (key !== KEY) throw new Error('An SqlFrom value is built with the constructors of sql-code, not from text');
+  }
+  /** @internal */
+  static textOf(from: SqlFrom): string {
+    return from.text;
+  }
+}
+
+// Not exported: holding it is what lets a function build an Sql.
+const KEY = Symbol('sql-code');
+
+const make = (text: string): Sql => new Sql(text, KEY);
+const makeFrom = (text: string): SqlFrom => new SqlFrom(text, KEY);
+
+function t(sql: Sql): string {
+  if (!(sql instanceof Sql)) throw new Error('Not an Sql value: SQL is built with the constructors of sql-code');
+  return Sql.textOf(sql);
+}
+
+function list(items: readonly Sql[]): string {
+  return items.map(t).join(', ');
+}
+
+/** The text of a finished emission. The one way out. */
+export function toText(sql: Sql): string {
+  return t(sql);
+}
+
+// ---------------------------------------------------------------------------
+// The closed lists
+// ---------------------------------------------------------------------------
+
+/** Every function an emission may call, spelled as it is written. */
+const FUNCTIONS = [
+  // numbers
+  'ABS', 'ROUND', 'FLOOR', 'CEIL', 'SQRT', 'POWER', 'TRUNC', 'LEAST', 'GREATEST',
+  // text
+  'LENGTH', 'UPPER', 'LOWER', 'TRIM', 'LTRIM', 'RTRIM', 'REVERSE', 'CONCAT', 'LEFT', 'REPLACE', 'CHR',
+  'starts_with', 'regexp_match',
+  // lists
+  'CARDINALITY', 'array_to_string', 'MIN', 'MAX', 'SUM', 'AVG', 'STRING_AGG', 'ARRAY_AGG',
+  // null
+  'COALESCE', 'NULLIF',
+  // time
+  'date_trunc', 'tstzrange', 'lower', 'upper',
+  // json and types
+  'to_jsonb', 'pg_typeof',
+  // the prelude
+  'elo_repeat', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail',
+  'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_duration', 'elo_data',
+  'elo_string', 'elo_to_string', 'elo_split',
+] as const;
+export type SqlFunction = typeof FUNCTIONS[number];
+
+/** Every binary operator an emission may use. */
+const OPERATORS = [
+  '+', '-', '*', '/', '%',
+  '<', '>', '<=', '>=', '=', '<>',
+  'AND', 'OR',
+  '||', '#', '&', '|', '<<', '>>', '&&',
+  '#>', '->>', '#>>',
+] as const;
+export type SqlOperator = typeof OPERATORS[number];
+
+/** Every type an emission may cast to, spelled as it is written. */
+const TYPES = [
+  'integer', 'bigint', 'numeric', 'double precision', 'boolean', 'text', 'date', 'timestamp', 'interval',
+  'jsonb', 'INTEGER', 'DOUBLE PRECISION', 'TEXT',
+] as const;
+export type PgType = typeof TYPES[number];
+
+/** A type, or the array of one. */
+export type PgCastType = PgType | `${PgType}[]`;
+
+/** The words that are values. */
+const KEYWORDS = ['CURRENT_DATE', 'CURRENT_TIMESTAMP', 'NULL', 'TRUE', 'FALSE'] as const;
+export type SqlKeyword = typeof KEYWORDS[number];
+
+/** What EXTRACT reads. */
+const DATE_PARTS = ['EPOCH', 'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE'] as const;
+export type SqlDatePart = typeof DATE_PARTS[number];
+
+/** The kinds of constant written as `TYPE '…'`. */
+const CONSTANT_TYPES = ['DATE', 'TIMESTAMP', 'INTERVAL'] as const;
+export type SqlConstantType = typeof CONSTANT_TYPES[number];
+
+/** The columns of the one-row subquery an emission names its operands in. */
+const ROW_COLUMNS = ['s', 'q', 'p', 'a', 'b', 'i', 'v'] as const;
+export type RowColumn = typeof ROW_COLUMNS[number];
+
+/** The names an emission gives to the rows of a list. */
+const LIST_NAMES = ['v', 'elem', 'ord', '_m'] as const;
+export type ListName = typeof LIST_NAMES[number];
+
+/** The names a list is unnested under. */
+const ELEMENT_NAMES = ['v', 'elem'] as const;
+export type ElementName = typeof ELEMENT_NAMES[number];
+
+/** The patterns LIKE is written with. */
+const PATTERNS = ['%[]'] as const;
+export type SqlPattern = typeof PATTERNS[number];
+
+const SIGNS = ['-', '+'] as const;
+
+/**
+ * A name taken in one of the lists above. The type says so when Elo is built;
+ * this says so when it runs, for a caller the type did not stop.
+ */
+function listed<T extends string>(names: readonly T[], name: T, what: string): T {
+  if (typeof name !== 'string' || !names.includes(name)) {
+    throw new Error(`${JSON.stringify(name)} is not ${what} Elo writes in SQL`);
+  }
+  return name;
+}
+
+function castType(type: PgCastType): PgCastType {
+  const element = type.endsWith('[]') ? type.slice(0, -2) : type;
+  listed(TYPES, element as PgType, 'a type');
+  return type;
+}
+
+// ---------------------------------------------------------------------------
+// Values
+// ---------------------------------------------------------------------------
+
+const NUMBER_RE = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/;
+
+/** A number, from its digits. */
+export function num(digits: string | number): Sql {
+  const text = String(digits);
+  if (!NUMBER_RE.test(text)) throw new Error(`Invalid numeric literal for SQL: ${JSON.stringify(text)}`);
+  return make(text);
+}
+
+export function keyword(word: SqlKeyword): Sql {
+  return make(listed(KEYWORDS, word, 'a keyword'));
+}
+
+/**
+ * A PostgreSQL string constant for an arbitrary value. The single quote is
+ * doubled and the backslash is doubled with an `E'...'` prefix, so the literal
+ * cannot be escaped under either `standard_conforming_strings` setting. The
+ * prefix is added only when it is needed, so a plain value keeps its bare
+ * `'...'` form.
+ */
+function stringConstant(value: string): string {
+  if (typeof value !== 'string') throw new Error(`Invalid string constant for SQL: ${JSON.stringify(value)}`);
+  const escaped = value
+    .replace(/\\/g, '\\\\').replace(/'/g, "''")
+    .replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
+  const prefix = escaped !== value.replace(/'/g, "''") ? 'E' : '';
+  return `${prefix}'${escaped}'`;
+}
+
+/** A string constant, whatever the string holds. */
+export function str(value: string): Sql {
+  return make(stringConstant(value));
+}
+
+/** `DATE '…'`, `TIMESTAMP '…'`, `INTERVAL '…'`: the value is a string constant. */
+export function typedConstant(type: SqlConstantType, value: string): Sql {
+  return make(`${listed(CONSTANT_TYPES, type, 'a constant type')} ${stringConstant(value)}`);
+}
+
+/** The input. How the host binds it is not known here. */
+export function parameter(): Sql {
+  return make('$1');
+}
+
+/** A free name of the program: a column of the data, quoted. */
+export function column(name: string, context: string): Sql {
+  return make(sqlColumnName(name, context));
+}
+
+/** A name the program binds with `let`. */
+export function binding(name: string, context: string): Sql {
+  return make(bindingName(name, context));
+}
+
+/** A column of the one-row subquery: `_r.s`. */
+export function rowColumn(name: RowColumn): Sql {
+  return make(`_r.${listed(ROW_COLUMNS, name, 'a row column')}`);
+}
+
+/** A row of a list: `v`, `elem`, `ord`. */
+export function listName(name: ListName): Sql {
+  return make(listed(LIST_NAMES, name, 'a list name'));
+}
+
+// ---------------------------------------------------------------------------
+// Expressions
+// ---------------------------------------------------------------------------
+
+export function paren(x: Sql): Sql {
+  return make(`(${t(x)})`);
+}
+
+export function call(name: SqlFunction, ...args: Sql[]): Sql {
+  return make(`${listed(FUNCTIONS, name, 'a function')}(${list(args)})`);
+}
+
+/** `left op right`. */
+export function op(left: Sql, operator: SqlOperator, right: Sql): Sql {
+  return make(`${t(left)} ${listed(OPERATORS, operator, 'an operator')} ${t(right)}`);
+}
+
+/** `left->>right`, written without spaces. */
+export function jsonText(left: Sql, right: Sql): Sql {
+  return make(`${t(left)}->>${t(right)}`);
+}
+
+/**
+ * A unary `-` or `+` in front of an operand.
+ *
+ * The operand is parenthesised when it is a binary operation, and also when it
+ * starts with the same sign: `- -1` written as `--1` is a comment in SQL.
+ */
+export function sign(which: '-' | '+', operand: Sql, needsParens: boolean): Sql {
+  const text = t(operand);
+  listed(SIGNS, which, 'a sign');
+  return make(needsParens === true || text.startsWith(which) ? `${which}(${text})` : `${which}${text}`);
+}
+
+export function not(operand: Sql): Sql {
+  return make(`NOT ${t(operand)}`);
+}
+
+export function isNull(operand: Sql): Sql {
+  return make(`${t(operand)} IS NULL`);
+}
+
+export function isNotNull(operand: Sql): Sql {
+  return make(`${t(operand)} IS NOT NULL`);
+}
+
+/** `x::type`. */
+export function cast(x: Sql, type: PgCastType): Sql {
+  return make(`${t(x)}::${castType(type)}`);
+}
+
+/** `CAST(x AS type)`. */
+export function castAs(x: Sql, type: PgType): Sql {
+  return make(`CAST(${t(x)} AS ${listed(TYPES, type, 'a type')})`);
+}
+
+/** `ARRAY[a, b]`. */
+export function array(elements: readonly Sql[]): Sql {
+  return make(`ARRAY[${list(elements)}]`);
+}
+
+/** `x[i]`. */
+export function subscript(x: Sql, index: Sql): Sql {
+  return make(`${t(x)}[${t(index)}]`);
+}
+
+/** `x = ANY(list)`. */
+export function equalsAny(x: Sql, items: Sql): Sql {
+  return make(`${t(x)} = ANY(${t(items)})`);
+}
+
+/** `x LIKE 'pattern'`. The pattern is the compiler's, and a constant. */
+export function like(x: Sql, pattern: SqlPattern): Sql {
+  return make(`${t(x)} LIKE ${stringConstant(listed(PATTERNS, pattern, 'a pattern'))}`);
+}
+
+/** `CASE WHEN c THEN v … ELSE e END`. */
+export function caseWhen(branches: ReadonlyArray<readonly [Sql, Sql]>, otherwise: Sql): Sql {
+  const whens = branches.map(([condition, value]) => `WHEN ${t(condition)} THEN ${t(value)}`).join(' ');
+  return make(`CASE ${whens} ELSE ${t(otherwise)} END`);
+}
+
+/** `CASE x WHEN a THEN v … ELSE e END`. */
+export function caseOf(subject: Sql, branches: ReadonlyArray<readonly [Sql, Sql]>, otherwise: Sql): Sql {
+  const whens = branches.map(([match, value]) => `WHEN ${t(match)} THEN ${t(value)}`).join(' ');
+  return make(`CASE ${t(subject)} ${whens} ELSE ${t(otherwise)} END`);
+}
+
+export function extract(part: SqlDatePart, from: Sql): Sql {
+  return make(`EXTRACT(${listed(DATE_PARTS, part, 'a date part')} FROM ${t(from)})`);
+}
+
+/** `POSITION(needle IN haystack)`. */
+export function position(needle: Sql, haystack: Sql): Sql {
+  return make(`POSITION(${t(needle)} IN ${t(haystack)})`);
+}
+
+/** `SUBSTRING(x FROM start)` or `SUBSTRING(x FROM start FOR count)`. */
+export function substring(x: Sql, start: Sql, count?: Sql): Sql {
+  return make(`SUBSTRING(${t(x)} FROM ${t(start)}${count === undefined ? '' : ` FOR ${t(count)}`})`);
+}
+
+/** `ARRAY_AGG(value ORDER BY order)`. */
+export function arrayAggOrdered(value: ListName, order: ListName, descending = false): Sql {
+  listed(LIST_NAMES, value, 'a list name');
+  listed(LIST_NAMES, order, 'a list name');
+  return make(`ARRAY_AGG(${value} ORDER BY ${order}${descending === true ? ' DESC' : ''})`);
+}
+
+/** `jsonb_build_object('k', v, …)`: a key is an identifier, written as a constant. */
+export function jsonObject(properties: ReadonlyArray<readonly [string, Sql]>, context: string): Sql {
+  const args = properties.map(([key, value]) => `'${assertSafeIdentifier(key, context)}', ${t(value)}`);
+  return make(`jsonb_build_object(${args.join(', ')})`);
+}
+
+/** `ARRAY['a', 0]`: the segments of a path, each a key or an index. */
+export function pathArray(segments: ReadonlyArray<string | number>): Sql {
+  const emitted = segments.map(segment => {
+    const safe = assertSafeDatapathSegment(segment);
+    return typeof safe === 'string' ? `'${safe}'` : safe.toString();
+  });
+  return make(`ARRAY[${emitted.join(', ')}]`);
+}
+
+/** What a failed assertion does: it ends the session, which no handler catches. */
+export function terminateSession(): Sql {
+  return make('(SELECT pg_terminate_backend(pg_backend_pid()))');
+}
+
+/** `assertFails` has no SQL: a failure there ends the session. */
+export function assertFailsUnsupported(): Sql {
+  return make('TRUE /* assertFails not supported in SQL */');
+}
+
+// ---------------------------------------------------------------------------
+// Subqueries
+// ---------------------------------------------------------------------------
+
+/** `(SELECT value FROM from)`. */
+export function subquery(value: Sql, from: SqlFrom): Sql {
+  if (!(from instanceof SqlFrom)) throw new Error('Not an SqlFrom value: SQL is built with the constructors of sql-code');
+  return make(`(SELECT ${t(value)} FROM ${SqlFrom.textOf(from)})`);
+}
+
+/** `(SELECT a AS s, b AS q) AS _r`: operands named once, to be used many times. */
+export function fromRow(columns: ReadonlyArray<readonly [RowColumn, Sql]>): SqlFrom {
+  const items = columns.map(([name, value]) => `${t(value)} AS ${listed(ROW_COLUMNS, name, 'a row column')}`);
+  return makeFrom(`(SELECT ${items.join(', ')}) AS _r`);
+}
+
+/** `UNNEST(list) AS v`. */
+export function fromList(items: Sql, name: ElementName): SqlFrom {
+  return makeFrom(`UNNEST(${t(items)}) AS ${listed(ELEMENT_NAMES, name, 'an element name')}`);
+}
+
+/** `UNNEST(list) WITH ORDINALITY AS t(elem, ord)`. */
+export function fromNumberedList(items: Sql, name: ElementName): SqlFrom {
+  return makeFrom(`UNNEST(${t(items)}) WITH ORDINALITY AS t(${listed(ELEMENT_NAMES, name, 'an element name')}, ord)`);
+}
+
+/** The first row of each distinct value of a list, in the list's order. */
+export function fromDistinctList(items: Sql): SqlFrom {
+  return makeFrom(
+    `(SELECT DISTINCT ON (v) v, ord FROM UNNEST(${t(items)}) WITH ORDINALITY AS t(v, ord) ORDER BY v, ord) sub`
+  );
+}
+
+/** `(SELECT match) AS _t(_m)`: the groups of one regular expression match. */
+export function fromMatch(match: Sql): SqlFrom {
+  return makeFrom(`(SELECT ${t(match)}) AS _t(_m)`);
+}
+
+/**
+ * A chain of `let`. SQL cannot reference an alias within the same SELECT list,
+ * so each binding gets its own scope and they are nested.
+ *
+ * Written flat rather than by recursion: the number of bindings is the
+ * author's, and no depth guard counts them.
+ */
+export function letChain(bindings: ReadonlyArray<readonly [string, Sql]>, body: Sql): Sql {
+  const closings = bindings.map(([name, value]) =>
+    ` FROM (SELECT ${t(value)} AS ${bindingName(name, 'let binding name')}) AS _let)`);
+  return make('(SELECT '.repeat(bindings.length) + t(body) + closings.reverse().join(''));
+}

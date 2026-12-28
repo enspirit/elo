@@ -4,7 +4,11 @@ import { transform } from '../transform';
 import { Types, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { createSQLBinding, isNativeBinaryOp, SQL_OP_MAP, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
-import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName, sqlColumnName } from './_validate';
+import { assertSafeIdentifier } from './_validate';
+import {
+  Sql, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, letChain, num, op, paren,
+  parameter, pathArray, str, toText, typedConstant,
+} from './sql-code';
 
 /**
  * SQL compilation options
@@ -178,7 +182,7 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = emit(ir, sqlEmitter, { stripGuards: false, memo: new Map() }, new Set());
+  const code = toText(emit(ir, sqlEmitter, { stripGuards: false, memo: new Map() }, new Set()));
 
   return { code, usesInput: needsInput || false };
 }
@@ -191,21 +195,6 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
  * where SQL's data model genuinely differs and the node is needed too:
  * `member_access`, `array_literal` and `alternative`. See `_emit.ts`.
  */
-/**
- * A PostgreSQL string constant for an arbitrary value. The single quote is
- * doubled and the backslash is doubled with an `E'...'` prefix, so the literal
- * cannot be escaped under either `standard_conforming_strings` setting. The
- * prefix is added only when it is needed, so a plain value keeps its bare
- * `'...'` form.
- */
-function sqlStringConstant(value: string): string {
-  const escaped = value
-    .replace(/\\/g, '\\\\').replace(/'/g, "''")
-    .replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
-  const prefix = escaped !== value.replace(/'/g, "''") ? 'E' : '';
-  return `${prefix}'${escaped}'`;
-}
-
 /** Whether a member chain starts at the input row (`_`), and only goes through fields. */
 function rootedAtInputRow(node: IRExpr): boolean {
   let current: IRExpr = node;
@@ -217,44 +206,44 @@ function rootedAtInputRow(node: IRExpr): boolean {
   return false;
 }
 
-export const sqlEmitter: Emitter = {
+export const sqlEmitter: Emitter<Sql> = {
   lib: sqlLib,
   needsParens,
+  // The walk writes a number and a pair of parentheses itself. It has no
+  // operand helper to call: PostgreSQL types every expression.
+  code: { length: code => code.length, number: num, paren },
 
-  boolLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
+  boolLiteral: (value) => keyword(value ? 'TRUE' : 'FALSE'),
   // An Elo Float is an IEEE double on every target, and a Float column is
   // already `double precision` here (PG_TYPE). PostgreSQL reads the bare
   // digits `0.1` as an exact `numeric`, which made `0.1 + 0.2 == 0.3` true in
   // SQL and false everywhere else; the cast makes the literal what it is in
   // the other three.
-  floatLiteral: (digits) => `${digits}::double precision`,
-  nullLiteral: 'NULL',
+  floatLiteral: (digits) => cast(num(digits), 'double precision'),
+  nullLiteral: keyword('NULL'),
 
   // Single quotes, with a quote escaped by doubling. E'...' only when the
   // string really holds an escape sequence.
-  stringLiteral: (value) => sqlStringConstant(value),
+  stringLiteral: (value) => str(value),
 
   // A typed temporal literal is `DATE <string constant>`: the value must be
   // escaped exactly like any other string constant, backslash included.
   // Doubling the quote alone left a backslash raw, so under
   // standard_conforming_strings=off a value ending in `\` escaped the closing
   // quote and let trailing bytes become SQL (AST-API injection).
-  dateLiteral: (value) => `DATE ${sqlStringConstant(value)}`,
+  dateLiteral: (value) => typedConstant('DATE', value),
 
   // ISO8601 to the PostgreSQL TIMESTAMP format
   datetimeLiteral: (value) => {
     const formatted = value.replace('T', ' ').replace('Z', '').split('.')[0];
-    return `TIMESTAMP ${sqlStringConstant(formatted)}`;
+    return typedConstant('TIMESTAMP', formatted);
   },
 
-  durationLiteral: (value) => `INTERVAL ${sqlStringConstant(value)}`,
+  durationLiteral: (value) => typedConstant('INTERVAL', value),
 
   objectLiteral: (properties) => {
-    if (properties.length === 0) return `'{}'::jsonb`;
-    const args = properties
-      .map(p => `'${assertSafeIdentifier(p.key, 'object_literal key')}', ${p.value}`)
-      .join(', ');
-    return `jsonb_build_object(${args})`;
+    if (properties.length === 0) return cast(str('{}'), 'jsonb');
+    return jsonObject(properties.map(p => [p.key, p.value] as const), 'object_literal key');
   },
 
   arrayLiteral: (elements, ir) => {
@@ -264,18 +253,18 @@ export const sqlEmitter: Emitter = {
     // Reached where nothing else supplies one — `typeOf([])` — so the fallback
     // only has to be *an* array.
     if (ir.elements.length === 0) {
-      return `'{}'::${PG_TYPE[ir.elementType.kind] ?? 'text'}[]`;
+      return cast(str('{}'), `${PG_TYPE[ir.elementType.kind] ?? 'text'}[]`);
     }
     assertRepresentableList(ir.elements);
-    return `ARRAY[${elements.join(', ')}]`;
+    return array(elements);
   },
 
   // _ is the input, which is a parameter placeholder
   // A bound name is a let alias and is renamed; a free name is a column of the
   // data, which is what lets `upper(name)` mean the column `name`.
   variable: (name, bound) => {
-    if (name === '_') return '$1';
-    return bound ? bindingName(name, 'variable name') : sqlColumnName(name, 'variable name');
+    if (name === '_') return parameter();
+    return bound ? binding(name, 'variable name') : column(name, 'variable name');
   },
 
   memberAccess: (object, property, ir, ctx) => {
@@ -287,15 +276,13 @@ export const sqlEmitter: Emitter = {
       // `ir.object`, so this emits the root itself rather than using the
       // object the walk already emitted.
       const root = ctx.emitOnce ? ctx.emitOnce(resolved.root) : ctx.emit(resolved.root);
-      const rootExpr = isNativeBinaryOp(resolved.root) ? `(${root})` : root;
-      const keys = resolved.path.map(
-        key => sqlStringConstant(assertSafeIdentifier(key, 'member_access property'))
-      );
+      const rootExpr = isNativeBinaryOp(resolved.root) ? paren(root) : root;
+      const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
       // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
       // *text* and reading `.name` off that is not a json operation at all.
       const read = keys.length === 1
-        ? `${rootExpr}->>${keys[0]}`
-        : `${rootExpr} #>> ARRAY[${keys.join(', ')}]`;
+        ? jsonText(rootExpr, keys[0])
+        : op(rootExpr, '#>>', array(keys));
       // Parenthesised whether or not it is cast: PostgreSQL binds `||` tighter
       // than `->>`, so a bare `a->>'x' || b->>'y'` parses as
       // `a ->> ('x' || b) ->> 'y'` and fails with "operator does not exist:
@@ -306,7 +293,7 @@ export const sqlEmitter: Emitter = {
       // type is known the cast says so and the value composes like any other;
       // a String field needs none, since text is what the read already is.
       const pg = jsonFieldPgType(ir.inferredType);
-      return pg ? `(${read})::${pg}` : `(${read})`;
+      return pg ? cast(paren(read), pg) : paren(read);
     }
 
     // A field of the input is read from the input's JSON form, like a field of
@@ -330,24 +317,17 @@ export const sqlEmitter: Emitter = {
     // to PostgreSQL: `.ts_stat` on a text ran the text as a query. Read the field
     // from the JSON form, which answers NULL for a value with no fields.
     const pg = jsonFieldPgType(ir.inferredType);
-    const read = `(to_jsonb(${object}) ->> ${sqlStringConstant(prop)})`;
-    return pg ? `(${read})::${pg}` : read;
+    const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
+    return pg ? cast(paren(read), pg) : read;
   },
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot
   // reference an alias within the same SELECT list, so each binding gets its
   // own scope and they are nested here — the other targets emit a flat
   // sequence from the same flattened list.
-  letExpr: (bindings, body) => {
-    // Written flat rather than by recursion: the number of bindings is the
-    // author's, and no depth guard counts them.
-    const closings = bindings.map(({ name, value }) =>
-      ` FROM (SELECT ${value} AS ${bindingName(name, 'let binding name')}) AS _let)`);
-    return '(SELECT '.repeat(bindings.length) + body + closings.reverse().join('');
-  },
+  letExpr: (bindings, body) => letChain(bindings.map(({ name, value }) => [name, value] as const), body),
 
-  ifExpr: (condition, then, otherwise) =>
-    `CASE WHEN ${condition} THEN ${then} ELSE ${otherwise} END`,
+  ifExpr: (condition, then, otherwise) => caseWhen([[condition, then]], otherwise),
 
   // COALESCE returns the first non-NULL value, but needs one type for all its
   // arguments where Elo does not: `tuple.x | 0` is a String with an Int
@@ -360,20 +340,12 @@ export const sqlEmitter: Emitter = {
       const type = pgTypeOf(node);
       return type !== null && type !== target;
     });
-    const alts = alternatives
-      .map(({ code, node }) =>
-        !conflict || pgTypeOf(node) === target ? code : `(${code})::${target}`)
-      .join(', ');
-    return `COALESCE(${alts})`;
+    const alts = alternatives.map(({ code, node }) =>
+      !conflict || target === null || pgTypeOf(node) === target ? code : cast(paren(code), target));
+    return call('COALESCE', ...alts);
   },
 
-  datapath: (segments) => {
-    const emitted = segments.map(s => {
-      const safe = assertSafeDatapathSegment(s);
-      return typeof safe === 'string' ? `'${safe}'` : safe.toString();
-    });
-    return `ARRAY[${emitted.join(', ')}]`;
-  },
+  datapath: (segments) => pathArray(segments),
 
   // A type definition and a guard have no SQL at all, which is a restriction
   // Elo accepts in exchange for being portable.

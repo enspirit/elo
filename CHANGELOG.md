@@ -54,6 +54,19 @@ enumerate what the reports kept finding by hand.
   `typeOf` of an interval is `'Interval'` everywhere. `chr` refuses a number
   that is not a code point.
 
+### Security
+
+- **The SQL compiler no longer writes SQL as text.** Its emitters build values
+  with the constructors of `src/compilers/sql-code.ts`, which is now the whole
+  of what an emission may contain: closed lists of functions, operators, types
+  and names, one writer for string constants, and no form for a field of an
+  expression. A string from a program, or from an AST built by hand, can enter
+  an emission only as a string constant or as a validated identifier. This
+  holds for every program, not only for the ones the tests compile.
+- The pattern of `extract` is written by the same string-constant writer as
+  every other string, so its backslashes are doubled under an `E'…'` prefix
+  like theirs. Twelve lines of expected SQL change for that; nothing else does.
+
 ### Fixed
 
 - **Compile cost follows the size of the program.** Scopes were copied at
@@ -73,6 +86,14 @@ enumerate what the reports kept finding by hand.
 
 ### Tests
 
+- `test/unit/sql-replay.unit.test.ts` replays the 15 SQL security bugs of the
+  project's history against the constructors: the vulnerable line as it was
+  must not build, and its rewrite must be impossible to say or come out
+  harmless. It also lists the four past reports constructors do not stop.
+- The SQL prelude, which the constructors do not cover, is enumerated in
+  `sql-prelude-consistency.unit.test.ts`: it defines only `elo_*` PL/pgSQL
+  functions, with no definer rights and no setting, and their bodies use a
+  closed list of functions and keywords, without `EXECUTE`.
 - `test/acceptance/test-matrix.sh`: every function and operator on every kind
   of value, 33,224 combinations, on JavaScript, Ruby and Python. Each must be
   a value or an Elo failure, the same on the three, and of the type the

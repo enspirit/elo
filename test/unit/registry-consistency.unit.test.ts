@@ -5,7 +5,7 @@ import { signatureKey } from '../../src/stdlib';
 import { StdLib } from '../../src/stdlib';
 import { createJavaScriptBinding } from '../../src/bindings/javascript';
 import { createRubyBinding } from '../../src/bindings/ruby';
-import { createSQLBinding } from '../../src/bindings/sql';
+import { sqlBindingAsText } from '../support/sql-text-binding';
 import { createPythonBinding } from '../../src/bindings/python';
 
 /**
@@ -34,7 +34,7 @@ import { createPythonBinding } from '../../src/bindings/python';
 const targets: Array<[string, StdLib<string>]> = [
   ['javascript', createJavaScriptBinding()],
   ['ruby', createRubyBinding()],
-  ['sql', createSQLBinding()],
+  ['sql', sqlBindingAsText()],
   ['python', createPythonBinding()],
 ];
 

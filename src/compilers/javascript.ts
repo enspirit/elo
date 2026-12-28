@@ -6,7 +6,7 @@ import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
 import { JS_HELPERS } from '../runtime';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emit, resolveHelpers, textCode } from './_emit';
 import { ownEntry } from '../lookup';
 
 /**
@@ -136,6 +136,7 @@ const jsEmitter: Emitter = {
   lib: jsLib,
   operandHelper: 'kArg',
   needsParens,
+  code: textCode,
 
   boolLiteral: (value) => value.toString(),
   nullLiteral: 'null',

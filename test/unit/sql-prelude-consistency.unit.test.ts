@@ -35,11 +35,11 @@ const SQL_BINDINGS = readFileSync(
   'utf-8'
 );
 
-/** Helper names the emitters can produce, as `elo_name(` call sites. */
+/** Helper names the emitters can produce, as `call('elo_name', …)` sites. */
 function emittedHelpers(): Set<string> {
   const names = new Set<string>();
-  for (const match of SQL_BINDINGS.matchAll(/\belo_([a-z_]+)\s*\(/g)) {
-    names.add(`elo_${match[1]}`);
+  for (const match of SQL_BINDINGS.matchAll(/\bcall\('(elo_[a-z_]+)'/g)) {
+    names.add(match[1]);
   }
   return names;
 }
@@ -56,6 +56,12 @@ function definedHelpers(): Set<string> {
 }
 
 describe('SQL prelude consistency', () => {
+  it('finds the helper calls of the emitters', () => {
+    // The scan reads source: if the emitters change how they spell a call, it
+    // must fail here rather than find nothing and pass everything after.
+    assert.ok(emittedHelpers().size >= 15, `only ${emittedHelpers().size} helper calls found`);
+  });
+
   it('defines runtime helpers at all', () => {
     // The prelude used to say "-- No prelude needed for SQL", which was false.
     const defined = definedHelpers();
@@ -91,5 +97,75 @@ describe('SQL prelude consistency', () => {
       'the SQL prelude defines helpers no emitter in src/bindings/sql.ts can ' +
       'call; drop them.'
     );
+  });
+});
+
+/**
+ * The prelude is what `sql-code.ts` does not decide: an emission may call
+ * `elo_int`, and what `elo_int` does is PL/pgSQL. So it is enumerated here, as
+ * `helper-region.unit.test.ts` does for the JavaScript helpers: what the
+ * prelude defines, how, and every function and keyword its bodies use. Dynamic
+ * SQL (`EXECUTE`), a definer's rights and a per-function setting are absent by
+ * not being listed.
+ */
+describe('The SQL prelude is enumerated, not unexamined', () => {
+  const PRELUDE_CALLS = new Set([
+    'abs', 'array_length', 'btrim', 'coalesce', 'generate_series', 'jsonb_agg', 'jsonb_array_elements',
+    'jsonb_array_length', 'jsonb_each', 'jsonb_set', 'jsonb_typeof', 'pg_typeof', 'quote_literal',
+    'regexp_split_to_array', 'string_to_array', 'to_jsonb', 'trunc',
+    // Written in capitals in the bodies
+    'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif',
+    // The prelude's own
+    'elo_bool', 'elo_date', 'elo_datetime', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
+    'elo_patch', 'elo_string',
+    // Not calls: syntax followed by a parenthesis
+    'in', 'if',
+  ]);
+  const PRELUDE_KEYWORDS = new Set([
+    'BEGIN', 'END', 'RAISE', 'EXCEPTION', 'NULL', 'THEN', 'RETURN', 'INTEGER', 'NUMERIC', 'TEXT', 'DOUBLE',
+    'PRECISION', 'TRUE', 'FALSE', 'BOOLEAN', 'DATE', 'WHEN', 'OTHERS', 'TIMESTAMPTZ', 'TIME', 'ZONE',
+    'TIMESTAMP', 'INTERVAL', 'JSONB', 'DECLARE', 'ELSIF', 'ELSE', 'COALESCE', 'NULLIF',
+    'SELECT', 'FROM', 'ARRAY', 'CASE', 'REPLACE', 'LOOP', 'LENGTH', 'BIGINT', 'REPEAT',
+    'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
+  ]);
+
+  /** The prelude without its comments. */
+  const text = getPrelude('sql').replace(/--.*$/gm, '');
+  const DEFINITION =
+    /CREATE OR REPLACE FUNCTION (\w+)\(([^)]*)\) RETURNS ([A-Z \[\]]+?) AS \$\$([\s\S]*?)\$\$ LANGUAGE plpgsql IMMUTABLE;/g;
+  const definitions = [...text.matchAll(DEFINITION)].map(([, name, params, returns, body]) => ({ name, params, returns, body }));
+  /** A body without its string constants: what is left is code. */
+  const codeOf = (body: string) => body.replace(/'(?:[^']|'')*'/g, "''");
+
+  it('defines functions and nothing else', () => {
+    assert.ok(definitions.length >= 20, `only ${definitions.length} definitions found`);
+    assert.strictEqual(text.replace(DEFINITION, '').trim(), '', 'the prelude holds something that is not a function definition');
+  });
+
+  it('every function is elo_*, PL/pgSQL, with no definer rights and no setting', () => {
+    for (const { name, params } of definitions) {
+      assert.match(name, /^elo_[a-z_]+$/, name);
+      assert.match(params, /^[A-Za-z_ ,\[\]]*$/, `${name}(${params})`);
+    }
+    assert.doesNotMatch(text, /SECURITY\s+DEFINER|\bSET\s+\w+\s*(=|TO)\b/i);
+  });
+
+  it('the bodies call only listed functions', () => {
+    for (const { name, body } of definitions) {
+      const calls = [...new Set((codeOf(body).match(/\b[A-Za-z_][A-Za-z_0-9]*(?=\s*\()/g) ?? []).map(c => c.toLowerCase()))];
+      const unlisted = calls.filter(c => !PRELUDE_CALLS.has(c));
+      assert.deepStrictEqual(unlisted, [], `${name} calls ${unlisted.join(', ')}`);
+    }
+  });
+
+  it('the bodies use only listed keywords: no EXECUTE, no PERFORM, no COPY', () => {
+    for (const { name, body } of definitions) {
+      const unlisted = [...new Set(codeOf(body).match(/\b[A-Z_]{2,}\b/g) ?? [])].filter(k => !PRELUDE_KEYWORDS.has(k));
+      assert.deepStrictEqual(unlisted, [], `${name} uses ${unlisted.join(', ')}`);
+    }
+  });
+
+  it('would notice dynamic SQL', () => {
+    assert.ok(!PRELUDE_KEYWORDS.has('EXECUTE') && !PRELUDE_CALLS.has('format') && !PRELUDE_CALLS.has('query_to_xml'));
   });
 });
