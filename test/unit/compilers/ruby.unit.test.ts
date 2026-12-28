@@ -1,6 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { compileToRuby } from '../../../src/compilers/ruby';
+import { resolveHelpers } from '../../../src/compilers/_emit';
+import { RUBY_HELPERS } from '../../../src/runtime';
 import { parse } from '../../../src/parser';
 import { literal, stringLiteral, variable, binary, unary, letExpr, memberAccess } from '../../../src/ast';
 
@@ -11,40 +13,11 @@ function wrapRuby(code: string): string {
   return `->(_) { ${code} }`;
 }
 
-// Ruby's `**` answers a Rational for a negative Integer exponent, which no
-// other target does, so every power goes through the helper. The helper also
-// refuses a result whose bit length would exceed the allocation cap.
-const POW = 'def k_pow(l, r); raise "Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 10000000; v = l ** r; Rational === v ? v.to_f : v end; ';
-
-// Dynamic multiplication dispatches so a String operand reaches the *bounded*
-// repeat rather than Ruby's unbounded `String#*`; k_str_mul is its dependency.
-const K_MUL = 'def k_mul(l, r); raise "Array multiplication is not supported" if Array === l || Array === r; return k_str_mul(l, r) if String === l && Integer === r; return k_str_mul(r, l) if String === r && Integer === l; l * r end; ';
-const K_STR_MUL = 'def k_str_mul(s, n); return \'\' if n <= 0; raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > 10000000; s * n end; ';
-const MUL = `${K_MUL}${K_STR_MUL}`;
-
-// Likewise for addition: ActiveSupport defines Date + Duration and not
-// Duration + Date, so an unknown operand type dispatches rather than raising
-// "Date can't be coerced into Integer". JavaScript and Python have always
-// emitted kAdd here; Ruby used to emit a bare `+`.
-const K_ADD = 'def k_add(l, r); return r + l if ActiveSupport::Duration === l && (Date === r || Time === r); l + r end; ';
-
-// Emitted ahead of the expression when the division has to decide at runtime.
-const K_DIV = 'def k_div(l, r); return l / r if ActiveSupport::Duration === l; return l.fdiv(r) if Integer === l && Integer === r; l / r end; ';
-
-// Likewise for subtraction: Ruby's Date/DateTime difference is a Rational
-// number of days, not a duration, so an unknown operand type has to dispatch.
-const K_SUB = 'def k_sub(l, r); if (Date === l || Time === l) && (Date === r || Time === r); return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds end; l - r; end; ';
-
-function wrapRubyWithKDiv(code: string): string {
-  return wrapRuby(`${K_DIV}${code}`);
-}
-
-function wrapRubyWithKSub(code: string): string {
-  return wrapRuby(`${K_SUB}${code}`);
-}
-
-function wrapRubyWithKDivAndKSub(code: string): string {
-  return wrapRuby(`${K_DIV}${K_SUB}${code}`);
+/** The same, with the helpers the expression calls and the ones those call. */
+function wrapRubyWith(code: string, ...helpers: string[]): string {
+  const definitions = resolveHelpers(new Set(helpers), RUBY_HELPERS)
+    .map(name => RUBY_HELPERS[name].replace(/\n\s*/g, '; ').replace(/; end/, ' end'));
+  return wrapRuby(`${definitions.join('; ')}; ${code}`);
 }
 
 describe('Ruby Compiler - Literals', () => {
@@ -194,39 +167,39 @@ describe('Ruby Compiler - Arithmetic Operators', () => {
     // `2 ** -1` is (1/2) in Ruby and 0.5 everywhere else, so the helper
     // converts a Rational result and leaves every other one alone.
     const ast = binary('^', literal(2), literal(3));
-    assert.strictEqual(compileToRuby(ast), `->(_) { ${POW}k_pow(2, 3) }`);
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_pow(2, 3)', 'k_pow'));
   });
 });
 
 describe('Ruby Compiler - Comparison Operators', () => {
   it('should compile less than', () => {
     const ast = binary('<', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) < 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_lt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_lt'));
   });
 
   it('should compile greater than', () => {
     const ast = binary('>', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) > 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_gt'));
   });
 
   it('should compile less than or equal', () => {
     const ast = binary('<=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) <= 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_lte((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_lte'));
   });
 
   it('should compile greater than or equal', () => {
     const ast = binary('>=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) >= 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gte((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_gte'));
   });
 
   it('should compile equality', () => {
     const ast = binary('==', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) == 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_eq((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_eq'));
   });
 
   it('should compile inequality', () => {
     const ast = binary('!=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) != 10'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('!k_eq((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_eq'));
   });
 });
 
@@ -298,7 +271,7 @@ describe('Ruby Compiler - Operator Precedence', () => {
 
   it('should handle power precedence', () => {
     const ast = binary('+', binary('^', literal(2), literal(3)), literal(1));
-    assert.strictEqual(compileToRuby(ast), `->(_) { ${POW}k_pow(2, 3) + 1 }`);
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_pow(2, 3) + 1', 'k_pow'));
   });
 });
 
@@ -309,7 +282,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('+', memberAccess(variable('_'), 'a'), memberAccess(variable('_'), 'b')),
       memberAccess(variable('_'), 'c')
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby(`${K_ADD}${MUL}k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:a] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:b] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:c] : nil }).call(_))`));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:a] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:b] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:c] : nil }).call(_))`, 'k_add', 'k_mul'));
   });
 
   it('should compile _.price * _.quantity - _.discount', () => {
@@ -322,7 +295,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     // Ruby's `-` would give a Rational number of days rather than a duration.
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby(`${MUL}${K_SUB}k_sub(k_mul((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_))`)
+      wrapRubyWith(`k_sub(k_mul((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_))`, 'k_mul', 'k_sub')
     );
   });
 
@@ -332,7 +305,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('>', memberAccess(variable('_'), 'x'), literal(0)),
       binary('<', memberAccess(variable('_'), 'x'), literal(100))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) > 0 && (->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_) < 100'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 0) && k_lt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 100)', 'k_gt', 'k_lt'));
   });
 
   it('should compile (_.x + 5) * (_.y - 3) / 2', () => {
@@ -347,7 +320,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby(`${K_ADD}${K_DIV}${MUL}${K_SUB}k_div(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 5), k_sub((->(o) { o.is_a?(Hash) ? o[:y] : nil }).call(_), 3)), 2)`)
+      wrapRubyWith(`k_div(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 5), k_sub((->(o) { o.is_a?(Hash) ? o[:y] : nil }).call(_), 3)), 2)`, 'k_add', 'k_div', 'k_mul', 'k_sub')
     );
   });
 
@@ -361,7 +334,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       ),
       binary('==', memberAccess(variable('_'), 'vip'), literal(true))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_) > 100 && (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_) >= 10 || (->(o) { o.is_a?(Hash) ? o[:vip] : nil }).call(_) == true'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), 100) && k_gte((->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_), 10) || k_eq((->(o) { o.is_a?(Hash) ? o[:vip] : nil }).call(_), true)', 'k_gt', 'k_gte', 'k_eq'));
   });
 
   it('should compile mixed arithmetic and boolean', () => {
@@ -370,7 +343,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('*', memberAccess(variable('_'), 'total'), literal(1.1)),
       literal(1000)
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby(`${MUL}k_mul((->(o) { o.is_a?(Hash) ? o[:total] : nil }).call(_), 1.1) > 1000`));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_gt(k_mul((->(o) { o.is_a?(Hash) ? o[:total] : nil }).call(_), 1.1), 1000)`, 'k_mul', 'k_gt'));
   });
 });
 

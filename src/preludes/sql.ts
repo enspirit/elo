@@ -35,19 +35,27 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- Type selectors. Each reads a string in one grammar, the same on every
+-- target, and only then casts: PostgreSQL's own casts read far more ('now',
+-- 'NaN', '1_0', '0x10', '1 day', 'January 5, 2024'), and what a selector
+-- accepts must not depend on where the expression runs. A value that is not a
+-- string is accepted when it is already of the kind, and refused otherwise.
+
 -- Type selector: Int - parse string to integer, throws on failure
 CREATE OR REPLACE FUNCTION elo_int(v TEXT) RETURNS INTEGER AS $$
 BEGIN
-  RETURN v::INTEGER;
-EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Int, got %', quote_literal(v);
+  IF v IS NULL OR v !~ '^\s*[+-]?[0-9]+\s*$' THEN
+    RAISE EXCEPTION '.: expected Int, got %', coalesce(quote_literal(v), 'Null');
+  END IF;
+  RETURN btrim(v, E' \t\n\r\f\v')::INTEGER;
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_int(v ANYELEMENT) RETURNS INTEGER AS $$
 BEGIN
-  RETURN v::INTEGER;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('smallint'::regtype, 'integer'::regtype, 'bigint'::regtype) THEN RETURN v::INTEGER; END IF;
+  IF pg_typeof(v) IN ('real'::regtype, 'double precision'::regtype, 'numeric'::regtype) THEN RETURN trunc(v::NUMERIC)::INTEGER; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_int(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Int, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
@@ -55,70 +63,102 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- Type selector: Float - parse string to double precision, throws on failure
 CREATE OR REPLACE FUNCTION elo_float(v TEXT) RETURNS DOUBLE PRECISION AS $$
 BEGIN
-  RETURN v::DOUBLE PRECISION;
-EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Float, got %', quote_literal(v);
+  IF v IS NULL OR v !~ '^\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$' THEN
+    RAISE EXCEPTION '.: expected Float, got %', coalesce(quote_literal(v), 'Null');
+  END IF;
+  RETURN btrim(v, E' \t\n\r\f\v')::DOUBLE PRECISION;
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_float(v ANYELEMENT) RETURNS DOUBLE PRECISION AS $$
 BEGIN
-  RETURN v::DOUBLE PRECISION;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('smallint'::regtype, 'integer'::regtype, 'bigint'::regtype, 'real'::regtype, 'double precision'::regtype, 'numeric'::regtype) THEN RETURN v::DOUBLE PRECISION; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_float(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Float, got %', pg_typeof(v);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- Type selector: Bool - 'true' or 'false', throws on anything else
+CREATE OR REPLACE FUNCTION elo_bool(v TEXT) RETURNS BOOLEAN AS $$
+BEGIN
+  IF v = 'true' THEN RETURN TRUE; END IF;
+  IF v = 'false' THEN RETURN FALSE; END IF;
+  RAISE EXCEPTION '.: expected Bool, got %', coalesce(quote_literal(v), 'Null');
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_bool(v ANYELEMENT) RETURNS BOOLEAN AS $$
+BEGIN
+  IF pg_typeof(v) = 'boolean'::regtype THEN RETURN v::BOOLEAN; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_bool(v::TEXT); END IF;
+  RAISE EXCEPTION '.: expected Bool, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 -- Type selector: Date - parse ISO date string, throws on failure
 CREATE OR REPLACE FUNCTION elo_date(v TEXT) RETURNS DATE AS $$
 BEGIN
-  IF v !~ '^\d{4}-\d{2}-\d{2}$' THEN
-    RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', quote_literal(v);
+  IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN
+    RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', coalesce(quote_literal(v), 'Null');
   END IF;
   RETURN v::DATE;
 EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', quote_literal(v);
+  RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', coalesce(quote_literal(v), 'Null');
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_date(v ANYELEMENT) RETURNS DATE AS $$
 BEGIN
-  RETURN v::DATE;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('date'::regtype, 'timestamp without time zone'::regtype) THEN RETURN v::DATE; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_date(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Date, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Type selector: Datetime - parse ISO datetime string, throws on failure
+-- Type selector: Datetime - parse ISO datetime string, throws on failure.
+-- A string that names an offset is that instant in UTC: the cast to a
+-- timestamp alone drops the offset without a word.
 CREATE OR REPLACE FUNCTION elo_datetime(v TEXT) RETURNS TIMESTAMP AS $$
 BEGIN
+  IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$' THEN
+    RAISE EXCEPTION '.: expected Datetime, got invalid datetime %', coalesce(quote_literal(v), 'Null');
+  END IF;
+  IF v ~ '(Z|[+-][0-9]{2}:[0-9]{2})$' THEN
+    RETURN v::TIMESTAMPTZ AT TIME ZONE 'UTC';
+  END IF;
   RETURN v::TIMESTAMP;
 EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Datetime, got %', quote_literal(v);
+  RAISE EXCEPTION '.: expected Datetime, got invalid datetime %', coalesce(quote_literal(v), 'Null');
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_datetime(v ANYELEMENT) RETURNS TIMESTAMP AS $$
 BEGIN
-  RETURN v::TIMESTAMP;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('date'::regtype, 'timestamp without time zone'::regtype) THEN RETURN v::TIMESTAMP; END IF;
+  IF pg_typeof(v) = 'timestamp with time zone'::regtype THEN RETURN v::TIMESTAMPTZ AT TIME ZONE 'UTC'; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_datetime(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Datetime, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Type selector: Duration - parse ISO duration string, throws on failure
+-- Type selector: Duration - parse ISO duration string, throws on failure.
+-- The grammar is the literal's: whole numbers of each unit, a fraction on the
+-- seconds only, no sign.
 CREATE OR REPLACE FUNCTION elo_duration(v TEXT) RETURNS INTERVAL AS $$
 BEGIN
+  IF v IS NULL OR v !~ '^P(?=[0-9]|T[0-9])([0-9]+Y)?([0-9]+M)?([0-9]+W)?([0-9]+D)?(T(?=[0-9])([0-9]+H)?([0-9]+M)?([0-9]+(\.[0-9]+)?S)?)?$' THEN
+    RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', coalesce(quote_literal(v), 'Null');
+  END IF;
   RETURN v::INTERVAL;
 EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', quote_literal(v);
+  RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', coalesce(quote_literal(v), 'Null');
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_duration(v ANYELEMENT) RETURNS INTERVAL AS $$
 BEGIN
-  RETURN v::INTERVAL;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) = 'interval'::regtype THEN RETURN v::INTERVAL; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_duration(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Duration, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;

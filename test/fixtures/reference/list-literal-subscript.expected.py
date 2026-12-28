@@ -24,8 +24,8 @@
 
 (lambda _: kAssert(kEq(kFirst(list(reversed([1, 2, 3]))), 3)))(None)
 (lambda _: kAssert(kEq(kLast(list(reversed([1, 2, 3]))), 1)))(None)
-(lambda _: kAssert(kEq(kAt(sorted([3, 1, 2]), 0), 1)))(None)
-(lambda _: kAssert(kEq(kAt(sorted([3, 1, 2]), 2), 3)))(None)
+(lambda _: kAssert(kEq(kAt(kSort([3, 1, 2]), 0), 1)))(None)
+(lambda _: kAssert(kEq(kAt(kSort([3, 1, 2]), 2), 3)))(None)
 
 
 (lambda _: kAssert((kAt([1, 2, 3], 100) is None) == True))(None)

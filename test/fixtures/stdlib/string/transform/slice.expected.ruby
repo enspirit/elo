@@ -1,5 +1,5 @@
-->(_) { (raise "Assertion failed" unless "hello"[0...2] == "he"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "hello"[1...3] == "el"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "hello world"[6...11] == "world"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "hello"[2...100] == "llo"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "hello"[0...0] == ""; true) }.call(nil);
+->(_) { def k_slice(s, from, to); from = [0, s.length + from].max if from < 0; to = [0, s.length + to].max if to < 0; s[from...[from, to].max] || '' end; (raise "Assertion failed" unless k_slice("hello", 0, 2) == "he"; true) }.call(nil);
+->(_) { def k_slice(s, from, to); from = [0, s.length + from].max if from < 0; to = [0, s.length + to].max if to < 0; s[from...[from, to].max] || '' end; (raise "Assertion failed" unless k_slice("hello", 1, 3) == "el"; true) }.call(nil);
+->(_) { def k_slice(s, from, to); from = [0, s.length + from].max if from < 0; to = [0, s.length + to].max if to < 0; s[from...[from, to].max] || '' end; (raise "Assertion failed" unless k_slice("hello world", 6, 11) == "world"; true) }.call(nil);
+->(_) { def k_slice(s, from, to); from = [0, s.length + from].max if from < 0; to = [0, s.length + to].max if to < 0; s[from...[from, to].max] || '' end; (raise "Assertion failed" unless k_slice("hello", 2, 100) == "llo"; true) }.call(nil);
+->(_) { def k_slice(s, from, to); from = [0, s.length + from].max if from < 0; to = [0, s.length + to].max if to < 0; s[from...[from, to].max] || '' end; (raise "Assertion failed" unless k_slice("hello", 0, 0) == ""; true) }.call(nil);

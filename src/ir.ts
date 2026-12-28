@@ -11,7 +11,7 @@
 import { ownEntry } from './lookup';
 
 import { Located } from './ast';
-import { BUILTIN_TYPES, EloType, Types, arrayOf, join, objectOf } from './types';
+import { BUILTIN_TYPES, EloType, Types, arrayOf, branchType, join, objectOf } from './types';
 
 /**
  * IR expression types.
@@ -587,7 +587,7 @@ export function inferType(ir: IRExpr): EloType {
     case 'member_access':
       return ir.inferredType;
     case 'if':
-      return inferType(ir.then);
+      return branchType([inferType(ir.then), inferType(ir.else)]);
     case 'lambda':
       return Types.fn;
     case 'alternative':

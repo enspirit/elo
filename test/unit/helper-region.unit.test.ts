@@ -44,7 +44,7 @@ import { isStaticallyNumericIndex } from '../support/emitted-js-grammar';
 
 /** Why a computed access inside a helper is safe. */
 type Access =
-  | { guard: 'defineProperty' | 'proto-check' | 'hasOwnProperty' | 'type-check'; why: string }
+  | { guard: 'defineProperty' | 'proto-check' | 'hasOwnProperty' | 'type-check' | 'literal-key'; why: string }
   | { numeric: string }
   | { ownKeys: string };
 
@@ -124,8 +124,22 @@ const HELPER_ACCESS: Record<string, Access> = {
       'Reads the input through kMember and writes the result through pSet; the '
       + 'remaining computed read is pr[0], a numeric index into a property triple.',
   },
-  kEq: OWN_KEYS,
-  kString: OWN_KEYS,
+  kFlagged: {
+    guard: 'literal-key',
+    why: 'Called by three helpers, each with the name of a luxon flag written in its source.',
+  },
+  kInherits: {
+    guard: 'literal-key',
+    why:
+      'Called by the same three helpers, each with a method name written in its '
+      + 'source. It reads the prototype on purpose, and answers only whether a '
+      + 'method is there.',
+  },
+  kEq: {
+    guard: 'type-check',
+    why: 'r[i] is read inside l.every((x, i) => …) once both sides passed Array.isArray.',
+  },
+  kSortBy: NUMERIC_LOOP,
   pArray: NUMERIC_LOOP,
   pUnwrap: NUMERIC_LOOP,
 };
@@ -135,6 +149,7 @@ const GUARD_EVIDENCE: Record<string, RegExp> = {
   defineProperty: /Object\.defineProperty/,
   'proto-check': /__proto__|FORBIDDEN/,
   hasOwnProperty: /hasOwnProperty/,
+  'literal-key': /^function \w+\(v, (flag|method)\)/,
   'type-check': /Number\.isInteger|Array\.isArray/,
 };
 
@@ -166,6 +181,15 @@ const WITH_ACCESS = Object.entries(JS_HELPERS)
   .filter(h => h.reads.length > 0 || h.writes.length > 0);
 
 describe('The exempt helper region is enumerated, not unexamined', () => {
+  it('a helper that trusts its caller for the key is only called with a literal one', () => {
+    for (const [name, source] of Object.entries(JS_HELPERS)) {
+      for (const call of source.matchAll(/\bk(?:Flagged|Inherits)\([^)]*\)/g)) {
+        if (source.startsWith(`function ${call[0]}`)) continue;
+        assert.match(call[0], /^k\w+\(v, '[A-Za-z]+'\)$/, `${name} calls ${call[0]}`);
+      }
+    }
+  });
+
   it('finds the helpers', () => {
     assert.ok(Object.keys(JS_HELPERS).length > 40);
     assert.ok(WITH_ACCESS.length > 5);

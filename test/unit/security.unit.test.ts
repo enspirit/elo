@@ -225,7 +225,10 @@ describe('Security - extract regex # interpolation (Ruby)', () => {
 
   it('#{...} in an extract template cannot interpolate', () => {
     const code = compileToRuby(parse(`extract(_, 'a#{1}b {{name}}')`));
-    assert.doesNotMatch(code, /[^\\]#\{/, `#{} interpolation survived: ${code}`);
+    // The helpers interpolate on purpose: the literal is in the body after them.
+    const body = code.slice(code.lastIndexOf('; end') + 1);
+    assert.match(body, /\\#\\\{1\\\}/, `the template is not in: ${body}`);
+    assert.doesNotMatch(body, /[^\\]#\{/, `#{} interpolation survived: ${body}`);
   });
 
   it('still extracts normally from a plain template', () => {
@@ -601,7 +604,7 @@ describe('Security - fetch() prototype-chain bypass (JS runtime)', () => {
 describe('Security - array multiplication runtime guard', () => {
   it('rejects multiplying an any-typed array (JS runtime)', () => {
     const fn = compile<any>('_ * 1000000000', {});
-    assert.throws(() => fn([1, 2, 3]), /Array multiplication is not supported/);
+    assert.throws(() => fn([1, 2, 3]), (e: Error & { kind?: string }) => e.kind === 'schema' && /List \* Int is not an Elo operation/.test(e.message));
   });
 });
 
@@ -850,7 +853,7 @@ describe('Security - dynamic arithmetic allocation bounds (JS)', () => {
   });
 
   it('dynamic modulo on a string is refused, not formatted', () => {
-    assert.throws(() => run(`let f = fn( x ~> x % 1 ) in f('%5d')`), /[Mm]odulo|numeric/);
+    assert.throws(() => run(`let f = fn( x ~> x % 1 ) in f('%5d')`), /String % Int is not an Elo operation/);
   });
 
   it('dynamic modulo on numbers still floors', () => {
@@ -1057,8 +1060,8 @@ describe('Security - SQL string repeat/pad allocation bound', () => {
   });
 
   it('padStart/padEnd go through bounded helpers, not bare LPAD/RPAD', () => {
-    const lpad = compileToSQL(parse(`padStart('a', 1000000000, 'x')`));
-    const rpad = compileToSQL(parse(`padEnd('a', 1000000000, 'x')`));
+    const lpad = compileToSQL(parse(`padStart('a', 1000000000, '"x"')`));
+    const rpad = compileToSQL(parse(`padEnd('a', 1000000000, '"x"')`));
     assert.match(lpad, /elo_lpad\(/);
     assert.doesNotMatch(lpad, /\bLPAD\(/);
     assert.match(rpad, /elo_rpad\(/);
@@ -1610,7 +1613,7 @@ describe('Security - field reads through the input row (SQL)', () => {
 
   it('keeps a flat input column as a column reference', () => {
     const sql = compileToSQL(parse("_.title == 'a'"));
-    assert.match(sql, /\$1\.title/);
+    assert.match(sql, /\$1\."title"/);
     assert.doesNotMatch(sql, /to_jsonb/);
   });
 });

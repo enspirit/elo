@@ -25,10 +25,10 @@
 
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_s, v_n: kPad(v_s, v_n, "-", True), kApply(v_f, "x", 3))[-1], "--x")))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_s, v_n: kPad(v_s, v_n, "-", False), kApply(v_f, "x", 3))[-1], "x--")))(None)
-(lambda _: kAssert((v_f := lambda v_s, v_n: kPad(v_s, v_n, "-", True), kAssertFails(lambda : kApply(v_f, "x", 10000001)))[-1]))(None)
-(lambda _: kAssert((v_f := lambda v_s, v_n: kPad(v_s, v_n, "-", False), kAssertFails(lambda : kApply(v_f, "x", 10000001)))[-1]))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_n: kPad(kArg(v_s, 'String'), kArg(v_n, 'Int'), "-", True), kApply(v_f, "x", 3))[-1], "--x")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_n: kPad(kArg(v_s, 'String'), kArg(v_n, 'Int'), "-", False), kApply(v_f, "x", 3))[-1], "x--")))(None)
+(lambda _: kAssert((v_f := lambda v_s, v_n: kPad(kArg(v_s, 'String'), kArg(v_n, 'Int'), "-", True), kAssertFails(lambda : kApply(v_f, "x", 10000001)))[-1]))(None)
+(lambda _: kAssert((v_f := lambda v_s, v_n: kPad(kArg(v_s, 'String'), kArg(v_n, 'Int'), "-", False), kAssertFails(lambda : kApply(v_f, "x", 10000001)))[-1]))(None)
 
 
 

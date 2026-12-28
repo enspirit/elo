@@ -62,6 +62,14 @@ fi
 
 echo ""
 
+# Every function on every kind of value, with nothing known about the operands.
+echo "Matrix Tests:"
+if ! "$SCRIPTS_DIR/test-matrix.sh"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
 # Resource bounds that must be observed running, not read. A bound that the
 # emitted code does not reach is only visible by executing it under a budget.
 echo "Resource Bound Tests:"

@@ -15,7 +15,7 @@
 (lambda _: kAssert(kSubstring("ab" + "cd", 1, 2) == "bc"))(None)
 (lambda _: kAssert(("ab" + "cd")[1:3] == "bc"))(None)
 (lambda _: kAssert(("ab" + "cd").replace("c", "Z", 1) == "abZd"))(None)
-(lambda _: kAssert(("ab" + "cdc").replace("c", "Z") == "abZdZ"))(None)
+(lambda _: kAssert(kReplaceAll("ab" + "cdc", "c", "Z") == "abZdZ"))(None)
 (lambda _: kAssert(kPad("a" + "b", 4, "0", True) == "00ab"))(None)
 (lambda _: kAssert(kPad("a" + "b", 4, "0", False) == "ab00"))(None)
 (lambda _: kAssert(kEq(kSplit("a," + "b", ","), ["a", "b"])))(None)

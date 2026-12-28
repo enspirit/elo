@@ -7,7 +7,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, simpleBinaryOp, nullary, fnCall, helperCall, prefixSign, FunctionEmitter, EmitContext } from '../stdlib';
+import { StdLib, identity, isDateTimeKind, simpleBinaryOp, nullary, fnCall, helperCall, prefixSign, FunctionEmitter, EmitContext } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -220,11 +220,15 @@ export function createJavaScriptBinding(): StdLib<string> {
     `${ctx.emit(args[0])}.toMillis() !== ${ctx.emit(args[1])}.toMillis()`);
 
   // Numeric/boolean/string equality uses native operators
-  const primitiveTypes = [Types.int, Types.float, Types.bool, Types.string];
-  for (const leftType of primitiveTypes) {
-    for (const rightType of primitiveTypes) {
-      jsLib.register('eq', [leftType, rightType], simpleBinaryOp('=='));
-      jsLib.register('neq', [leftType, rightType], simpleBinaryOp('!='));
+  // for two values of one kind. `1 == '1'` and `true == 1` hold in JavaScript and
+  // nowhere else, so operands of two kinds go through kEq, which has no coercion.
+  const comparableTypes = [[Types.int, Types.float], [Types.bool], [Types.string]];
+  for (const family of comparableTypes) {
+    for (const leftType of family) {
+      for (const rightType of family) {
+        jsLib.register('eq', [leftType, rightType], simpleBinaryOp('=='));
+        jsLib.register('neq', [leftType, rightType], simpleBinaryOp('!='));
+      }
     }
   }
   // A typed ordering is native: both operands are known to be numbers or strings.
@@ -322,16 +326,15 @@ export function createJavaScriptBinding(): StdLib<string> {
     return isNativeBinaryOp(args[0]) ? `(${operand})` : operand;
   };
 
-  // The fallback for a receiver or a needle whose type is not known, as well
-  // as the list case: `.includes` reads a string and a list alike.
-  jsLib.register('contains', [Types.array, Types.any], (args, ctx) =>
-    `${wrapReceiver(args, ctx)}.includes(${ctx.emit(args[1])})`);
-  jsLib.register('sort', [Types.array], (args, ctx) =>
-    `[...${ctx.emit(args[0])}].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)`);
-  jsLib.register('min', [Types.array], (args, ctx) =>
-    `(a => a.length === 0 ? null : a.reduce((x, y) => x < y ? x : y))(${ctx.emit(args[0])})`);
-  jsLib.register('max', [Types.array], (args, ctx) =>
-    `(a => a.length === 0 ? null : a.reduce((x, y) => x > y ? x : y))(${ctx.emit(args[0])})`);
+  // `.includes` compares list elements by identity, so a record or a date was
+  // never found: the list form compares with Elo's equality.
+  jsLib.register('contains', [Types.array, Types.any], helperCall('kContains'));
+  jsLib.register('contains', [Types.any, Types.any], helperCall('kContains'));
+  // What a list holds is never known when it runs, so its elements are compared
+  // and added through the same helpers as two operands of unknown type.
+  jsLib.register('sort', [Types.array], helperCall('kSort'));
+  jsLib.register('min', [Types.array], helperCall('kMin'));
+  jsLib.register('max', [Types.array], helperCall('kMax'));
   // Two-argument form: clamping one value against one bound should not build
   // a list to look at two numbers.
   for (const l of [Types.int, Types.float]) {
@@ -345,14 +348,12 @@ export function createJavaScriptBinding(): StdLib<string> {
   // instead, exactly as the list form does.
   jsLib.register('min', [Types.any, Types.any], helperCall('kMin2'));
   jsLib.register('max', [Types.any, Types.any], helperCall('kMax2'));
-  jsLib.register('sum', [Types.array], (args, ctx) =>
-    `${ctx.emit(args[0])}.reduce((a, b) => a + b, 0)`);
-  jsLib.register('avg', [Types.array], (args, ctx) =>
-    `(a => a.length === 0 ? null : a.reduce((x, y) => x + y, 0) / a.length)(${ctx.emit(args[0])})`);
-  jsLib.register('sum', [Types.array, Types.any], (args, ctx) => {
-    ctx.requireHelper('kAdd');
-    return `${ctx.emit(args[0])}.reduce(kAdd, ${ctx.emit(args[1])})`;
+  jsLib.register('sum', [Types.array], (args, ctx) => {
+    ctx.requireHelper('kSum');
+    return `kSum(${ctx.emit(args[0])}, 0)`;
   });
+  jsLib.register('avg', [Types.array], helperCall('kAvg'));
+  jsLib.register('sum', [Types.array, Types.any], helperCall('kSum'));
 
   // Array iteration functions (register for both array and any to support dynamic types)
   for (const t of [Types.array, Types.any]) {
@@ -371,9 +372,11 @@ export function createJavaScriptBinding(): StdLib<string> {
     jsLib.register('sortBy', [t, Types.fn], (args, ctx) => {
       if (args[1].type === 'datapath') {
         ctx.requireHelper('kFetch');
-        return `[...${ctx.emit(args[0])}].sort((a, b) => { const ka = kFetch(a, ${ctx.emit(args[1])}), kb = kFetch(b, ${ctx.emit(args[1])}); return ka < kb ? -1 : ka > kb ? 1 : 0; })`;
+        ctx.requireHelper('kSortBy');
+        return `kSortBy(${ctx.emit(args[0])}, x => kFetch(x, ${ctx.emit(args[1])}))`;
       }
-      return `((f, a) => [...a].sort((x, y) => { const ka = f(x), kb = f(y); return ka < kb ? -1 : ka > kb ? 1 : 0; }))(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])})`;
+      ctx.requireHelper('kSortBy');
+      return `kSortBy(${ctx.emit(args[0])}, ${fnArg(args[1], ctx)})`;
     });
   }
 
@@ -427,10 +430,8 @@ export function createJavaScriptBinding(): StdLib<string> {
   // String functions with three args
   for (const t of [Types.string, Types.any]) {
     jsLib.register('substring', [t, Types.int, Types.int], (args, ctx) => {
-      const s = wrapReceiver(args, ctx);
-      const start = ctx.emit(args[1]);
-      const len = ctx.emit(args[2]);
-      return `${s}.substring(${start}, ${start} + ${len})`;
+      ctx.requireHelper('kSubstring');
+      return `kSubstring(${ctx.emit(args[0])}, ${ctx.emit(args[1])}, ${ctx.emit(args[2])})`;
     });
     jsLib.register('slice', [t, Types.int, Types.int], (args, ctx) =>
       `${wrapReceiver(args, ctx)}.slice(${ctx.emit(args[1])}, ${ctx.emit(args[2])})`);
@@ -439,10 +440,9 @@ export function createJavaScriptBinding(): StdLib<string> {
     // replacement of `$'` ("text after the match") expands the output
     // superlinearly. A function replacement returns the string verbatim, so
     // no `$` pattern is honoured.
-    jsLib.register('replace', [t, Types.string, Types.string], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}.replace(${ctx.emit(args[1])}, () => (${ctx.emit(args[2])}))`);
-    jsLib.register('replaceAll', [t, Types.string, Types.string], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}.replaceAll(${ctx.emit(args[1])}, () => (${ctx.emit(args[2])}))`);
+    jsLib.register('replace', [t, Types.string, Types.string], helperCall('kReplace'));
+    // Bounded: n matches of a long replacement is a product of two inputs.
+    jsLib.register('replaceAll', [t, Types.string, Types.string], helperCall('kReplaceAll'));
     jsLib.register('padStart', [t, Types.int, Types.string], (args, ctx) => {
       ctx.requireHelper('kPad');
       return `kPad(${wrapReceiver(args, ctx)}, ${ctx.emit(args[1])}, ${ctx.emit(args[2])}, true)`;
@@ -577,7 +577,7 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
 
   // Type selectors (Finitio schemas - throw on failure)
   // Int - identity for int, truncate float, parse for string
-  jsLib.register('chr', [Types.int], (args, ctx) => `String.fromCodePoint(${ctx.emit(args[0])})`);
+  jsLib.register('chr', [Types.int], helperCall('kChr'));
   jsLib.register('Int', [Types.int], identity());
   jsLib.register('Int', [Types.float], (args, ctx) => `Math.trunc(${ctx.emit(args[0])})`);
   jsLib.register('Int', [Types.string], parserUnwrap('pInt'));
@@ -621,17 +621,13 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
     if (obj.type === 'object_literal') {
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
-      if (startProp && endProp) {
+      if (startProp && endProp && [startProp, endProp].every(p => isDateTimeKind(p.value))) {
         return `Interval.fromDateTimes(${ctx.emit(startProp.value)}, ${ctx.emit(endProp.value)})`;
       }
     }
-    const v = ctx.emit(args[0]);
-    return `Interval.fromDateTimes(${v}.start, ${v}.end)`;
+    return helperCall('kInterval')(args, ctx);
   });
-  jsLib.register('Interval', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `Interval.fromDateTimes(${v}.start, ${v}.end)`;
-  });
+  jsLib.register('Interval', [Types.any], helperCall('kInterval'));
 
   // Interval accessors
   jsLib.register('start', [Types.interval], (args, ctx) => `${ctx.emit(args[0])}.start`);
@@ -684,8 +680,7 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
 
   // Join list elements with separator
   for (const t of [Types.array, Types.any]) {
-    jsLib.register('join', [t, Types.string], (args, ctx) =>
-      `${ctx.emit(args[0])}.join(${ctx.emit(args[1])})`);
+    jsLib.register('join', [t, Types.string], helperCall('kJoin'));
   }
 
   // Split string into list

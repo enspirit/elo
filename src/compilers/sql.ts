@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { Types, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { createSQLBinding, isNativeBinaryOp, SQL_OP_MAP, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
-import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
+import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName, sqlColumnName } from './_validate';
 
 /**
  * SQL compilation options
@@ -281,11 +281,10 @@ export const sqlEmitter: Emitter = {
 
   // _ is the input, which is a parameter placeholder
   // A bound name is a let alias and is renamed; a free name is a column of the
-  // data and is written as it is, which is what lets `upper(name)` mean the
-  // column `name`.
+  // data, which is what lets `upper(name)` mean the column `name`.
   variable: (name, bound) => {
     if (name === '_') return '$1';
-    return bound ? bindingName(name, 'variable name') : assertSafeIdentifier(name, 'variable name');
+    return bound ? bindingName(name, 'variable name') : sqlColumnName(name, 'variable name');
   },
 
   memberAccess: (object, property, ir, ctx) => {
@@ -323,7 +322,7 @@ export const sqlEmitter: Emitter = {
     // passing a record expects, and PostgreSQL resolves it as a column.
     if (isInputRowField(ir.object)) {
       const objectExpr = isNativeBinaryOp(ir.object) ? `(${object})` : object;
-      return `${objectExpr}.${prop}`;
+      return `${objectExpr}.${sqlColumnName(prop, 'member_access property')}`;
     }
     // A field of a column of the input row has no type here (only --optimize
     // carries the declared input type), and its JSON text would not compare with

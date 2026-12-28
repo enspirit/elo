@@ -6,7 +6,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, simpleBinaryOp, helperCall, needsGrouping, FunctionEmitter, EmitContext } from '../stdlib';
+import { StdLib, identity, isDateTimeKind, simpleBinaryOp, helperCall, needsGrouping, FunctionEmitter, EmitContext } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -243,10 +243,11 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
   pyLib.register('isEmpty', [Types.string], (args, ctx) => `(len(${ctx.emit(args[0])}) == 0)`);
   pyLib.register('isBlank', [Types.string], (args, ctx) => `(len(${wrapReceiver(args, ctx)}.strip()) == 0)`);
   pyLib.register('isEmpty', [Types.array], (args, ctx) => `(len(${ctx.emit(args[0])}) == 0)`);
-  pyLib.register('contains', [Types.array, Types.any], (args, ctx) =>
-    `(${ctx.emit(args[1])} in ${ctx.emit(args[0])})`);
-  pyLib.register('sort', [Types.array], (args, ctx) =>
-    `sorted(${ctx.emit(args[0])})`);
+  pyLib.register('contains', [Types.array, Types.any], helperCall('kContains'));
+  pyLib.register('contains', [Types.any, Types.any], helperCall('kContains'));
+  // What a list holds is never known when it runs, so its elements are compared
+  // and added through the same helpers as two operands of unknown type.
+  pyLib.register('sort', [Types.array], helperCall('kSort'));
   pyLib.register('upper', [Types.string], pyMethod('upper()'));
   pyLib.register('lower', [Types.string], pyMethod('lower()'));
   pyLib.register('trim', [Types.string], pyMethod('strip()'));
@@ -265,8 +266,8 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
   });
   pyLib.register('replace', [Types.string, Types.string, Types.string], (args, ctx) =>
     `${wrapReceiver(args, ctx)}.replace(${ctx.emit(args[1])}, ${ctx.emit(args[2])}, 1)`);
-  pyLib.register('replaceAll', [Types.string, Types.string, Types.string], (args, ctx) =>
-    `${wrapReceiver(args, ctx)}.replace(${ctx.emit(args[1])}, ${ctx.emit(args[2])})`);
+  // Bounded: n matches of a long replacement is a product of two inputs.
+  pyLib.register('replaceAll', [Types.string, Types.string, Types.string], helperCall('kReplaceAll'));
   pyLib.register('split', [Types.string, Types.string], (args, ctx) => {
     ctx.requireHelper('kSplit');
     return `kSplit(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
@@ -302,25 +303,22 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
   // instead of raising a TypeError on a string key.
   pyLib.register('at', [Types.any, Types.any], (args, ctx) =>
     `(lambda a, i: a[i] if isinstance(a, list) and isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(a) else None)(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
-  pyLib.register('min', [Types.array], (args, ctx) =>
-    `(lambda a: min(a) if a else None)(${ctx.emit(args[0])})`);
-  pyLib.register('max', [Types.array], (args, ctx) =>
-    `(lambda a: max(a) if a else None)(${ctx.emit(args[0])})`);
-  for (const l of [Types.int, Types.float, Types.any]) {
-    for (const r of [Types.int, Types.float, Types.any]) {
+  pyLib.register('min', [Types.array], helperCall('kMin'));
+  pyLib.register('max', [Types.array], helperCall('kMax'));
+  pyLib.register('min', [Types.any, Types.any], helperCall('kMin2'));
+  pyLib.register('max', [Types.any, Types.any], helperCall('kMax2'));
+  for (const l of [Types.int, Types.float]) {
+    for (const r of [Types.int, Types.float]) {
       pyLib.register('min', [l, r], (args, ctx) => `min(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
       pyLib.register('max', [l, r], (args, ctx) => `max(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
     }
   }
-  pyLib.register('sum', [Types.array], (args, ctx) =>
-    `sum(${ctx.emit(args[0])})`);
-  pyLib.register('avg', [Types.array], (args, ctx) =>
-    `(lambda a: None if not a else sum(a) / len(a))(${ctx.emit(args[0])})`);
-  pyLib.register('sum', [Types.array, Types.any], (args, ctx) => {
-    ctx.requireHelper('_import_functools');
-    ctx.requireHelper('kAdd');
-    return `functools.reduce(kAdd, ${ctx.emit(args[0])}, ${ctx.emit(args[1])})`;
+  pyLib.register('sum', [Types.array], (args, ctx) => {
+    ctx.requireHelper('kSum');
+    return `kSum(${ctx.emit(args[0])}, 0)`;
   });
+  pyLib.register('avg', [Types.array], helperCall('kAvg'));
+  pyLib.register('sum', [Types.array, Types.any], helperCall('kSum'));
   pyLib.register('reverse', [Types.array], (args, ctx) =>
     `list(reversed(${ctx.emit(args[0])}))`);
   // Slicing reverses a string and a list alike, so it is the one emission that
@@ -338,8 +336,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
   // not iterable" where the other three targets answer `[1, 2]`.
   pyLib.register('flat', [Types.array], (args, ctx) =>
     `[x for sub in ${ctx.emit(args[0])} for x in (sub if isinstance(sub, list) else [sub])]`);
-  pyLib.register('join', [Types.array, Types.string], (args, ctx) =>
-    `${ctx.emit(args[1])}.join(${ctx.emit(args[0])})`);
+  pyLib.register('join', [Types.array, Types.string], helperCall('kJoin'));
 
   // Array iteration
   pyLib.register('map', [Types.array, Types.fn], (args, ctx) =>
@@ -356,8 +353,14 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
     `all(map(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])}))`);
   pyLib.register('find', [Types.array, Types.fn], (args, ctx) =>
     `next(filter(${fnArg(args[1], ctx)}, ${ctx.emit(args[0])}), None)`);
-  pyLib.register('sortBy', [Types.array, Types.fn], (args, ctx) =>
-    `sorted(${ctx.emit(args[0])}, key=${fnArg(args[1], ctx)})`);
+  pyLib.register('sortBy', [Types.array, Types.fn], (args, ctx) => {
+    ctx.requireHelper('kSortBy');
+    if (args[1].type === 'datapath') {
+      ctx.requireHelper('kFetch');
+      return `kSortBy(${ctx.emit(args[0])}, lambda x: kFetch(x, ${ctx.emit(args[1])}))`;
+    }
+    return `kSortBy(${ctx.emit(args[0])}, ${fnArg(args[1], ctx)})`;
+  });
 
   // Data/object functions
   pyLib.register('merge', [Types.object, Types.object], (args, ctx) =>
@@ -466,9 +469,9 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
   pyLib.register('inSeconds', [Types.duration], (args, ctx) => `${ctx.emit(args[0])}.in_seconds()`);
 
   // Type selectors (casting)
-  pyLib.register('chr', [Types.int], (args, ctx) => `chr(${ctx.emit(args[0])})`);
-  pyLib.register('Int', [Types.any], (args, ctx) => `int(${ctx.emit(args[0])})`);
-  pyLib.register('Float', [Types.any], (args, ctx) => `float(${ctx.emit(args[0])})`);
+  pyLib.register('chr', [Types.int], helperCall('kChr'));
+  pyLib.register('Int', [Types.any], helperCall('kInt'));
+  pyLib.register('Float', [Types.any], helperCall('kFloat'));
   pyLib.register('String', [Types.string], identity());
   pyLib.register('String', [Types.int], (args, ctx) => `str(${ctx.emit(args[0])})`);
   pyLib.register('String', [Types.float], (args, ctx) => `str(${ctx.emit(args[0])})`);
@@ -510,18 +513,13 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
     if (obj.type === 'object_literal') {
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
-      if (startProp && endProp) {
+      if (startProp && endProp && [startProp, endProp].every(p => isDateTimeKind(p.value))) {
         return `EloInterval(${ctx.emit(startProp.value)}, ${ctx.emit(endProp.value)})`;
       }
     }
-    const v = ctx.emit(args[0]);
-    return `EloInterval(${v}["start"], ${v}["end"])`;
+    return helperCall('kInterval')(args, ctx);
   });
-  pyLib.register('Interval', [Types.any], (args, ctx) => {
-    ctx.requireHelper('_EloInterval');
-    const v = ctx.emit(args[0]);
-    return `EloInterval(${v}["start"], ${v}["end"])`;
-  });
+  pyLib.register('Interval', [Types.any], helperCall('kInterval'));
 
   // Interval accessors
   pyLib.register('start', [Types.interval], (args, ctx) => `${ctx.emit(args[0])}.start`);
@@ -602,10 +600,10 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])} i
     ctx.requireHelper('kEq');
     return `not kEq(${args.map(a => ctx.emit(a)).join(', ')})`;
   });
-  pyLib.register('lt', [Types.any, Types.any], (args, ctx) => `(${ctx.emit(args[0])} < ${ctx.emit(args[1])})`);
-  pyLib.register('gt', [Types.any, Types.any], (args, ctx) => `(${ctx.emit(args[0])} > ${ctx.emit(args[1])})`);
-  pyLib.register('lte', [Types.any, Types.any], (args, ctx) => `(${ctx.emit(args[0])} <= ${ctx.emit(args[1])})`);
-  pyLib.register('gte', [Types.any, Types.any], (args, ctx) => `(${ctx.emit(args[0])} >= ${ctx.emit(args[1])})`);
+  pyLib.register('lt', [Types.any, Types.any], helperCall('kLt'));
+  pyLib.register('gt', [Types.any, Types.any], helperCall('kGt'));
+  pyLib.register('lte', [Types.any, Types.any], helperCall('kLte'));
+  pyLib.register('gte', [Types.any, Types.any], helperCall('kGte'));
   pyLib.register('and', [Types.any, Types.any], (args, ctx) => `(${ctx.emit(args[0])} and ${ctx.emit(args[1])})`);
   pyLib.register('or', [Types.any, Types.any], (args, ctx) => `(${ctx.emit(args[0])} or ${ctx.emit(args[1])})`);
   pyLib.register('not', [Types.any], (args, ctx) => {

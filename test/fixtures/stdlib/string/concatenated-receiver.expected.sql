@@ -8,7 +8,7 @@
 
 
 CASE WHEN starts_with('ab' || 'cd', 'abc') = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN ('ab' || 'cd' LIKE '%' || 'bcd') = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN starts_with(REVERSE('ab' || 'cd'), REVERSE('bcd')) = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN (POSITION('bc' IN 'ab' || 'cd') > 0) = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN (NULLIF(POSITION('c' IN 'ab' || 'cd'), 0) - 1) = 2 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN CONCAT('ab' || 'cd', 'e') = 'abcde' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

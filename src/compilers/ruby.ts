@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createRubyBinding, isNativeBinaryOp, RUBY_OP_MAP } from '../bindings/ruby';
-import { RUBY_HELPERS, RUBY_HELPER_DEPS } from '../runtime';
+import { RUBY_HELPERS } from '../runtime';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 import { ownEntry } from '../lookup';
@@ -113,7 +113,7 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
   const requiredHelpers = new Set<string>();
   const code = emit(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
-  const helperDefs = resolveHelpers(requiredHelpers, RUBY_HELPER_DEPS)
+  const helperDefs = resolveHelpers(requiredHelpers, RUBY_HELPERS)
     .map(name => RUBY_HELPERS[name].replace(/\n\s*/g, '; ').replace(/; end/, ' end'))
     .join('; ');
 
@@ -148,6 +148,7 @@ function escapeRubyDQ(s: string): string {
  */
 const rubyEmitter: Emitter = {
   lib: rubyLib,
+  operandHelper: 'k_arg',
   needsParens,
 
   boolLiteral: (value) => value.toString(),

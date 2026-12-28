@@ -1,0 +1,43 @@
+# One expression per line. Each must be refused: by the compiler, or by
+# PostgreSQL when the emitted expression is selected. `assertFails` cannot be
+# written in SQL, so this file is where a refusal on that target is asserted.
+# See test-sql.sh.
+
+# A type selector reads one grammar, the same on every target: not everything PostgreSQL's cast does.
+Int('1_0')
+Int('0x10')
+Int('1.5')
+Int('abc')
+Float('NaN')
+Float('Infinity')
+Float('1_0.5')
+Bool('yes')
+Bool('t')
+Bool('1')
+Date('2024-1-1')
+Date('today')
+Datetime('now')
+Datetime('today')
+Datetime('epoch')
+Datetime('infinity')
+Datetime('January 5, 2024')
+Datetime('2024-01-01 10:00')
+Duration('1 day')
+Duration('-P1D')
+Duration('P1.5D')
+Duration('PT')
+Duration('1')
+Duration('@ 1 minute')
+
+# A free name is a column of the data, never one of the values SQL names without parentheses.
+current_user
+session_user
+user
+current_role
+current_catalog
+current_schema
+current_date
+current_time
+current_timestamp
+localtime
+localtimestamp

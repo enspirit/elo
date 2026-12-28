@@ -640,8 +640,10 @@ export function createSQLBinding(): StdLib<string> {
   sqlLib.register('reverse', [Types.string], (args, ctx) => `REVERSE(${ctx.emit(args[0])})`);
   sqlLib.register('startsWith', [Types.string, Types.string], (args, ctx) =>
     `starts_with(${ctx.emit(args[0])}, ${ctx.emit(args[1])})`);
+  // Not LIKE: the suffix is data, and `%` and `_` in it would be wildcards.
+  // Each operand is written once.
   sqlLib.register('endsWith', [Types.string, Types.string], (args, ctx) =>
-    `(${ctx.emit(args[0])} LIKE '%' || ${ctx.emit(args[1])})`);
+    `starts_with(REVERSE(${ctx.emit(args[0])}), REVERSE(${ctx.emit(args[1])}))`);
   sqlLib.register('contains', [Types.string, Types.string], (args, ctx) =>
     `(POSITION(${ctx.emit(args[1])} IN ${ctx.emit(args[0])}) > 0)`);
   // PostgreSQL SUBSTRING is 1-based, Elo is 0-based
@@ -835,7 +837,6 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
   sqlLib.register('patch', [Types.any, Types.fn, Types.any], (args, ctx) => {
     const data = ctx.emit(args[0]);
     const path = ctx.emit(args[1]);
-    const value = ctx.emit(args[2]);
     // Use the elo_patch function which handles path creation
     return `elo_patch((${data})::jsonb, (${path})::text[], ${toJsonb(args[2], ctx)})`;
   });
@@ -874,14 +875,8 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => `${ctx.emit(args[0])} I
 
   // Bool - identity for bool, parse "true"/"false" for string
   sqlLib.register('Bool', [Types.bool], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Bool', [Types.string], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `CASE ${v} WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE ELSE NULL END`;
-  });
-  sqlLib.register('Bool', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `CASE ${v} WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE ELSE NULL END`;
-  });
+  sqlLib.register('Bool', [Types.string], (args, ctx) => `elo_bool(${ctx.emit(args[0])})`);
+  sqlLib.register('Bool', [Types.any], (args, ctx) => `elo_bool(${ctx.emit(args[0])})`);
 
   // Date - identity for date, parse ISO for string
   sqlLib.register('Date', [Types.date], (args, ctx) => ctx.emit(args[0]));

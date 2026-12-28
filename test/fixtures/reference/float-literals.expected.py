@@ -26,4 +26,4 @@
 
 (lambda _: kAssert(kRound(2.0) == 2))(None)
 (lambda _: kAssert(abs(-3.0) == 3))(None)
-(lambda _: kAssert(kEq((lambda a: min(a) if a else None)([2.0, 1]), 1)))(None)
+(lambda _: kAssert(kEq(kMin([2.0, 1]), 1)))(None)

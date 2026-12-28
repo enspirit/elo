@@ -26,8 +26,8 @@
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kEq(v_x, v_y), kApply(v_f, EloDuration.from_iso("PT24H"), EloDuration.from_iso("P1D")))[-1], True)))(None)
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_x: (v_x < EloDuration.from_iso("P2D")), kApply(v_f, EloDuration.from_iso("P1D")))[-1], True)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: (v_x >= EloDuration.from_iso("P1D")), kApply(v_f, EloDuration.from_iso("P2D")))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kLt(v_x, EloDuration.from_iso("P2D")), kApply(v_f, EloDuration.from_iso("P1D")))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kGte(v_x, EloDuration.from_iso("P1D")), kApply(v_f, EloDuration.from_iso("P2D")))[-1], True)))(None)
 
 
 (lambda _: kAssert(kEq((v_f := lambda v_x: kAdd(v_x, EloDuration.from_iso("P1D")), kApply(v_f, _elo_dt(2024, 1, 15, 0, 0, 0)))[-1], _elo_dt(2024, 1, 16, 0, 0, 0))))(None)

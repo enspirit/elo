@@ -5,7 +5,7 @@
 (lambda _: kAssert(kEq((_p_v_Person := pSchema([("name", pString, False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"name": "Alice"}))[-1], {"name": "Alice"})))(None)
 (lambda _: kAssert(kEq((_p_v_Person := pSchema([("name", pString, False), ("age", pInt, False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"name": "Bob", "age": "30"}))[-1], {"name": "Bob", "age": 30})))(None)
 (lambda _: kAssert(kEq((_p_v_Empty := pSchema([], "closed", None), v_Empty := lambda v: pUnwrap(_p_v_Empty(v, '')), kApply(v_Empty, {}))[-1], {})))(None)
-(lambda _: kAssert((_p_v_PosInt := pSubtype(pInt, [("constraint failed", None, lambda v_i: (v_i > 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "42"))[-1] == 42))(None)
+(lambda _: kAssert((_p_v_PosInt := pSubtype(pInt, [("constraint failed", None, lambda v_i: kGt(v_i, 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "42"))[-1] == 42))(None)
 (lambda _: kAssert(kEq((_p_v_Ints := pArray(pInt), v_Ints := lambda v: pUnwrap(_p_v_Ints(v, '')), kApply(v_Ints, ["1", "2", "3"]))[-1], [1, 2, 3])))(None)
 (lambda _: kAssert(kEq((_p_v_Strings := pArray(pString), v_Strings := lambda v: pUnwrap(_p_v_Strings(v, '')), kApply(v_Strings, ["a", "b"]))[-1], ["a", "b"])))(None)
 (lambda _: kAssert(kEq((_p_v_People := pArray(pSchema([("name", pString, False)], "closed", None)), v_People := lambda v: pUnwrap(_p_v_People(v, '')), kApply(v_People, [{"name": "Alice"}, {"name": "Bob"}]))[-1], [{"name": "Alice"}, {"name": "Bob"}])))(None)
@@ -14,17 +14,17 @@
 (lambda _: kAssert(kEq((_p_v_T := pUnion([pString, pInt]), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "42"))[-1], "42")))(None)
 (lambda _: kAssert(kEq((_p_v_T := pUnion([pInt, pString, pBool]), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, True))[-1], True)))(None)
 (lambda _: kAssert(kEq((_p_v_T := pArray(pUnion([pInt, pString])), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, ["1", "hello", "3"]))[-1], [1, "hello", 3])))(None)
-(lambda _: kAssert(kEq((_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint failed", None, lambda v_i: (v_i > 10))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 11}))[-1], {"age": 11})))(None)
+(lambda _: kAssert(kEq((_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint failed", None, lambda v_i: kGt(v_i, 10))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 11}))[-1], {"age": 11})))(None)
 (lambda _: kAssert(kEq((_p_v_Person := pSchema([("name", pString, False), ("nickname", pString, True)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"name": "Alice"}))[-1], {"name": "Alice"})))(None)
 (lambda _: kAssert(kEq((_p_v_Person := pSchema([("name", pString, False), ("nickname", pString, True)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"name": "Bob", "nickname": "Bobby"}))[-1], {"name": "Bob", "nickname": "Bobby"})))(None)
 (lambda _: kAssert(kEq((_p_v_Person := pSchema([("name", pString, False), ("age", pInt, True)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"name": "Eve", "age": "25"}))[-1], {"name": "Eve", "age": 25})))(None)
 (lambda _: kAssertFails(lambda : (_p_v_X := pInt, v_X := lambda v: pUnwrap(_p_v_X(v, '')), kApply(v_X, "bad"))[-1]))(None)
 (lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("name", pString, False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, "not-an-object"))[-1]))(None)
 (lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("name", pString, False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, None))[-1]))(None)
-(lambda _: kAssertFails(lambda : (_p_v_PosInt := pSubtype(pInt, [("constraint failed", None, lambda v_i: (v_i > 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "-5"))[-1]))(None)
+(lambda _: kAssertFails(lambda : (_p_v_PosInt := pSubtype(pInt, [("constraint failed", None, lambda v_i: kGt(v_i, 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "-5"))[-1]))(None)
 (lambda _: kAssertFails(lambda : (_p_v_Ints := pArray(pInt), v_Ints := lambda v: pUnwrap(_p_v_Ints(v, '')), kApply(v_Ints, ["1", "bad", "3"]))[-1]))(None)
 (lambda _: kAssertFails(lambda : (_p_v_T := pUnion([pInt, pString]), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, True))[-1]))(None)
-(lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint failed", None, lambda v_i: (v_i > 10))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 10}))[-1]))(None)
+(lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint failed", None, lambda v_i: kGt(v_i, 10))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 10}))[-1]))(None)
 (lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("name", pString, False), ("age", pInt, True)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"name": "Eve", "age": "bad"}))[-1]))(None)
 
 
@@ -41,7 +41,7 @@
 
 (lambda _: kAssert((_p_v_A := pString, v_A := lambda v: pUnwrap(_p_v_A(v, '')), _p_v_B := pInt, v_B := lambda v: pUnwrap(_p_v_B(v, '')), kApply(v_B, "42"))[-1] == 42))(None)
 (lambda _: kAssert((_p_v_A := pString, v_A := lambda v: pUnwrap(_p_v_A(v, '')), _p_v_B := pInt, v_B := lambda v: pUnwrap(_p_v_B(v, '')), kApply(v_A, "hello"))[-1] == "hello"))(None)
-(lambda _: kAssert(kEq((_p_v_Person := pSchema([("name", pString, False), ("age", pSubtype(pInt, [("constraint failed", None, lambda v_i: (v_i > 0))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), _p_v_Persons := pArray(_p_v_Person), v_Persons := lambda v: pUnwrap(_p_v_Persons(v, '')), kApply(v_Persons, [{"name": "Bernard", "age": "18"}, {"name": "Louis", "age": "10"}]))[-1], [{"name": "Bernard", "age": 18}, {"name": "Louis", "age": 10}])))(None)
+(lambda _: kAssert(kEq((_p_v_Person := pSchema([("name", pString, False), ("age", pSubtype(pInt, [("constraint failed", None, lambda v_i: kGt(v_i, 0))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), _p_v_Persons := pArray(_p_v_Person), v_Persons := lambda v: pUnwrap(_p_v_Persons(v, '')), kApply(v_Persons, [{"name": "Bernard", "age": "18"}, {"name": "Louis", "age": "10"}]))[-1], [{"name": "Bernard", "age": 18}, {"name": "Louis", "age": 10}])))(None)
 (lambda _: kAssert(kEq((_p_v_Item := pSchema([("id", pInt, False)], "closed", None), v_Item := lambda v: pUnwrap(_p_v_Item(v, '')), _p_v_Items := pArray(_p_v_Item), v_Items := lambda v: pUnwrap(_p_v_Items(v, '')), kApply(v_Items, [{"id": "1"}, {"id": "2"}]))[-1], [{"id": 1}, {"id": 2}])))(None)
 
 (lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, v_x * 2)[-1])[-1] == 10))(None)
@@ -80,7 +80,7 @@
 (lambda _: kAssert(kEq((_p_v_T := pSchema([("value", pUnion([pInt, pString]), True)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {"value": "hello"}))[-1], {"value": "hello"})))(None)
 (lambda _: kAssert(kEq((_p_v_T := pSchema([("value", pUnion([pInt, pString]), True)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {}))[-1], {})))(None)
 
-(lambda _: kAssert((_p_v_NonNeg := pSubtype(pInt, [("constraint failed", None, lambda v_i: (v_i >= 0))]), v_NonNeg := lambda v: pUnwrap(_p_v_NonNeg(v, '')), kApply(v_NonNeg, "0"))[-1] == 0))(None)
+(lambda _: kAssert((_p_v_NonNeg := pSubtype(pInt, [("constraint failed", None, lambda v_i: kGte(v_i, 0))]), v_NonNeg := lambda v: pUnwrap(_p_v_NonNeg(v, '')), kApply(v_NonNeg, "0"))[-1] == 0))(None)
 
 (lambda _: kAssert(kEq((_p_v_T := pSchema([("x1", pInt, False), ("x2", pInt, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {"x1": "1", "x2": "2"}))[-1], {"x1": 1, "x2": 2})))(None)
 
@@ -104,19 +104,19 @@
 (lambda _: kAssert(kEq((_p_v_T := pSchema([("value", pUnion([pInt, pNull]), False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {"value": 42}))[-1], {"value": 42})))(None)
 
 
-(lambda _: kAssert((_p_v_PosInt := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: (v_i > 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "42"))[-1] == 42))(None)
-(lambda _: kAssertFails(lambda : (_p_v_PosInt := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: (v_i > 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "-5"))[-1]))(None)
+(lambda _: kAssert((_p_v_PosInt := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: kGt(v_i, 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "42"))[-1] == 42))(None)
+(lambda _: kAssertFails(lambda : (_p_v_PosInt := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: kGt(v_i, 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "-5"))[-1]))(None)
 
-(lambda _: kAssert((_p_v_PosInt := pSubtype(pInt, [("must be positive", "must be positive", lambda v_i: (v_i > 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "42"))[-1] == 42))(None)
+(lambda _: kAssert((_p_v_PosInt := pSubtype(pInt, [("must be positive", "must be positive", lambda v_i: kGt(v_i, 0))]), v_PosInt := lambda v: pUnwrap(_p_v_PosInt(v, '')), kApply(v_PosInt, "42"))[-1] == 42))(None)
 
-(lambda _: kAssert((_p_v_PosEven := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: (v_i > 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_PosEven := lambda v: pUnwrap(_p_v_PosEven(v, '')), kApply(v_PosEven, "42"))[-1] == 42))(None)
-(lambda _: kAssertFails(lambda : (_p_v_PosEven := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: (v_i > 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_PosEven := lambda v: pUnwrap(_p_v_PosEven(v, '')), kApply(v_PosEven, "41"))[-1]))(None)
-(lambda _: kAssertFails(lambda : (_p_v_PosEven := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: (v_i > 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_PosEven := lambda v: pUnwrap(_p_v_PosEven(v, '')), kApply(v_PosEven, "-2"))[-1]))(None)
+(lambda _: kAssert((_p_v_PosEven := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: kGt(v_i, 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_PosEven := lambda v: pUnwrap(_p_v_PosEven(v, '')), kApply(v_PosEven, "42"))[-1] == 42))(None)
+(lambda _: kAssertFails(lambda : (_p_v_PosEven := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: kGt(v_i, 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_PosEven := lambda v: pUnwrap(_p_v_PosEven(v, '')), kApply(v_PosEven, "41"))[-1]))(None)
+(lambda _: kAssertFails(lambda : (_p_v_PosEven := pSubtype(pInt, [("constraint 'positive' failed", "positive", lambda v_i: kGt(v_i, 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_PosEven := lambda v: pUnwrap(_p_v_PosEven(v, '')), kApply(v_PosEven, "-2"))[-1]))(None)
 
-(lambda _: kAssert((_p_v_T := pSubtype(pInt, [("constraint failed", None, lambda v_i: (v_i > 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "42"))[-1] == 42))(None)
+(lambda _: kAssert((_p_v_T := pSubtype(pInt, [("constraint failed", None, lambda v_i: kGt(v_i, 0)), ("constraint 'even' failed", "even", lambda v_i: kEq(kMod(v_i, 2), 0))]), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "42"))[-1] == 42))(None)
 
-(lambda _: kAssert(kEq((_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint 'adult' failed", "adult", lambda v_a: (v_a >= 18))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 18}))[-1], {"age": 18})))(None)
-(lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint 'adult' failed", "adult", lambda v_a: (v_a >= 18))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 17}))[-1]))(None)
+(lambda _: kAssert(kEq((_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint 'adult' failed", "adult", lambda v_a: kGte(v_a, 18))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 18}))[-1], {"age": 18})))(None)
+(lambda _: kAssertFails(lambda : (_p_v_Person := pSchema([("age", pSubtype(pInt, [("constraint 'adult' failed", "adult", lambda v_a: kGte(v_a, 18))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), kApply(v_Person, {"age": 17}))[-1]))(None)
 
 (lambda _: kAssert((kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {"d": "P1D"}))[-1], "d") == EloDuration.from_iso("P1D"))))(None)
 (lambda _: kAssert((kMember((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {"d": "PT2H30M"}))[-1], "d") == EloDuration.from_iso("PT2H30M"))))(None)

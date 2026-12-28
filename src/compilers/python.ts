@@ -124,6 +124,7 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
  */
 const pyEmitter: Emitter = {
   lib: pyLib,
+  operandHelper: 'kArg',
   needsParens,
 
   boolLiteral: (value) => (value ? 'True' : 'False'),

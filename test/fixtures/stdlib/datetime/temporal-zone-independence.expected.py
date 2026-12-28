@@ -29,8 +29,8 @@
 (lambda _: kAssert(_elo_end_of_day(_elo_dt(2026, 12, 31, 23, 30, 0)) < _elo_dt(2027, 1, 1, 0, 0, 0)))(None)
 
 
-(lambda _: kAssert(kEq((lambda a: min(a) if a else None)([_elo_dt(2026, 1, 1, 0, 30, 0)]).day, 1)))(None)
-(lambda _: kAssert(kEq(_elo_start_of_day((lambda a: min(a) if a else None)([_elo_dt(2026, 1, 1, 0, 30, 0)])), _elo_dt(2026, 1, 1, 0, 0, 0))))(None)
+(lambda _: kAssert(kEq(kArg(kMin([_elo_dt(2026, 1, 1, 0, 30, 0)]), 'DateTime').day, 1)))(None)
+(lambda _: kAssert(kEq(_elo_start_of_day(kArg(kMin([_elo_dt(2026, 1, 1, 0, 30, 0)]), 'DateTime')), _elo_dt(2026, 1, 1, 0, 0, 0))))(None)
 
 
 (lambda _: kAssert(kParseDatetime("2026-01-01T00:30:00Z").day == 1))(None)

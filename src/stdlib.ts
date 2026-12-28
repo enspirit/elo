@@ -7,7 +7,7 @@
  */
 
 import { EloType, Types, typeName, typeEquals } from './types';
-import { IRExpr } from './ir';
+import { IRExpr, inferType } from './ir';
 
 /**
  * A function signature: name + argument types
@@ -367,6 +367,12 @@ export function fnCall(fnName: string): FunctionEmitter<string> {
  */
 export function prefixSign(sign: '-' | '+', operand: string, needsParens: boolean): string {
   return needsParens || operand.startsWith(sign) ? `${sign}(${operand})` : `${sign}${operand}`;
+}
+
+/** Whether an operand is known to be a Date or a Datetime. */
+export function isDateTimeKind(ir: IRExpr): boolean {
+  const { kind } = inferType(ir);
+  return kind === 'date' || kind === 'datetime';
 }
 
 /**

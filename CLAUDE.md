@@ -81,6 +81,20 @@ the two paths agree.
   your emitter would break that, it is the bug, not the exception.
 * Assert both paths, as "Testing the dynamic dispatch path" below requires.
 
+**When an operand's type is not known**, the check is not yours to write.
+`src/operands.ts` derives, from the signatures in `src/typedefs.ts`, the kinds
+each position of each function takes, and the emitter wraps an `any` operand in
+`kArg` / `k_arg` before the binding sees it. A helper that takes two operands
+together (`kAdd`, `kLt`, `kEq`) checks them itself and is listed in
+`CHECKED_TOGETHER`. So: give a new function its signatures, and do not emit a
+native operator on an `any` operand "because the helper would be overkill".
+A type the table declares is a promise about the value: a function that can
+answer null declares `any` (`avg`, `indexOf`, `first`).
+
+**When you write a string parser** (a selector, a schema type): match the one
+grammar first, then hand the string to the target's parser. `Date.parse`,
+`::timestamp`, `float()` and `Duration.fromISO` each read a different language.
+
 **When the checker's type is what makes an emission safe**: it is not enough.
 A declared `--input-type` is a promise, not a runtime check — `_.i` reads the
 raw value uncoerced — so under `--optimize` an attacker can hand a program a
@@ -130,6 +144,21 @@ inside one — so `test/unit/helper-region.unit.test.ts` enumerates it instead:
 every helper that indexes by a computed key must be classified with what stops
 that key being `__proto__`, and the claim is checked against the source. Add a
 helper that indexes by a runtime key and it fails until you say why it is safe.
+
+**What the reports kept finding by hand is enumerated**, so that a variation
+fails the build before it is a report:
+
+* `test/acceptance/test-matrix.sh` — every function and operator on every kind
+  of value, on JavaScript, Ruby and Python: a value or an Elo failure, never a
+  host error; the same on the three; of the declared type. `OPEN` in
+  `matrix/compare.js` is a to-do list that fails when an entry is stale.
+* `test/acceptance/sql-refusals.elo` — what PostgreSQL must refuse.
+  `assertFails` is `TRUE` on SQL, so a fixture cannot assert a refusal there:
+  write it in this file.
+* `test/unit/compile-cost.unit.test.ts` — every function nested in each of its
+  operands on every target, and declarations times uses. An emitter may ask
+  for an operand's text twice; the walk memoises it. Environments are extended
+  with `Scope` (`src/scope.ts`), never copied.
 
 Also machine-checked, in the same spirit: `bounded-primitives.unit.test.ts`
 (every path through a bounded operation names its helper or is native with a

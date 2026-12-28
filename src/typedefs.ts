@@ -104,6 +104,11 @@ export class TypeDefs {
     }
     return found;
   }
+
+  /** The name of every function and operator that has a signature. */
+  functionNames(): string[] {
+    return [...new Set([...this.signatures.keys()].map(key => parseSignatureKey(key).name))];
+  }
 }
 
 /**
@@ -370,7 +375,7 @@ export function createTypeDefs(): TypeDefs {
   defs.register('join', [Types.array, Types.string], Types.string);
   defs.register('contains', [Types.array, Types.any], Types.bool);
   // Mean of a numeric list: Float even for a list of Ints (avg([1,2]) is 1.5)
-  defs.register('avg', [Types.array], Types.float);
+  defs.register('avg', [Types.array], Types.any); // Float, or null for an empty list
   // Element types are unknown, so the extremum of a list is too
   defs.register('min', [Types.array], Types.any);
   defs.register('max', [Types.array], Types.any);

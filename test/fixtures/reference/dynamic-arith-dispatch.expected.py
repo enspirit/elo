@@ -21,7 +21,7 @@
 (lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), kApply(v_f, [1, 2], [3, 4]))[-1], [1, 2, 3, 4])))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), kApply(v_f, ["a"], ["b", "c"]))[-1], ["a", "b", "c"])))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), kApply(v_f, [], [1]))[-1], [1])))(None)
-(lambda _: kAssert(kEq(len((v_f := lambda v_a, v_b: kAdd(v_a, v_b), kApply(v_f, [1, 2], [3, 4]))[-1]), 4)))(None)
+(lambda _: kAssert(kEq(len(kArg((v_f := lambda v_a, v_b: kAdd(v_a, v_b), kApply(v_f, [1, 2], [3, 4]))[-1], 'List')), 4)))(None)
 
 
 (lambda _: kAssert(kEq((v_f := lambda v_a, v_b: kAdd(v_a, v_b), kApply(v_f, "ab", "cd"))[-1], "abcd")))(None)

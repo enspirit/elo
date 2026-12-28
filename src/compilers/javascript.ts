@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
-import { JS_HELPERS, JS_HELPER_DEPS } from '../runtime';
+import { JS_HELPERS } from '../runtime';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 import { ownEntry } from '../lookup';
@@ -72,7 +72,7 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const requiredHelpers = new Set<string>();
   const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
-  const helperDefs = resolveHelpers(requiredHelpers, JS_HELPER_DEPS)
+  const helperDefs = resolveHelpers(requiredHelpers, JS_HELPERS)
     .map(name => JS_HELPERS[name].replace(/\n\s*/g, ' '))
     .join(' ');
 
@@ -134,6 +134,7 @@ const jsLib = createJavaScriptBinding();
  */
 const jsEmitter: Emitter = {
   lib: jsLib,
+  operandHelper: 'kArg',
   needsParens,
 
   boolLiteral: (value) => value.toString(),

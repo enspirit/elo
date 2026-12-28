@@ -9,6 +9,7 @@ import { compileToJavaScript } from '../../src/compilers/javascript';
 import { compileToRuby } from '../../src/compilers/ruby';
 import { compileToPython } from '../../src/compilers/python';
 import { compileToSQL } from '../../src/compilers/sql';
+import { eloTypeDefs } from '../../src/typedefs';
 import { NameScope, Scope } from '../../src/scope';
 
 /**
@@ -109,10 +110,10 @@ describe('Emitted text is bounded before it is built', () => {
   };
 
   it('a wide list of large elements is refused at the limit, not after joining', () => {
-    const element = nested(17, inner => `length(substring('a', ${inner}, 1))`);
+    const element = nested(17, inner => `(_ % ${inner})`);
     const source = `[${times(400, () => element)}]`;
     const before = process.memoryUsage().rss;
-    assert.throws(() => compileToJavaScript(parse(source)), /longer than/);
+    assert.throws(() => compileToSQL(parse(source)), /longer than/);
     const grown = process.memoryUsage().rss - before;
     assert.ok(grown < 40 * MAX_OUTPUT_LENGTH, `memory grew by ${Math.round(grown / 1e6)} MB`);
   });
@@ -152,5 +153,139 @@ describe('Scope', () => {
       const code = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
       assert.doesNotMatch(code, copies, `${path} copies an enclosing scope; use Scope (src/scope.ts)`);
     }
+  });
+});
+
+/**
+ * An emission that asks twice for the text of an operand doubles the work at
+ * every level when the operand is walked each time. That has been reported one
+ * function at a time, so this nests every function in each of its own operands,
+ * by the operands' declared types and by unknown ones, on every target.
+ */
+/** No emission on that target, at any depth: a list to shorten, never to pad. */
+const UNMEASURED: string[] = [
+  // SQL has no lambdas.
+  'all on sql', 'any on sql', 'filter on sql', 'find on sql', 'map on sql', 'reduce on sql', 'sortBy on sql',
+  // A template needs a field: nested among the constructs instead.
+  'extract on javascript', 'extract on python', 'extract on ruby', 'extract on sql',
+].sort();
+
+describe('Nesting a call in any operand costs its depth, not a power of it', () => {
+  const TARGETS = {
+    javascript: compileToJavaScript, ruby: compileToRuby, python: compileToPython, sql: compileToSQL,
+  };
+  /** The parser allows 100 levels, and an operator written in parentheses takes two. */
+  const DEEPEST = 45;
+  const LITERALS: Record<string, string> = {
+    int: '1', float: '1.5', bool: 'true', string: "'a'", date: 'D2024-01-01', datetime: 'D2024-01-01T00:00:00Z',
+    duration: 'P1D', interval: 'Interval({start: D2024-01-01T10:00:00Z, end: D2024-01-01T12:00:00Z})', object: '{a: 1}', array: '[1]',
+    fn: 'fn( x ~> x )', null: 'null',
+  };
+  const OPERATORS: Record<string, string> = {
+    add: '+', sub: '-', mul: '*', div: '/', mod: '%', pow: '^', lt: '<', gt: '>', lte: '<=', gte: '>=',
+    eq: '==', neq: '!=', and: 'and', or: 'or',
+  };
+  const call = (name: string, args: string[]) => {
+    if (name === 'neg' || name === 'pos') return `(${name === 'neg' ? '-' : '+'}(${args[0]}))`;
+    if (name === 'not') return `(not (${args[0]}))`;
+    if (name in OPERATORS) return `(${args[0]} ${OPERATORS[name]} ${args[1]})`;
+    return `${name}(${args.join(', ')})`;
+  };
+
+  const shapes = new Map<string, Map<string, (inner: string) => string>>();
+  const shape = (group: string, text: string, wrap: (inner: string) => string) => {
+    if (!shapes.has(group)) shapes.set(group, new Map());
+    shapes.get(group)!.set(text, wrap);
+  };
+  /** What stands where an operand of each kind is asked: by its type, then unknown. */
+  const operands = (kind: string): string[] => {
+    if (kind === 'fn') return [LITERALS.fn, '.a'];
+    return LITERALS[kind] ? [LITERALS[kind], '_'] : ['_'];
+  };
+  for (const name of eloTypeDefs.functionNames()) {
+    // Emitted by the bits32 module only, which a source cannot name.
+    if (/^(u32|xor32)$/.test(name)) continue;
+    for (const signature of eloTypeDefs.signaturesOf(name)) {
+      for (const choice of [0, 1]) {
+        const args = signature.map(type => operands(type.kind)[choice] ?? '_');
+        signature.forEach((_, position) => {
+          const wrap = (inner: string) => call(name, args.map((arg, i) => (i === position ? inner : arg)));
+          shape(name, wrap('•'), wrap);
+        });
+      }
+    }
+  }
+  for (const text of [
+    'if • then 1 else 2', 'if _ then • else 2', 'if _ then 1 else •', '(• | 1)', '(_ | •)', '[•, 1]', '{a: •}', '(•).a',
+    '(let x = • in x)', '(let x = 1 in •)', '(guard • in 1)', '(guard _ in •)', '(• |> upper)',
+    '(• in 0...2)', '(• in _..._)', '(1 in •...2)', '(1 in 0...•)', 'Interval({start: •, end: _})', 'Interval({start: _, end: •})',
+    '(fn( x ~> x ))(•)', 'map([1], fn( x ~> • ))', 'Int(•)', 'fetch(•, .a.b)', 'fetch(•, {a: .b})', "extract(•, '{{a}}')",
+  ]) shape('constructs', text, inner => text.replace('•', () => inner));
+
+  /**
+   * A function seldom takes its own result: `length(length(_))` has no
+   * emission. So the result goes back in through something that forgets its
+   * type, the first of these that the target compiles.
+   */
+  const FORGET: Array<(inner: string) => string> = [
+    inner => inner,
+    inner => `(if _ then ${inner} else _)`,
+    inner => `at([${inner}], 0)`,
+  ];
+  const DEPTHS = [20, 30];
+  const nest = (wrap: (inner: string) => string, forget: (inner: string) => string, depth: number) => {
+    let source = '_';
+    for (let level = 0; level < depth; level++) source = wrap(forget(source));
+    return source;
+  };
+  /** How long it ran, and whether it ended without an error. */
+  const timed = (run: () => unknown): { took: number; done: boolean } => {
+    const started = performance.now();
+    let done = true;
+    try {
+      run();
+    } catch (error) {
+      assert.ok(!(error instanceof RangeError), String(error));
+      done = false;
+    }
+    return { took: performance.now() - started, done };
+  };
+  /** The time counts whether or not it compiles: a refusal that comes late is as slow. */
+  const quick = (what: string, run: () => unknown): void => {
+    let { took } = timed(run);
+    // Once more before failing: a collection may have fallen in the first.
+    if (took >= 250) ({ took } = timed(run));
+    assert.ok(took < 250, `${what}: ${Math.round(took)}ms`);
+  };
+
+  it('reaches the functions', () => assert.ok(shapes.size > 100, `only ${shapes.size}`));
+
+  /** Function and target pairs of which not even three levels compile, so that nothing was measured. */
+  const unmeasured: string[] = [];
+
+  for (const [group, wraps] of shapes) {
+    it(group, () => {
+      for (const [target, compile] of Object.entries(TARGETS)) {
+        let measured = false;
+        for (const [text, wrap] of wraps) {
+          const forget = FORGET.find(f => timed(() => compile(parse(nest(wrap, f, 3)))).done);
+          if (!forget) continue;
+          measured = true;
+          for (const depth of DEPTHS) {
+            let tree: ReturnType<typeof parse>;
+            // Deeper than the parser allows, once the forgetting is counted.
+            try { tree = parse(nest(wrap, forget, depth)); } catch { continue; }
+            quick(`${text} on ${target} at depth ${depth}`, () => compile(tree));
+          }
+          const tree = parse(nest(wrap, forget, DEPTHS[0]));
+          quick(`${text} checked at depth ${DEPTHS[0]}`, () => typecheckWithAnnotations(tree));
+        }
+        if (!measured) unmeasured.push(`${group} on ${target}`);
+      }
+    });
+  }
+
+  it('measures every function on every target that has it', () => {
+    assert.deepStrictEqual(unmeasured.sort(), UNMEASURED);
   });
 });

@@ -1,7 +1,7 @@
-->(_) { (raise "Assertion failed" unless "hello world".sub("world") { "there" } == "hello there"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "abab".sub("ab") { "x" } == "xab"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "abab".gsub("ab") { "x" } == "xx"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "a.b.c".sub(".") { "X" } == "aXb.c"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "a.b.c".gsub(".") { "X" } == "aXbXc"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "1+1".sub("+") { "-" } == "1-1"; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless "a(b)c".gsub("(") { "[" } == "a[b)c"; true) }.call(nil);
+->(_) { def k_replace(s, a, b); s.sub(a) { b } end; (raise "Assertion failed" unless k_replace("hello world", "world", "there") == "hello there"; true) }.call(nil);
+->(_) { def k_replace(s, a, b); s.sub(a) { b } end; (raise "Assertion failed" unless k_replace("abab", "ab", "x") == "xab"; true) }.call(nil);
+->(_) { def k_bounded(n); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000 end; def k_replace_all(s, a, b); k_bounded(s.length + (a.empty? ? s.length + 1 : s.scan(a).length) * (b.length - a.length)); s.gsub(a) { b } end; (raise "Assertion failed" unless k_replace_all("abab", "ab", "x") == "xx"; true) }.call(nil);
+->(_) { def k_replace(s, a, b); s.sub(a) { b } end; (raise "Assertion failed" unless k_replace("a.b.c", ".", "X") == "aXb.c"; true) }.call(nil);
+->(_) { def k_bounded(n); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000 end; def k_replace_all(s, a, b); k_bounded(s.length + (a.empty? ? s.length + 1 : s.scan(a).length) * (b.length - a.length)); s.gsub(a) { b } end; (raise "Assertion failed" unless k_replace_all("a.b.c", ".", "X") == "aXbXc"; true) }.call(nil);
+->(_) { def k_replace(s, a, b); s.sub(a) { b } end; (raise "Assertion failed" unless k_replace("1+1", "+", "-") == "1-1"; true) }.call(nil);
+->(_) { def k_bounded(n); raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > 10000000 end; def k_replace_all(s, a, b); k_bounded(s.length + (a.empty? ? s.length + 1 : s.scan(a).length) * (b.length - a.length)); s.gsub(a) { b } end; (raise "Assertion failed" unless k_replace_all("a(b)c", "(", "[") == "a[b)c"; true) }.call(nil);

@@ -6,7 +6,7 @@
 
 import { IRExpr } from '../ir';
 import { Types } from '../types';
-import { StdLib, identity, EmitContext, simpleBinaryOp, nullary, rubyMethod, needsGrouping, helperCall } from '../stdlib';
+import { StdLib, identity, isDateTimeKind, EmitContext, simpleBinaryOp, nullary, rubyMethod, needsGrouping, helperCall } from '../stdlib';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
@@ -244,14 +244,29 @@ export function createRubyBinding(): StdLib<string> {
     return `${left} + ${right}`;
   });
 
-  // Comparison operators - Ruby's operator overloading handles all types
-  // Type generalization will match any concrete type combination
-  rubyLib.register('lt', [Types.any, Types.any], simpleBinaryOp('<'));
-  rubyLib.register('gt', [Types.any, Types.any], simpleBinaryOp('>'));
-  rubyLib.register('lte', [Types.any, Types.any], simpleBinaryOp('<='));
-  rubyLib.register('gte', [Types.any, Types.any], simpleBinaryOp('>='));
-  rubyLib.register('eq', [Types.any, Types.any], simpleBinaryOp('=='));
-  rubyLib.register('neq', [Types.any, Types.any], simpleBinaryOp('!='));
+  // Comparison operators. Ruby's own operators compare two values
+  // when both are known to be of one comparable kind. Otherwise the helpers
+  // refuse what is not comparable, and compare across kinds as Elo does: Ruby
+  // answers `P2D == 172800` with true.
+  const numbers = [Types.int, Types.float];
+  const instants = [Types.date, Types.datetime];
+  const comparable = [numbers, [Types.string], instants, [Types.duration]];
+  for (const [name, op] of [['lt', '<'], ['gt', '>'], ['lte', '<='], ['gte', '>=']] as const) {
+    rubyLib.register(name, [Types.any, Types.any], helperCall(`k_${name}`));
+    for (const family of comparable) {
+      for (const l of family) for (const r of family) rubyLib.register(name, [l, r], simpleBinaryOp(op));
+    }
+  }
+  rubyLib.register('eq', [Types.any, Types.any], helperCall('k_eq'));
+  rubyLib.register('neq', [Types.any, Types.any], (args, ctx) => `!${helperCall('k_eq')(args, ctx)}`);
+  for (const family of [...comparable, [Types.bool]]) {
+    for (const l of family) {
+      for (const r of family) {
+        rubyLib.register('eq', [l, r], simpleBinaryOp('=='));
+        rubyLib.register('neq', [l, r], simpleBinaryOp('!='));
+      }
+    }
+  }
 
   // Logical operators
   rubyLib.register('and', [Types.any, Types.any], simpleBinaryOp('&&'));
@@ -308,24 +323,27 @@ export function createRubyBinding(): StdLib<string> {
   // Helper for method calls with arguments - wraps receiver in parens if needed
   const wrapReceiver = (args: IRExpr[], ctx: EmitContext<string>) => receiverOf(args[0], ctx);
 
-  // The fallback for a receiver or a needle whose type is not known, as well
-  // as the list case: `.include?` reads a string and a list alike.
-  rubyLib.register('contains', [Types.array, Types.any], (args, ctx) =>
-    `${wrapReceiver(args, ctx)}.include?(${ctx.emit(args[1])})`);
-  rubyLib.register('sort', [Types.array], rubyMethod('sort'));
-  rubyLib.register('min', [Types.array], rubyMethod('min'));
-  rubyLib.register('max', [Types.array], rubyMethod('max'));
-  for (const l of [Types.int, Types.float, Types.any]) {
-    for (const r of [Types.int, Types.float, Types.any]) {
+  rubyLib.register('contains', [Types.array, Types.any], helperCall('k_contains'));
+  rubyLib.register('contains', [Types.any, Types.any], helperCall('k_contains'));
+  // What a list holds is never known when it runs, so its elements are compared
+  // and added through the same helpers as two operands of unknown type.
+  rubyLib.register('sort', [Types.array], helperCall('k_sort'));
+  rubyLib.register('min', [Types.array], helperCall('k_min'));
+  rubyLib.register('max', [Types.array], helperCall('k_max'));
+  rubyLib.register('min', [Types.any, Types.any], helperCall('k_min2'));
+  rubyLib.register('max', [Types.any, Types.any], helperCall('k_max2'));
+  for (const l of [Types.int, Types.float]) {
+    for (const r of [Types.int, Types.float]) {
       rubyLib.register('min', [l, r], (args, ctx) => `[${ctx.emit(args[0])}, ${ctx.emit(args[1])}].min`);
       rubyLib.register('max', [l, r], (args, ctx) => `[${ctx.emit(args[0])}, ${ctx.emit(args[1])}].max`);
     }
   }
-  rubyLib.register('sum', [Types.array], rubyMethod('sum'));
-  rubyLib.register('avg', [Types.array], (args, ctx) =>
-    `(lambda { |a| a.empty? ? nil : a.sum.to_f / a.length }).call(${ctx.emit(args[0])})`);
-  rubyLib.register('sum', [Types.array, Types.any], (args, ctx) =>
-    `${receiverOf(args[0], ctx)}.sum(${ctx.emit(args[1])})`);
+  rubyLib.register('sum', [Types.array], (args, ctx) => {
+    ctx.requireHelper('k_sum');
+    return `k_sum(${ctx.emit(args[0])}, 0)`;
+  });
+  rubyLib.register('avg', [Types.array], helperCall('k_avg'));
+  rubyLib.register('sum', [Types.array, Types.any], helperCall('k_sum'));
 
   // Array iteration functions (register for both array and any to support dynamic types)
   for (const t of [Types.array, Types.any]) {
@@ -342,12 +360,13 @@ export function createRubyBinding(): StdLib<string> {
     rubyLib.register('find', [t, Types.fn], (args, ctx) =>
       `${receiverOf(args[0], ctx)}.find(&${procArg(ctx.emit(args[1]), ctx)})`);
     rubyLib.register('sortBy', [t, Types.fn], (args, ctx) => {
+      ctx.requireHelper('k_sort_by');
       const list = ctx.emit(args[0]);
       if (args[1].type === 'datapath') {
-        const fetchLambda = '->(d, p) { p.reduce(d) { |cur, seg| break nil if cur.nil?; seg.is_a?(Integer) ? (cur.is_a?(Array) ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg] : nil) } }';
-        return `(lambda { |a| f = ${fetchLambda}; a.sort_by { |e| f.call(e, ${ctx.emit(args[1])}) } }).call(${list})`;
+        ctx.requireHelper('k_fetch');
+        return `k_sort_by(${list}, ->(e) { k_fetch(e, ${ctx.emit(args[1])}) })`;
       }
-      return `${list}.sort_by(&${procArg(ctx.emit(args[1]), ctx)})`;
+      return `k_sort_by(${list}, ${procArg(ctx.emit(args[1]), ctx)})`;
     });
   }
 
@@ -381,18 +400,15 @@ export function createRubyBinding(): StdLib<string> {
   }
   // String functions with three args
   for (const t of [Types.string, Types.any]) {
-    rubyLib.register('substring', [t, Types.int, Types.int], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}[${ctx.emit(args[1])}, ${ctx.emit(args[2])}]`);
-    rubyLib.register('slice', [t, Types.int, Types.int], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}[${ctx.emit(args[1])}...${ctx.emit(args[2])}]`);
+    rubyLib.register('substring', [t, Types.int, Types.int], helperCall('k_substring'));
+    rubyLib.register('slice', [t, Types.int, Types.int], helperCall('k_slice'));
     // Elo replace is *literal*. sub/gsub with a string replacement interpret
     // backreferences (\1, \&, \', \`), so a replacement of \' ("text after the
     // match") expands the output superlinearly. The block form returns the
     // replacement verbatim, so no backreference is honoured.
-    rubyLib.register('replace', [t, Types.string, Types.string], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}.sub(${ctx.emit(args[1])}) { ${ctx.emit(args[2])} }`);
-    rubyLib.register('replaceAll', [t, Types.string, Types.string], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}.gsub(${ctx.emit(args[1])}) { ${ctx.emit(args[2])} }`);
+    rubyLib.register('replace', [t, Types.string, Types.string], helperCall('k_replace'));
+    // Bounded: n matches of a long replacement is a product of two inputs.
+    rubyLib.register('replaceAll', [t, Types.string, Types.string], helperCall('k_replace_all'));
     rubyLib.register('padStart', [t, Types.int, Types.string], (args, ctx) => {
       ctx.requireHelper('k_pad');
       return `k_pad(${wrapReceiver(args, ctx)}, ${ctx.emit(args[1])}, ${ctx.emit(args[2])}, true)`;
@@ -464,11 +480,12 @@ export function createRubyBinding(): StdLib<string> {
   rubyLib.register('hour', [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.hour`);
   rubyLib.register('minute', [Types.datetime], (args, ctx) => `${receiverOf(args[0], ctx)}.minute`);
 
+  // A Date has no public hour in Ruby, and an unknown value may be one.
+  rubyLib.register('hour', [Types.any], (args, ctx) => `${ctx.emit(args[0])}.to_datetime.hour`);
+  rubyLib.register('minute', [Types.any], (args, ctx) => `${ctx.emit(args[0])}.to_datetime.minute`);
+
   // Type introspection
-  rubyLib.register('typeOf', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(v) { case v when NilClass; 'Null' when ActiveSupport::Duration; 'Duration' when Date, DateTime, Time; 'DateTime' when Integer; 'Int' when Float; 'Float' when TrueClass, FalseClass; 'Bool' when String; 'String' when Proc; 'Function' when Array; 'List' else 'Tuple' end }).call(${v})`;
-  });
+  rubyLib.register('typeOf', [Types.any], helperCall('k_type_of'));
 
   // Null handling
   rubyLib.register('isNull', [Types.any], (args, ctx) => `(${ctx.emit(args[0])}).nil?`);
@@ -527,80 +544,38 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
 
   // Type selectors (Finitio schemas - throw on failure)
   // Int - identity for int, truncate for float, parse for string
-  rubyLib.register('chr', [Types.int], (args, ctx) => `(${ctx.emit(args[0])}).chr(Encoding::UTF_8)`);
+  rubyLib.register('chr', [Types.int], helperCall('k_chr'));
   rubyLib.register('Int', [Types.int], identity());
   rubyLib.register('Int', [Types.float], rubyMethod('to_i'));
-  rubyLib.register('Int', [Types.string], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    // Base 10 explicitly: Kernel#Integer reads a leading zero as octal, so a
-    // zero-padded decimal string would be a different number, or a refusal.
-    return `(->(s) { Integer(s, 10) rescue raise ".: expected Int, got #{s.inspect}" }).call(${v})`;
-  });
-  rubyLib.register('Int', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(v) { case v when Integer; v when Float; v.to_i when String; Integer(v, 10) rescue raise ".: expected Int, got #{v.inspect}" else raise ".: expected Int, got #{v.class}" end }).call(${v})`;
-  });
+  // k_int and not Kernel#Integer, which reads `1_0`, and a leading zero as octal.
+  rubyLib.register('Int', [Types.any], helperCall('k_int'));
 
   // Float - identity for float, convert for int, parse for string
   rubyLib.register('Float', [Types.float], identity());
   rubyLib.register('Float', [Types.int], rubyMethod('to_f'));
   // k_float rather than Kernel#Float: what a numeric string is must not depend
   // on which Ruby the host runs. See the helper in src/runtime.ts.
-  rubyLib.register('Float', [Types.string], (args, ctx) => {
-    ctx.requireHelper('k_float');
-    return `(->(s) { k_float(s) rescue raise ".: expected Float, got #{s.inspect}" }).call(${ctx.emit(args[0])})`;
-  });
-  rubyLib.register('Float', [Types.any], (args, ctx) => {
-    ctx.requireHelper('k_float');
-    return `(->(v) { case v when Numeric; k_float(v) when String; k_float(v) rescue raise ".: expected Float, got #{v.inspect}" else raise ".: expected Float, got #{v.class}" end }).call(${ctx.emit(args[0])})`;
-  });
+  rubyLib.register('Float', [Types.any], helperCall('k_to_float'));
 
   // Bool - identity for bool, parse "true"/"false" for string
   rubyLib.register('Bool', [Types.bool], identity());
-  rubyLib.register('Bool', [Types.string], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(s) { case s when 'true'; true when 'false'; false else raise ".: expected Bool, got #{s.inspect}" end }).call(${v})`;
-  });
-  rubyLib.register('Bool', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(v) { case v when true, false; v when 'true'; true when 'false'; false else raise ".: expected Bool, got #{v.class}" end }).call(${v})`;
-  });
+  rubyLib.register('Bool', [Types.any], helperCall('k_to_bool'));
 
   // Date - identity for date, parse ISO for string
   rubyLib.register('Date', [Types.date], identity());
-  rubyLib.register('Date', [Types.string], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(s) { raise ".: expected Date (YYYY-MM-DD), got #{s.inspect}" unless s =~ /^\\d{4}-\\d{2}-\\d{2}$/; Date.parse(s) }).call(${v})`;
-  });
-  rubyLib.register('Date', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(v) { case v when Date; v when String; raise ".: expected Date (YYYY-MM-DD), got #{v.inspect}" unless v =~ /^\\d{4}-\\d{2}-\\d{2}$/; Date.parse(v) else raise ".: expected Date, got #{v.class}" end }).call(${v})`;
-  });
+  // The whole string has to be a date: `^` and `$` match a line in Ruby.
+  rubyLib.register('Date', [Types.any], helperCall('k_date'));
 
   // Datetime - identity for datetime, parse ISO for string
   rubyLib.register('Datetime', [Types.datetime], identity());
-  rubyLib.register('Datetime', [Types.string], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(s) { DateTime.parse(s) rescue raise ".: expected Datetime, got invalid datetime #{s.inspect}" }).call(${v})`;
-  });
-  rubyLib.register('Datetime', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(v) { case v when DateTime, Time; v when String; DateTime.parse(v) rescue raise ".: expected Datetime, got #{v.inspect}" else raise ".: expected Datetime, got #{v.class}" end }).call(${v})`;
-  });
+  // ISO 8601 only: DateTime.parse finds a date in almost any text.
+  rubyLib.register('Datetime', [Types.any], helperCall('k_datetime'));
 
   // Duration - identity for duration, parse ISO for string
   rubyLib.register('Duration', [Types.duration], identity());
-  rubyLib.register('Duration', [Types.string], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(s) { ActiveSupport::Duration.parse(s) rescue raise ".: expected Duration (ISO 8601), got #{s.inspect}" }).call(${v})`;
-  });
   // A Range is how this target carries an Interval, and Duration(interval) is
-  // the interval's length on the typed path, so this must answer the same
-  // rather than refuse — it raised ".: expected Duration, got Range".
-  rubyLib.register('Duration', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(v) { case v when ActiveSupport::Duration; v when Range; ActiveSupport::Duration.build(((v.last - v.first) * 86400).to_i) when String; ActiveSupport::Duration.parse(v) rescue raise ".: expected Duration (ISO 8601), got #{v.inspect}" else raise ".: expected Duration, got #{v.class}" end }).call(${v})`;
-  });
+  // the interval's length on the typed path, so the helper answers the same.
+  rubyLib.register('Duration', [Types.any], helperCall('k_to_duration'));
 
   // Interval - construct from object with start/end properties
   rubyLib.register('Interval', [Types.interval], identity());
@@ -609,17 +584,13 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
     if (obj.type === 'object_literal') {
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
-      if (startProp && endProp) {
+      if (startProp && endProp && [startProp, endProp].every(p => isDateTimeKind(p.value))) {
         return `(${ctx.emit(startProp.value)}..${ctx.emit(endProp.value)})`;
       }
     }
-    const v = ctx.emit(args[0]);
-    return `(${v}[:start]..${v}[:end])`;
+    return helperCall('k_interval')(args, ctx);
   });
-  rubyLib.register('Interval', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(${v}[:start]..${v}[:end])`;
-  });
+  rubyLib.register('Interval', [Types.any], helperCall('k_interval'));
 
   // Interval accessors
   rubyLib.register('start', [Types.interval], (args, ctx) => `${receiverOf(args[0], ctx)}.first`);
@@ -645,14 +616,7 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
   // Data - identity for non-strings, parse JSON for strings
   rubyLib.register('Data', [Types.array], identity());
   rubyLib.register('Data', [Types.object], identity());
-  rubyLib.register('Data', [Types.string], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(s) { JSON.parse(s, symbolize_names: true) rescue raise ".: invalid JSON: #{s.inspect}" }).call(${v})`;
-  });
-  rubyLib.register('Data', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return `(->(v) { case v when String; JSON.parse(v, symbolize_names: true) rescue raise ".: invalid JSON: #{v.inspect}" else v end }).call(${v})`;
-  });
+  rubyLib.register('Data', [Types.any], helperCall('k_data'));
 
   // String - convert any value to string (Elo literal format for complex types)
   rubyLib.register('String', [Types.string], identity());
@@ -678,20 +642,18 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => `!(${ctx.emit(args[0])
   // List manipulation functions
   rubyLib.register('reverse', [Types.array], (args, ctx) =>
     `${receiverOf(args[0], ctx)}.reverse`);
-  rubyLib.register('unique', [Types.array], rubyMethod('uniq'));
+  rubyLib.register('unique', [Types.array], helperCall('k_unique'));
   rubyLib.register('flat', [Types.array], (args, ctx) =>
     `${receiverOf(args[0], ctx)}.flatten(1)`);
 
   // Join list elements with separator
   for (const t of [Types.array, Types.any]) {
-    rubyLib.register('join', [t, Types.string], (args, ctx) =>
-      `${receiverOf(args[0], ctx)}.join(${ctx.emit(args[1])})`);
+    rubyLib.register('join', [t, Types.string], helperCall('k_join'));
   }
 
   // Split string into list
   for (const t of [Types.string, Types.any]) {
-    rubyLib.register('split', [t, Types.string], (args, ctx) =>
-      `${wrapReceiver(args, ctx)}.split(${ctx.emit(args[1])})`);
+    rubyLib.register('split', [t, Types.string], helperCall('k_split'));
   }
 
   // Extract - pattern matching with mustache-style templates

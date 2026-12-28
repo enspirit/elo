@@ -45,7 +45,7 @@ import {
 } from './ir';
 import { TypeExpr } from './ast';
 import { Bindings, NameScope, Names, Scope } from './scope';
-import { EloType, Types, TypeKind, TypeAnnotations, fnOf, propertyType } from './types';
+import { EloType, Types, branchType, TypeKind, TypeAnnotations, fnOf, propertyType } from './types';
 import { eloTypeDefs } from './typedefs';
 import { refuseMissingSignature } from './typecheck';
 import { parseExtractTemplate } from './extract';
@@ -957,9 +957,8 @@ function transformLambda(
 /**
  * Transform an alternative expression: a | b | c
  *
- * The result type is inferred as:
- * - If all alternatives have the same type, that type
- * - Otherwise, 'any'
+ * The result type is the alternatives' one where they agree, and `any`
+ * otherwise. A null alternative does not count: it is skipped at run time.
  */
 function transformAlternative(
   alternatives: Expr[],
@@ -972,23 +971,10 @@ function transformAlternative(
     transformWithDepth(alt, env, defining, depth, ctx)
   );
 
-  // Infer result type: if first alternative is any, result is any (runtime value is opaque).
-  // Otherwise, use first non-any type, or any if all are any.
-  const firstType = inferType(irAlts[0]);
-  let resultType: EloType = firstType;
-  if (firstType.kind === 'any') {
-    // First alternative is any, result must be any (we can't assume fallback types)
-    resultType = Types.any;
-  } else {
-    // Use first non-any type
-    for (const alt of irAlts) {
-      const altType = inferType(alt);
-      if (altType.kind !== 'any') {
-        resultType = altType;
-        break;
-      }
-    }
-  }
+  // The result is any of the alternatives that can be there. A `null` never is,
+  // unless they all are.
+  const types = irAlts.map(inferType).filter((type) => type.kind !== 'null');
+  const resultType = types.length === 0 ? Types.null : branchType(types);
 
   return irAlternative(irAlts, resultType);
 }

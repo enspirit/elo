@@ -4,6 +4,9 @@ import { execSync } from 'child_process';
 import { writeFileSync, unlinkSync, mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { parse } from '../../src/parser';
+import { compileToJavaScript } from '../../src/compilers/javascript';
+import { compileToRuby } from '../../src/compilers/ruby';
 
 /**
  * CLI integration tests for the eloc and elo commands
@@ -74,15 +77,15 @@ describe('CLI - Basic compilation', () => {
 
   it('should handle power operator in JavaScript', () => {
     const result = eloc('-e "2 ^ 3" -t js');
-    // Type inference uses Math.pow for known numeric types
-    assert.strictEqual(result, '(function(_) { function kPow(l, r) { if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > 10000000) throw new Error("Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results"); return Math.pow(l, r); } return kPow(2, 3); })');
+    // The command prints what the library compiles: the bound on a power lives in a helper
+    assert.strictEqual(result, compileToJavaScript(parse('2 ^ 3')));
   });
 
   it('should handle power operator in Ruby', () => {
     // Through a helper: Ruby's `**` answers a Rational for a negative Integer
     // exponent, where every other target answers a Float.
     const result = eloc('-e "2 ^ 3" -t ruby');
-    assert.strictEqual(result, '->(_) { def k_pow(l, r); raise "Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 10000000; v = l ** r; Rational === v ? v.to_f : v end; k_pow(2, 3) }');
+    assert.strictEqual(result, compileToRuby(parse('2 ^ 3')));
   });
 
   it('should handle power operator in SQL', () => {
@@ -179,7 +182,7 @@ describe('CLI - File input', () => {
 
     try {
       const result = eloc(`${inputFile} -t ruby`);
-      assert.strictEqual(result, '->(_) { def k_pow(l, r); raise "Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 10000000; v = l ** r; Rational === v ? v.to_f : v end; k_pow(2, 3) }');
+      assert.strictEqual(result, compileToRuby(parse('2 ^ 3')));
     } finally {
       unlinkSync(inputFile);
     }
@@ -567,7 +570,7 @@ describe('CLI - Long options', () => {
 
   it('should accept --target', () => {
     const result = eloc('-e "2 ^ 3" --target ruby');
-    assert.strictEqual(result, '->(_) { def k_pow(l, r); raise "Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 10000000; v = l ** r; Rational === v ? v.to_f : v end; k_pow(2, 3) }');
+    assert.strictEqual(result, compileToRuby(parse('2 ^ 3')));
   });
 
   it('should accept --prelude', () => {
@@ -655,7 +658,7 @@ describe('CLI - --typecheck', () => {
     // than the compiler there.
     const result = elocWithError('--typecheck -t sql -e "upper(name)"');
     assert.strictEqual(result.exitCode, 0);
-    assert.strictEqual(result.stdout, 'UPPER(name)');
+    assert.strictEqual(result.stdout, 'UPPER("name")');
   });
 
   it('is listed in the help output', () => {

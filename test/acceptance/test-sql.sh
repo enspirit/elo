@@ -229,6 +229,26 @@ while IFS= read -r -d '' file; do
     fi
 done < <(find "$TEST_DIR" -type f -name "*.expected.sql" -print0 | sort -z)
 
+# What must be refused. `assertFails` is `TRUE` on this target, because a SQL
+# expression cannot catch an error, so no fixture can assert a refusal here:
+# for as long as that was the only place to write one, nothing checked that
+# PostgreSQL refuses what the other targets refuse. Each line of
+# sql-refusals.elo is an expression that the compiler must refuse, or that
+# must raise when it is selected.
+REFUSALS="$(dirname "$0")/sql-refusals.elo"
+echo "Refusals:"
+while IFS= read -r expr; do
+    [[ -z "$expr" || "$expr" == \#* ]] && continue
+    if emitted=$($ELOC -t sql -e "$expr" 2>/dev/null) \
+        && echo "SELECT $emitted;" | psql_run >/dev/null 2>&1; then
+        echo "  ✗ $expr (not refused)"
+        ((FAILED++)) || true
+    else
+        echo "  ✓ $expr"
+        ((PASSED++)) || true
+    fi
+done < "$REFUSALS"
+
 echo "SQL: $PASSED passed, $FAILED failed, $SKIPPED skipped"
 
 if [ $FAILED -gt 0 ]; then

@@ -270,7 +270,11 @@ describe('Typecheck - inferred types', () => {
     ["String(42)", 'string'],
     ['_', 'any'],
     ['_.a', 'any'],
-    ['avg([1, 2])', 'float'],
+    // A Float, or null for an empty list: not a type an operation can be emitted from.
+    ['avg([1, 2])', 'any'],
+    ["if true then 'a' else 1", 'any'],
+    ["_.a | 'x'", 'any'],
+    ["'a' | 'x'", 'string'],
     ['round(1.5)', 'int'],
     ['round(1.5, 2)', 'float'],
   ];

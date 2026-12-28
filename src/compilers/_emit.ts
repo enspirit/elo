@@ -29,6 +29,7 @@
  */
 
 import { locate } from '../ast';
+import { ownEntry } from '../lookup';
 import {
   IRAlternative,
   IRApply,
@@ -38,6 +39,7 @@ import {
   IRObjectLiteral,
   IRTypeExpr,
 } from '../ir';
+import { operandKinds } from '../operands';
 import { NameScope } from '../scope';
 import { EmitContext, StdLib } from '../stdlib';
 import { assertNumericLiteral, formatFloatLiteral } from './_validate';
@@ -137,6 +139,13 @@ export interface Emitter {
   /** A `guard` or `check`. Absent when the target has none — SQL. */
   guard?(constraints: EmittedConstraint[], body: string, guardType: 'guard' | 'check', ctx: EmitContext<string>): string;
 
+  /**
+   * The helper that checks the kind of an operand the compiler could not type,
+   * called as `helper(value, kind, ...)`. Absent when the target types every
+   * expression itself: SQL.
+   */
+  operandHelper?: string;
+
   /** What to say when the target cannot express a node at all. */
   unsupported: Partial<Record<IRExpr['type'], string>>;
 }
@@ -204,6 +213,22 @@ function assertOutputLength(length: number): void {
   );
 }
 
+/**
+ * The operands of a call whose kind has to be checked when it runs, with the
+ * kinds they may have. This is the one place it is decided: a binding asks for
+ * the text of an operand and gets it checked, so no binding can leave it out.
+ */
+function unprovenOperands(ir: IRExpr, emitter: Emitter): ReadonlyMap<IRExpr, readonly string[]> {
+  const unproven = new Map<IRExpr, readonly string[]>();
+  if (ir.type !== 'call' || !emitter.operandHelper) return unproven;
+  const kinds = operandKinds(ir.fn, ir.args.length);
+  ir.args.forEach((arg, i) => {
+    const accepted = kinds[i];
+    if (accepted && ir.argTypes[i].kind === 'any') unproven.set(arg, accepted);
+  });
+  return unproven;
+}
+
 function emitNode(
   ir: IRExpr,
   emitter: Emitter,
@@ -227,10 +252,16 @@ function emitNode(
   // each time. The operand is walked once: walked again, it would double the
   // work at every level of nesting.
   const operands = new Map<IRExpr, string>();
+  const unproven = unprovenOperands(ir, emitter);
   const emitOperand = (child: IRExpr): string => {
     let text = operands.get(child);
     if (text === undefined) {
       text = recurse(child);
+      const kinds = unproven.get(child);
+      if (kinds) {
+        requiredHelpers.add(emitter.operandHelper!);
+        text = `${emitter.operandHelper}(${text}, ${kinds.map(kind => `'${kind}'`).join(', ')})`;
+      }
       operands.set(child, text);
     }
     return text;
@@ -249,7 +280,7 @@ function emitNode(
     },
     emitWithParens: (child, parentOp, side) => {
       const emitted = emitOperand(child);
-      return emitter.needsParens(child, parentOp, side) ? `(${emitted})` : emitted;
+      return !unproven.has(child) && emitter.needsParens(child, parentOp, side) ? `(${emitted})` : emitted;
     },
     requireHelper: (name) => requiredHelpers.add(name),
   };
@@ -386,17 +417,22 @@ export function constraintMessage(what: string, label?: string): string {
 }
 
 /**
- * The helpers an emission needs, with their dependencies pulled in, sorted so
- * that the same expression always emits the same bytes.
+ * The helpers an emission needs, and the ones those call, sorted so that the
+ * same expression always emits the same bytes.
+ *
+ * What a helper calls is read off its source, so a helper cannot be emitted
+ * without one it uses.
  */
 export function resolveHelpers(
-  required: Set<string>,
-  deps: Record<string, string[]>
+  required: ReadonlySet<string>,
+  helpers: Readonly<Record<string, string>>
 ): string[] {
   const all = new Set(required);
-  for (const helper of required) {
-    for (const dep of deps[helper] ?? []) {
-      all.add(dep);
+  // A Set visits what is added to it while it is walked, so this is transitive.
+  for (const helper of all) {
+    const source = (ownEntry(helpers, helper) ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [name] of source.matchAll(/\b[kp]_?[A-Za-z]\w*/g)) {
+      if (ownEntry(helpers, name) !== undefined) all.add(name);
     }
   }
   return [...all].sort();

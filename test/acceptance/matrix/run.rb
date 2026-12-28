@@ -1,0 +1,50 @@
+# Runs the matrix on Ruby. See run.js for what an outcome is.
+require 'json'
+require 'date'
+require 'active_support/all'
+
+MATRIX = JSON.parse(File.read(ARGV[0]))
+MINE = MATRIX['targets']['ruby']
+eval(MINE['prelude'].lines.reject { |line| line =~ /^require/ }.join, TOPLEVEL_BINDING)
+
+def number(x)
+  return x.to_s unless x.to_f.finite?
+  y = ('%.9g' % x).to_f
+  y == y.to_i ? y.to_i.to_s : y.to_s
+end
+
+def show(v)
+  return 'DUR' + number(v.to_f * 1000) if ActiveSupport::Duration === v
+  case v
+  when nil then 'null'
+  when Numeric then number(v)
+  when String then v.to_json
+  when true, false then v.to_s
+  when Proc, Method then 'FN'
+  when Array then '[' + v.map { |x| show(x) }.join(',') + ']'
+  when Hash then '{' + v.map { |k, x| "#{k}:#{show(x)}" }.join(',') + '}'
+  when Range then 'IV'
+  when DateTime, Time then 'DT' + number(v.to_time.to_f * 1000)
+  when Date then 'DT' + number(DateTime.new(v.year, v.month, v.day).to_time.to_f * 1000)
+  else 'OBJECT ' + v.class.to_s
+  end
+end
+
+load_value = ->(code) { eval(code).call(nil) }
+values = MINE['values'].map(&load_value)
+values3 = MINE['values3'].map(&load_value)
+out = MATRIX['calls'].each_with_index.map do |call, index|
+  fn = load_value.call(MINE['calls'][index])
+  pool = call['arity'] == 3 ? values3 : values
+  pool.product(*([pool] * (call['arity'] - 1))).map do |args|
+    begin
+      show(fn.call(*args))
+    rescue Exception => e
+      if e.respond_to?(:kind) && e.kind then "!#{e.kind}"
+      elsif e.instance_of?(RuntimeError) || e.instance_of?(StandardError) then '!refused'
+      else "!native #{e.class} #{e.message[0, 90]}"
+      end
+    end
+  end
+end
+File.write(ARGV[1], out.to_json)

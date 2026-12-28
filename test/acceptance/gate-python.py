@@ -65,6 +65,19 @@ ALLOWED_NAMES = {
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',
     'kSplit', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
+    # The operations on a value whose kind nothing proved. Each names the kinds
+    # it accepts and raises a typed failure for any other, so that no operand
+    # reaches an overload of a Python operator that Elo never asked for. They
+    # take values and read no attribute the expression can name.
+    # kArg: the check in front of one operand; it returns the value or refuses.
+    'kArg',
+    'kLt', 'kGt', 'kLte', 'kGte',
+    'kMin', 'kMax', 'kMin2', 'kMax2', 'kSum', 'kAvg', 'kSort', 'kSortBy', 'kContains',
+    'kJoin', 'kReplaceAll',
+    # The selectors: a value of the kind, or a string in the one grammar Elo reads.
+    'kInt', 'kFloat',
+    # kChr: a code point checked to be one.
+    'kChr',
     # 32-bit operations: they take Int operands only and refuse bool
     'kU32', 'kXor32', 'kAnd32', 'kOr32', 'kShl32', 'kShr32', 'kMul32',
     # Schema-parser helpers

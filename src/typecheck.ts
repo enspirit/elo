@@ -57,6 +57,7 @@ import {
   TypeAnnotations,
   Types,
   arrayOf,
+  branchType,
   declaresProperty,
   describeType,
   fnOf,
@@ -463,12 +464,13 @@ class Checker {
         const thenType = this.withNarrowing(nonNullPaths(expr.condition, true), () =>
           this.check(expr.then, env, types, next)
         );
-        this.withNarrowing(nonNullPaths(expr.condition, false), () =>
+        const elseType = this.withNarrowing(nonNullPaths(expr.condition, false), () =>
           this.check(expr.else, env, types, next)
         );
-        // The transform takes the `then` branch's type; mirror it rather than
-        // computing a join, so the two never disagree.
-        return thenType;
+        // Either branch may be the value. The transform has the same rule, so
+        // the two never disagree: the `then` branch's type alone let an
+        // operation on the `else` branch's value be emitted unchecked.
+        return branchType([thenType, elseType]);
       }
 
       case 'lambda':
@@ -503,10 +505,12 @@ class Checker {
         const alternatives = expr.alternatives
           .map((alt) => this.check(alt, env, types, next))
           .map(stripNull);
-        // If the first alternative is opaque the result is opaque; otherwise
-        // the first known type wins, as the transform has it.
-        if (isUnknown(alternatives[0])) return Types.any;
-        return alternatives.find((t) => !isUnknown(t)) ?? Types.any;
+        // Any alternative that can be there may be the value, as the transform
+        // has it: `k.a | 0` is an Int when `a` is one, and unknown when `a` is
+        // a String. The first known type alone let an operation on a later
+        // alternative's value be emitted unchecked.
+        const possible = alternatives.filter((t) => t.kind !== 'null');
+        return possible.length === 0 ? Types.null : branchType(possible);
       }
 
       case 'datapath':

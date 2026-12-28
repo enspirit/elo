@@ -25,8 +25,8 @@ TRUE /* assertFails not supported in SQL */
 TRUE /* assertFails not supported in SQL */
 CASE WHEN TRUE = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN FALSE = FALSE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN CASE 'true' WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE ELSE NULL END = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN CASE 'false' WHEN 'true' THEN TRUE WHEN 'false' THEN FALSE ELSE NULL END = FALSE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_bool('true') = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_bool('false') = FALSE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 TRUE /* assertFails not supported in SQL */
 CASE WHEN DATE '2025-01-15' = DATE '2025-01-15' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN elo_date('2025-01-15') = DATE '2025-01-15' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END

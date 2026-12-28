@@ -500,3 +500,12 @@ export const BUILTIN_TYPES: Readonly<Record<string, EloType>> = {
   // parses a JSON string, but says nothing about the shape that comes out.
   Data: Types.any,
 };
+
+/**
+ * The type of a value that is one of several: theirs when they are of one kind,
+ * unknown otherwise. Taking the first branch's emitted an unchecked operation on
+ * the other one's value.
+ */
+export function branchType(types: readonly EloType[]): EloType {
+  return types.every((type) => type.kind === types[0].kind) ? join(types) : Types.any;
+}

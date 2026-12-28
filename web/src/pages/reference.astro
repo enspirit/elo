@@ -180,6 +180,23 @@ import Footer from '../components/Footer.astro';
           <p class="example-desc">Parses a JSON string and accesses a property.</p>
         </div>
         <p>Available: <code>Int()</code>, <code>Float()</code>, <code>Bool()</code>, <code>String()</code>, <code>Null()</code>, <code>Date()</code>, <code>Datetime()</code>, <code>Duration()</code>, <code>Interval()</code>, <code>Data()</code>.</p>
+        <p>
+          A selector reads a string in <strong>one grammar, the same on every target</strong>, and refuses
+          anything else. It does not read what the target's own parser would:
+          <code>Datetime('now')</code>, <code>Float('NaN')</code>, <code>Int('1_0')</code>,
+          <code>Bool('yes')</code> and <code>Duration('1 day')</code> are refused everywhere.
+        </p>
+        <table class="type-table">
+          <thead><tr><th>Selector</th><th>Reads</th></tr></thead>
+          <tbody>
+            <tr><td><code>Int</code></td><td>digits with an optional sign: <code>'-12'</code>. A Float is truncated.</td></tr>
+            <tr><td><code>Float</code></td><td>a decimal number with an optional exponent: <code>'2.5'</code>, <code>'1e3'</code></td></tr>
+            <tr><td><code>Bool</code></td><td><code>'true'</code> or <code>'false'</code></td></tr>
+            <tr><td><code>Date</code></td><td><code>'2024-12-25'</code></td></tr>
+            <tr><td><code>Datetime</code></td><td>ISO 8601: <code>'2024-12-25'</code>, <code>'2024-12-25T10:30:00Z'</code>, <code>'2024-12-25T10:30:00+02:00'</code>. An offset is converted to UTC.</td></tr>
+            <tr><td><code>Duration</code></td><td>ISO 8601, as a duration literal is written: <code>'P1DT2H'</code>, <code>'PT1.5S'</code>. No sign, and a fraction on the seconds only.</td></tr>
+          </tbody>
+        </table>
         <p class="note"><strong>Note:</strong> Type selectors can be combined into <a href="#data-schemas">Data Schemas</a> for validating complex data structures.</p>
       </section>
 
@@ -1155,6 +1172,13 @@ try &#123;
           refused the value, so they are stable. <code>message</code> is for a
           human and its wording is not: reading a category out of it is how
           rewording a diagnostic silently breaks a host.
+        </p>
+        <p>
+          An operation on a value of a kind it does not take is refused the same way, with the
+          kind <code>schema</code> and no path: <code>upper(_.name)</code> when <code>name</code> is
+          a number, <code>_.a + _.b</code> when one is null, <code>_.a &lt; _.b</code> for a number
+          and a string. The value never reaches what the target's own operator would have done
+          with it, so the outcome is the same on JavaScript, Ruby and Python.
         </p>
         <p class="note">
           Ruby and Python report the same three, from their own preludes: Ruby

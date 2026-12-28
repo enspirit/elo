@@ -102,6 +102,20 @@ ALLOWED_CALLS = %w[
   k_string k_sub k_to_string
   k_u32 k_xor32 k_and32 k_or32 k_shl32 k_shr32 k_mul32
   p_array p_raise p_schema p_subtype p_union p_unwrap
+  # The operations on a value whose kind nothing proved. Each names the kinds
+  # it accepts and raises a typed failure for any other, so that no operand
+  # reaches an overload of a Ruby operator that Elo never asked for. They take
+  # values and call no method the expression can name.
+  # k_arg: the check in front of one operand; it returns the value or refuses.
+  # k_type_of: the name of a value's kind, a constant string.
+  k_arg k_type_of
+  k_eq k_lt k_gt k_lte k_gte
+  k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains
+  k_join k_replace k_replace_all k_slice k_split k_substring
+  # The selectors: a value of the kind, or a string in the one grammar Elo reads.
+  k_int k_date k_datetime k_to_float k_to_bool k_to_duration
+  # k_chr: a code point checked to be one. k_data: JSON read, or a typed failure.
+  k_chr k_data
 ].freeze
 
 # Walk a Ripper s-expression, yielding every node that has a symbol head.

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { compileToJavaScript } from '../../../src/compilers/javascript';
 import { literal, stringLiteral, variable, binary, unary, letExpr, memberAccess } from '../../../src/ast';
+import { resolveHelpers } from '../../../src/compilers/_emit';
 import { JS_HELPERS } from '../../../src/runtime';
 
 /**
@@ -16,7 +17,7 @@ function wrapJS(code: string): string {
  * (helpers are sorted alphabetically, output is single-line for deterministic matching)
  */
 function withHelpers(code: string, ...helpers: string[]): string {
-  const helperDefs = [...helpers].sort().map(h => JS_HELPERS[h].replace(/\n\s*/g, ' ')).join(' ');
+  const helperDefs = resolveHelpers(new Set(helpers), JS_HELPERS).map(h => JS_HELPERS[h].replace(/\n\s*/g, ' ')).join(' ');
   return `(function(_) { ${helperDefs} return ${code}; })`;
 }
 

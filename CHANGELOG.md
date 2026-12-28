@@ -2,6 +2,78 @@
 
 All notable changes to Elo are documented in this file.
 
+## [Unreleased]
+
+Two root causes behind the security reports received since 1.2.5, fixed where
+they come from instead of one report at a time, and a set of tests that
+enumerate what the reports kept finding by hand.
+
+### Changed (breaking)
+
+- **An operation on a value of unknown type checks its kind.** Where the
+  compiler does not know an operand's type (a lambda parameter, a field of the
+  input), JavaScript, Ruby and Python used to hand the value to the target's
+  own operator, which did whatever that language does: `null + 1` was `1` on
+  JavaScript, `'a' < 1` was `false` there and an error elsewhere, `sum(['a',
+  'b'])` was `'0ab'` there, `[2] > [1]` was true on JavaScript and Python. Every
+  such call now goes through one check that names the kinds the function
+  takes and raises a failure of kind `schema` for any other. The accepted
+  kinds are derived from the signatures in `src/typedefs.ts`, so a new
+  function is checked without anyone remembering to. Programs that relied on a
+  target's coercion now fail instead of answering differently per target.
+- **Equality does not coerce.** `1 == '1'` (true on JavaScript) and
+  `0 == false` (true on JavaScript and Python) are false on every target, where
+  the comparison is between values of unknown type.
+- **Type selectors read one grammar.** `Datetime`, `Date`, `Int`, `Float`,
+  `Bool` and `Duration` accept the same strings on JavaScript, Ruby, Python
+  and SQL, and refuse what only one target's parser would read (`'now'`,
+  `'NaN'`, `'1_0'`, `'0x10'`, `'yes'`, `'1 day'`, `'-P1D'`, `'P1.5D'`,
+  `'January 5, 2024'`). `Datetime` with an offset is that instant in UTC on SQL
+  too, where the offset was dropped. `Bool` of anything else raises on SQL,
+  where it answered NULL. `Int` of a Float truncates on SQL as elsewhere.
+- **SQL: a free name is always a column.** It is emitted as a quoted,
+  lower-cased identifier, so `current_user`, `session_user`, `current_date`
+  and the other values PostgreSQL computes from a bare keyword are columns of
+  the data, as on every other name. `Price` still means the column `price`.
+  **The SQL prelude has changed: install it again**
+  (`eloc --prelude-only -t sql | psql …`).
+- **`avg` and a conditional with branches of different types are of unknown
+  type** to the checker and to `--optimize`, which emitted an unchecked
+  operation from the type of the first branch, or from Float for an empty
+  list's null.
+- `split` keeps trailing empty strings on Ruby, as on the other targets.
+  `typeOf` of an interval is `'Interval'` everywhere. `chr` refuses a number
+  that is not a code point.
+
+### Fixed
+
+- **Compile cost follows the size of the program.** Scopes were copied at
+  every binding, field lookups scanned every field, and an emitter that asked
+  twice for an operand walked it twice, so that a few hundred characters could
+  take minutes: nested `patch()` on SQL (reported by 0xYoung), `last()` on
+  SQL, and the products of many declarations with many uses. Scopes are now
+  layered, lookups indexed, and each operand is walked once whatever its
+  emitter does with the text.
+- **SQL `endsWith` used `LIKE`**, so `%` and `_` in the suffix were wildcards:
+  `endsWith(email, '%')` was true for every string.
+- A selector's failure has the kind `schema` and the path `.` on Ruby and
+  Python too, where `Float`, `Bool`, `Duration` and `Data` raised an error
+  without a kind.
+- Compiled Ruby that uses no date or duration runs without ActiveSupport, and
+  compiled JavaScript that uses none runs without luxon.
+
+### Tests
+
+- `test/acceptance/test-matrix.sh`: every function and operator on every kind
+  of value, 33,224 combinations, on JavaScript, Ruby and Python. Each must be
+  a value or an Elo failure, the same on the three, and of the type the
+  signature table declares. 110 of the 123 calls fail it on 1.3.0.
+- `test/acceptance/sql-refusals.elo`: what PostgreSQL must refuse. `assertFails`
+  is `TRUE` on SQL, so until now no test could assert a refusal there.
+- `test/unit/compile-cost.unit.test.ts`: every function nested in each of its
+  own operands, 30 levels deep, on four targets and in the checker; and every
+  way to declare many names against every way to use them.
+
 ## [1.3.0] - 2026-12-28
 
 Security fixes from the advisories triaged after 1.2.5, with two new stdlib

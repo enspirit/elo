@@ -235,11 +235,11 @@ function extractAstroExamples(content: string, source: string): Example[] {
 
     // Find the last data-input attribute in the context before this element
     // This handles the parent div pattern: <div data-input='...'><pre>...</pre></div>
-    const inputMatches = [...contextBefore.matchAll(/data-input='([^']+)'/g)];
+    const inputMatches = [...contextBefore.matchAll(/data-input=(?:'([^']+)'|"([^"]+)")/g)];
     if (inputMatches.length > 0) {
       const lastMatch = inputMatches[inputMatches.length - 1];
       try {
-        input = JSON.parse(decodeHtml(lastMatch[1]));
+        input = JSON.parse(decodeHtml(lastMatch[1] ?? lastMatch[2]));
       } catch {
         // Try as number
         const num = Number(lastMatch[1]);
@@ -292,10 +292,10 @@ function extractStdlibExamples(content: string): Example[] {
     const context = content.slice(contextStart, matchIndex);
 
     let input: unknown = null;
-    const inputMatch = context.match(/data-input='([^']+)'/);
+    const inputMatch = context.match(/data-input=(?:'([^']+)'|"([^"]+)")/);
     if (inputMatch) {
       try {
-        input = JSON.parse(decodeHtml(inputMatch[1]));
+        input = JSON.parse(decodeHtml(inputMatch[1] ?? inputMatch[2]));
       } catch {
         // Ignore
       }
