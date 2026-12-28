@@ -15,3 +15,4 @@
 - Reyyan Ahmed — security vulnerability reports
 - Sorey Evm — security vulnerability reports
 - nonbangkok — security vulnerability reports
+- Simon Mulquin — `sqrt` and `PI` stdlib functions
