@@ -114,7 +114,8 @@ timeout, and pass it plain data (not live host objects). See the
 [Running Elo safely](https://elo-lang.org/running-safely) guide, and the
 copy-paste reference sandboxes in [`contrib/sandboxes/`](contrib/sandboxes).
 
-Found a security issue? See the bug bounty program on the security page.
+Found a security issue? The security page says how to report it
+(the bug bounty program is currently paused).
 
 ## Installation
 
