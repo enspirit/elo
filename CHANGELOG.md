@@ -2,7 +2,11 @@
 
 All notable changes to Elo are documented in this file.
 
-## [Unreleased]
+## [1.3.0] - 2026-12-28
+
+Security fixes from the advisories triaged after 1.2.5, with two new stdlib
+functions contributed by Simon Mulquin. Each fix got a red-first test, seen
+failing on every affected target before the fix.
 
 ### Added
 
