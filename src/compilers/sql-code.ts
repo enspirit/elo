@@ -19,36 +19,27 @@
  * * a pattern (`like`) is a string of the compiler's, never an operand;
  * * every string constant is written by `stringConstant`.
  *
- * `Sql` has a private member, which makes the type nominal: an object that
- * merely looks like one does not type-check, and `toText` refuses anything
- * this file did not make.
+ * `Sql` is the `Code` of this target (`code.ts`): an object that merely looks
+ * like one does not type-check, and `toText` refuses anything this file did
+ * not make.
  */
 
+import { Code, codeKit, digitsOf } from './code';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName, sqlColumnName } from './_validate';
 
 /** An SQL expression this file wrote. */
-export class Sql {
-  private readonly made = true;
-  /** @internal Use the constructors below. */
-  constructor(private readonly text: string, key: typeof KEY) {
-    if (key !== KEY) throw new Error('An Sql value is built with the constructors of sql-code, not from text');
-  }
-  /** How many characters it prints to. */
-  get length(): number {
-    return this.text.length;
-  }
-  /** @internal */
-  static textOf(sql: Sql): string {
-    return sql.text;
-  }
-}
+export type Sql = Code<'sql'>;
+
+const kit = codeKit('sql', 'SQL');
+const { make, list, listed } = kit;
+const t = kit.text;
 
 /** What follows FROM in a subquery this file wrote. Not an expression. */
 export class SqlFrom {
   private readonly made = true;
   /** @internal */
-  constructor(private readonly text: string, key: typeof KEY) {
-    if (key !== KEY) throw new Error('An SqlFrom value is built with the constructors of sql-code, not from text');
+  constructor(private readonly text: string, key: typeof FROM_KEY) {
+    if (key !== FROM_KEY) throw new Error('An SqlFrom value is built with the constructors of sql-code, not from text');
   }
   /** @internal */
   static textOf(from: SqlFrom): string {
@@ -56,20 +47,9 @@ export class SqlFrom {
   }
 }
 
-// Not exported: holding it is what lets a function build an Sql.
-const KEY = Symbol('sql-code');
-
-const make = (text: string): Sql => new Sql(text, KEY);
-const makeFrom = (text: string): SqlFrom => new SqlFrom(text, KEY);
-
-function t(sql: Sql): string {
-  if (!(sql instanceof Sql)) throw new Error('Not an Sql value: SQL is built with the constructors of sql-code');
-  return Sql.textOf(sql);
-}
-
-function list(items: readonly Sql[]): string {
-  return items.map(t).join(', ');
-}
+// Not exported: holding it is what lets a function build an SqlFrom.
+const FROM_KEY = Symbol('sql-from');
+const makeFrom = (text: string): SqlFrom => new SqlFrom(text, FROM_KEY);
 
 /** The text of a finished emission. The one way out. */
 export function toText(sql: Sql): string {
@@ -152,17 +132,6 @@ export type SqlPattern = typeof PATTERNS[number];
 
 const SIGNS = ['-', '+'] as const;
 
-/**
- * A name taken in one of the lists above. The type says so when Elo is built;
- * this says so when it runs, for a caller the type did not stop.
- */
-function listed<T extends string>(names: readonly T[], name: T, what: string): T {
-  if (typeof name !== 'string' || !names.includes(name)) {
-    throw new Error(`${JSON.stringify(name)} is not ${what} Elo writes in SQL`);
-  }
-  return name;
-}
-
 function castType(type: PgCastType): PgCastType {
   const element = type.endsWith('[]') ? type.slice(0, -2) : type;
   listed(TYPES, element as PgType, 'a type');
@@ -173,13 +142,9 @@ function castType(type: PgCastType): PgCastType {
 // Values
 // ---------------------------------------------------------------------------
 
-const NUMBER_RE = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/;
-
 /** A number, from its digits. */
 export function num(digits: string | number): Sql {
-  const text = String(digits);
-  if (!NUMBER_RE.test(text)) throw new Error(`Invalid numeric literal for SQL: ${JSON.stringify(text)}`);
-  return make(text);
+  return make(digitsOf(digits, 'SQL'));
 }
 
 export function keyword(word: SqlKeyword): Sql {

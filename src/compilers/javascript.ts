@@ -3,10 +3,12 @@ import { IRExpr, IRCall, usesInput } from '../ir';
 import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
-import { createJavaScriptBinding, isNativeBinaryOp, UTC_ZONE } from '../bindings/javascript';
+import { createJavaScriptBinding, isNativeBinaryOp } from '../bindings/javascript';
+import * as js from './js-code';
+import { Js } from './js-code';
 import { JS_HELPERS } from '../runtime';
-import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
-import { constraintMessage, Emitter, emit, resolveHelpers, textCode } from './_emit';
+import { assertSafeIdentifier } from './_validate';
+import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 import { ownEntry } from '../lookup';
 
 /**
@@ -72,15 +74,8 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const requiredHelpers = new Set<string>();
   const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
 
-  const helperDefs = resolveHelpers(requiredHelpers, JS_HELPERS)
-    .map(name => JS_HELPERS[name].replace(/\n\s*/g, ' '))
-    .join(' ');
-
-  // Always wrap as a function taking _ as input parameter
-  // When execute is true, add (null) to call the function and ; to make it a statement
-  const suffix = options?.execute ? '(null);' : '';
-  const prefix = helperDefs ? `${helperDefs} ` : '';
-  return { code: `(function(_) { ${prefix}return ${code}; })${suffix}`, usesInput: actuallyUsesInput };
+  const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true);
+  return { code: text, usesInput: actuallyUsesInput };
 }
 
 /**
@@ -132,15 +127,20 @@ const jsLib = createJavaScriptBinding();
  * The walk itself lives in `_emit.ts`; this is the whole of what makes the
  * emission JavaScript. Children arrive already emitted.
  */
-const jsEmitter: Emitter = {
+const jsEmitter: Emitter<Js> = {
   lib: jsLib,
   operandHelper: 'kArg',
   needsParens,
-  code: textCode,
+  code: {
+    length: code => code.length,
+    number: js.num,
+    paren: js.paren,
+    checked: (helper, code, kinds) => js.helperCall(helper, code, ...kinds.map(js.kind)),
+  },
 
-  boolLiteral: (value) => value.toString(),
-  nullLiteral: 'null',
-  stringLiteral: (value) => JSON.stringify(value),
+  boolLiteral: (value) => js.keyword(value ? 'true' : 'false'),
+  nullLiteral: js.keyword('null'),
+  stringLiteral: (value) => js.str(value),
   // A Date or a Datetime in Elo is a zone-free wall clock: the literal means
   // the time it spells, and nothing about the host may move it. Ruby, Python
   // and PostgreSQL have no ambient zone to apply; Luxon does, and `fromISO`
@@ -152,9 +152,9 @@ const jsEmitter: Emitter = {
   // zone comes back through whichever one was left out.
   //
   // `NOW` and `TODAY` are deliberately not in that list — see the binding.
-  dateLiteral: (value) => `DateTime.fromISO(${JSON.stringify(value)}, ${UTC_ZONE})`,
-  datetimeLiteral: (value) => `DateTime.fromISO(${JSON.stringify(value)}, ${UTC_ZONE})`,
-  durationLiteral: (value) => `Duration.fromISO(${JSON.stringify(value)})`,
+  dateLiteral: (value) => js.globalCall('DateTime.fromISO', js.str(value), js.utcZone()),
+  datetimeLiteral: (value) => js.globalCall('DateTime.fromISO', js.str(value), js.utcZone()),
+  durationLiteral: (value) => js.globalCall('Duration.fromISO', js.str(value)),
 
   // Wrapped in parens to avoid the ambiguity with a block.
   //
@@ -164,14 +164,11 @@ const jsEmitter: Emitter = {
   // `typeof === 'object'` guard downstream. A *computed* key `['__proto__']: v`
   // defines an own property, which is what Elo means by a key named __proto__.
   objectLiteral: (properties) =>
-    `({${properties.map(p => {
-      const key = assertSafeIdentifier(p.key, 'object_literal key');
-      return key === '__proto__' ? `['__proto__']: ${p.value}` : `${key}: ${p.value}`;
-    }).join(', ')}})`,
+    js.object(properties.map(p => [p.key, p.value] as const), 'object_literal key'),
 
-  arrayLiteral: (elements) => `[${elements.join(', ')}]`,
+  arrayLiteral: (elements) => js.array(elements),
 
-  variable: (name) => bindingName(name, 'variable name'),
+  variable: (name) => js.name(name, 'variable name'),
 
   // A plain `obj.prop` read walks the prototype chain, so naming a host builtin
   // (`toString`, `map`, `call`...) hands back a live function rather than data.
@@ -180,54 +177,32 @@ const jsEmitter: Emitter = {
   // the prototype, so real access is unchanged.
   memberAccess: (object, property, ir, ctx) => {
     ctx.requireHelper('kMember');
-    return `kMember(${object}, ${JSON.stringify(assertSafeIdentifier(property, 'member_access property'))})`;
+    return js.helperCall('kMember', object, js.str(assertSafeIdentifier(property, 'member_access property')));
   },
 
-  letExpr: (bindings, body) => {
-    const declarations = bindings
-      .map(b => `const ${bindingName(b.name, 'let binding name')} = ${b.value};`)
-      .join(' ');
-    return `(() => { ${declarations} return ${body}; })()`;
-  },
+  letExpr: (bindings, body) => js.letBlock(bindings.map(b => [b.name, b.value] as const), body),
 
-  // Parenthesised as a whole: a conditional operator binds looser than
-  // almost everything, so an unwrapped one lets the operator around it
-  // swallow the condition — `a + cond ? x : y` is `(a + cond) ? x : y`.
-  ifExpr: (condition, then, otherwise) => `((${condition}) ? (${then}) : (${otherwise}))`,
+  ifExpr: (condition, then, otherwise) => js.conditional(condition, then, otherwise),
 
-  lambda: (params, body) =>
-    `(${params.map(p => bindingName(p, 'lambda parameter')).join(', ')}) => ${body}`,
+  lambda: (params, body) => js.arrow(params, body, 'lambda parameter'),
 
   applyHelper: 'kApply',
-  apply: (fn, args) => `kApply(${fn}, ${args.join(', ')})`,
+  apply: (fn, args) => js.helperCall('kApply', fn, ...args),
 
   // A nullish coalescing chain: a ?? b ?? c, each branch parenthesised when
   // it is a complex expression.
   alternative: (alternatives) => {
     const alts = alternatives.map(({ code, node }) =>
-      node.type === 'call' || node.type === 'alternative' ? `(${code})` : code
+      node.type === 'call' || node.type === 'alternative' ? js.paren(code) : code
     );
-    return `(${alts.join(' ?? ')})`;
+    return js.paren(alts.reduce((all, alt) => js.op(all, '??', alt)));
   },
 
-  datapath: (segments) => {
-    const emitted = segments.map(s => {
-      const safe = assertSafeDatapathSegment(s);
-      return typeof safe === 'string' ? JSON.stringify(safe) : safe.toString();
-    });
-    return `[${emitted.join(', ')}]`;
-  },
+  datapath: (segments) => js.pathArray(segments),
 
-  // One declaration per definition in a single scope, so a long prelude costs
-  // one closure rather than one per type. The type name becomes a function
-  // that calls the parser and unwraps the result.
   typedef: (definitions, body, ctx) => {
     ctx.requireHelper('pUnwrap');
-    const decls = definitions.map(({ name, parser }) => {
-      const safe = bindingName(name, 'typedef name');
-      return `const _p_${safe} = ${parser}; const ${safe} = (v) => pUnwrap(_p_${safe}(v, ''));`;
-    }).join(' ');
-    return `(() => { ${decls} return ${body}; })()`;
+    return js.typedefBlock(definitions.map(d => [d.name, d.parser] as const), body);
   },
 
   typeParser: emitTypeExprParser,
@@ -236,11 +211,7 @@ const jsEmitter: Emitter = {
     // The error says which kind of assertion it was and what it was called,
     // so a host does not have to read that back out of the message.
     ctx.requireHelper('pRaise');
-    const checks = constraints.map(({ label, condition, message }) => {
-      const name = label ? JSON.stringify(label) : 'null';
-      return `if (!(${condition})) pRaise(${JSON.stringify(guardType)}, ${name}, ${JSON.stringify(message)});`;
-    }).join(' ');
-    return `(() => { ${checks} return ${body}; })()`;
+    return js.guardBlock(guardType, constraints, body);
   },
 
   unsupported: {},
@@ -251,8 +222,8 @@ const jsEmitter: Emitter = {
  */
 function emitTypeExprParser(
   typeExpr: import('../ir').IRTypeExpr,
-  ctx: EmitContext<string>
-): string {
+  ctx: EmitContext<Js>
+): Js {
   switch (typeExpr.kind) {
     case 'type_ref': {
       // Map type name to parser helper
@@ -272,13 +243,13 @@ function emitTypeExprParser(
       const parserName = ownEntry(parserMap, typeExpr.name);
       if (parserName) {
         ctx.requireHelper(parserName);
-        return parserName;
+        return js.helper(parserName);
       }
       // Check if it's a user-defined type (uppercase identifier not in built-ins)
       // User-defined types are referenced as _p_TypeName
       const firstChar = typeExpr.name.charAt(0);
       if (firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase()) {
-        return `_p_${bindingName(typeExpr.name, 'type reference')}`;
+        return js.parserName(typeExpr.name, 'type reference');
       }
       throw new Error(`Unknown type in type definition: ${typeExpr.name}`);
     }
@@ -288,27 +259,26 @@ function emitTypeExprParser(
       const props = typeExpr.properties.map(prop => {
         const propParser = emitTypeExprParser(prop.typeExpr, ctx);
         const key = assertSafeIdentifier(prop.key, 'type_schema property key');
-        return `[${JSON.stringify(key)}, ${propParser}, ${prop.optional ? 'true' : 'false'}]`;
+        return js.array([js.str(key), propParser, js.keyword(prop.optional ? 'true' : 'false')]);
       });
 
-      let extrasMode: string;
-      let extrasParser = 'null';
+      let extrasMode: Js;
+      let extrasParser = js.keyword('null');
       if (typeExpr.extras === undefined || typeExpr.extras === 'closed') {
-        extrasMode = "'closed'";
+        extrasMode = js.word('closed');
       } else if (typeExpr.extras === 'ignored') {
-        extrasMode = "'ignored'";
+        extrasMode = js.word('ignored');
       } else {
-        extrasMode = "'typed'";
+        extrasMode = js.word('typed');
         extrasParser = emitTypeExprParser(typeExpr.extras, ctx);
       }
 
-      return `pSchema([${props.join(', ')}], ${extrasMode}, ${extrasParser})`;
+      return js.helperCall('pSchema', js.array(props), extrasMode, extrasParser);
     }
 
     case 'subtype_constraint': {
       ctx.requireHelper('pSubtype');
       const baseParser = emitTypeExprParser(typeExpr.baseType, ctx);
-      const varName = bindingName(typeExpr.variable, 'subtype_constraint variable');
 
       // A constraint is its own kind of failure, and carries the label it was
       // written under.
@@ -316,22 +286,23 @@ function emitTypeExprParser(
         const conditionCode = ctx.emit(c.condition);
         const label = c.label;
         const errorMsg = constraintMessage('constraint', label);
-        const labelCode = label ? JSON.stringify(label) : 'null';
-        return `[${JSON.stringify(errorMsg)}, ${labelCode}, (${varName}) => ${conditionCode}]`;
+        const labelCode = label ? js.str(label) : js.keyword('null');
+        const check = js.arrow([typeExpr.variable], conditionCode, 'subtype_constraint variable');
+        return js.array([js.str(errorMsg), labelCode, check]);
       });
 
-      return `pSubtype(${baseParser}, [${checks.join(', ')}])`;
+      return js.helperCall('pSubtype', baseParser, js.array(checks));
     }
 
     case 'array_type': {
       ctx.requireHelper('pArray');
-      return `pArray(${emitTypeExprParser(typeExpr.elementType, ctx)})`;
+      return js.helperCall('pArray', emitTypeExprParser(typeExpr.elementType, ctx));
     }
 
     case 'union_type': {
       ctx.requireHelper('pUnion');
       const parsers = typeExpr.types.map(t => emitTypeExprParser(t, ctx));
-      return `pUnion([${parsers.join(', ')}])`;
+      return js.helperCall('pUnion', js.array(parsers));
     }
   }
 }

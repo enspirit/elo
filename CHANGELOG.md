@@ -63,6 +63,11 @@ enumerate what the reports kept finding by hand.
   expression. A string from a program, or from an AST built by hand, can enter
   an emission only as a string constant or as a validated identifier. This
   holds for every program, not only for the ones the tests compile.
+- **Nor does the JavaScript compiler write JavaScript as text.** The same
+  move, with `src/compilers/js-code.ts`: listed globals, methods, properties
+  and operators, helpers by the names the prelude defines, an element only at
+  a number, and no computed member access at all. Five expected lines change:
+  a lambda applied to no argument was written `kApply(f, )`.
 - The pattern of `extract` is written by the same string-constant writer as
   every other string, so its backslashes are doubled under an `E'…'` prefix
   like theirs. Twelve lines of expected SQL change for that; nothing else does.

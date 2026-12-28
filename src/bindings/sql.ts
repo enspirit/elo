@@ -8,7 +8,7 @@ import { IRExpr, IRArrayLiteral, inferType } from '../ir';
 import { Types, EloType, typeEquals } from '../types';
 import { StdLib, EmitContext, nullary } from '../stdlib';
 import {
-  Sql, SqlOperator, SqlFunction, PgType, SqlDatePart,
+  Sql, SqlOperator, PgType,
   array, arrayAggOrdered, assertFailsUnsupported, call, caseOf, caseWhen, cast, castAs, equalsAny, extract,
   fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText,
   keyword, like, listName, not, num, op, paren, position, rowColumn, sign, str, subquery, subscript, substring,

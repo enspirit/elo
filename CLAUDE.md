@@ -31,7 +31,7 @@ Elo currently has the following components :
 * Import resolution, by inlining (`src/modules.ts`, filesystem part in `src/node-loader.ts`)
 * Standard library abstraction for type-based dispatch (`src/stdlib.ts`)
 * One compiler per target language (`src/compilers/*.ts`)
-* The SQL Elo can write, as constructors (`src/compilers/sql-code.ts`)
+* The code Elo can write, as constructors: `src/compilers/code.ts` (shared), `sql-code.ts`, `js-code.ts`
 * A binary command (`bin/eloc` and `src/cli.ts`)
 * A try-elo website to demonstrate Elo (`web/`)
 
@@ -60,15 +60,19 @@ person reading a section called security.
   double-quoted string interpolates `#{...}`, `#@ivar`, `#@@cvar` and `#$gvar`,
   and `JSON.stringify` does not escape `#`. Use `escapeRubyDQ`. For an
   identifier position use `assertSafeIdentifier`.
-* **SQL is not written as text at all.** The SQL compiler and binding build
-  `Sql` values with the constructors of `src/compilers/sql-code.ts`, and that
-  file is the whole of what an emission may contain: its lists of functions,
-  operators, types and names, one string-constant writer, and no form for a
-  field of an expression. A string cannot become `Sql`, at build time (the
-  type is nominal) or at run time (the constructors check). If the SQL you
-  need has no constructor, add one there, with its names in a list — that is
-  the decision about what Elo may write, and `sql-code.unit.test.ts` feeds
-  every constructor hostile text. Do not add one that takes SQL as a string.
+* **SQL and JavaScript are not written as text at all.** Their compilers and
+  bindings build `Code` values with the constructors of
+  `src/compilers/sql-code.ts` and `js-code.ts`, and each file is the whole of
+  what an emission may contain: its lists of functions, operators, types,
+  methods, properties and names, one string writer, and no form for a field of
+  an SQL expression or for a computed member access in JavaScript. A string
+  cannot become code, at build time (`Code<'sql'>` is its own type) or at run
+  time (the constructors check, and `src/compilers/code.ts` issues the one
+  function that makes a `Code` to one file per target). If the code you need
+  has no constructor, add one in the target's file, with its names in a list —
+  that is the decision about what Elo may write. Do not add one that takes
+  code as a string: `code-contract.unit.test.ts` feeds every constructor of
+  every target hostile text, and scans the emitters for text and for casts.
 * In SQL, `x.name` is `name(x)` whenever `x` has no such column, quoted or
   not. Never emit a member of a parameter or of an expression: read the field
   from `to_jsonb(x)`. How `$1` is bound is the host's choice, not something an

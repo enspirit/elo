@@ -1,0 +1,66 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert';
+import * as code from '../../src/compilers/js-code';
+import { helperCall, method, name, num, object, pathArray, property, str, toText } from '../../src/compilers/js-code';
+import { variable, memberAccess, functionCall, literal, stringLiteral } from '../../src/ast';
+import { compileToJavaScript } from '../../src/compilers/javascript';
+import { checkEmittedJavaScript } from '../support/emitted-js-grammar';
+
+/**
+ * The JavaScript compiler cannot write JavaScript that `js-code.ts` has no
+ * constructor for. TypeScript checks that when Elo is built, and
+ * `code-contract.unit.test.ts` holds every target to the same rules. This is
+ * what is particular to JavaScript.
+ */
+
+/** `text` with its string literals emptied: what is left is code. */
+const codeOf = (text: string) =>
+  text.replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/'(?:[^'\\]|\\.)*'/g, "''");
+
+describe('What the JavaScript constructors write', () => {
+  it('writes a name only when it is one, and never a member by a computed key', () => {
+    assert.strictEqual(toText(name('constructor', 'test')), 'v_constructor');
+    assert.throws(() => name('a.b', 'test'));
+    assert.throws(() => property(num(1), 'constructor' as never), /not a property/);
+    assert.throws(() => method(num(1), 'constructor' as never), /not a method/);
+    assert.throws(() => helperCall('eval', num(1)), /not a helper/);
+    assert.throws(() => helperCall('constructor', num(1)), /not a helper/);
+    assert.throws(() => code.globalCall('Function' as never, str('return 1')), /not a global function/);
+    assert.throws(() => code.element(num(1), '__proto__' as never));
+    assert.throws(() => pathArray([`a"`]));
+    assert.strictEqual(toText(object([['__proto__', num(1)]], 'test')), `({['__proto__']: 1})`);
+  });
+
+  it('closes a regular expression against every character that ends one', () => {
+    const text = toText(code.matchFields('a/b\u2028c\u2029d', ['f'], str('s')));
+    assert.ok(text.includes('/a\\/b\\u2028c\\u2029d/'), text);
+  });
+
+  it('writes only what the grammar gate accepts', () => {
+    // The gate is the independent reading of the same rule, by a parser.
+    const emission = code.program([], code.conditional(code.keyword('true'), code.array([num(1)]), code.lastOf(code.array([]))), false);
+    assert.deepStrictEqual(checkEmittedJavaScript(emission), []);
+  });
+});
+
+describe('A hand-built AST gets the same JavaScript as a parsed one', () => {
+  it('a hostile name, key or literal never reaches the output as code', () => {
+    const hostile = `x"); process.exit(1); ("`;
+    const attempts = [
+      () => compileToJavaScript(variable(hostile)),
+      () => compileToJavaScript(memberAccess(variable('_'), hostile)),
+      () => compileToJavaScript(memberAccess(variable('_'), 'constructor')),
+      () => compileToJavaScript(functionCall(hostile, [literal(1)])),
+      () => compileToJavaScript(functionCall('upper', [stringLiteral(hostile)])),
+    ];
+    for (const attempt of attempts) {
+      let text: string;
+      try {
+        text = attempt();
+      } catch {
+        continue;
+      }
+      assert.ok(!codeOf(text).includes('process'), text);
+    }
+  });
+});

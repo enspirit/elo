@@ -4,9 +4,8 @@ import { StdLib, EmitContext, signatureKey } from '../../src/stdlib';
 import { parseSignatureKey } from '../../src/typedefs';
 import { Types } from '../../src/types';
 import { IRExpr, irVariable } from '../../src/ir';
-import { createJavaScriptBinding } from '../../src/bindings/javascript';
 import { createRubyBinding } from '../../src/bindings/ruby';
-import { sqlBindingAsText } from '../support/sql-text-binding';
+import { jsBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
 import { createPythonBinding } from '../../src/bindings/python';
 
 /**
@@ -37,7 +36,7 @@ import { createPythonBinding } from '../../src/bindings/python';
  */
 
 const targets: Array<[string, StdLib<string>]> = [
-  ['javascript', createJavaScriptBinding()],
+  ['javascript', jsBindingAsText()],
   ['ruby', createRubyBinding()],
   ['sql', sqlBindingAsText()],
   ['python', createPythonBinding()],

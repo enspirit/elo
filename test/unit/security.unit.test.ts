@@ -1227,7 +1227,7 @@ describe('Security - compile time is not exponential in call arity (GHSA-g6vp)',
   it('registration refuses a signature wider than the cap', () => {
     const lib = createJavaScriptBinding();
     assert.throws(
-      () => lib.register('wide', Array(MAX_SIGNATURE_ARITY + 1).fill(Types.int), () => 'x'),
+      () => lib.register('wide', Array(MAX_SIGNATURE_ARITY + 1).fill(Types.int), (args, ctx) => ctx.emit(args[0])),
       /maximum is 8/,
     );
   });
