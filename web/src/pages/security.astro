@@ -164,17 +164,18 @@ import Footer from '../components/Footer.astro';
             <div class="bounty-level">High Severity</div>
           </div>
           <div class="bounty-card">
-            <div class="bounty-amount">50&euro;</div>
-            <div class="bounty-level">Medium Severity</div>
+            <div class="bounty-amount">0&euro;</div>
+            <div class="bounty-level">Low Severity</div>
           </div>
         </div>
         <p>
           Severity follows the conditions a report reproduces under. The recommended setup is: compile without a
           filesystem loader, run under a memory limit and a timeout, validate input against its declared types, and
           pass plain data. <strong>High</strong> means the issue reproduces with that setup in place.
-          <strong>Medium</strong> means it needs one of those conditions to be broken. <strong>Critical</strong> means
+          <strong>Low</strong> means it needs one of those conditions to be broken. <strong>Critical</strong> means
           remote code execution: attacker code or commands run with the privileges of the host process, whatever the
-          conditions. Every report states the configuration it was reproduced under.
+          conditions. Every report states the configuration it was reproduced under. <strong>Low</strong> reports
+          are fixed and credited, but not rewarded.
         </p>
         <p>
           There is no multiplier for a patch. We write and validate every fix ourselves, and reporters are credited in
@@ -190,7 +191,7 @@ import Footer from '../components/Footer.astro';
           <li><strong>Runtime capability escape</strong> — emitted code that reaches <code>eval</code>, I/O, host globals, or host internals. <em>High.</em></li>
           <li><strong>Compile-time denial of service</strong> — input that hangs or crashes the compiler. <em>High.</em></li>
           <li><strong>Disproportionate allocation not contained by a sandbox</strong> — a <em>short</em> expression that forces allocation grossly out of proportion to its input, via a stdlib primitive we failed to bound, where the memory ceiling and timeout recommended below would not contain it. <em>High.</em></li>
-          <li>Any of the above that needs a recommended condition broken (for example, untyped input under <code>--optimize</code>, or a filesystem loader on untrusted code). <em>Medium.</em></li>
+          <li>Any of the above that needs a recommended condition broken (for example, untyped input under <code>--optimize</code>, or a filesystem loader on untrusted code). <em>Low.</em></li>
         </ul>
 
         <h3>Out of scope</h3>
