@@ -61,6 +61,11 @@ import Footer from '../components/Footer.astro';
           memory, it runs on the main event loop (one bad expression stalls the whole process), and <code>vm</code>
           is explicitly not an isolation boundary. Prefer a worker for untrusted expressions.
         </p>
+        <p>
+          Do not start the host with <code>--max-old-space-size</code>, on its command line or in
+          <code>NODE_OPTIONS</code>: it silently replaces the heap cap of every worker. The reference worker checks
+          that its cap is in force, and refuses to run without it.
+        </p>
         <p>Reference: <code>contrib/sandboxes/node/</code>.</p>
       </section>
 

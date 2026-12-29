@@ -15,7 +15,9 @@ Every wrapper enforces the same four levers:
    the host down.
 3. **Cap time** — a wall-clock/CPU timeout with a hard kill.
 4. **Pass data only** — the input must be plain, JSON-shaped data, never a live
-   host object whose own methods could run.
+   host object whose own methods could run. The answer too: it comes back as
+   JSON, so a date is its text, and one longer than 10,000,000 characters is
+   refused. A small value can be gigabytes once it is written out.
 
 | Target | Directory | Memory lever | Time lever |
 |--------|-----------|--------------|------------|

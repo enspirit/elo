@@ -11,6 +11,9 @@ const fn = compile("_ * 2", { runtime: { DateTime, Duration } });
 const result = await runElo(fn.toString(), 21, { timeoutMs: 500 }); // => 42
 ```
 
+The answer comes back as JSON, at most `maxAnswerLength` characters of it
+(10,000,000 by default).
+
 Caveats:
 
 - Browsers **cannot cap a worker's memory** directly — the timeout is the main
