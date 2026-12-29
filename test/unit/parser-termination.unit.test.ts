@@ -218,7 +218,7 @@ describe('Parser - termination after a non-keyword start of a binding body', () 
   for (const [name, build] of shapes) {
     it(`parses ${levels} nested bindings with a ${name} body promptly`, () => {
       const started = Date.now();
-      parse(build(levels));
+      parse(build(levels), { limits: LARGE });
       const elapsed = Date.now() - started;
       assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
     });

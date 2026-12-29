@@ -1356,7 +1356,7 @@ describe('Parser - Recursion depth guards (security)', () => {
         Array.from({ length: 10 }, (_, i) => `T${i} = {p${i}: String}`).join(', ') +
         ' in 1'));
     assert.doesNotThrow(() =>
-      parse('let T = ' + '['.repeat(10) + 'Int' + ']'.repeat(10) + ' in 1'));
+      parse('let T = ' + '['.repeat(8) + 'Int' + ']'.repeat(8) + ' in 1'));
   });
 });
 

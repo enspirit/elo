@@ -276,17 +276,17 @@ describe('Nesting a call in any operand costs its depth, not a power of it', () 
       for (const [target, compile] of Object.entries(TARGETS)) {
         let measured = false;
         for (const [text, wrap] of wraps) {
-          const forget = FORGET.find(f => timed(() => compile(parse(nest(wrap, f, 3)), LIMITS)).done);
+          const forget = FORGET.find(f => timed(() => compile(parse(nest(wrap, f, 3), LIMITS), LIMITS)).done);
           if (!forget) continue;
           measured = true;
           for (const depth of DEPTHS) {
             let tree: ReturnType<typeof parse>;
             // Deeper than the parser allows, once the forgetting is counted.
-            try { tree = parse(nest(wrap, forget, depth)); } catch { continue; }
+            try { tree = parse(nest(wrap, forget, depth), LIMITS); } catch { continue; }
             quick(`${text} on ${target} at depth ${depth}`, () => compile(tree, LIMITS));
           }
-          const tree = parse(nest(wrap, forget, DEPTHS[0]));
-          quick(`${text} checked at depth ${DEPTHS[0]}`, () => typecheckWithAnnotations(tree));
+          const tree = parse(nest(wrap, forget, DEPTHS[0]), LIMITS);
+          quick(`${text} checked at depth ${DEPTHS[0]}`, () => typecheckWithAnnotations(tree, LIMITS));
         }
         if (!measured) unmeasured.push(`${group} on ${target}`);
       }

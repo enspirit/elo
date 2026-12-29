@@ -1,3 +1,4 @@
+import { assertNesting } from './nesting';
 import { Limits, limitsOf, raise } from './limits';
 import { BinaryOp, Expr, literal, nullLiteral, stringLiteral, variable, binary, unary, dateLiteral, dateTimeLiteral, durationLiteral, temporalKeyword, functionCall, memberAccess, letExpr, ifExpr, lambda, LetBinding, objectLiteral, ObjectProperty, arrayLiteral, alternative, apply, dataPath, TypeExpr, TypeSchemaProperty, typeRef, typeSchema, typeDef, subtypeConstraint, arrayType, unionType, Constraint, guardExpr, TypeBinding, withTypeDefs, ImportDecl, Located, locate, SourceLocation, formatSourceLocation } from './ast';
 
@@ -1984,7 +1985,9 @@ export class Parser {
  */
 export function parse(input: string, options: ParserOptions = {}): Expr {
   const parser = new Parser(input, options);
-  return parser.parse();
+  const expr = parser.parse();
+  assertNesting(expr, limitsOf(options.limits));
+  return expr;
 }
 
 /**
@@ -2015,6 +2018,7 @@ export interface ProgramHeaderSplit {
 export function splitProgramHeader(source: string, options: ParserOptions = {}): ProgramHeaderSplit {
   const parser = new Parser(source, options);
   const { imports, typeDefs, offset } = parser.parseProgramHeader();
+  assertNesting(typeDefs, limitsOf(options.limits));
   const blanked = source.slice(0, offset).replace(/[^\n]/g, ' ');
   return { imports, typeDefs, body: blanked + source.slice(offset) };
 }
@@ -2028,5 +2032,7 @@ export function splitProgramHeader(source: string, options: ParserOptions = {}):
  */
 export function parseTypeExpr(input: string, options: ParserOptions = {}): TypeExpr {
   const parser = new Parser(input, options);
-  return parser.parseTypeExpr();
+  const type = parser.parseTypeExpr();
+  assertNesting(type, limitsOf(options.limits));
+  return type;
 }

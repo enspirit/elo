@@ -1459,7 +1459,7 @@ describe('Security - an operand is written once, so nested calls stay linear in 
     // (report 15): 22 levels took over a second, 24 about five.
     const src = '{a: '.repeat(24) + '1' + '}.a'.repeat(24);
     const started = Date.now();
-    compileToSQL(parse(src));
+    compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < 2000, `took ${elapsed}ms, budget 2000ms`);
   });

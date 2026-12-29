@@ -24,10 +24,10 @@ describe('A node is walked once, whatever stands around it', () => {
   };
   for (const [name, source] of Object.entries(SHAPES)) {
     it(name, () => {
-      const ast = parse(source);
-      compileToSQL(ast);
+      const ast = parse(source, { limits: LARGE });
+      compileToSQL(ast, { limits: LARGE });
       const started = performance.now();
-      compileToSQL(ast);
+      compileToSQL(ast, { limits: LARGE });
       const took = performance.now() - started;
       assert.ok(took < 100, `${Math.round(took)}ms`);
     });
@@ -103,10 +103,11 @@ describe('The work inside a node is counted, and stays in proportion', () => {
   };
 
   const stepsOf = (source: string): number => {
-    const ast = parse(source);
+    // The wide unions are wider and larger than a type may be by default, on purpose.
+    const limits = { maxTypeSize: 1_000_000, maxUnionMembers: 1_000 };
+    const ast = parse(source, { limits });
     const before = spent();
-    // The wide unions are larger than a type may be by default, on purpose.
-    assert.doesNotThrow(() => compileToJavaScript(ast, { limits: { maxTypeSize: 1_000_000 } }));
+    assert.doesNotThrow(() => compileToJavaScript(ast, { limits }));
     return spent() - before;
   };
 
