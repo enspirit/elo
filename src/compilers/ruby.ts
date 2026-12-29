@@ -6,7 +6,7 @@ import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createRubyBinding } from '../bindings/ruby';
 import { RUBY_HELPERS } from '../runtime';
-import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emitProgram, resolveHelpers } from './_emit';
 import * as rb from './ruby-code';
 import { Ruby } from './ruby-code';
 import { ownEntry } from '../lookup';
@@ -77,7 +77,7 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
   const limits = limitsOf(options?.limits);
-  const code = emit(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits }, requiredHelpers);
+  const code = emitProgram(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits }, requiredHelpers);
 
   const text = rb.program(resolveHelpers(requiredHelpers, RUBY_HELPERS), code, options?.execute === true, limits);
   return { code: text, usesInput: actuallyUsesInput };
@@ -93,6 +93,7 @@ const rubyEmitter: Emitter<Ruby> = {
   lib: rubyLib,
   operandHelper: 'k_arg',
   truthHelper: 'k_truthy',
+  resultHelper: 'k_result',
   claimHelpers: { datetime: 'k_held_datetime' },
   code: {
     length: code => code.length,

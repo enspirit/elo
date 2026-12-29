@@ -173,6 +173,12 @@ export interface Emitter<T = string> {
    */
   truthHelper?: string;
   /**
+   * The helper that reads what the program answers before its host has it,
+   * and refuses a value larger than a walk may read. Absent on SQL, which
+   * holds a value as the tree it is.
+   */
+  resultHelper?: string;
+  /**
    * The helper that checks an operand held for a type, where the target tells
    * apart values that are one kind to Elo: a Date and a Datetime in Ruby.
    * `operandHelper` for every other type.
@@ -230,6 +236,32 @@ export function emit<T = string>(
   } catch (error) {
     throw locate(error, ir.loc);
   }
+}
+
+/** The kinds of value that hold no other value: nothing to walk. */
+const LEAVES: ReadonlySet<TypeKind> = new Set<TypeKind>([
+  'int', 'float', 'bool', 'null', 'string', 'date', 'datetime', 'duration', 'interval', 'fn',
+]);
+
+/**
+ * A whole program: its expression, and its answer read before the host has it.
+ *
+ * A host writes the answer out, as the tree it stands for, and a value built
+ * from shared parts is thirty names of program and a billion values of JSON.
+ * So the answer is walked once, counted like any walk (`maxValueSize`), unless
+ * it was built by Elo as a value that holds no other.
+ */
+export function emitProgram<T = string>(
+  ir: IRExpr,
+  emitter: Emitter<T>,
+  options: WalkOptions<T>,
+  requiredHelpers: Set<string>
+): T {
+  const text = emit(ir, emitter, options, requiredHelpers);
+  if (!emitter.resultHelper || !emitter.code.checked) return text;
+  if (PROVEN.get(ir) === true && LEAVES.has(inferType(ir).kind)) return text;
+  requiredHelpers.add(emitter.resultHelper);
+  return emitter.code.checked(emitter.resultHelper, text, []);
 }
 
 /**

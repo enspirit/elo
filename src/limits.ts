@@ -72,7 +72,9 @@ export interface Limits {
   /**
    * How many values one operation of the compiled code may read when it
    * walks a value to its leaves: `==`, `String`, `deepMerge`, `unique`,
-   * `contains` on a list, and the check of a value against a type. A value
+   * `contains` on a list, the check of a value against a type, and the
+   * answer of the program, which is read once before the host has it
+   * (`kResult`): a host writes the answer out. A value
    * built from shared parts (`let b = [a, a], c = [b, b]`) is as many values
    * as it is written out, which doubles with each line, and a walk reads it
    * so. Written into the helpers; SQL holds a value written out already.

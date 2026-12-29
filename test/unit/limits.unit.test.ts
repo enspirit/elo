@@ -508,3 +508,35 @@ describe('Limits - nesting and unions', () => {
     assert.throws(() => splitProgramHeader(`T = ${'['.repeat(12)}Int${']'.repeat(12)}\n1`), /maxTypeDepth/);
   });
 });
+
+describe('the answer of a program is walked before its host has it', () => {
+  const shared = (levels: number): string => {
+    let source = 'let a0 = [1]';
+    for (let i = 1; i <= levels; i++) source += `, a${i} = [a${i - 1}, a${i - 1}]`;
+    return `${source} in a${levels}`;
+  };
+
+  const run = (source: string, options?: { limits: Partial<Limits> }) => compile<(input: unknown) => unknown>(source, options);
+
+  it('refuses by default a value that is a billion values written out', () => {
+    assert.throws(() => run(shared(30))(null), /maxValueSize/);
+  });
+
+  it('refuses sooner when lowered, and accepts when raised', () => {
+    assert.throws(() => run(shared(5), { limits: { maxValueSize: 50 } })(null), /Value size limit \(50\).*maxValueSize/);
+    assert.deepStrictEqual(run(shared(1), { limits: { maxValueSize: 50 } })(null), [[1], [1]]);
+    assert.ok(Array.isArray(run(shared(5), { limits: { maxValueSize: 200 } })(null)));
+  });
+
+  it('does not walk an answer Elo built as a value that holds no other', () => {
+    for (const source of ['1 + 2', "upper('a')", 'length([1, 2]) > 1', 'let x = 1 in x', 'if true then 1 else 2']) {
+      assert.ok(!compileToJavaScript(parse(source)).includes('kResult'), source);
+    }
+    for (const source of ['[1, 2]', '{a: 1}', '_', '_.a', 'if true then [1] else 2', 'let f = fn(x ~> x) in f(1)']) {
+      assert.ok(compileToJavaScript(parse(source)).includes('kResult('), source);
+      assert.ok(compileToRuby(parse(source)).includes('k_result('), source);
+      assert.ok(compileToPython(parse(source)).includes('kResult('), source);
+      if (!source.includes('fn(')) assert.ok(!compileToSQL(parse(source)).includes('esult'), source);
+    }
+  });
+});
