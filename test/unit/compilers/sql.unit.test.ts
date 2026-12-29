@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { compileToSQL } from '../../../src/compilers/sql';
 import { literal, stringLiteral, variable, binary, unary, letExpr } from '../../../src/ast';
-import { parse } from '../../../src/parser';
+import { parse, parseTypeExpr } from '../../../src/parser';
+import { typecheckWithAnnotations } from '../../../src/typecheck';
 
 describe('SQL Compiler - Literals', () => {
   it('should compile numeric literals', () => {
@@ -425,6 +426,17 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
 
   it('accepts a rectangular list of lists, which is a 2-D array', () => {
     assert.strictEqual(sql('[[1, 2], [3, 4]]'), 'ARRAY[ARRAY[1, 2], ARRAY[3, 4]]');
+  });
+
+  it('reads a declared list field of the input as an array of its elements', () => {
+    const declared = (source: string, inputType: string) => {
+      const ast = parse(source);
+      const { types } = typecheckWithAnnotations(ast, { inputType: parseTypeExpr(inputType) });
+      return compileToSQL(ast, { types });
+    };
+    assert.strictEqual(declared('length(_.tags)', '{tags: [String]}'), "COALESCE(CARDINALITY(elo_list(to_jsonb($1) #> ARRAY['tags'])), 0)");
+    assert.match(declared('sum(_.nums)', '{nums: [Int]}'), /elo_list\(to_jsonb\(\$1\) #> ARRAY\['nums'\]\)::numeric\[\]/);
+    assert.match(declared('_.o.flags', '{o: {flags: [Bool]}}'), /elo_list\(to_jsonb\(\$1\) #> ARRAY\['o', 'flags'\]\)::boolean\[\]/);
   });
 
   it('still flattens a ragged list, because flat() never builds it', () => {

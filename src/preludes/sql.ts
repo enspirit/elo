@@ -292,6 +292,20 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- A list field of the input, as an array of the texts of its elements: the
+-- emission casts it to the type the input declares. NULL for a field that is
+-- absent or null, and a failure for a value that is not a list, as on the
+-- other targets a value that breaks its declared type is.
+CREATE OR REPLACE FUNCTION elo_list(v JSONB) RETURNS TEXT[] AS $$
+BEGIN
+  IF v IS NULL OR jsonb_typeof(v) = 'null' THEN RETURN NULL; END IF;
+  IF jsonb_typeof(v) <> 'array' THEN
+    RAISE EXCEPTION 'expected List, got %', jsonb_typeof(v);
+  END IF;
+  RETURN ARRAY(SELECT jsonb_array_elements_text(v));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 -- Two texts, or two lists, as one: what + and concat build. The size is known
 -- before anything of that size exists, as for every operation that builds.
 -- elo_cat is || (a NULL operand answers NULL), elo_concat is CONCAT (a NULL

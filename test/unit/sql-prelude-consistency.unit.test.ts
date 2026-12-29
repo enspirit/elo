@@ -118,6 +118,8 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
   const PRELUDE_CALLS = new Set([
     'abs', 'array_length', 'btrim', 'coalesce', 'generate_series', 'jsonb_agg', 'jsonb_array_elements',
     'jsonb_array_length', 'jsonb_each', 'jsonb_set', 'jsonb_typeof', 'pg_typeof', 'quote_literal',
+    // elo_list: the elements of a JSON array as texts, in an ARRAY(SELECT …)
+    'jsonb_array_elements_text', 'array',
     'array_to_string', 'regexp_split_to_array', 'string_to_array', 'to_jsonb', 'trunc',
     // Written in capitals in the bodies
     'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif', 'position', 'left', 'substr', 'cardinality',

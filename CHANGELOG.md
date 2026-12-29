@@ -26,6 +26,10 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **SQL: a declared list field of the input is a list.** With `--optimize`
+  and `--input-type '{tags: [String]}'`, `length(_.tags)`, `join`, `sum`,
+  `contains` and the other list functions work on the field, bound as a row
+  or as jsonb. PostgreSQL refused them all: the field was read as a text.
 - **A program nests no deeper than a person writes it.** Seven new limits of
   the compile, low on purpose and checked on what the parser answers: `let`
   inside `let` (`maxLetDepth`, 8), records and lists inside one another

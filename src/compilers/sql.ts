@@ -2,7 +2,7 @@ import { Expr } from '../ast';
 import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } from '../ir';
 import { transform } from '../transform';
 import { Limits, limitsOf } from '../limits';
-import { TypeAnnotations } from '../types';
+import { EloType, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier } from './_validate';
@@ -187,6 +187,32 @@ function fieldAs(read: Sql, pg: PgType): Sql {
   return pg === 'timestamp' ? call('elo_datetime', read) : cast(read, pg);
 }
 
+/**
+ * What a declared list field is cast to, by the type of its elements, or
+ * nothing when the declaration does not say a type an array can have here.
+ */
+function listFieldPgType(type: EloType): 'text[]' | 'numeric[]' | 'boolean[]' | 'date[]' | undefined {
+  if (type.kind !== 'array' || !('element' in type) || type.element === undefined) return undefined;
+  switch (type.element.kind) {
+    case 'string': return 'text[]';
+    case 'int': case 'float': return 'numeric[]';
+    case 'bool': return 'boolean[]';
+    case 'date': return 'date[]';
+    default: return undefined;
+  }
+}
+
+/**
+ * A declared list field, read as the array it is. The text of a field is no
+ * list to PostgreSQL: `elo_list` reads the JSON array, whether the host bound
+ * a row with an array column or a jsonb value, and the cast gives the
+ * elements their type.
+ */
+function listRead(json: Sql, pg: 'text[]' | 'numeric[]' | 'boolean[]' | 'date[]'): Sql {
+  const texts = call('elo_list', json);
+  return pg === 'text[]' ? texts : cast(texts, pg);
+}
+
 /** A call of `fail`, which answers nothing. */
 function isFail(ir: IRExpr): ir is IRCall {
   return ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1;
@@ -268,6 +294,8 @@ export const sqlEmitter: Emitter<Sql> = {
       // form, as it is when nothing is declared.
       const rootExpr = isJsonb(resolved.root) ? root : call('to_jsonb', root);
       const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
+      const list = listFieldPgType(ir.inferredType);
+      if (list) return listRead(op(rootExpr, '#>', array(keys)), list);
       // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
       // *text* and reading `.name` off that is not a json operation at all.
       const read = keys.length === 1
@@ -306,6 +334,8 @@ export const sqlEmitter: Emitter<Sql> = {
     // Anything else may be a text or a number, where `x.name` is a function call
     // to PostgreSQL: `.ts_stat` on a text ran the text as a query. Read the field
     // from the JSON form, which answers NULL for a value with no fields.
+    const list = listFieldPgType(ir.inferredType);
+    if (list) return listRead(op(call('to_jsonb', object), '#>', array([str(prop)])), list);
     const pg = jsonFieldPgType(ir.inferredType);
     const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
     return pg ? fieldAs(paren(read), pg) : textRead(read, ir);
