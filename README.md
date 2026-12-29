@@ -633,8 +633,9 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxWorkPerNode` | 16 | Times a stage of the compiler may read each part of the program, on average |
 | `maxStringLength` | 1,000,000 | When the code runs: the string or list one operation builds (repeat, pad, `replaceAll`, `join`, `patch`), the bits of `^` |
 | `maxSearchCost` | 100,000,000 | When the code runs: one search in a text (`contains`, `indexOf`, `split`, `replace`, `replaceAll`), its length times that of what is looked for |
+| `maxValueSize` | 1,000,000 | When the code runs: the values one operation reads when it walks a value to its leaves (`==`, `String`, `deepMerge`, `unique`, `contains` on a list, a value checked against a type). A value built from shared parts counts as it is written out |
 
-The last two are met by the compiled code, so they are written into it: into
+The last three are met by the compiled code, so they are written into it: into
 the helpers JavaScript and Ruby embed, and into the Python and SQL preludes.
 Make the prelude with the limits you compile with
 (`getPrelude('sql', { limits })`, or

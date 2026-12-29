@@ -301,11 +301,6 @@ export function lastOf(items: Js): Js {
   return make(`(a => a[a.length - 1] ?? null)(${proven(items, 'an index')})`);
 }
 
-/** A list without its repetitions, by Elo's equality. */
-export function uniqueOf(items: Js): Js {
-  return make(`${provenAt(items, '.reduce', ATOM)}.reduce((acc, x) => acc.some(y => ${helperName('kEq')}(x, y)) ? acc : [...acc, x], [])`);
-}
-
 /** `x => kFetch(x, path)`: what `sortBy` orders by, given a path. */
 export function fetcher(path: Js): Js {
   return make(`x => ${helperName('kFetch')}(x, ${t(path)})`, ARROW);

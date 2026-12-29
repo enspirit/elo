@@ -66,6 +66,15 @@ export interface Limits {
    * does not interrupt. Written into the helpers and the SQL prelude too.
    */
   maxSearchCost: number;
+  /**
+   * How many values one operation of the compiled code may read when it
+   * walks a value to its leaves: `==`, `String`, `deepMerge`, `unique`,
+   * `contains` on a list, and the check of a value against a type. A value
+   * built from shared parts (`let b = [a, a], c = [b, b]`) is as many values
+   * as it is written out, which doubles with each line, and a walk reads it
+   * so. Written into the helpers; SQL holds a value written out already.
+   */
+  maxValueSize: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
@@ -79,6 +88,7 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxWorkPerNode: 16,
   maxStringLength: 1_000_000,
   maxSearchCost: 100_000_000,
+  maxValueSize: 1_000_000,
 });
 
 /** The names of the limits, for a host or a command line that reads them from text. */
