@@ -1080,6 +1080,8 @@ end`,
   f.call(*args)
 end`,
   k_mul: `def k_mul(l, r)
+  l = k_num(l)
+  r = k_num(r)
   k_no_operator('*', l, r) if Array === l || Array === r
   return l * r if k_pair(l, r) == 'Float'
   return k_str_mul(l, r) if String === l && Integer === r
@@ -1149,6 +1151,8 @@ end`,
   // must too or the two disagree. Kept comment-free: helper bodies are inlined
   // onto one line, where a `#` would swallow the rest of the program.
   k_sub: `def k_sub(l, r)
+  l = k_num(l)
+  r = k_num(r)
   k = k_pair(l, r)
   return l - r if k == 'Float' || k == 'Duration'
   return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds if k == 'DateTime'
@@ -1162,6 +1166,8 @@ end`,
   // not, which is the shape CLAUDE.md warns about: a native operator on an
   // `any` operand reaching overloads Elo never asked for.
   k_add: `def k_add(l, r)
+  l = k_num(l)
+  r = k_num(r)
   k = k_pair(l, r)
   return k_cat(l, r) if k == 'String' || k == 'List'
   return l + r if k == 'Float' || k == 'Duration'

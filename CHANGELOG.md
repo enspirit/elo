@@ -26,6 +26,9 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **Ruby: a decimal from the host computes as the Float it is.** `+`, `-`
+  and `*` on a `BigDecimal` computed exactly, so `_.price * 3 == 0.3` was true
+  on Ruby and false on JavaScript and Python.
 - **SQL: the host can say what its columns are.** `compileToSQL(ast, {
   columns: ['price', 'title'] })`, or `eloc -t sql --columns price,title`,
   refuses any other name the program does not bind. PostgreSQL reads a free
