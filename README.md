@@ -114,6 +114,12 @@ timeout, and pass it plain data (not live host objects). See the
 [Running Elo safely](https://elo-lang.org/running-safely) guide, and the
 copy-paste reference sandboxes in [`contrib/sandboxes/`](contrib/sandboxes).
 
+**Do not compile untrusted programs to SQL.** A query runs inside your database
+server, and PostgreSQL has no memory ceiling per query: there is no sandbox to
+put it in, and a backend killed for memory drops every connection of the
+server. Use the SQL target for programs written by people you trust, and
+JavaScript, Ruby or Python, sandboxed, for the others.
+
 Found a security issue? The security page says how to report it
 (the bug bounty program is currently paused).
 

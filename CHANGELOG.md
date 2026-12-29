@@ -8,6 +8,15 @@ Two root causes behind the security reports received since 1.2.5, fixed where
 they come from instead of one report at a time, and a set of tests that
 enumerate what the reports kept finding by hand.
 
+### Security advice
+
+- **The SQL target is not for untrusted programs.** JavaScript, Ruby and
+  Python run in a process a host can cap and kill. A query runs inside the
+  database server, PostgreSQL has no memory ceiling per query, and a backend
+  killed for memory drops every connection of the server. The security page,
+  the running-safely guide and the README now say so. The hardening of the
+  SQL target stays, for programs a host does trust.
+
 ### Changed (breaking)
 
 - **A search in a text is refused when it could run for long.** `contains`,
