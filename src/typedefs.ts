@@ -33,6 +33,7 @@ export class TypeDefs {
     assertSignatureArity(name, argTypes);
     const key = signatureKey(name, argTypes);
     this.signatures.set(key, resultType);
+    this.byName = undefined;
     return this;
   }
 
@@ -97,17 +98,31 @@ export class TypeDefs {
    * language-agnostic table rather than from a target's bindings.
    */
   signaturesOf(name: string): EloType[][] {
-    const found: EloType[][] = [];
-    for (const key of this.signatures.keys()) {
-      const parsed = parseSignatureKey(key);
-      if (parsed.name === name) found.push(parsed.argTypes);
+    return this.signaturesByName().get(name) ?? [];
+  }
+
+  /**
+   * The signatures of every function, read off the table once: the checker
+   * asks at every call of the program, and reading the whole table each time
+   * was most of the time a large program took to compile.
+   */
+  private byName: Map<string, EloType[][]> | undefined;
+  private signaturesByName(): Map<string, EloType[][]> {
+    if (this.byName === undefined) {
+      this.byName = new Map();
+      for (const key of this.signatures.keys()) {
+        const parsed = parseSignatureKey(key);
+        const found = this.byName.get(parsed.name);
+        if (found) found.push(parsed.argTypes);
+        else this.byName.set(parsed.name, [parsed.argTypes]);
+      }
     }
-    return found;
+    return this.byName;
   }
 
   /** The name of every function and operator that has a signature. */
   functionNames(): string[] {
-    return [...new Set([...this.signatures.keys()].map(key => parseSignatureKey(key).name))];
+    return [...this.signaturesByName().keys()];
   }
 }
 
