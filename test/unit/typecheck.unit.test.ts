@@ -145,6 +145,13 @@ describe('Typecheck - operators', () => {
     });
   }
 
+  it('still reports a condition it knows is not a Bool, which is a mistake more often than a test', () => {
+    // At run time a value of unknown type is read by one rule: null and false
+    // are false. What is written as a text or a number is reported.
+    assert.strictEqual(check("if 'a' then 1 else 2")[0].code, 'non-bool-condition');
+    assert.deepStrictEqual(check('if _.a then 1 else 2'), []);
+  });
+
   it('names the operator the author wrote, not the function it becomes', () => {
     const diagnostics = check("'hello' - 5");
     assert.match(diagnostics[0].message, /operator '-'/);

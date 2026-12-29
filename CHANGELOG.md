@@ -21,6 +21,17 @@ enumerate what the reports kept finding by hand.
   `assertFails(patch([], .a, 1))` no longer compile; write
   `assertFails(fn( ~> patch([], .a, 1)))`. Imported functions, `o.f(x)` on an
   object of the program and `mk(1)(2)` are unchanged.
+- **A condition has one rule on every target: `null` and `false` are false,
+  every other value is true.** A condition of unknown type followed the
+  target: `''` and `[]` were false on Python and true on Ruby, `0` false on
+  JavaScript and Python. `if`, `guard`, `check`, `assert`, a type constraint
+  and the operands of `&&`, `||` and `!` now read it by Ruby's rule on
+  JavaScript, Ruby and Python. `if _.count then …` on `0`, and
+  `if _.name then …` on `''`, change answer on JavaScript and Python: write
+  `_.count > 0` or `not isEmpty(_.name)`.
+- **`&&` and `||` answer a Bool.** They answered one of their operands, by
+  the target's own idea of true: `_.name || 'none'` no longer gives the name.
+  Write `_.name | 'none'`.
 - **SQL: a failed `assert` is an error, and the connection stays open.** It
   called `pg_terminate_backend` on its own session, so a formula could drop
   the connections of a pool one by one. It now raises through the prelude

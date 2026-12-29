@@ -48,7 +48,7 @@ See also the Related work section below.
     dividing cannot — half a calendar month is not a thing — so those collapse
     the duration to its nominal length, where a month is 30 days.
 - **Comparison operators**: `<`, `>`, `<=`, `>=`, `==`, `!=`
-- **Logical operators**: `&&`, `||`, `!`
+- **Logical operators**: `&&`, `||`, `!`, which answer a Bool. In a condition, `null` and `false` are false and every other value is true, on every target
 - **Unary operators**: `-`, `+`, `!`
 - **Pipe operator**: `|>` for function chaining (Elixir-style), parentheses optional
 - **Alternative operator**: `|` for fallback chains (returns first defined value)

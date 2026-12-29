@@ -31,6 +31,7 @@
 import { locate } from '../ast';
 import { ownEntry } from '../lookup';
 import {
+  inferType,
   IRAlternative,
   IRApply,
   IRArrayLiteral,
@@ -39,7 +40,7 @@ import {
   IRObjectLiteral,
   IRTypeExpr,
 } from '../ir';
-import { kindsOfType, operandKinds, ValueKind } from '../operands';
+import { CONDITIONS, kindsOfType, operandKinds, ValueKind } from '../operands';
 import { NameScope } from '../scope';
 import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
@@ -169,6 +170,11 @@ export interface Emitter<T = string> {
    * expression itself: SQL.
    */
   operandHelper?: string;
+  /**
+   * The helper that answers whether a value is true in a condition: neither
+   * null nor false. Absent on SQL, where a condition is a boolean or refused.
+   */
+  truthHelper?: string;
   /**
    * The helper that checks an operand held for a type, where the target tells
    * apart values that are one kind to Elo: a Date and a Datetime in Ruby.
@@ -360,7 +366,10 @@ function emitNode<T>(
     if (text === undefined) {
       text = recurse(child);
       const kinds = unproven.get(child);
-      if (kinds) {
+      if (ir.type === 'call' && CONDITIONS.has(ir.fn) && (ir.fn !== 'assert' || ir.args.indexOf(child) === 0)) {
+        // The operands of `and`, `or` and `not`, and the first of `assert`.
+        text = asCondition(child, text);
+      } else if (kinds) {
         if (!code.checked) throw new Error('This target names an operand helper and cannot write its call');
         requiredHelpers.add(emitter.operandHelper!);
         text = code.checked(emitter.operandHelper!, text, kinds);
@@ -383,8 +392,23 @@ function emitNode<T>(
     return text;
   };
 
+  // In a condition, null and false are false and every other value is true.
+  // That is Ruby's own rule and nobody else's: '' and [] are false on Python,
+  // 0 on JavaScript and Python. So a condition is handed to the target as a
+  // Bool: one by how it was built, or made one by the truth helper. SQL names
+  // no helper: PostgreSQL refuses a condition that is not a boolean.
+  const asCondition = (child: IRExpr, text: T): T => {
+    if (!emitter.truthHelper) return text;
+    if (PROVEN.get(child) === true && inferType(child).kind === 'bool') return text;
+    if (!code.checked) throw new Error('This target names a truth helper and cannot write its call');
+    requiredHelpers.add(emitter.truthHelper);
+    return code.checked(emitter.truthHelper, text, []);
+  };
+  const emitCondition = (child: IRExpr): T => asCondition(child, recurse(child));
+
   const ctx: EmitContext<T> = {
     emit: emitOperand,
+    emitCondition,
     emitOnce: (child) => {
       const known = options.memo.get(child);
       if (known && known.requiredHelpers === requiredHelpers && known.scope === scope && known.scopeSize === scope.ownSize) {
@@ -473,7 +497,7 @@ function emitNode<T>(
       return emitter.lib.emit(ir.fn, ir.args, ir.argTypes, ctx);
 
     case 'if':
-      return emitter.ifExpr(recurse(ir.condition), recurse(ir.then), recurse(ir.else));
+      return emitter.ifExpr(emitCondition(ir.condition), recurse(ir.then), recurse(ir.else));
 
     case 'lambda':
       if (!emitter.lambda) return refuse();
@@ -512,7 +536,7 @@ function emitNode<T>(
         const label = c.label;
         return {
           label,
-          condition: recurse(c.condition),
+          condition: emitCondition(c.condition),
           message: constraintMessage(ir.guardType, label),
         };
       });

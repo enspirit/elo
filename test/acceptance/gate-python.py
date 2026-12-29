@@ -64,7 +64,7 @@ ALLOWED_NAMES = {
     # kUnion: the hull of two intervals, with each operand written once; it only
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',
-    'kSplit', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
+    'kSplit', 'kTruthy', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
     # The operations on a value whose kind nothing proved. Each names the kinds
     # it accepts and raises a typed failure for any other, so that no operand
     # reaches an overload of a Python operator that Elo never asked for. They

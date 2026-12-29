@@ -44,7 +44,7 @@
 (lambda _: kAssert(kEq((v_f := lambda v_xs: kJoin(kArg(v_xs, 'List'), "-"), kApply(v_f, ["a", "b"]))[-1], "a-b")))(None)
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_b: not v_b, kApply(v_f, False))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_b: not kTruthy(v_b), kApply(v_f, False))[-1], True)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_n: kPos(v_n), kApply(v_f, 3))[-1], 3)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x: kRoundTo(kArg(v_x, 'Int', 'Float'), 1), kApply(v_f, 1.25))[-1], 1.3)))(None)
 

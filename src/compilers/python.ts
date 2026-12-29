@@ -125,6 +125,7 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
 const pyEmitter: Emitter<Python> = {
   lib: pyLib,
   operandHelper: 'kArg',
+  truthHelper: 'kTruthy',
   needsParens,
   code: {
     length: code => code.length,
@@ -243,7 +244,7 @@ function emitTypeExprParser(
       const checks = typeExpr.constraints.map(c => py.tuple(
         py.str(constraintMessage('constraint', c.label)),
         c.label ? py.str(c.label) : py.keyword('None'),
-        py.lambda([typeExpr.variable], ctx.emit(c.condition), 'subtype_constraint variable')
+        py.lambda([typeExpr.variable], ctx.emitCondition!(c.condition), 'subtype_constraint variable')
       ));
       return py.helperCall('pSubtype', baseParser, py.array(checks));
     }

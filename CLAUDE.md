@@ -145,6 +145,15 @@ signature with its operands declared, hands it every kind of value, and asks
 for the untyped answer or an Elo failure; `proven-operands.unit.test.ts` pins
 where the line is.
 
+**A condition is read by one rule: neither null nor false.** A target's
+native `if`, `&&` or `not` on a value of unknown type is that target's idea of
+true. The walk hands the target a Bool: `emitCondition` for the condition of
+`if`, of a guard and of a type constraint, and the operands of the functions
+in `CONDITIONS` (`src/operands.ts`), each wrapped in the truth helper
+(`kTruthy` / `k_truthy`) unless it is a Bool by how it was built. A new form
+that branches on a value emits its condition with `ctx.emitCondition`, never
+with `ctx.emit`.
+
 **A call is written only on a function of the program.** Elo terminates
 because a function cannot reach itself, and the only way round is to receive
 oneself and call what was received. `src/known.ts` reads off the shape of the
@@ -217,7 +226,7 @@ fails the build before it is a report:
 
 * `test/acceptance/test-matrix.sh` — every function and operator on every kind
   of value, on JavaScript, Ruby and Python: a value or an Elo failure, never a
-  host error; the same on the three; of the declared type. `OPEN` in
+  host error; the same on the three; of the declared type. `OPEN` (empty today) in
   `matrix/compare.js` is a to-do list that fails when an entry is stale.
 * `test/acceptance/test-grouping.sh` — every operator inside every operator,
   on each side, on the four targets, against its fully parenthesised form. A

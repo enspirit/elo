@@ -438,6 +438,10 @@ export const JS_HELPERS: Record<string, string> = {
   kUnion: `function kUnion(a, b) {
   return Interval.fromDateTimes(DateTime.min(a.start, b.start), DateTime.max(a.end, b.end));
 }`,
+  // Whether a value is true in a condition: neither null nor false.
+  kTruthy: `function kTruthy(v) {
+  return v !== null && v !== undefined && v !== false;
+}`,
   kSplit: `function kSplit(s, sep) {
   return s === '' ? [] : s.split(sep);
 }`,
@@ -644,6 +648,10 @@ end`,
     pos = at + seps[i].length
   end
   out
+end`,
+  // Whether a value is true in a condition: neither nil nor false, as a Bool.
+  k_truthy: `def k_truthy(v)
+  v ? true : false
 end`,
   k_replace: `def k_replace(s, a, b)
   s.sub(a) { b }
@@ -1442,8 +1450,10 @@ def _elo_start_of_year(dt):
     return dt.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
 def _elo_end_of_year(dt):
     return dt.replace(month=12, day=31, hour=23, minute=59, second=59, microsecond=999000)`,
-  kAssert: `def kAssert(cond, msg="Assertion failed"):
-    if not cond: raise Exception(msg)
+  // The message is a thunk: it is read when the assertion fails, as on the
+  // other targets, so a message that is not a text fails only then.
+  kAssert: `def kAssert(cond, msg=None):
+    if not cond: raise Exception("Assertion failed" if msg is None else msg())
     return True`,
   kFail: `def kFail(msg):
     raise Exception(msg)`,
@@ -1550,6 +1560,8 @@ def _elo_end_of_year(dt):
   kIndexOf: `def kIndexOf(s, sub):
     idx = s.find(sub)
     return None if idx == -1 else idx`,
+  kTruthy: `def kTruthy(v):
+    return v is not None and v is not False`,
   kSplit: `def kSplit(s, sep):
     if s == '': return []
     if sep == '': return list(s)

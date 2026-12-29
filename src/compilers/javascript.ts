@@ -130,6 +130,7 @@ const jsLib = createJavaScriptBinding();
 const jsEmitter: Emitter<Js> = {
   lib: jsLib,
   operandHelper: 'kArg',
+  truthHelper: 'kTruthy',
   needsParens,
   code: {
     length: code => code.length,
@@ -284,7 +285,7 @@ function emitTypeExprParser(
       // A constraint is its own kind of failure, and carries the label it was
       // written under.
       const checks = typeExpr.constraints.map(c => {
-        const conditionCode = ctx.emit(c.condition);
+        const conditionCode = ctx.emitCondition!(c.condition);
         const label = c.label;
         const errorMsg = constraintMessage('constraint', label);
         const labelCode = label ? js.str(label) : js.keyword('null');

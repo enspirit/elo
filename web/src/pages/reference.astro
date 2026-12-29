@@ -436,6 +436,14 @@ import Footer from '../components/Footer.astro';
           <pre class="language-elo">let x = 10 in if x > 5 then 'big' else 'small'</pre>
           <p class="example-desc">Combine conditionals with local variables.</p>
         </div>
+        <h3>What Counts as True</h3>
+        <p>A condition is normally a <code>Bool</code>. When it is a value of unknown type — a field of the input, a lambda parameter — <strong><code>null</code> and <code>false</code> are false, and every other value is true</strong>, on JavaScript, Ruby and Python alike: <code>0</code>, <code>''</code> and <code>[]</code> are true. The same rule reads the operands of <code>&amp;&amp;</code>, <code>||</code> and <code>!</code>, which answer a <code>Bool</code>, and the condition of <code>guard</code>, <code>check</code>, <code>assert</code> and a type constraint.</p>
+        <div class="example" data-action="click->doc#tryExample">
+          <div class="example-header">A Field as a Condition</div>
+          <pre class="language-elo">let label = fn( name ~> if name then 'named' else 'anonymous' ) in [label(''), label(null)]</pre>
+          <p class="example-desc">An empty text is a value, so it is true; only <code>null</code> and <code>false</code> are not. Returns ['named', 'anonymous']. Use <code>isEmpty</code> or a comparison to test for more.</p>
+        </div>
+        <p class="note"><strong>Note:</strong> a condition <em>written</em> as something else than a Bool, such as <code>if 1 then …</code>, is still reported by <code>--typecheck</code>. In SQL a condition must be a boolean: PostgreSQL refuses any other.</p>
       </section>
 
       <section class="doc-section" id="ranges">

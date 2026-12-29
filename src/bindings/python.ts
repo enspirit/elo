@@ -174,7 +174,7 @@ export function createPythonBinding(): StdLib<Python> {
   });
   pyLib.register('assert', [Types.bool, Types.string], (args, ctx) => {
     ctx.requireHelper('kAssert');
-    return py.helperCall('kAssert', ctx.emit(args[0]), ctx.emit(args[1]));
+    return py.helperCall('kAssert', ctx.emit(args[0]), py.thunk(ctx.emit(args[1])));
   });
 
   // Fail

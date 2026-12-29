@@ -104,6 +104,12 @@ export interface EmitContext<T> {
   emitOnce?: (ir: IRExpr) => T;
   emitWithParens: (ir: IRExpr, parentOp: string, side: 'left' | 'right') => T;
   /**
+   * `emit` for a condition: made a Bool by Elo's rule (neither null nor
+   * false) unless it is one by how it was built. What a target calls true is
+   * the target's own rule.
+   */
+  emitCondition?: (ir: IRExpr) => T;
+  /**
    * Track a required helper function (e.g., 'kAdd', 'kSub').
    *
    * Required, because an emitter that names a helper needs that helper: there

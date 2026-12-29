@@ -175,10 +175,10 @@ describe('JavaScript Compiler - Logical Operators', () => {
     assert.strictEqual(compileToJavaScript(ast), wrapJS('!true'));
   });
 
-  it('should use native NOT for unknown type', () => {
-    // NOT always uses native JS ! operator
+  it('should read an operand of unknown type by the one rule of a condition', () => {
+    // Native `!` calls 0 and '' false; kTruthy calls only null and false so.
     const ast = unary('!', memberAccess(variable('_'), 'active'));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('!kMember(_, "active")', 'kMember'));
+    assert.ok(compileToJavaScript(ast).endsWith('return !kTruthy(kMember(_, "active")); })'));
   });
 });
 
@@ -296,8 +296,7 @@ describe('JavaScript Compiler - Edge Cases', () => {
 
   it('should handle multiple unary operators with unknown type', () => {
     const ast = unary('!', unary('!', memberAccess(variable('_'), 'x')));
-    // NOT uses native ! even for unknown types
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('!!kMember(_, "x")', 'kMember'));
+    assert.ok(compileToJavaScript(ast).endsWith('return !kTruthy(!kTruthy(kMember(_, "x"))); })'));
   });
 });
 

@@ -1,6 +1,0 @@
-(lambda _: kAssert(kEq((v_f := lambda v_s: kEq((v_s or False), True), kApply(v_f, "1"))[-1], False)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_s: kEq((v_s and 1), True), kApply(v_f, True))[-1], False)))(None)
-(lambda _: kAssert((v_f := lambda v_s: kEq((v_s or False), True), kApply(v_f, True))[-1]))(None)
-(lambda _: kAssert((v_f := lambda v_a, v_b: kEq((v_a and v_b), True), kApply(v_f, True, True))[-1]))(None)
-(lambda _: kAssert((True or False) == True))(None)
-(lambda _: kAssert((True and False) == False))(None)

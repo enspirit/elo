@@ -127,6 +127,7 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
 const rubyEmitter: Emitter<Ruby> = {
   lib: rubyLib,
   operandHelper: 'k_arg',
+  truthHelper: 'k_truthy',
   claimHelpers: { datetime: 'k_held_datetime' },
   needsParens,
   code: {
@@ -260,7 +261,7 @@ function emitTypeExprParser(
       // written under. The message is escaped for a double-quoted Ruby string:
       // a user-written label must not trigger `#{...}` interpolation.
       const checks = typeExpr.constraints.map(c => {
-        const conditionCode = ctx.emit(c.condition);
+        const conditionCode = ctx.emitCondition!(c.condition);
         const label = c.label;
         const errorMsg = constraintMessage('constraint', label);
         const labelCode = label ? rb.str(label) : rb.keyword('nil');

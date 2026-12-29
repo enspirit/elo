@@ -216,7 +216,7 @@ describe('Ruby Compiler - Logical Operators', () => {
 
   it('should compile NOT', () => {
     const ast = unary('!', memberAccess(variable('_'), 'active'));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('!(->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_)'));
+    assert.ok(compileToRuby(ast).endsWith('!k_truthy((->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_)) }'));
   });
 });
 

@@ -32,16 +32,7 @@ const read = outcomeFiles.map((file) => JSON.parse(fs.readFileSync(file)));
 const outcomes = read.map((file) => file.calls);
 const declaredOutcomes = read.map((file) => file.declared);
 
-/**
- * A condition that is not a Bool is true or false by the target's own rule:
- * '' and [] are false on Python and true on Ruby. What it should be is a
- * decision about the language, a breaking one, and not taken here.
- */
-const CONDITION = 'a condition that is not a Bool follows the target\'s own truth';
-const OPEN = {
-  'and/2': CONDITION, 'or/2': CONDITION, 'not/1': CONDITION, 'if': CONDITION, 'guard': CONDITION,
-  'assert/1': CONDITION, 'assert/2': CONDITION,
-};
+const OPEN = {};
 
 /** How a declared type shows in an outcome. Int and Float are one: JavaScript has one number. */
 const SHOWN = {

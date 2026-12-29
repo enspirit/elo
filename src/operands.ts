@@ -44,8 +44,8 @@ const VALUE_KINDS: Record<TypeKind, readonly ValueKind[] | null> = {
  * Functions the per-operand check does not cover, and what does.
  *
  * An operator's operands constrain each other (`'a' + 1` is two good operands
- * and one bad sum), so its helper checks them together. A condition is not
- * checked at all: what a non-Bool condition means is the language's to settle.
+ * and one bad sum), so its helper checks them together. A condition takes
+ * any value: the walk reads it by one rule, neither null nor false.
  */
 export const CHECKED_TOGETHER: ReadonlySet<string> = new Set([
   'add', 'sub', 'mul', 'div', 'mod', 'pow', 'neg', 'pos', 'sqrt',
@@ -88,6 +88,8 @@ export function operandKinds(name: string, arity: number): ReadonlyArray<readonl
 function computeKinds(name: string, arity: number): Array<readonly ValueKind[] | null> {
   const unchecked = Array.from({ length: arity }, () => null);
   if (CHECKED_TOGETHER.has(name) || CHECKED_TOGETHER.has(`${name}/${arity}`)) return unchecked;
+  // The message of an assertion is a text, whatever its condition is.
+  if (name === 'assert' && arity === 2) return [null, ['String']];
   if (TOTAL.has(name) || CONDITIONS.has(name)) return unchecked;
   // The path of patch() is typed as the function a datapath is, and is a list.
   if (name === 'patch') return [null, ['List'], null];
