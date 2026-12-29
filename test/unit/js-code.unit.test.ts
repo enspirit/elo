@@ -37,6 +37,22 @@ describe('What the JavaScript constructors write', () => {
     assert.deepStrictEqual(new Function(`return ${text}`)(), { f: '!' });
   });
 
+  it('writes a string that cannot close a script element or a line, wherever it is written', () => {
+    // An emission may be inlined in a page by its host. JSON.stringify leaves
+    // `</script>` and U+2028 as they are.
+    const hostile = '</script><script>alert(1)</script>\u2028\u2029';
+    const written = [
+      toText(str(hostile)),
+      toText(code.guardBlock('guard', [{ label: hostile, condition: num(1), message: hostile }], num(1))),
+      toText(code.matchFields(hostile, ['f'], num(1))),
+      toText(code.object([['k', str(hostile)]], 'key')),
+    ];
+    for (const text of written) {
+      assert.ok(!/[<\u2028\u2029]/.test(text), text);
+    }
+    assert.strictEqual(new Function(`return ${written[0]}`)(), hostile);
+  });
+
   it('writes only what the grammar gate accepts', () => {
     // The gate is the independent reading of the same rule, by a parser.
     const emission = code.program([], code.conditional(code.keyword('true'), code.array([num(1)]), code.lastOf(code.array([]))), false);

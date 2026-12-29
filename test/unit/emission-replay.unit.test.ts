@@ -162,7 +162,7 @@ const JAVASCRIPT: Target = {
       was: 'return `${subject}.match(/${pattern}/)`;',
       rewritten: "return js.matchFields(pattern, ['f'], subject);",
       run: () => J(js.matchFields('a\u2028/; process.exit(1); /', ['f'], j1)),
-      harmless: /s\.match\("a\u2028\/; process\.exit\(1\); \/"\)/,
+      harmless: /s\.match\("a\\u2028\/; process\.exit\(1\); \/"\)/,
     },
     {
       bug: 'A sign in front of a sign: `--1` is a decrement (1.3.0)',

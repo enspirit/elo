@@ -107,10 +107,24 @@ export function keyword(word: JsKeyword): Js {
   return make(listed(KEYWORDS, word, 'a keyword'));
 }
 
+const UNSAFE_IN_A_PAGE: Record<string, string> = {
+  '<': '\\u003C', '>': '\\u003E', '\u2028': '\\u2028', '\u2029': '\\u2029',
+};
+
+/**
+ * A double-quoted JavaScript string for an arbitrary value: the one writer of
+ * string literals. JSON's escapes are JavaScript's; on top of them `<` and `>`
+ * are escaped, so that an emission inlined in a page by its host cannot close
+ * the script element, and U+2028 and U+2029, which ended a line before ES2019.
+ */
+function jsString(value: string): string {
+  if (typeof value !== 'string') throw new Error(`Invalid string literal for JavaScript: ${JSON.stringify(value)}`);
+  return JSON.stringify(value).replace(/[<>\u2028\u2029]/g, c => UNSAFE_IN_A_PAGE[c]);
+}
+
 /** A string literal, whatever the string holds. */
 export function str(value: string): Js {
-  if (typeof value !== 'string') throw new Error(`Invalid string literal for JavaScript: ${JSON.stringify(value)}`);
-  return make(JSON.stringify(value));
+  return make(jsString(value));
 }
 
 /** One of the compiler's own words, between single quotes. */
@@ -232,7 +246,7 @@ export function object(properties: ReadonlyArray<readonly [string, Js]>, context
 export function pathArray(segments: ReadonlyArray<string | number>): Js {
   const emitted = segments.map(segment => {
     const safe = assertSafeDatapathSegment(segment);
-    return typeof safe === 'string' ? JSON.stringify(safe) : safe.toString();
+    return typeof safe === 'string' ? jsString(safe) : safe.toString();
   });
   return make(`[${emitted.join(', ')}]`);
 }
@@ -337,8 +351,8 @@ export function guardBlock(
 ): Js {
   listed(['guard', 'check'] as const, guardType, 'a kind of guard');
   const checks = constraints.map(({ label, condition, message }) => {
-    const labelled = label ? JSON.stringify(label) : 'null';
-    return `if (!(${t(condition)})) ${helperName('pRaise')}(${JSON.stringify(guardType)}, ${labelled}, ${JSON.stringify(message)});`;
+    const labelled = label ? jsString(label) : 'null';
+    return `if (!(${t(condition)})) ${helperName('pRaise')}(${jsString(guardType)}, ${labelled}, ${jsString(message)});`;
   }).join(' ');
   return make(`(() => { ${checks} return ${t(body)}; })()`);
 }

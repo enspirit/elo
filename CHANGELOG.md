@@ -92,6 +92,11 @@ enumerate what the reports kept finding by hand.
   `fetch`, `patch`, `deepMerge` and record equality now go through `kMember`,
   `pSet` and `kAt`, and the build refuses a helper that indexes by a runtime
   key anywhere else. Results are unchanged.
+- **A JavaScript string cannot close a script element.** Every string literal
+  of an emission is written by one writer, which escapes `<`, `>`, U+2028 and
+  U+2029 on top of JSON's escapes. A host that inlines compiled JavaScript in
+  a page is no longer exposed to a label or a text holding `</script>`. The
+  value of the string is unchanged.
 - **Past reports are replayed.** `emission-replay.unit.test.ts` holds the
   vulnerable line of 39 reports on the JavaScript, Ruby and Python emissions
   and checks that each no longer builds, and that its careless rewrite is
