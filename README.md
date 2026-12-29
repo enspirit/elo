@@ -631,7 +631,7 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxImportDepth` | 16 | How deep a chain of imports goes |
 | `maxTypeSize` | 10,000 | Types a named type is, once the types it names are written out in it: what one value may cost to check against it |
 | `maxWorkPerNode` | 16 | Times a stage of the compiler may read each part of the program, on average |
-| `maxStringLength` | 1,000,000 | When the code runs: the string or list one operation builds (repeat, pad, `replaceAll`, `join`, `patch`), the bits of `^` |
+| `maxStringLength` | 1,000,000 | When the code runs: the most one operation builds, in characters of a string or elements of a list (`+`, repeat, pad, `concat`, `replace`, `replaceAll`, `join`, `flat`, `patch`), and the bits of `^`. Not a limit on the strings a program is given, nor on what a whole run builds |
 | `maxSearchCost` | 100,000,000 | When the code runs: one search in a text (`contains`, `indexOf`, `split`, `replace`, `replaceAll`), its length times that of what is looked for |
 | `maxValueSize` | 1,000,000 | When the code runs: the values one operation reads when it walks a value to its leaves (`==`, `String`, `deepMerge`, `unique`, `contains` on a list, a value checked against a type). A value built from shared parts counts as it is written out |
 
