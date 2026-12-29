@@ -26,6 +26,12 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **A union the compiler forms has at most 32 members**, the option
+  `maxInferredUnionMembers`. Nobody writes these unions: a chain of `if`
+  whose branches answer records of different shapes, a list of them, unions
+  written one in another through names. They were kept up to 256 members and
+  then counted as unknown; a wider one is now refused where it is formed.
+  The widest in the test programs has between 17 and 32.
 - **The answer of a program is held to `maxValueSize` too**, on JavaScript,
   Ruby and Python. A host writes the answer out, and a value of thirty shared
   names is gigabytes of JSON: 67 MB at 24 names, measured. The answer is read

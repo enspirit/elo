@@ -98,6 +98,13 @@ export interface Limits {
   maxTypeDepth: number;
   /** How many types one union may name. */
   maxUnionMembers: number;
+  /**
+   * How many types a value may be one of, in a union the compiler forms:
+   * the branches of an `if`, the elements of a list, the operands of `|`, or
+   * unions written one in another through their names. Nobody writes these
+   * unions, and every use of one looks at each member.
+   */
+  maxInferredUnionMembers: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
@@ -119,6 +126,7 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxGuardDepth: 8,
   maxTypeDepth: 8,
   maxUnionMembers: 8,
+  maxInferredUnionMembers: 32,
 });
 
 /** The names of the limits, for a host or a command line that reads them from text. */

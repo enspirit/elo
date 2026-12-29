@@ -19,4 +19,5 @@ export const LARGE: Partial<Limits> = {
   maxGuardDepth: 1_000,
   maxTypeDepth: 1_000,
   maxUnionMembers: 1_000_000,
+  maxInferredUnionMembers: 1_000_000,
 };

@@ -84,6 +84,7 @@ import {
   stripNull,
   structurallyEquals,
   releaseTypeTable,
+  unionsOf,
 } from './types';
 import { eloTypeDefs } from './typedefs';
 import { formatSignature } from './stdlib';
@@ -357,6 +358,7 @@ class Checker {
   constructor(options: TypecheckOptions) {
     this.allowUndefinedVariables = options.allowUndefinedVariables ?? false;
     this.limits = limitsOf(options.limits);
+    unionsOf(this.limits);
     this.maxDepth = options.maxDepth ?? this.limits.maxDepth;
     this.work = new Work('the type checker', this.limits.maxWorkPerNode);
     this.strict = options.strict ?? false;

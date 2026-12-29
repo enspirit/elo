@@ -51,6 +51,7 @@ describe('Limits - the defaults', () => {
       maxGuardDepth: 8,
       maxTypeDepth: 8,
       maxUnionMembers: 8,
+      maxInferredUnionMembers: 32,
     });
   });
 
@@ -325,7 +326,7 @@ describe('Limits - maxTypeSize', () => {
 
   it('counts a type once per mention, whatever it is named', () => {
     const wide = (n: number) => `let U = ${Array.from({ length: n }, (_, i) => `{a${i}: Int}`).join('|')}, T = [{ x: U, y: U }] in _ |> T`;
-    const limits = { maxUnionMembers: 100 };
+    const limits = { maxUnionMembers: 100, maxInferredUnionMembers: 100 };
     compileToJavaScript(parse(wide(100), { limits }), { limits });
     assert.throws(() => compileToJavaScript(parse(wide(100), { limits }), { limits: { ...limits, maxTypeSize: 300 } }), /'T'.*more than 300 types/s);
   });
@@ -538,5 +539,45 @@ describe('the answer of a program is walked before its host has it', () => {
       assert.ok(compileToPython(parse(source)).includes('kResult('), source);
       if (!source.includes('fn(')) assert.ok(!compileToSQL(parse(source)).includes('esult'), source);
     }
+  });
+});
+
+describe('a union the compiler forms is held to maxInferredUnionMembers', () => {
+  // Nobody wrote these unions: each branch answers a record of another shape.
+  const chain = (n: number): string =>
+    Array.from({ length: n - 1 }, (_, i) => `if _.c${i} then {k${i}: 1} else `).join('') + `{k${n - 1}: 1}`;
+  const list = (n: number): string => `[${Array.from({ length: n }, (_, i) => `{k${i}: 1}`).join(', ')}]`;
+  const named = (n: number): string =>
+    `let A = ${Array.from({ length: 8 }, (_, i) => `{a${i}: Int}`).join('|')}` +
+    Array.from({ length: n }, (_, i) => `, B${i} = ${i === 0 ? 'A' : `B${i - 1}`}|{b${i}: Int}|{c${i}: Int}`).join('') + ` in 1`;
+  const shapes: Array<[string, (n: number) => string, number, number]> = [
+    ['the branches of a chain of if', chain, 32, 33],
+    ['the elements of a list', list, 32, 33],
+    ['a union written through names', named, 12, 13],
+  ];
+  const compilers: Array<[string, (source: string, limits?: Partial<Limits>) => unknown]> = [
+    ['typecheck', (source, limits) => typecheck(parse(source), { limits })],
+    ['JavaScript', (source, limits) => compileToJavaScript(parse(source), { limits })],
+    ['Ruby', (source, limits) => compileToRuby(parse(source), { limits })],
+    ['Python', (source, limits) => compileToPython(parse(source), { limits })],
+  ];
+
+  for (const [what, source, fits, over] of shapes) {
+    for (const [target, run] of compilers) {
+      it(`${what}, ${target}: the default accepts ${fits} and refuses more`, () => {
+        run(source(fits));
+        assert.throws(() => run(source(over)), /one of \d+ types.*maxInferredUnionMembers/);
+      });
+      it(`${what}, ${target}: lowered refuses sooner, raised accepts`, () => {
+        assert.throws(() => run(source(fits), { maxInferredUnionMembers: 4 }), /more than 4.*maxInferredUnionMembers/);
+        run(source(over), { maxInferredUnionMembers: 100 });
+      });
+    }
+  }
+
+  it('does not count the same shape twice, nor a limit of an earlier compile', () => {
+    compileToJavaScript(parse(`[${Array(100).fill('{k: 1}').join(', ')}]`));
+    compileToJavaScript(parse(list(40)), { limits: { maxInferredUnionMembers: 100 } });
+    assert.throws(() => compileToJavaScript(parse(list(40))), /maxInferredUnionMembers/);
   });
 });

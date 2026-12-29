@@ -57,7 +57,7 @@ export const WORK_ALLOWANCE = 1000;
 
 /**
  * Steps a stage may spend inside its nodes, per visit it is allowed. A union
- * keeps 256 members at most, so a node that joins one, reads a field of each
+ * keeps few members (`maxInferredUnionMembers`), so a node that joins one, reads a field of each
  * member and describes it once is well within this; a node that does it once
  * per member is not.
  */
@@ -65,7 +65,7 @@ export const STEPS_PER_VISIT = 100;
 
 /**
  * Steps a stage may spend whatever its size: a type is not a node, and two
- * unions of 256 members, one in the other, are that many steps to define.
+ * wide unions, one in the other, are that many steps to define.
  */
 export const STEP_ALLOWANCE = 1_000_000;
 

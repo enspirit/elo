@@ -189,7 +189,8 @@ a person wrote.** `src/limits.ts` is the list: the length of a source, the
 depth, the values of an AST, the length of the output, the modules, the depth
 of imports, the size of a named type, the reads per node, how deep a `let`, a literal, a
 function, a call, a guard or a type is written inside itself and how wide a union is
-(`src/nesting.ts`, low on purpose), and the three the
+(`src/nesting.ts`, low on purpose), how wide a union the compiler forms
+(`maxInferredUnionMembers`, which `join` in `src/types.ts` refuses past), and the three the
 compiled code meets when it runs (`maxStringLength`, `maxSearchCost`,
 `maxValueSize`), which
 are written into the helpers and preludes of the compile (`helpersFor`,

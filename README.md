@@ -639,6 +639,7 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxGuardDepth` | 8 | Guards and checks written inside one another |
 | `maxTypeDepth` | 8 | Types written inside one another: a record, a list, a constraint |
 | `maxUnionMembers` | 8 | Types one union names |
+| `maxInferredUnionMembers` | 32 | Types a value may be one of, in a union the compiler forms: the branches of an `if`, the elements of a list, unions written through names |
 | `maxStringLength` | 1,000,000 | When the code runs: the most one operation builds, in characters of a string or elements of a list (`+`, repeat, pad, `concat`, `replace`, `replaceAll`, `join`, `flat`, `patch`), and the bits of `^`. Not a limit on the strings a program is given, nor on what a whole run builds |
 | `maxSearchCost` | 100,000,000 | When the code runs: one search in a text (`contains`, `indexOf`, `split`, `replace`, `replaceAll`), its length times that of what is looked for |
 | `maxValueSize` | 1,000,000 | When the code runs: the values one operation reads when it walks a value to its leaves (`==`, `String`, `deepMerge`, `unique`, `contains` on a list, a value checked against a type), and the answer of the program, read once before the host has it. A value built from shared parts counts as it is written out |

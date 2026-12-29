@@ -38,6 +38,7 @@
  */
 
 import { spend } from './work';
+import { DEFAULT_LIMITS, Limits, raise } from './limits';
 import type { Expr } from './ast';
 
 /**
@@ -164,8 +165,19 @@ export function fnOf(result: EloType): EloType {
   return { kind: 'fn', result };
 }
 
-/** Most distinct members a union keeps before it counts as unknown. */
-const MAX_UNION_MEMBERS = 256;
+/**
+ * Most distinct members a union may have: the limit `maxInferredUnionMembers`
+ * of the compile in progress. A compile is one synchronous run, and its entry
+ * points say what its limit is (`unionsOf`) before anything forms a type; it
+ * is kept here, like the steps of `work.ts`, because a type is joined from
+ * places that have no compile in hand (`inferType` on a node).
+ */
+let maxUnionMembers = DEFAULT_LIMITS.maxInferredUnionMembers;
+
+/** Says how wide a union the compile that starts now may form. */
+export function unionsOf(limits: Pick<Limits, 'maxInferredUnionMembers'>): void {
+  maxUnionMembers = limits.maxInferredUnionMembers;
+}
 
 /**
  * Combine the types of several alternatives into one.
@@ -217,9 +229,14 @@ function joinDistinct(types: readonly EloType[]): EloType {
     }
   }
   if (unique.length === 1) return unique[0];
-  // Every use of a union looks at each member, so a very wide one is unknown
-  // instead: the same answer `expandUnions` gives when it stops exploring.
-  if (unique.length > MAX_UNION_MEMBERS) return Types.any;
+  // Every use of a union looks at each member, so a wide one is refused where
+  // it is formed: a small limit, which a program a person wrote does not meet.
+  if (unique.length > maxUnionMembers) {
+    throw new Error(
+      `Too wide: a value that is one of ${unique.length} types, more than ${maxUnionMembers}: ` +
+      `${raise('maxInferredUnionMembers')}`
+    );
+  }
 
   const kinds = new Set(unique.map((t) => t.kind));
   // The same union written twice is one type, so that what is kept per type
