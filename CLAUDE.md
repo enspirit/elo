@@ -187,7 +187,10 @@ stays linear. `walk-once.unit.test.ts` holds the shapes.
 **A limit of the compiler is an option, with a default made for an expression
 a person wrote.** `src/limits.ts` is the list: the length of a source, the
 depth, the values of an AST, the length of the output, the modules, the depth
-of imports, the size of an imported type, the reads per node. Every entry
+of imports, the size of a named type, the reads per node, and the two the
+compiled code meets when it runs (`maxStringLength`, `maxSearchCost`), which
+are written into the helpers and preludes of the compile (`helpersFor`,
+`getPrelude(target, { limits })`). Every entry
 point takes `limits` and resolves it with `limitsOf`, which refuses a name
 that is not a limit. A new bound that can refuse a program is a field there,
 with a default that errs on the small side, a refusal that names it

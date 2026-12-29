@@ -15,9 +15,23 @@
  * String.raw is required: the definitions contain backslash escapes (`\d` in
  * regexes, `'\\'` in elo_string) that a plain template literal would eat.
  */
-import { MAX_SEARCH_COST, MAX_STRING_LENGTH } from '../runtime';
+import { DEFAULT_LIMITS, Limits } from '../limits';
 
-export const sqlPrelude = String.raw`-- Elo SQL runtime helper functions
+const PRELUDES = new Map<string, string>();
+
+/**
+ * The SQL prelude with the limits of the compiled code written in it. A host
+ * that compiles with its own `maxStringLength` or `maxSearchCost` installs the
+ * prelude made with the same.
+ */
+export function sqlPreludeFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost'> = DEFAULT_LIMITS): string {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}`;
+  let prelude = PRELUDES.get(key);
+  if (prelude === undefined) PRELUDES.set(key, (prelude = preludeWith(limits.maxStringLength, limits.maxSearchCost)));
+  return prelude;
+}
+
+const preludeWith = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number): string => String.raw`-- Elo SQL runtime helper functions
 -- These functions support type coercion and error handling
 --
 -- Unlike the JavaScript, Ruby and Python preludes, this one is NOT prepended
@@ -249,7 +263,7 @@ BEGIN
     -- A short expression (patch([], .N, 1)) must not force an N-element array:
     -- bound the fill by the same limit as string repeat/pad.
     IF i >= ${MAX_STRING_LENGTH} THEN
-      RAISE EXCEPTION 'Array length limit (%) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays', ${MAX_STRING_LENGTH};
+      RAISE EXCEPTION 'Array length limit (%) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays', ${MAX_STRING_LENGTH};
     END IF;
     -- Extend with nulls in a single concatenation. A per-element loop re-copies
     -- the growing array each step, which is O(N^2) and let a modest index pin a
@@ -354,7 +368,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 CREATE OR REPLACE FUNCTION elo_search(s TEXT, x TEXT) RETURNS TEXT AS $$
 BEGIN
   IF (LENGTH(s) - LENGTH(x))::BIGINT * LENGTH(x) > ${MAX_SEARCH_COST} THEN
-    RAISE EXCEPTION 'Text search limit (${MAX_SEARCH_COST}) exceeded: the text and what is looked for are too long together; raise ELO_MAX_STRING_LENGTH to allow longer ones';
+    RAISE EXCEPTION 'Text search limit (${MAX_SEARCH_COST}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones';
   END IF;
   RETURN s;
 END;
@@ -389,7 +403,7 @@ BEGIN
   IF a = '' THEN RETURN s; END IF;
   n := (LENGTH(s) - LENGTH(REPLACE(elo_search(s, a), a, ''))) / LENGTH(a);
   IF LENGTH(s) + n * (LENGTH(b) - LENGTH(a)) > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
   RETURN REPLACE(s, a, b);
 END;
@@ -398,7 +412,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 CREATE OR REPLACE FUNCTION elo_join(v ANYARRAY, sep TEXT) RETURNS TEXT AS $$
 BEGIN
   IF LENGTH(array_to_string(v, '')) + LENGTH(sep)::BIGINT * (CARDINALITY(v) - 1) > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
   RETURN array_to_string(v, sep);
 END;
@@ -441,7 +455,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- String repeat and padding, bounded by ELO_MAX_STRING_LENGTH. The other
+-- String repeat and padding, bounded by the limit maxStringLength. The other
 -- targets cap these through kRepeat/kPad; bare REPEAT/LPAD/RPAD let a short
 -- expression ('a' * 1e9) build an arbitrarily large string on the backend.
 -- The bound is checked on the *result* length, before PostgreSQL allocates it.
@@ -449,7 +463,7 @@ CREATE OR REPLACE FUNCTION elo_repeat(s TEXT, n INTEGER) RETURNS TEXT AS $$
 BEGIN
   IF n <= 0 THEN RETURN ''; END IF;
   IF LENGTH(s)::BIGINT * n > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
   RETURN REPEAT(s, n);
 END;
@@ -513,7 +527,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 CREATE OR REPLACE FUNCTION elo_lpad(s TEXT, n INTEGER, pad TEXT) RETURNS TEXT AS $$
 BEGIN
   IF n > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
   RETURN LPAD(s, n, pad);
 END;
@@ -522,9 +536,12 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 CREATE OR REPLACE FUNCTION elo_rpad(s TEXT, n INTEGER, pad TEXT) RETURNS TEXT AS $$
 BEGIN
   IF n > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
   RETURN RPAD(s, n, pad);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 `;
+
+/** The prelude of the default limits. */
+export const sqlPrelude = sqlPreludeFor();

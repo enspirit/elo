@@ -1279,8 +1279,16 @@ for (const line of readProgram(program.body, true)) &#123;
             <tr><td><code>maxImportDepth</code></td><td>16</td><td>How deep a chain of imports goes</td></tr>
             <tr><td><code>maxTypeSize</code></td><td>10,000</td><td>Types a named type is, once the types it names are written out in it</td></tr>
             <tr><td><code>maxWorkPerNode</code></td><td>16</td><td>Times a stage may read each part of the program, on average</td></tr>
+            <tr><td><code>maxStringLength</code></td><td>10,000,000</td><td>When the code runs: the string or list one operation builds (repeat, pad, <code>replaceAll</code>, <code>join</code>, <code>patch</code>), the bits of <code>^</code></td></tr>
+            <tr><td><code>maxSearchCost</code></td><td>1,000,000,000</td><td>When the code runs: one search in a text, its length times that of what is looked for</td></tr>
           </tbody>
         </table>
+        <p>
+          The last two are met by the compiled code, so they are written into
+          it: into the helpers JavaScript and Ruby embed, and into the Python
+          and SQL preludes. Make the prelude with the limits you compile with:
+          <code>eloc --prelude-only -t sql --limit maxStringLength=1000000</code>.
+        </p>
         <p>
           A name that is not a limit is refused, and so is a value that is not
           a whole number of at least one. These bound the compiler; what the

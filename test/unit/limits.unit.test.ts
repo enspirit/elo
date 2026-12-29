@@ -10,6 +10,8 @@ import { compileToSQL } from '../../src/compilers/sql';
 import { typecheck } from '../../src/typecheck';
 import { loadProgram, ModuleLoader } from '../../src/modules';
 import { Work } from '../../src/work';
+import { getPrelude } from '../../src/preludes';
+import { limitsFromEnvironment } from '../../src/limits';
 
 /**
  * Every bound of the compiler is an option of the compile, with a default
@@ -40,6 +42,8 @@ describe('Limits - the defaults', () => {
       maxImportDepth: 16,
       maxTypeSize: 10_000,
       maxWorkPerNode: 16,
+      maxStringLength: 10_000_000,
+      maxSearchCost: 1_000_000_000,
     });
   });
 
@@ -339,5 +343,70 @@ describe('Limits - maxWorkPerNode', () => {
     const limits = { maxWorkPerNode: 1 };
     for (const compileTo of Object.values(TARGETS)) compileTo(ast, { limits });
     typecheck(ast, { limits });
+  });
+});
+
+/**
+ * The two limits that are met when the compiled code runs. They are written
+ * into what runs: the helpers JavaScript and Ruby embed, the preludes of
+ * Python and SQL. `test/acceptance/test-runtime-limits.js` runs them on the
+ * four targets; here is that they are written, and JavaScript run.
+ */
+describe('Limits - maxStringLength and maxSearchCost, of the compiled code', () => {
+  const run = (source: string, limits?: Partial<Limits>) => compile<() => unknown>(source, { limits })();
+
+  it('maxStringLength: the default accepts, lowered refuses, and names the limit', () => {
+    assert.strictEqual(run(`length('ab' * 30)`), 60);
+    assert.throws(() => run(`'ab' * 30`, { maxStringLength: 50 }), /String length limit \(50\).*maxStringLength/);
+    assert.throws(() => run(`padEnd('a', 60, '-')`, { maxStringLength: 50 }), /maxStringLength/);
+    assert.throws(() => run(`join(['a', 'b'], '-' * 30 + '-' * 30)`, { maxStringLength: 50 }), /maxStringLength/);
+    assert.throws(() => run(`patch([], .60, 1)`, { maxStringLength: 50 }), /maxStringLength/);
+    assert.throws(() => run(`3 ^ 100`, { maxStringLength: 50 }), /maxStringLength/);
+    assert.throws(() => run(`'ab' * 6000000`), /String length limit \(10000000\)/);
+    assert.strictEqual(run(`length('ab' * 6000000)`, { maxStringLength: 20_000_000 }), 12_000_000);
+  });
+
+  it('maxSearchCost: the default accepts, lowered refuses, and names the limit', () => {
+    assert.strictEqual(run(`contains('a' * 200, 'aa' * 10)`), true);
+    for (const search of [`contains('a' * 200, 'aa' * 10)`, `indexOf('a' * 200, 'ab' * 10)`, `split('a' * 200, 'b' * 20)`,
+      `replace('a' * 200, 'b' * 20, '')`, `replaceAll('a' * 200, 'b' * 20, '')`]) {
+      assert.throws(() => run(search, { maxSearchCost: 100 }), /Text search limit \(100\).*maxSearchCost/, search);
+      assert.doesNotThrow(() => run(search, { maxSearchCost: 10_000 }), search);
+    }
+  });
+
+  it('the dynamic path has the same limits', () => {
+    assert.throws(() => run(`let f = fn( s, n ~> s * n ) in f('ab', 30)`, { maxStringLength: 50 }), /maxStringLength/);
+    assert.throws(() => run(`let f = fn( s, x ~> contains(s, x) ) in f('a' * 200, 'aa' * 10)`, { maxSearchCost: 100 }), /maxSearchCost/);
+  });
+
+  it('are written into the helpers of Ruby, and into the preludes of Python and SQL', () => {
+    const limits = { maxStringLength: 4321, maxSearchCost: 98765 };
+    const ruby = compileToRuby(parse(`contains(_.a, 'x') and length('ab' * _.n) > 0`), { limits });
+    assert.match(ruby, /String length limit \(4321\)/);
+    assert.match(ruby, /Text search limit \(98765\)/);
+    for (const target of ['python', 'sql'] as const) {
+      const prelude = getPrelude(target, { limits });
+      assert.match(prelude, /String length limit \(4321\)/, target);
+      assert.match(prelude, /Text search limit \(98765\)/, target);
+      assert.doesNotMatch(prelude, /10000000/, target);
+      assert.doesNotMatch(getPrelude(target), /4321|98765/, target);
+      assert.match(getPrelude(target), /String length limit \(10000000\)/, target);
+    }
+  });
+
+  it('no helper names the environment variable the limit used to be', () => {
+    for (const target of ['javascript', 'ruby', 'python', 'sql'] as const) {
+      assert.doesNotMatch(getPrelude(target), /ELO_MAX_STRING_LENGTH/, target);
+    }
+    const everyHelper = compileToJavaScript(parse(`contains(_.a, 'x') and length('ab' * _.n) > 0 and padStart(_.a, 3, '-') == join(_.l, '-')`));
+    assert.doesNotMatch(everyHelper, /ELO_MAX_STRING_LENGTH/);
+  });
+
+  it('a command line still reads the variable, with the search limit a hundred times it', () => {
+    assert.deepStrictEqual(limitsFromEnvironment('5000'), { maxStringLength: 5000, maxSearchCost: 500_000 });
+    for (const value of [undefined, '', '0', '-5', 'many', '1e6', '5.5']) {
+      assert.deepStrictEqual(limitsFromEnvironment(value), {}, String(value));
+    }
   });
 });

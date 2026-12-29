@@ -26,7 +26,8 @@
  */
 
 import { ATOM, Code, codeKit, digitsOf } from './code';
-import { JS_HELPERS } from '../runtime';
+import { JS_HELPERS, helpersFor } from '../runtime';
+import { DEFAULT_LIMITS, Limits } from '../limits';
 import { ownEntry } from '../lookup';
 import { assertNumericLiteral, assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 
@@ -397,8 +398,9 @@ export function toText(js: Js): string {
  * The helpers are the prelude's, by name; `execute` calls the function with a
  * null input.
  */
-export function program(helpers: readonly string[], body: Js, execute: boolean): string {
-  const definitions = helpers.map(h => JS_HELPERS[helperName(h)].replace(/\n\s*/g, ' ')).join(' ');
+export function program(helpers: readonly string[], body: Js, execute: boolean, limits: Limits = DEFAULT_LIMITS): string {
+  const written = helpersFor(limits).js;
+  const definitions = helpers.map(h => written[helperName(h)].replace(/\n\s*/g, ' ')).join(' ');
   const prefix = definitions ? `${definitions} ` : '';
   return `(function(_) { ${prefix}return ${t(body)}; })${execute ? '(null);' : ''}`;
 }

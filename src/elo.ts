@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { Limits, limitFromText } from './limits';
+import { Limits, limitFromText, limitsFromEnvironment } from './limits';
 import { readFileSync } from 'fs';
 import { parse, TRAILING_INPUT } from './parser';
 import { isLocated } from './ast';
@@ -38,7 +38,7 @@ interface Options {
 }
 
 function parseArgs(args: string[]): Options {
-  const options: Options = {};
+  const options: Options = { limits: limitsFromEnvironment(process.env.ELO_MAX_STRING_LENGTH) };
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];

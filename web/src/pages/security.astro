@@ -112,9 +112,10 @@ import Footer from '../components/Footer.astro';
           data you give it, or chain enough work to take real CPU. We make a best effort to minimize this — the
           primitives that let a <em>short</em> expression allocate out of proportion are bounded (array repeat is
           rejected; string repeat, padding, <code>replaceAll</code> and <code>join</code>, the array a <code>patch</code> grows to reach an index, and the bit
-          length of an exponentiation are capped by the <code>ELO_MAX_STRING_LENGTH</code> environment variable,
+          length of an exponentiation are capped by the limit <code>maxStringLength</code> of the compile,
           default 10,000,000), and no single call may run for long (a search in a text is refused when the length of
-          the text times that of what is looked for passes a hundred times that limit) — but bounding
+          the text times that of what is looked for passes the limit <code>maxSearchCost</code>, default
+          1,000,000,000; see <a href="/reference#limits">the limits of a compile</a>) — but bounding
           primitives does not bound total cost, and we will
           never claim it does. <strong>Run compiled Elo the way you would run any untrusted computation: in an
           isolated context, under a memory ceiling and a wall-clock timeout.</strong> See

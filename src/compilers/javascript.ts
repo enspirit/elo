@@ -75,9 +75,10 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits) }, requiredHelpers);
+  const limits = limitsOf(options?.limits);
+  const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits }, requiredHelpers);
 
-  const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true);
+  const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true, limits);
   return { code: text, usesInput: actuallyUsesInput };
 }
 

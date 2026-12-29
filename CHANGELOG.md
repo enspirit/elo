@@ -14,15 +14,28 @@ enumerate what the reports kept finding by hand.
   `indexOf`, `split`, `replace` and `replaceAll` fail on every target when the
   length of the text times that of what is looked for passes 1,000,000,000: a
   text of ten million characters can still be searched for a hundred. The limit
-  is a hundred times `ELO_MAX_STRING_LENGTH` and moves with it. Such a search is
+  is the option `maxSearchCost` of the compile. Such a search is
   one call into the host, which `worker.terminate()` and `statement_timeout`
   could not interrupt: a chosen pattern held a PostgreSQL backend for 22 seconds
   under a timeout of one.
 - **SQL: `replaceAll` and `join` have the size limit of the other targets**,
-  `ELO_MAX_STRING_LENGTH`. A short program could build a text of 900 MB.
-- **SQL: the prelude has to be installed again**
-  (`eloc --prelude-only -t sql`): the functions above call new ones,
-  `elo_position`, `elo_replace`, `elo_replace_all`, `elo_join` and `elo_search`.
+  `maxStringLength`. A short program could build a text of 900 MB.
+- **The limits of the compiled code are options of the compile, and the
+  library no longer reads `ELO_MAX_STRING_LENGTH`.** `maxStringLength`
+  (10,000,000, as before) and `maxSearchCost` (1,000,000,000) are given as the
+  other limits are, and written into what runs: the helpers JavaScript and
+  Ruby embed, and the Python and SQL preludes, which `getPrelude(target,
+  { limits })` and `eloc --prelude-only --limit …` make with them. `eloc` and
+  `elo` still read the variable, as the starting value of `maxStringLength`
+  with `maxSearchCost` a hundred times it; a host that set it for the library
+  passes `limits` instead. A refusal names the limit, where it named the
+  variable.
+- **SQL: the prelude has to be installed again**, once for everything in this
+  release (`eloc --prelude-only -t sql | psql …`): the compiled SQL calls
+  functions the previous prelude does not have (`elo_position`, `elo_replace`,
+  `elo_replace_all`, `elo_join`, `elo_search`, `elo_or_fail`, `elo_raise`,
+  `elo_assertion_failed`, `elo_bool`), and several others changed. Install
+  the prelude made with the limits you compile with.
 - **Only a function written in the program is called.** A function that
   received itself — through a record, `let o = {f: fn(x ~> x.f(x))} in o.f(o)`,
   through `map`, `let w = fn(g ~> map([g], g)) in w(w)`, or through a list —
@@ -75,8 +88,8 @@ enumerate what the reports kept finding by hand.
   so the host may bind a row of a table.
 - **SQL: `fail` in a branch keeps the type of the other branch.**
   `if c then 'a' else fail('no')` answered an empty value, and did not compile
-  next to a number; `x | fail('missing')` did not compile. **Install the SQL
-  prelude again**: it has a new function, `elo_raise`.
+  next to a number; `x | fail('missing')` did not compile. It raises through a
+  new prelude function, `elo_raise`.
 - **Python: `flat` of a `let`** was not valid Python.
 - **A condition has one rule on every target: `null` and `false` are false,
   every other value is true.** A condition of unknown type followed the
@@ -92,8 +105,7 @@ enumerate what the reports kept finding by hand.
 - **SQL: a failed `assert` is an error, and the connection stays open.** It
   called `pg_terminate_backend` on its own session, so a formula could drop
   the connections of a pool one by one. It now raises through the prelude
-  (`elo_assertion_failed`), with the message of the assertion: **install the
-  SQL prelude again** with this version.
+  (`elo_assertion_failed`), with the message of the assertion.
 - **SQL: a name longer than PostgreSQL keeps is refused.** PostgreSQL cuts a
   name at 63 bytes without a word, so two long `let` names became one and the
   inner binding answered for the outer. A bound name over 61 characters, or a
@@ -170,8 +182,6 @@ enumerate what the reports kept finding by hand.
   lower-cased identifier, so `current_user`, `session_user`, `current_date`
   and the other values PostgreSQL computes from a bare keyword are columns of
   the data, as on every other name. `Price` still means the column `price`.
-  **The SQL prelude has changed: install it again**
-  (`eloc --prelude-only -t sql | psql …`).
 - **SQL: a field of the input is read from its JSON form.** `_.name` was
   emitted as `$1.name`, which is a column only when the host binds `$1` as a
   row that has it. Bound as a text, PostgreSQL reads it as `name($1)`:

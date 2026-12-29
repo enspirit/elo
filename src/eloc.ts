@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText } from './limits';
+import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText, limitsFromEnvironment } from './limits';
 import { readFileSync, writeFileSync } from 'fs';
 import { parse, parseTypeExpr, TRAILING_INPUT } from './parser';
 import { loadProgram, scopeProgram, hasNoExpression, readProgram } from './modules';
@@ -64,6 +64,7 @@ interface Options {
 
 function parseArgs(args: string[]): Options {
   const options: Options = {
+    limits: limitsFromEnvironment(process.env.ELO_MAX_STRING_LENGTH),
     target: 'js'        // default target
   };
 
@@ -318,7 +319,7 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
   // SQL's prelude is installed in the database, never prepended; `main`
   // refuses `-p` for it, so this stays a prepend-only path.
   if (includePrelude && isPreludePrependable(toPreludeTarget(target))) {
-    const preludeContent = getPrelude(toPreludeTarget(target));
+    const preludeContent = getPrelude(toPreludeTarget(target), { limits });
     if (preludeContent) {
       code = `${preludeContent}\n\n${code}`;
     }
@@ -357,7 +358,7 @@ function main() {
 
   // Handle --prelude-only: just output the prelude and exit
   if (options.preludeOnly) {
-    const prelude = getPrelude(toPreludeTarget(options.target));
+    const prelude = getPrelude(toPreludeTarget(options.target), { limits: options.limits });
     console.log(prelude);
     return;
   }

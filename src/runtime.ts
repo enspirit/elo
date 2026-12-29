@@ -1,3 +1,4 @@
+import { DEFAULT_LIMITS, Limits } from './limits';
 /**
  * Elo runtime helpers for JavaScript execution.
  *
@@ -11,42 +12,45 @@
  * Used for dynamically-typed operations where types aren't known at compile time.
  */
 /**
- * Maximum length, in characters, of a string the compiled code is allowed to
- * build with a single repeat (`'a' * n`) or pad operation. Repeating or padding
- * without a bound lets a short expression allocate gigabytes and OOM the host,
- * so the compiled runtime refuses to cross this ceiling.
+ * The limits of the compiled code, which the helpers below carry as numbers.
  *
- * The default is safe; it is read once, at compile time, from the
- * `ELO_MAX_STRING_LENGTH` environment variable (when running under Node) so a
- * deployment can raise or lower it. Raising it re-opens the denial-of-service
- * window — see the security page.
+ * `maxStringLength` bounds what one operation may build: a string repeated or
+ * padded, the text `replaceAll` and `join` answer, the list a `patch` grows,
+ * the bits of an exponentiation. `maxSearchCost` bounds one search in a text
+ * (`contains`, `indexOf`, `split`, `replace`, `replaceAll`): the characters of
+ * the text times those of what is looked for, which is what the host's search
+ * costs on a chosen pattern, inside one native call that neither
+ * `worker.terminate()` nor PostgreSQL's `statement_timeout` interrupts.
+ *
+ * Both are limits of the compile (`src/limits.ts`), written into the helpers
+ * of that compile: `helpersFor(limits)`. The tables exported under their old
+ * names are the ones of the default limits, and say which helpers exist.
  */
-export const DEFAULT_MAX_STRING_LENGTH = 10_000_000;
-export const MAX_STRING_LENGTH: number = (() => {
-  // Guard `process`: this module is bundled into the browser (the playground
-  // compiles Elo in-page), where `process` is undefined. A bare reference would
-  // throw ReferenceError at import time.
-  const raw = (typeof process !== 'undefined' && process.env)
-    ? process.env.ELO_MAX_STRING_LENGTH
-    : undefined;
-  const v = Number(raw);
-  return Number.isFinite(v) && v > 0 ? Math.floor(v) : DEFAULT_MAX_STRING_LENGTH;
-})();
+export const DEFAULT_MAX_STRING_LENGTH = DEFAULT_LIMITS.maxStringLength;
+export const MAX_STRING_LENGTH: number = DEFAULT_LIMITS.maxStringLength;
+export const MAX_SEARCH_COST: number = DEFAULT_LIMITS.maxSearchCost;
 
-/**
- * What a search in a text may cost at most: the characters of the text times
- * those of what is looked for.
- *
- * `contains`, `indexOf`, `split`, `replace` and `replaceAll` hand the search
- * to the host, whose cost on a chosen pattern is that product, inside one
- * native call. Neither `worker.terminate()` nor PostgreSQL's
- * `statement_timeout` interrupts it, so the sandbox a host is told to run
- * compiled Elo in does not hold: it has to be refused before it starts. A text
- * of the maximum length can be searched for a hundred characters, in a second
- * or so at worst. It follows the string limit, so there is one knob.
- */
-export const MAX_SEARCH_COST = MAX_STRING_LENGTH * 100;
-const SEARCH_REFUSED = `Text search limit (${MAX_SEARCH_COST}) exceeded: the text and what is looked for are too long together; raise ELO_MAX_STRING_LENGTH to allow longer ones`;
+/** The helpers of the three targets that embed them, for one pair of limits. */
+export interface Helpers {
+  js: Record<string, string>;
+  ruby: Record<string, string>;
+  python: Record<string, string>;
+}
+
+const HELPERS = new Map<string, Helpers>();
+
+/** The helpers with the limits of a compile written in them. Made once per pair of limits. */
+export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost'> = DEFAULT_LIMITS): Helpers {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}`;
+  let helpers = HELPERS.get(key);
+  if (helpers === undefined) {
+    const refused = `Text search limit (${limits.maxSearchCost}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones`;
+    const given = [limits.maxStringLength, limits.maxSearchCost, refused] as const;
+    helpers = { js: jsHelpers(...given), ruby: rubyHelpers(...given), python: pyHelpers(...given) };
+    HELPERS.set(key, helpers);
+  }
+  return helpers;
+}
 
 /**
  * The error compiled JavaScript raises when a value is refused.
@@ -75,7 +79,7 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
-export const JS_HELPERS: Record<string, string> = {
+const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string): Record<string, string> => ({
   kSegment: `function kSegment(seg) {
   if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
 }`,
@@ -99,7 +103,7 @@ export const JS_HELPERS: Record<string, string> = {
   kBounded(s.length + n * (b.length - a.length));
   return s.replaceAll(a, () => b);
 }`,
-  kBounded: `function kBounded(n) { if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings"); }`,
+  kBounded: `function kBounded(n) { if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings"); }`,
   kJoin: `function kJoin(a, sep) {
   const parts = a.map(x => x === null || x === undefined ? '' : kToString(kArg(x, 'String', 'Int', 'Float', 'Bool')));
   kBounded(parts.reduce((n, x) => n + x.length, sep.length * Math.max(0, a.length - 1)));
@@ -135,11 +139,11 @@ export const JS_HELPERS: Record<string, string> = {
   kIsDateTime: `function kIsDateTime(v) { return kFlagged(v, 'isLuxonDateTime') && kInherits(v, 'toMillis'); }`,
   kRepeat: `function kRepeat(s, n) {
   if (n <= 0) return "";
-  if (s.length * n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings");
+  if (s.length * n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings");
   return s.repeat(n);
 }`,
   kPad: `function kPad(s, n, p, atStart) {
-  if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings");
+  if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings");
   return atStart ? s.padStart(n, p) : s.padEnd(n, p);
 }`,
   kAdd: `function kAdd(l, r) {
@@ -258,7 +262,7 @@ export const JS_HELPERS: Record<string, string> = {
   // string and array bounds.
   kPow: `function kPow(l, r) {
   if (typeof l !== 'number' || typeof r !== 'number') return kNoOperator('^', l, r);
-  if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > ${MAX_STRING_LENGTH}) throw new Error("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results");
+  if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > ${MAX_STRING_LENGTH}) throw new Error("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results");
   if (l < 0 && Number.isFinite(l) && Number.isFinite(r) && !Number.isInteger(r)) pRaise('schema', null, 'a negative number has no fractional power');
   if (l === 0 && r < 0) pRaise('schema', null, 'division by zero');
   return Math.pow(l, r);
@@ -366,7 +370,7 @@ export const JS_HELPERS: Record<string, string> = {
     if (data !== null && data !== undefined && !Array.isArray(data)) throw new Error('cannot patch array index on non-array');
     /* A short expression (patch([], .N, 1)) must not force an N-element array:
        bound the fill by the same limit as string repeat/pad. */
-    if (key >= ${MAX_STRING_LENGTH}) throw new Error("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays");
+    if (key >= ${MAX_STRING_LENGTH}) throw new Error("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays");
     const arr = Array.isArray(data) ? [...data] : [];
     while (arr.length <= key) arr.push(null);
     const existing = kAt(arr, key);
@@ -651,13 +655,13 @@ export const JS_HELPERS: Record<string, string> = {
   if (l) e.label = l;
   throw e;
 }`,
-};
+});
 
 /**
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
  */
-export const RUBY_HELPERS: Record<string, string> = {
+const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string): Record<string, string> => ({
   // String#split drops trailing empty parts, and reads ' ' as "any whitespace".
   k_split: `def k_split(s, sep)
   k_search(s, sep)
@@ -749,7 +753,7 @@ end`,
   parts.join(sep)
 end`,
   k_bounded: `def k_bounded(n)
-  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > ${MAX_STRING_LENGTH}
+  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if n > ${MAX_STRING_LENGTH}
 end`,
   k_contains: `def k_contains(s, x)
   return s.any? { |y| k_eq(y, x) } if Array === s
@@ -924,7 +928,7 @@ end`,
 end`,
   k_str_mul: `def k_str_mul(s, n)
   return '' if n <= 0
-  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > ${MAX_STRING_LENGTH}
+  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if s.length * n > ${MAX_STRING_LENGTH}
   s * n
 end`,
   // A function reaches a list function's block only as a Proc. A Symbol would
@@ -940,7 +944,7 @@ end`,
   k_arg(v, 'Int', 'Float')
 end`,
   k_pad: `def k_pad(s, n, p, at_start)
-  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > ${MAX_STRING_LENGTH}
+  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if n > ${MAX_STRING_LENGTH}
   return s if p.empty?
   at_start ? s.rjust(n, p) : s.ljust(n, p)
 end`,
@@ -952,7 +956,7 @@ end`,
   l = k_num(l)
   r = k_num(r)
   k_no_operator('^', l, r) unless k_pair(l, r) == 'Float'
-  raise "Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > ${MAX_STRING_LENGTH}
+  raise "Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > ${MAX_STRING_LENGTH}
   p_raise('schema', nil, 'a negative number has no fractional power') if l < 0 && Float === r && r.finite? && r != r.floor
   p_raise('schema', nil, 'division by zero') if l == 0 && r < 0
   v = l ** r
@@ -1082,7 +1086,7 @@ end`,
   next_default = rest.empty? ? nil : (rest[0].is_a?(Integer) ? [] : {})
   if seg.is_a?(Integer)
     raise 'cannot patch array index on non-array' if !d.nil? && !d.is_a?(Array)
-    raise "Array length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays" if seg >= ${MAX_STRING_LENGTH}
+    raise "Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays" if seg >= ${MAX_STRING_LENGTH}
     arr = d.is_a?(Array) ? d.dup : []
     arr[seg] = nil while arr.length <= seg
     existing = arr[seg]
@@ -1289,14 +1293,14 @@ end`,
   return '{' + v.map { |k, val| k.to_s + ': ' + k_string(val) }.join(', ') + '}' if v.is_a?(Hash)
   k_refuse('a value with a text form', v)
 end`,
-};
+});
 
 /**
  * Python helper function snippets.
  * These are embedded in compiled Python output when needed.
  * Special entries starting with _ are import statements, not functions.
  */
-export const PY_HELPERS: Record<string, string> = {
+const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string): Record<string, string> => ({
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(v)
@@ -1332,7 +1336,7 @@ export const PY_HELPERS: Record<string, string> = {
     kBounded(functools.reduce(lambda n, x: n + len(x), parts, len(sep) * max(0, len(a) - 1)))
     return sep.join(parts)`,
   kBounded: `def kBounded(n):
-    if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings")`,
+    if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")`,
   kContains: `def kContains(s, x):
     if isinstance(s, list): return any(kEq(y, x) for y in s)
     kSearch(s, kArg(x, 'String'))
@@ -1398,10 +1402,10 @@ export const PY_HELPERS: Record<string, string> = {
     kRefuse(' or '.join(kinds), v)`,
   kStrMul: `def kStrMul(s, n):
     if n <= 0: return ""
-    if len(s) * n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings")
+    if len(s) * n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")
     return s * n`,
   kPad: `def kPad(s, n, p, at_start):
-    if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings")
+    if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")
     missing = n - len(s)
     if missing <= 0 or p == '': return s
     fill = (p * (missing // len(p) + 1))[0:missing]
@@ -1609,7 +1613,7 @@ def _elo_end_of_year(dt):
     next_default = None if len(rest) == 0 else ([] if isinstance(rest[0], int) else {})
     if isinstance(seg, int):
         if data is not None and not isinstance(data, list): raise Exception('cannot patch array index on non-array')
-        if seg >= ${MAX_STRING_LENGTH}: raise Exception("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays")
+        if seg >= ${MAX_STRING_LENGTH}: raise Exception("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays")
         arr = list(data) if isinstance(data, list) else []
         while len(arr) <= seg: arr.append(None)
         existing = arr[seg]
@@ -1795,7 +1799,7 @@ def _elo_end_of_year(dt):
     l = kNum(l)
     r = kNum(r)
     if kPair(l, r) != 'Float': kNoOperator('^', l, r)
-    if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results")
+    if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results")
     if l < 0 and isinstance(r, float) and math.isfinite(r) and not r.is_integer(): raise EloFailure('a negative number has no fractional power', 'schema')
     if l == 0 and r < 0: raise EloFailure('division by zero', 'schema')
     return l ** r`,
@@ -1982,4 +1986,8 @@ def _elo_end_of_year(dt):
             if not check(val): return pFail(p, message, [], "constraint", label)
         return r
     return parser`,
-};
+});
+
+export const JS_HELPERS: Record<string, string> = helpersFor().js;
+export const RUBY_HELPERS: Record<string, string> = helpersFor().ruby;
+export const PY_HELPERS: Record<string, string> = helpersFor().python;

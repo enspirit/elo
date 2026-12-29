@@ -52,7 +52,7 @@ import Footer from '../components/Footer.astro';
         <p>
           <code>terminate()</code> takes effect between two steps of JavaScript, not inside one native call, such as
           a search in a long text. Elo refuses the calls it knows can run long, so the delay stays short; if you
-          raise <code>ELO_MAX_STRING_LENGTH</code>, it grows with it. When the kill must be immediate, run a child
+          raise the limit <code>maxSearchCost</code> of the compile, it grows with it. When the kill must be immediate, run a child
           process and kill that. PostgreSQL's <code>statement_timeout</code> has the same limit.
         </p>
         <p>

@@ -19,32 +19,35 @@ const javascriptPrelude = `const { DateTime, Duration, Interval } = require('lux
 const rubyPrelude = `require 'date'
 require 'active_support/all'`;
 
-import { sqlPrelude } from './sql';
-import { PY_HELPERS } from '../runtime';
+import { sqlPreludeFor } from './sql';
+import { helpersFor } from '../runtime';
+import { Limits, limitsOf } from '../limits';
 
-// Build Python prelude with imports and all helper functions
-const pythonImports = Object.entries(PY_HELPERS)
-  .filter(([name]) => name.startsWith('_import_'))
-  .map(([, code]) => code)
-  .join('\n');
-const pythonFunctions = Object.entries(PY_HELPERS)
-  .filter(([name]) => !name.startsWith('_import_'))
-  .map(([, code]) => code)
-  .join('\n');
-const pythonPrelude = pythonImports + '\n' + pythonFunctions;
-
-const preludes: Record<Target, string> = {
-  javascript: javascriptPrelude,
-  ruby: rubyPrelude,
-  sql: sqlPrelude,
-  python: pythonPrelude
-};
+/** The Python prelude: the imports, then every helper function. */
+function pythonPrelude(limits: Limits): string {
+  const helpers = Object.entries(helpersFor(limits).python);
+  const imports = helpers.filter(([name]) => name.startsWith('_import_')).map(([, code]) => code).join('\n');
+  const functions = helpers.filter(([name]) => !name.startsWith('_import_')).map(([, code]) => code).join('\n');
+  return imports + '\n' + functions;
+}
 
 /**
  * Get the prelude content for a given target language.
+ *
+ * `limits` are the limits of the compile, of which a prelude carries two:
+ * `maxStringLength` and `maxSearchCost` are written into the helpers of the
+ * Python and SQL preludes. JavaScript and Ruby embed their helpers in the
+ * compiled code, so their preludes are the same whatever the limits.
  */
-export function getPrelude(target: Target): string {
-  return preludes[target];
+export function getPrelude(target: Target, options: { limits?: Partial<Limits> } = {}): string {
+  const limits = limitsOf(options.limits);
+  switch (target) {
+    case 'javascript': return javascriptPrelude;
+    case 'ruby': return rubyPrelude;
+    case 'sql': return sqlPreludeFor(limits);
+    case 'python': return pythonPrelude(limits);
+    default: throw new Error(`Unknown target: ${String(target)}`);
+  }
 }
 
 /**

@@ -51,6 +51,21 @@ export interface Limits {
    * level of something around it; past this, the program is refused.
    */
   maxWorkPerNode: number;
+  /**
+   * How long a string, or a list, one operation of the compiled code may
+   * build: a string repeated or padded, what `replaceAll` and `join` answer,
+   * the list a `patch` grows, the bits of an exponentiation. Unlike the limits
+   * above this one is met when the compiled code runs: it is written into the
+   * helpers of the compile, and into the SQL prelude a host installs.
+   */
+  maxStringLength: number;
+  /**
+   * What one search in a text may cost when the compiled code runs: the
+   * characters of the text times those of what is looked for. A host's own
+   * search costs that on a chosen pattern, inside one call that a timeout
+   * does not interrupt. Written into the helpers and the SQL prelude too.
+   */
+  maxSearchCost: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
@@ -62,6 +77,8 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxImportDepth: 16,
   maxTypeSize: 10_000,
   maxWorkPerNode: 16,
+  maxStringLength: 10_000_000,
+  maxSearchCost: 1_000_000_000,
 });
 
 /** The names of the limits, for a host or a command line that reads them from text. */
@@ -109,4 +126,16 @@ export function limitFromText(text: string, before: Partial<Limits> = {}): Parti
   const limits = { ...before, [found[1]]: Number(found[2]) };
   limitsOf(limits);
   return limits;
+}
+
+/**
+ * The limits a command line starts from, given `ELO_MAX_STRING_LENGTH` as the
+ * environment has it. The variable was how the string limit was set before it
+ * was an option, with the search limit a hundred times it; a command line
+ * still reads it, and `--limit` wins. The library reads no environment.
+ */
+export function limitsFromEnvironment(maxStringLength: string | undefined): Partial<Limits> {
+  if (maxStringLength === undefined || !/^[0-9]{1,13}$/.test(maxStringLength) || Number(maxStringLength) < 1) return {};
+  const length = Number(maxStringLength);
+  return { maxStringLength: length, maxSearchCost: length * 100 };
 }

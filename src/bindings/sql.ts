@@ -437,7 +437,7 @@ export function createSQLBinding(): StdLib<Sql> {
   sqlLib.register('add', [Types.string, Types.string], sqlBinaryOp('||'));
 
   // String multiplication (repeat). elo_repeat bounds the result length by
-  // ELO_MAX_STRING_LENGTH, as kRepeat does on the other targets; bare REPEAT
+  // the limit maxStringLength, as kRepeat does on the other targets; bare REPEAT
   // would let a short expression allocate an arbitrarily large string.
   sqlLib.register('mul', [Types.string, Types.int], (args, ctx) =>
     call('elo_repeat', ctx.emit(args[0]), ctx.emit(args[1])));
@@ -715,7 +715,7 @@ export function createSQLBinding(): StdLib<Sql> {
     paren(op(call('LENGTH', ctx.emit(args[0])), '=', num(0))));
   sqlLib.register('isBlank', [Types.string], (args, ctx) =>
     paren(op(call('LENGTH', call('TRIM', ctx.emit(args[0]))), '=', num(0))));
-  // elo_lpad/elo_rpad bound the target length by ELO_MAX_STRING_LENGTH, as
+  // elo_lpad/elo_rpad bound the target length by the limit maxStringLength, as
   // kPad does on the other targets.
   sqlLib.register('padStart', [Types.string, Types.int, Types.string], (args, ctx) =>
     call('elo_lpad', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));

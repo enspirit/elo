@@ -22,7 +22,8 @@
  */
 
 import { ATOM, Code, codeKit, digitsOf } from './code';
-import { RUBY_HELPERS } from '../runtime';
+import { RUBY_HELPERS, helpersFor } from '../runtime';
+import { DEFAULT_LIMITS, Limits } from '../limits';
 import { ownEntry } from '../lookup';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
 
@@ -391,9 +392,10 @@ export function toText(ruby: Ruby): string {
  * The helpers are the prelude's, by name; `execute` calls the lambda with a
  * nil input.
  */
-export function program(helpers: readonly string[], body: Ruby, execute: boolean): string {
+export function program(helpers: readonly string[], body: Ruby, execute: boolean, limits: Limits = DEFAULT_LIMITS): string {
+  const written = helpersFor(limits).ruby;
   const definitions = helpers
-    .map(h => RUBY_HELPERS[helperName(h)].replace(/\n\s*/g, '; ').replace(/; end/, ' end'))
+    .map(h => written[helperName(h)].replace(/\n\s*/g, '; ').replace(/; end/, ' end'))
     .join('; ');
   const prefix = definitions ? `${definitions}; ` : '';
   return `->(_) { ${prefix}${t(body)} }${execute ? '.call(nil);' : ''}`;
