@@ -30,10 +30,10 @@ function repoRoot(): string {
   return dir;
 }
 
-const SQL_BINDINGS = readFileSync(
-  join(repoRoot(), 'src/bindings/sql.ts'),
-  'utf-8'
-);
+// The bindings, and the compiler, which writes `fail` as a branch itself.
+const SQL_BINDINGS = ['src/bindings/sql.ts', 'src/compilers/sql.ts']
+  .map((file) => readFileSync(join(repoRoot(), file), 'utf-8'))
+  .join('\n');
 
 /** Helper names the emitters can produce, as `call('elo_name', …)` sites. */
 function emittedHelpers(): Set<string> {
@@ -142,12 +142,12 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     assert.strictEqual(text.replace(DEFINITION, '').trim(), '', 'the prelude holds something that is not a function definition');
   });
 
-  it('only what a failed assertion calls is volatile', () => {
+  it('only the functions that only raise are volatile', () => {
     // IMMUTABLE lets the planner call a function while it folds constants, in
     // a branch that is never taken too. That is wanted of a function that
     // answers, and not of the one that only raises.
     const volatile = definitions.filter((definition) => definition.volatility === 'VOLATILE');
-    assert.deepStrictEqual(volatile.map((definition) => definition.name), ['elo_assertion_failed']);
+    assert.deepStrictEqual(volatile.map((definition) => definition.name), ['elo_raise', 'elo_assertion_failed']);
   });
 
   it('every function is elo_*, PL/pgSQL, with no definer rights and no setting', () => {

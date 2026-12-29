@@ -35,6 +35,16 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- fail() as a branch: the condition of a CASE, so that the CASE keeps the type
+-- of its other branch. elo_fail is VOID, and a CASE with a VOID branch is VOID
+-- or does not compile. VOLATILE, or PostgreSQL may run it while planning,
+-- whatever the branch taken.
+CREATE OR REPLACE FUNCTION elo_raise(msg TEXT) RETURNS BOOLEAN AS $$
+BEGIN
+  RAISE EXCEPTION '%', msg;
+END;
+$$ LANGUAGE plpgsql VOLATILE;
+
 -- What a failed assertion answers: an error of the statement, which the
 -- session survives. VOLATILE, so that the planner does not call it while it
 -- folds the constants of a branch that is never taken.

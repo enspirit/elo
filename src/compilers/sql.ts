@@ -3,10 +3,11 @@ import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } 
 import { transform } from '../transform';
 import { Types, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
+import { EmitContext } from '../stdlib';
 import { createSQLBinding, isNativeBinaryOp, SQL_OP_MAP, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier } from './_validate';
 import {
-  Sql, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
+  Sql, array, binding, call, caseWhen, cast, column, isNull, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
   parameter, pathArray, str, toText, typedConstant,
 } from './sql-code';
 
@@ -215,6 +216,16 @@ function rootedAtInputRow(node: IRExpr): boolean {
   return false;
 }
 
+/** A call of `fail`, which answers nothing. */
+function isFail(ir: IRExpr): ir is IRCall {
+  return ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1;
+}
+
+/** The failure as a condition: a Bool that is never answered. */
+function raise(ir: IRCall, ctx: EmitContext<Sql>): Sql {
+  return call('elo_raise', ctx.emit(ir.args[0]));
+}
+
 export const sqlEmitter: Emitter<Sql> = {
   lib: sqlLib,
   needsParens,
@@ -285,7 +296,12 @@ export const sqlEmitter: Emitter<Sql> = {
       // `ir.object`, so this emits the root itself rather than using the
       // object the walk already emitted.
       const root = ctx.emitOnce ? ctx.emitOnce(resolved.root) : ctx.emit(resolved.root);
-      const rootExpr = isNativeBinaryOp(resolved.root) ? paren(root) : root;
+      // The input's declared type says what its fields are, not how the host
+      // binds `$1`: as a jsonb value or as a row of a table. `->>` reads the
+      // first only, so the input is read from its JSON form, as it is when
+      // nothing is declared.
+      const isInput = resolved.root.type === 'variable' && resolved.root.name === '_';
+      const rootExpr = isInput ? call('to_jsonb', root) : isNativeBinaryOp(resolved.root) ? paren(root) : root;
       const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
       // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
       // *text* and reading `.name` off that is not a json operation at all.
@@ -336,14 +352,27 @@ export const sqlEmitter: Emitter<Sql> = {
   // sequence from the same flattened list.
   letExpr: (bindings, body) => letChain(bindings.map(({ name, value }) => [name, value] as const), body),
 
-  ifExpr: (condition, then, otherwise) => caseWhen([[condition, then]], otherwise),
+  // A branch that is `fail(...)` has no type, and PostgreSQL gives a CASE one
+  // type: with elo_fail, which is VOID, the CASE was VOID next to a string
+  // and answered an empty value, and did not compile next to a number. The
+  // failure is written as a condition instead, and the CASE has the type of
+  // its other branch.
+  ifExpr: (condition, then, otherwise, ir, ctx) => {
+    if (isFail(ir.else) && !isFail(ir.then)) {
+      return caseWhen([[condition, then], [raise(ir.else, ctx), keyword('NULL')]], keyword('NULL'));
+    }
+    if (isFail(ir.then) && !isFail(ir.else)) {
+      return caseWhen([[caseWhen([[condition, raise(ir.then, ctx)]], keyword('FALSE')), keyword('NULL')]], otherwise);
+    }
+    return caseWhen([[condition, then]], otherwise);
+  },
 
   // COALESCE returns the first non-NULL value, but needs one type for all its
   // arguments where Elo does not: `tuple.x | 0` is a String with an Int
   // default, and a json field read is text, so PostgreSQL refuses to match
   // them. The alternative's value is the first one's, so that is the type the
   // rest are brought to.
-  alternative: (alternatives) => {
+  alternative: (alternatives, _ir, ctx) => {
     const target = pgTypeOf(alternatives[0].node);
     const conflict = target !== null && alternatives.some(({ node }) => {
       const type = pgTypeOf(node);
@@ -351,6 +380,14 @@ export const sqlEmitter: Emitter<Sql> = {
     });
     const alts = alternatives.map(({ code, node }) =>
       !conflict || target === null || pgTypeOf(node) === target ? code : cast(paren(code), target));
+    // `x | fail(...)`: the same, for COALESCE.
+    const last = alternatives[alternatives.length - 1].node;
+    if (alternatives.length > 1 && isFail(last) && !alternatives.slice(0, -1).some(({ node }) => isFail(node))) {
+      const values = alts.slice(0, -1);
+      const value = values.length === 1 ? values[0] : call('COALESCE', ...values);
+      const raised = caseWhen([[isNull(value), raise(last, ctx)]], keyword('FALSE'));
+      return caseWhen([[raised, keyword('NULL')]], value);
+    }
     return call('COALESCE', ...alts);
   },
 

@@ -16,3 +16,4 @@ assert(flat([[1, 2]]) == [1, 2])
 # Over a type other than Int, and over a list that is already flat
 assert(flat([['a'], ['b', 'c']]) == ['a', 'b', 'c'])
 assert(flat([1, 2]) == [1, 2])
+assert(flat((let x = [[1], [2]] in x)) == [1, 2])

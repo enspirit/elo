@@ -787,7 +787,14 @@ end`,
   k_refuse: `def k_refuse(expected, v)
   p_raise('schema', nil, "expected #{expected}, got #{k_type_of(v)}")
 end`,
+  // A BigDecimal is what a database driver hands the host for a numeric
+  // column, and a Float to Elo, as a Rational is: the helpers that ask Float
+  // its own questions (finite?, Math) take the float of it first.
+  k_num: `def k_num(v)
+  Numeric === v && !(Integer === v) && !(Float === v) ? v.to_f : v
+end`,
   k_arg: `def k_arg(v, *kinds)
+  v = k_num(v)
   k = k_type_of(v)
   return v if kinds.include?(k)
   return v.to_i if k == 'Float' && kinds.include?('Int') && v.finite? && v == v.floor
@@ -859,7 +866,7 @@ end`,
   raise p_err(".: expected Bool, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_to_float: `def k_to_float(v)
-  return v.to_f if Integer === v || Float === v
+  return v.to_f if Numeric === v
   return v.strip.to_f if String === v && v.strip.match?(/\\A[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?\\z/)
   raise p_err(".: expected Float, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
@@ -896,6 +903,8 @@ end`,
      Rational compares equal to the Float, so only typeOf and formatting show
      it — typeOf said 'Tuple', having no case for one. */
   k_pow: `def k_pow(l, r)
+  l = k_num(l)
+  r = k_num(r)
   k_no_operator('^', l, r) unless k_pair(l, r) == 'Float'
   raise "Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > ${MAX_STRING_LENGTH}
   p_raise('schema', nil, 'a negative number has no fractional power') if l < 0 && Float === r && r.finite? && r != r.floor
@@ -970,6 +979,7 @@ end`,
   (x * f).round.fdiv(f)
 end`,
   k_sqrt: `def k_sqrt(x)
+  x = k_num(x)
   k_refuse('Int or Float', x) unless Integer === x || Float === x
   p_raise('schema', nil, 'sqrt of a negative number') if x < 0
   Math.sqrt(x)
@@ -1317,7 +1327,13 @@ export const PY_HELPERS: Record<string, string> = {
     raise EloFailure(kTypeOf(l) + ' ' + op + ' ' + kTypeOf(r) + ' is not an Elo operation', 'schema')`,
   kRefuse: `def kRefuse(expected, v):
     raise EloFailure('expected ' + expected + ', got ' + kTypeOf(v), 'schema')`,
+  // A decimal is what a database driver hands the host for a numeric column.
+  // It is a Float to Elo, and Python refuses to add one to a float: every
+  // helper that computes takes the float of it first.
+  kNum: `def kNum(v):
+    return float(v) if isinstance(v, _Decimal) else v`,
   kArg: `def kArg(v, *kinds):
+    v = kNum(v)
     k = kTypeOf(v)
     if k in kinds: return v
     if k == 'Float' and 'Int' in kinds and v.is_integer(): return int(v)
@@ -1337,6 +1353,7 @@ export const PY_HELPERS: Record<string, string> = {
   _import_datetime: `import datetime as _dt`,
   _import_re: `import re`,
   _import_types: `import types as _types`,
+  _import_decimal: `from decimal import Decimal as _Decimal`,
   _import_collections: `from collections import namedtuple`,
   _EloInterval: `EloInterval = namedtuple('EloInterval', ['start', 'end'])`,
   // A duration keeps its year and month components apart from its time
@@ -1487,7 +1504,7 @@ def _elo_end_of_year(dt):
     if v is None: return 'Null'
     if isinstance(v, bool): return 'Bool'
     if isinstance(v, int): return 'Int'
-    if isinstance(v, float): return 'Float'
+    if isinstance(v, (float, _Decimal)): return 'Float'
     if isinstance(v, str): return 'String'
     if isinstance(v, list): return 'List'
     if isinstance(v, dict): return 'Tuple'
@@ -1595,6 +1612,7 @@ def _elo_end_of_year(dt):
         except (ValueError, RecursionError): raise EloFailure('.: invalid JSON: ' + repr(v)[:80], 'schema', '.')
     return v`,
   kString: `def kString(v):
+    v = kNum(v)
     if v is None: return 'null'
     if isinstance(v, bool): return 'true' if v else 'false'
     if isinstance(v, int): return str(v)
@@ -1629,6 +1647,8 @@ def _elo_end_of_year(dt):
     if secs: s += str(int(secs) if secs == int(secs) else secs) + 'S'
     return s`,
   kAdd: `def kAdd(l, r):
+    l = kNum(l)
+    r = kNum(r)
     k = kPair(l, r)
     if k in ('Float', 'String', 'List'): return l + r
     if k == 'Duration': return l.plus(r)
@@ -1636,6 +1656,8 @@ def _elo_end_of_year(dt):
     if isinstance(l, EloDuration) and isinstance(r, _dt.datetime): return _elo_dt_plus(r, l)
     kNoOperator('+', l, r)`,
   kSub: `def kSub(l, r):
+    l = kNum(l)
+    r = kNum(r)
     k = kPair(l, r)
     if k == 'Float': return l - r
     if k == 'Duration': return l.minus(r)
@@ -1659,6 +1681,8 @@ def _elo_end_of_year(dt):
     start = max(0, a)
     return s[start:max(start, a + n)]`,
   kMul: `def kMul(l, r):
+    l = kNum(l)
+    r = kNum(r)
     if isinstance(l, list) or isinstance(r, list): kNoOperator('*', l, r)
     if kPair(l, r) == 'Float': return l * r
     a = kTypeOf(l)
@@ -1674,6 +1698,8 @@ def _elo_end_of_year(dt):
     f = 10.0 ** n
     return kRound(x * f) / f`,
   kDiv: `def kDiv(l, r):
+    l = kNum(l)
+    r = kNum(r)
     if kTypeOf(r) in ('Int', 'Float') and r == 0 and (isinstance(l, EloDuration) or kPair(l, r) == 'Float'): raise EloFailure('division by zero', 'schema')
     if kPair(l, r) == 'Float': return l / r
     if isinstance(l, EloDuration) and kTypeOf(r) in ('Int', 'Float'): return l.divide(r)
@@ -1699,10 +1725,14 @@ def _elo_end_of_year(dt):
     if n < 0 or n > 0x10FFFF or 0xD800 <= n <= 0xDFFF: raise EloFailure('expected a code point, got ' + str(n), 'schema')
     return chr(n)`,
   kMod: `def kMod(l, r):
+    l = kNum(l)
+    r = kNum(r)
     if kPair(l, r) != 'Float': kNoOperator('%', l, r)
     if r == 0: raise EloFailure('division by zero', 'schema')
     return l % r`,
   kPow: `def kPow(l, r):
+    l = kNum(l)
+    r = kNum(r)
     if kPair(l, r) != 'Float': kNoOperator('^', l, r)
     if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results")
     if l < 0 and isinstance(r, float) and math.isfinite(r) and not r.is_integer(): raise EloFailure('a negative number has no fractional power', 'schema')
@@ -1710,6 +1740,7 @@ def _elo_end_of_year(dt):
     return l ** r`,
   // math.sqrt would take True as 1, and raises ValueError on a negative number.
   kSqrt: `def kSqrt(x):
+    x = kNum(x)
     if isinstance(x, bool) or not isinstance(x, (int, float)): kRefuse('Int or Float', x)
     if x < 0: raise EloFailure('sqrt of a negative number', 'schema')
     return math.sqrt(x)`,
@@ -1801,7 +1832,7 @@ def _elo_end_of_year(dt):
     return pFail(p, "expected Int, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
   pFloat: `def pFloat(v, p):
     if isinstance(v, bool): return pFail(p, "expected Float, got Bool")
-    if isinstance(v, (int, float)): return pOk(float(v), p)
+    if isinstance(v, (int, float, _Decimal)): return pOk(float(v), p)
     if isinstance(v, str):
         try: return pOk(kFloat(v), p)
         except: pass

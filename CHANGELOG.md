@@ -27,6 +27,21 @@ enumerate what the reports kept finding by hand.
   Python; `0 ^ -1` likewise. `/`, `%` and `^` now raise an Elo failure of kind
   `schema` on JavaScript, Ruby and Python, also for a duration divided by
   zero; PostgreSQL already raised its own.
+- **A decimal handed by the host is a Float.** A `Decimal` on Python and a
+  `BigDecimal` on Ruby, which is what a database driver gives for a numeric
+  column: `_.price * 2`, `Float(_.price)`, `sqrt(_.price)` and
+  `String(_.price)` failed on Python, `_.price == 9.5` answered false, and
+  `(-1) ^ _.price` raised Ruby's own error. Python computes with the float of
+  it.
+- **SQL: a declared input can be a row.** With `--optimize --input-type`, a
+  field of the input was read with `$1->>'price'`, which only a jsonb
+  parameter has. It is read from `to_jsonb($1)`, as without the declaration,
+  so the host may bind a row of a table.
+- **SQL: `fail` in a branch keeps the type of the other branch.**
+  `if c then 'a' else fail('no')` answered an empty value, and did not compile
+  next to a number; `x | fail('missing')` did not compile. **Install the SQL
+  prelude again**: it has a new function, `elo_raise`.
+- **Python: `flat` of a `let`** was not valid Python.
 - **A condition has one rule on every target: `null` and `false` are false,
   every other value is true.** A condition of unknown type followed the
   target: `''` and `[]` were false on Python and true on Ruby, `0` false on
@@ -74,9 +89,6 @@ enumerate what the reports kept finding by hand.
   or the list, and raised the host's error, called a function stored in the
   data on JavaScript, or passed the string limit on Ruby. It is now a failure
   of kind `schema` on every target.
-- **`a && b` and `a || b` are of unknown type unless both operands are Bool.**
-  They answer one of their operands, and were typed Bool:
-  `(_.s || false) == true` was true for the text `'1'` on JavaScript.
 
 - **A value that breaks its declared type is a failure.** With
   `--optimize --input-type '{i: Int}'`, `_.i * 4` on an input whose `i` is a

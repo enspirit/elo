@@ -2,6 +2,7 @@
 require 'json'
 require 'date'
 require 'active_support/all'
+require 'bigdecimal'
 
 MATRIX = JSON.parse(File.read(ARGV[0]))
 MINE = MATRIX['targets']['ruby']
@@ -47,6 +48,16 @@ combinations = lambda do |arity|
   pool = arity == 3 ? values3 : values
   pool.product(*([pool] * (arity - 1)))
 end
+# A decimal from the host is a Float: the call answers what it answers on the float.
+decimal = []
+as_decimal = ->(args) { args.map { |a| Float === a ? BigDecimal(a.to_s) : a } }
+decimals = lambda do |name, arity, expected, &call|
+  combinations.call(arity).each_with_index do |args, i|
+    next unless args.any? { |a| Float === a }
+    got = outcome.call { call.call(as_decimal.call(args)) }
+    decimal << "#{name} given #{args.map { |a| show(a) }.join(', ')}: #{got[0, 60]}, and #{expected[i][0, 40]} on the float" if got != expected[i]
+  end
+end
 out = MATRIX['calls'].each_with_index.map do |call, index|
   fn = begin
     load_value.call(MINE['calls'][index])
@@ -54,13 +65,17 @@ out = MATRIX['calls'].each_with_index.map do |call, index|
     # Code the target cannot read is the host's own error on every combination.
     ->(*) { raise e }
   end
-  combinations.call(call['arity']).map { |args| outcome.call { fn.call(*args) } }
+  row = combinations.call(call['arity']).map { |args| outcome.call { fn.call(*args) } }
+  decimals.call(call['name'], call['arity'], row) { |args| fn.call(*args) }
+  row
 end
 # The same calls compiled with their operands declared: the operands are the fields of the input.
 declared = MATRIX['calls'].each_with_index.map do |call, index|
   MINE['declared'][index].map do |code|
     fn = eval(code)
-    combinations.call(call['arity']).map { |a, b, c| outcome.call { fn.call({ a: a, b: b, c: c }) } }
+    row = combinations.call(call['arity']).map { |a, b, c| outcome.call { fn.call({ a: a, b: b, c: c }) } }
+    decimals.call(call['name'] + ' declared', call['arity'], row) { |(a, b, c)| fn.call({ a: a, b: b, c: c }) }
+    row
   end
 end
-File.write(ARGV[1], { calls: out, declared: declared }.to_json)
+File.write(ARGV[1], { calls: out, declared: declared, decimal: decimal }.to_json)

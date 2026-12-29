@@ -2,6 +2,7 @@
 import itertools
 import json
 import sys
+from decimal import Decimal
 
 MATRIX = json.load(open(sys.argv[1]))
 MINE = MATRIX['targets']['python']
@@ -21,7 +22,7 @@ def number(x):
 def show(v):
     if v is None: return 'null'
     if isinstance(v, bool): return str(v).lower()
-    if isinstance(v, (int, float)): return number(v)
+    if isinstance(v, (int, float, Decimal)): return number(v)
     if isinstance(v, str): return json.dumps(v)
     if isinstance(v, Duration): return 'DUR' + number(v.to_ms())
     if isinstance(v, dt.datetime): return 'DT' + number(v.replace(tzinfo=dt.timezone.utc).timestamp() * 1000)
@@ -52,8 +53,22 @@ def combinations(arity):
     return list(itertools.product(values3 if arity == 3 else values, repeat=arity))
 
 
+def as_decimal(args):
+    """The same operands, a float replaced by the decimal a database driver hands the host."""
+    return [Decimal(repr(a)) if isinstance(a, float) else a for a in args]
+
+
+def decimals(name, fn, arity, expected):
+    """A decimal from the host is a Float: the call answers what it answers on the float."""
+    for i, args in enumerate(combinations(arity)):
+        if not any(isinstance(a, float) for a in args): continue
+        got = outcome(lambda: fn(as_decimal(args)))
+        if got != expected[i]: decimal.append(name + ' given ' + ', '.join(map(show, args)) + ': ' + got[:60] + ', and ' + expected[i][:40] + ' on the float')
+
+
 out = []
 declared = []
+decimal = []
 for index, call in enumerate(MATRIX['calls']):
     try:
         fn = load(MINE['calls'][index])
@@ -61,13 +76,13 @@ for index, call in enumerate(MATRIX['calls']):
         # Code the target cannot read is the host's own error on every combination.
         def fn(*args, error=e): raise error
     out.append([outcome(lambda: fn(*args)) for args in combinations(call['arity'])])
+    decimals(call['name'], lambda args: fn(*args), call['arity'], out[-1])
     # The same call compiled with its operands declared: the operands are the fields of the input.
     variants = []
     for code in MINE['declared'][index]:
         typed = eval(code, G)
-        variants.append([
-            outcome(lambda: typed(dict(zip('abc', list(args) + [None] * (3 - len(args))))))
-            for args in combinations(call['arity'])
-        ])
+        on_input = lambda args, typed=typed: typed(dict(zip('abc', list(args) + [None] * (3 - len(args)))))
+        variants.append([outcome(lambda: on_input(args)) for args in combinations(call['arity'])])
+        decimals(call['name'] + ' declared', on_input, call['arity'], variants[-1])
     declared.append(variants)
-json.dump({'calls': out, 'declared': declared}, open(sys.argv[2], 'w'))
+json.dump({'calls': out, 'declared': declared, 'decimal': decimal}, open(sys.argv[2], 'w'))

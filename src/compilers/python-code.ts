@@ -306,7 +306,9 @@ export function uniqueOf(items: Python): Python {
 
 /** A list with the lists it holds opened, one level. */
 export function flattened(items: Python): Python {
-  return make(`[x for sub in ${provenAt(items, 'a comprehension', LAMBDA + 1)} for x in (sub if isinstance(sub, list) else [sub])]`);
+  // The list is an argument, as in uniqueOf: Python refuses an assignment
+  // expression, which is what a `let` is, in the iterable of a comprehension.
+  return make(`(lambda a: [x for sub in a for x in (sub if isinstance(sub, list) else [sub])])(${proven(items, 'a comprehension')})`);
 }
 
 /** `({**a, **b})`. */

@@ -231,6 +231,78 @@ for expr in "${ROW_PROBES[@]}"; do
     fi
 done
 
+# The same reads compiled with the input's type declared (--optimize and
+# --input-type), which selects another emitter. The declaration says what the
+# fields are, not how the host binds `$1`: a row of a table and a jsonb value
+# must both answer. The declared path wrote `$1->>'n'`, which has no meaning on
+# a row.
+DECLARED_PROBES=(
+    "assert(_.n * 2 == 19)"
+    "assert(_.title == 'a')"
+    "assert(upper(_.title) == 'A')"
+    "assert(_.n > 9)"
+)
+declared_probe() {
+    local expr=$1 binding=$2 emitted
+    emitted=$($ELOC -t sql --optimize --input-type '{title: String, n: Float}' -e "$expr" 2>/dev/null) || return 1
+    if [ "$binding" = row ]; then
+        printf 'BEGIN;\nCREATE TYPE elo_probe_row AS (title text, n numeric);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(%s, 9.5)::elo_probe_row);\nROLLBACK;\n' \
+            "$emitted" "'a'" | psql_run >/dev/null 2>&1
+    else
+        printf "PREPARE elo_probe(jsonb) AS SELECT %s;\nEXECUTE elo_probe('%s');\n" \
+            "$emitted" '{"title": "a", "n": 9.5}' | psql_run >/dev/null 2>&1
+    fi
+}
+echo "Declared-input probes:"
+for expr in "${DECLARED_PROBES[@]}"; do
+    for binding in row jsonb; do
+        if declared_probe "$expr" "$binding"; then
+            echo "  ✓ $expr [$binding]"
+        else
+            echo "  ✗ $expr [$binding]"
+            ((FAILED++)) || true
+        fi
+    done
+done
+
+# `fail` in a branch that is not taken. It was typed VOID, so the CASE around it
+# was: `if _.title == 'a' then 'yes' else fail('no')` answered an empty value
+# instead of 'yes', and a number in the other branch did not compile. Each
+# probe is `expression@expected`: TRUE, or `raises` when the failing branch is
+# the one taken. The input row is (title 'a', n 9.5).
+FAIL_PROBES=(
+    "(if _.title == 'a' then 'yes' else fail('no')) == 'yes'@true"
+    "(if _.title == 'a' then 1 else fail('no')) == 1@true"
+    "(if _.title == 'b' then fail('no') else 'yes') == 'yes'@true"
+    "(if _.title == 'b' then fail('no') else 2) == 2@true"
+    "(_.title | fail('missing')) == 'a'@true"
+    "(_.n | fail('missing')) == 9.5@true"
+    "(if _.title == 'b' then 'yes' else fail('no')) == 'yes'@raises"
+    "(if _.title == 'a' then fail('no') else 2) == 2@raises"
+    "(_.absent | fail('missing')) == 'a'@raises"
+)
+fail_probe() {
+    local expr expected emitted out
+    IFS='@' read -r expr expected <<< "$1"
+    emitted=$($ELOC -t sql --optimize --input-type '{title: String, n: Float, absent: String}' -e "$expr" 2>/dev/null) || return 1
+    out=$(printf "PREPARE elo_probe(jsonb) AS SELECT %s;\nEXECUTE elo_probe('%s');\n" \
+        "$emitted" '{"title": "a", "n": 9.5}' | psql_run -At 2>&1)
+    if [ "$expected" = raises ]; then
+        [[ "$out" == *"ERROR:  no"* || "$out" == *"ERROR:  missing"* ]]
+    else
+        [[ "$out" == *$'\n't ]]
+    fi
+}
+echo "Fail probes:"
+for probe in "${FAIL_PROBES[@]}"; do
+    if fail_probe "$probe"; then
+        echo "  ✓ ${probe%%@*} [${probe##*@}]"
+    else
+        echo "  ✗ ${probe%%@*} [${probe##*@}]"
+        ((FAILED++)) || true
+    fi
+done
+
 # Find all .expected.sql files recursively
 while IFS= read -r -d '' file; do
     if should_skip "$file"; then

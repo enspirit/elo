@@ -36,6 +36,7 @@ import {
   IRApply,
   IRArrayLiteral,
   IRExpr,
+  IRIf,
   IRMemberAccess,
   IRObjectLiteral,
   IRTypeExpr,
@@ -147,7 +148,7 @@ export interface Emitter<T = string> {
    */
   letExpr(bindings: EmittedBinding<T>[], body: T): T;
 
-  ifExpr(condition: T, then: T, otherwise: T): T;
+  ifExpr(condition: T, then: T, otherwise: T, ir: IRIf, ctx: EmitContext<T>): T;
   /** A lambda. Absent when the target has none — SQL. */
   lambda?(params: string[], body: T): T;
   /** Applying one. Absent when the target has none — SQL. */
@@ -497,7 +498,7 @@ function emitNode<T>(
       return emitter.lib.emit(ir.fn, ir.args, ir.argTypes, ctx);
 
     case 'if':
-      return emitter.ifExpr(emitCondition(ir.condition), recurse(ir.then), recurse(ir.else));
+      return emitter.ifExpr(emitCondition(ir.condition), recurse(ir.then), recurse(ir.else), ir, ctx);
 
     case 'lambda':
       if (!emitter.lambda) return refuse();
