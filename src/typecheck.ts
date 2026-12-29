@@ -56,6 +56,7 @@ import {
   unknownFunction,
 } from './known';
 import { ownEntry } from './lookup';
+import { Work } from './work';
 
 import { assertAst } from './ast-validator';
 import { Bindings, NameScope, Names, Scope } from './scope';
@@ -80,6 +81,7 @@ import {
   propertyType,
   stripNull,
   structurallyEquals,
+  releaseTypeTable,
 } from './types';
 import { eloTypeDefs } from './typedefs';
 import { formatSignature } from './stdlib';
@@ -226,6 +228,27 @@ const MISSING_SIGNATURE: ReadonlySet<DiagnosticCode> = new Set([
   'operator-type-mismatch',
 ]);
 
+/** Most diagnostics of one code a check keeps. */
+const MAX_REPORTED_PER_CODE = 1000;
+
+/**
+ * The fields a type declares, as a diagnostic lists them. Made once per type:
+ * every read of a field it does not have named them again, which was uses
+ * times the length of the names.
+ */
+const DECLARED_FIELDS = new WeakMap<EloType, string>();
+function declaredFields(object: EloType): string {
+  let listed = DECLARED_FIELDS.get(object);
+  if (listed === undefined) {
+    const props = object.props ?? [];
+    const names = props.slice(0, MAX_LISTED_FIELDS).map((p) => p.key);
+    if (props.length > names.length) names.push('…');
+    listed = names.length > 0 ? ` Declared: ${names.join(', ')}.` : '';
+    DECLARED_FIELDS.set(object, listed);
+  }
+  return listed;
+}
+
 /**
  * Refuse a call whose argument types are known and match no declared signature.
  *
@@ -322,6 +345,8 @@ class Checker {
    */
   private known = new WeakMap<Expr, Known>();
   private knownNames = new Map<string, Array<Known | undefined>>();
+  private reported = new Map<DiagnosticCode, number>();
+  private work = new Work('the type checker');
 
   constructor(options: TypecheckOptions) {
     this.allowUndefinedVariables = options.allowUndefinedVariables ?? false;
@@ -334,6 +359,7 @@ class Checker {
     // Every typecheck entry point reaches this: the AST is validated before it
     // is read (see src/ast-validator).
     assertAst(expr);
+    releaseTypeTable();
     const env = new Scope<EloType>();
     if (this.inputType) {
       env.set('_', this.typeExprToCheckType(this.inputType, env, new Map(), 0));
@@ -368,6 +394,7 @@ class Checker {
    * has to not have.
    */
   private check(expr: Expr, env: TypeEnv, types: TypeNameEnv, depth: number): EloType {
+    this.work.visit(expr);
     const type = this.checkNode(expr, env, types, depth);
     this.noteKnown(expr);
     if (!this.annotations.has(expr)) {
@@ -750,9 +777,7 @@ class Checker {
         return propertyType(object, property);
       }
 
-      const names = object.props.slice(0, MAX_LISTED_FIELDS).map((p) => p.key);
-      if (object.props.length > names.length) names.push('…');
-      const known = names.length > 0 ? ` Declared: ${names.join(', ')}.` : '';
+      const known = declaredFields(object);
       const why =
         object.extras === 'ignored'
           ? 'extra attributes are allowed in but stripped from the coerced value'
@@ -1016,6 +1041,13 @@ class Checker {
   }
 
   private report(code: DiagnosticCode, message: string, loc?: SourceLocation): void {
+    // A program can be wrong in the same way as often as it is long, and on a
+    // union once per member each time: the list was uses times members, each
+    // with its text. Nobody reads past the first thousand of a kind, and a
+    // compile reads the first.
+    const reported = (this.reported.get(code) ?? 0) + 1;
+    this.reported.set(code, reported);
+    if (reported > MAX_REPORTED_PER_CODE) return;
     this.diagnostics.push(loc ? { severity: 'error', code, message, loc }
                               : { severity: 'error', code, message });
   }

@@ -339,23 +339,86 @@ function loadModule(
  * terminates.
  */
 function exportedType(module: Module, name: string, decl: ImportDecl): TypeExpr {
-  const index = module.types.findIndex((type) => type.name === name);
-  if (index < 0) {
+  const exported = exportedTypes(module).get(name);
+  if (exported === undefined) {
     throw new ImportError(
       `'${module.id}' defines no type '${name}', imported from '${decl.path}'`
     );
   }
-  const scope = new Map(module.types.slice(0, index).map((type) => [type.name, type.typeExpr]));
-  return expandTypeRefs(module.types[index].typeExpr, scope);
+  return exported;
 }
 
+/**
+ * Every type of a module, expanded, by name. Made once per module, in the
+ * order of the prelude: each definition is expanded with the ones before it,
+ * already expanded, so a name is expanded once however often it is mentioned,
+ * and an import of many names does not read the module once per name. Copying
+ * a definition at each mention made a chain of thirty a tree of a billion.
+ */
+const EXPORTED_TYPES = new WeakMap<Module, Map<string, TypeExpr>>();
+function exportedTypes(module: Module): Map<string, TypeExpr> {
+  let exported = EXPORTED_TYPES.get(module);
+  if (exported === undefined) {
+    exported = new Map();
+    const scope = new Map<string, TypeExpr>();
+    for (const type of module.types) {
+      const whole = expandTypeRefs(type.typeExpr, scope);
+      // Expanded, a definition that names the one before it twice is twice
+      // its size, and twenty of them a million: everything downstream reads a
+      // type as the tree it is. Sized here, where one name is to blame.
+      if (expandedSize(whole) > MAX_EXPANDED_TYPE) {
+        throw new ImportError(
+          `The type '${type.name}' of '${module.id}' is more than ${MAX_EXPANDED_TYPE} types once the ` +
+          `types it names are written out in it`
+        );
+      }
+      if (!exported.has(type.name)) exported.set(type.name, whole);
+      scope.set(type.name, whole);
+    }
+    EXPORTED_TYPES.set(module, exported);
+  }
+  return exported;
+}
+
+/** Most types one exported type may be, written out. */
+const MAX_EXPANDED_TYPE = 10000;
+
+/**
+ * How many types a type is, counting a part once per mention. Kept per part,
+ * which expansion shares, so the count is made without the walk it measures.
+ */
+const EXPANDED_SIZE = new WeakMap<TypeExpr, number>();
+function expandedSize(typeExpr: TypeExpr): number {
+  const known = EXPANDED_SIZE.get(typeExpr);
+  if (known !== undefined) return known;
+  let size = 1;
+  switch (typeExpr.kind) {
+    case 'array_type':
+      size += expandedSize(typeExpr.elementType);
+      break;
+    case 'union_type':
+      for (const type of typeExpr.types) size += expandedSize(type);
+      break;
+    case 'subtype_constraint':
+      size += expandedSize(typeExpr.baseType);
+      break;
+    case 'type_schema':
+      for (const property of typeExpr.properties) size += expandedSize(property.typeExpr);
+      if (typeExpr.extras && typeof typeExpr.extras === 'object') size += expandedSize(typeExpr.extras);
+      break;
+    default:
+      break;
+  }
+  EXPANDED_SIZE.set(typeExpr, size);
+  return size;
+}
+
+/** `typeExpr` with each name of `scope` replaced by what it is there, which is expanded already. */
 function expandTypeRefs(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
   switch (typeExpr.kind) {
-    case 'type_ref': {
-      const defined = scope.get(typeExpr.name);
+    case 'type_ref':
       // A name the module did not define is a built-in, and stays a reference.
-      return defined ? expandTypeRefs(defined, scope) : typeExpr;
-    }
+      return scope.get(typeExpr.name) ?? typeExpr;
     case 'array_type':
       return { ...typeExpr, elementType: expandTypeRefs(typeExpr.elementType, scope) };
     case 'union_type':
@@ -413,6 +476,7 @@ function valueOf(module: Module, decl: ImportDecl, linking: Linking): Expr {
  * expression in them and an author writes them too. Only the one expression
  * the module ends on is read, so nothing here evaluates anything.
  */
+const EXPORTED_NAMES = new WeakMap<Module, Set<string> | null>();
 function exportedNames(value: Expr): Set<string> | undefined {
   let expr = value;
   while (expr.type === 'let' || expr.type === 'typedef') expr = expr.body;
@@ -430,7 +494,12 @@ function exportedNames(value: Expr): Set<string> | undefined {
  * exists to avoid.
  */
 function assertExported(module: Module, name: string, decl: ImportDecl): string {
-  const names = module.value && exportedNames(module.value);
+  // Read once per module: an import of many names read the list for each.
+  let names = EXPORTED_NAMES.get(module);
+  if (names === undefined) {
+    names = (module.value && exportedNames(module.value)) || null;
+    EXPORTED_NAMES.set(module, names);
+  }
   if (names && !names.has(name)) {
     throw new ImportError(
       `'${module.id}' defines no name '${name}', imported from '${decl.path}'`

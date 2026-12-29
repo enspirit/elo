@@ -59,17 +59,38 @@ export function knownOnAll(sides: Array<Known | undefined>): Known | undefined {
   return all;
 }
 
+/**
+ * What two sides were already found to share. A choice between the same two
+ * objects is written as often as the program likes, and each used to compare
+ * every field again: uses times fields. A pair is compared once.
+ */
+const SHARED = new WeakMap<Known, WeakMap<Known, Known | null>>();
+
 function knownOnBoth(a: Known, b: Known | undefined): Known | undefined {
   if (b === undefined) return undefined;
+  if (a === b) return a;
+  const seen = SHARED.get(a)?.get(b);
+  if (seen !== undefined) return seen ?? undefined;
+  const shared = sharedBy(a, b);
+  let row = SHARED.get(a);
+  if (row === undefined) SHARED.set(a, (row = new WeakMap()));
+  row.set(b, shared ?? null);
+  return shared;
+}
+
+function sharedBy(a: Known, b: Known): Known | undefined {
   // What either side answers is read no further: one step, so that nothing
   // here walks a structure the program can make deep.
   // Two functions that take different numbers of operands are not one that
   // a call can be written on.
   if (a.fn && b.fn) return a.arity === b.arity ? { fn: true, arity: a.arity } : undefined;
   if (a.fn || b.fn) return undefined;
+  // The smaller side is the one read: an object is as large as it was written,
+  // so the work is bounded by what the program wrote on that side.
+  const [few, many] = a.fields.size <= b.fields.size ? [a.fields, b.fields] : [b.fields, a.fields];
   const fields = new Map<string, Known>();
-  for (const [key, value] of a.fields) {
-    const other = b.fields.get(key);
+  for (const [key, value] of few) {
+    const other = many.get(key);
     if (other !== undefined && value.fn && other.fn && value.arity === other.arity) {
       fields.set(key, { fn: true, arity: value.arity });
     }

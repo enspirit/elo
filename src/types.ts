@@ -326,15 +326,23 @@ class TypeInterner {
 /**
  * The table two comparisons share, so that a wide type compared N times is
  * numbered once and not N times. Ids mean nothing across tables: a caller takes
- * the table once and compares ids it got from that one. Replaced when it has
- * grown, so a long-lived host does not keep every type it ever compiled.
+ * the table once and compares ids it got from that one.
+ *
+ * It is let go between two compiles when it has grown, so a long-lived host
+ * does not keep every type it ever compiled, and never during one: let go at
+ * each use past a size, a single type larger than that size was numbered
+ * again at every comparison.
  */
 let currentInterner = new TypeInterner();
 const MAX_INTERNED_CHARACTERS = 1_000_000;
 
 function sharedInterner(): TypeInterner {
-  if (currentInterner.size > MAX_INTERNED_CHARACTERS) currentInterner = new TypeInterner();
   return currentInterner;
+}
+
+/** Called where a compile starts: the types of the one before are not kept past a size. */
+export function releaseTypeTable(): void {
+  if (currentInterner.size > MAX_INTERNED_CHARACTERS) currentInterner = new TypeInterner();
 }
 
 /** The types a type is built from, in the order `signature` reads them. */

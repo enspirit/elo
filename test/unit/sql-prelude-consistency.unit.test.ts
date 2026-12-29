@@ -147,7 +147,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     // a branch that is never taken too. That is wanted of a function that
     // answers, and not of the one that only raises.
     const volatile = definitions.filter((definition) => definition.volatility === 'VOLATILE');
-    assert.deepStrictEqual(volatile.map((definition) => definition.name), ['elo_raise', 'elo_assertion_failed']);
+    assert.deepStrictEqual(volatile.map((definition) => definition.name), ['elo_raise', 'elo_or_fail', 'elo_assertion_failed']);
   });
 
   it('every function is elo_*, PL/pgSQL, with no definer rights and no setting', () => {

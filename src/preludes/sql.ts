@@ -45,6 +45,17 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql VOLATILE;
 
+-- x | fail(msg): x, or the failure when x is null. The answer has the type of
+-- x, which is written once. VOLATILE for the same reason.
+CREATE OR REPLACE FUNCTION elo_or_fail(v ANYCOMPATIBLE, msg TEXT) RETURNS ANYCOMPATIBLE AS $$
+BEGIN
+  IF v IS NULL THEN
+    RAISE EXCEPTION '%', msg;
+  END IF;
+  RETURN v;
+END;
+$$ LANGUAGE plpgsql VOLATILE;
+
 -- What a failed assertion answers: an error of the statement, which the
 -- session survives. VOLATILE, so that the planner does not call it while it
 -- folds the constants of a branch that is never taken.

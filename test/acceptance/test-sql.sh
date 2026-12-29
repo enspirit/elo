@@ -280,6 +280,12 @@ FAIL_PROBES=(
     "(if _.title == 'b' then 'yes' else fail('no')) == 'yes'@raises"
     "(if _.title == 'a' then fail('no') else 2) == 2@raises"
     "(_.absent | fail('missing')) == 'a'@raises"
+    "(if _.title == 'a' then 'yes' else (let m = 'no' in fail(m))) == 'yes'@true"
+    "(if _.title == 'a' then 1 else (let m = 'no' in fail(m))) == 1@true"
+    "(if _.title == 'b' then 1 else (let m = 'no' in fail(m))) == 1@raises"
+    "((_.title | fail('missing')) | fail('missing')) == 'a'@true"
+    "(_.absent | _.title | fail('missing')) == 'a'@true"
+    "('a' | fail('missing')) == 'a'@true"
 )
 fail_probe() {
     local expr expected emitted out

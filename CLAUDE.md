@@ -171,6 +171,17 @@ function". A new standard function that calls an operand declares it `fn` in
 through which a function may flow is a case in `knownOf`, which the transform
 and the checker both ask, and `transform.unit.test.ts` lists the doors.
 
+**A stage reads a node a bounded number of times.** Every slow compile was
+one node read once per level of something around it. The emission keeps the
+text of every node for the whole compile (`memo` in `_emit.ts`), so an emitter
+may ask for an operand twice and pay once; the checker, the transform and the
+emission count their visits against the distinct nodes they visited (`Work`,
+`src/work.ts`) and refuse past a multiple. So: do not make a new node each
+time one is asked for (cache it per node, as `asRaised` does), or the count
+sees a node it never saw; and a table kept per value (`SHARED` in `known.ts`,
+`exportedTypes` in `modules.ts`) is how a pass over many uses of one thing
+stays linear. `walk-once.unit.test.ts` holds the shapes.
+
 **When you add a recursive walk over the AST or IR in `src/`**: make it
 iterative or depth-bounded. The per-node depth guard (100) does not protect a
 walk launched from the outermost node over the whole structure, and a stack

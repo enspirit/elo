@@ -3,11 +3,10 @@ import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } 
 import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
-import { EmitContext } from '../stdlib';
-import { createSQLBinding, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
+import { asRaised, createSQLBinding, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier } from './_validate';
 import {
-  Sql, array, binding, call, caseWhen, cast, column, isNull, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
+  Sql, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
   parameter, pathArray, str, toText, typedConstant,
 } from './sql-code';
 
@@ -178,11 +177,6 @@ function isFail(ir: IRExpr): ir is IRCall {
   return ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1;
 }
 
-/** The failure as a condition: a Bool that is never answered. */
-function raise(ir: IRCall, ctx: EmitContext<Sql>): Sql {
-  return call('elo_raise', ctx.emit(ir.args[0]));
-}
-
 export const sqlEmitter: Emitter<Sql> = {
   lib: sqlLib,
   // The walk writes a number and a pair of parentheses itself. It has no
@@ -314,11 +308,13 @@ export const sqlEmitter: Emitter<Sql> = {
   // failure is written as a condition instead, and the CASE has the type of
   // its other branch.
   ifExpr: (condition, then, otherwise, ir, ctx) => {
-    if (isFail(ir.else) && !isFail(ir.then)) {
-      return caseWhen([[condition, then], [raise(ir.else, ctx), keyword('NULL')]], keyword('NULL'));
+    const thenFails = asRaised(ir.then);
+    const elseFails = asRaised(ir.else);
+    if (elseFails && !thenFails) {
+      return caseWhen([[condition, then], [ctx.emit(elseFails), keyword('NULL')]], keyword('NULL'));
     }
-    if (isFail(ir.then) && !isFail(ir.else)) {
-      return caseWhen([[caseWhen([[condition, raise(ir.then, ctx)]], keyword('FALSE')), keyword('NULL')]], otherwise);
+    if (thenFails && !elseFails) {
+      return caseWhen([[caseWhen([[condition, ctx.emit(thenFails)]], keyword('FALSE')), keyword('NULL')]], otherwise);
     }
     return caseWhen([[condition, then]], otherwise);
   },
@@ -336,13 +332,13 @@ export const sqlEmitter: Emitter<Sql> = {
     });
     const alts = alternatives.map(({ code, node }) =>
       !conflict || target === null || pgTypeOf(node) === target ? code : cast(paren(code), target));
-    // `x | fail(...)`: the same, for COALESCE.
+    // `x | fail(...)`: a function that answers its operand or fails, so that
+    // the operand is written once and the answer has its type.
     const last = alternatives[alternatives.length - 1].node;
     if (alternatives.length > 1 && isFail(last) && !alternatives.slice(0, -1).some(({ node }) => isFail(node))) {
       const values = alts.slice(0, -1);
       const value = values.length === 1 ? values[0] : call('COALESCE', ...values);
-      const raised = caseWhen([[isNull(value), raise(last, ctx)]], keyword('FALSE'));
-      return caseWhen([[raised, keyword('NULL')]], value);
+      return call('elo_or_fail', value, ctx.emit(last.args[0]));
     }
     return call('COALESCE', ...alts);
   },

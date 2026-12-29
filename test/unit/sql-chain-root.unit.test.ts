@@ -13,10 +13,9 @@ import { IRExpr } from '../../src/ir';
 describe('SQL member chain root', () => {
   const ir = transform(parse('let x = {a: 1} in x.a'), new Map(), new Set(), { allowUndefinedVariables: true });
   const chain = (ir as Extract<IRExpr, { type: 'let' }>).body;
-  // One memo for the whole compile, as compileToSQL makes it: the two emissions share it.
-  const options = { stripGuards: false, memo: new Map() };
+  // Two scopes are two compiles, and a compile has a memo of its own.
   const emitIn = (scope: string[]) =>
-    toText(emit(chain, sqlEmitter, options, new Set(), new NameScope(undefined, scope)));
+    toText(emit(chain, sqlEmitter, { stripGuards: false, memo: new Map() }, new Set(), new NameScope(undefined, scope)));
 
   it('emits the root in the scope it is asked in, not the one emitted before', () => {
     const bound = emitIn(['x']);

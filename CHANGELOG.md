@@ -27,6 +27,18 @@ enumerate what the reports kept finding by hand.
   Python; `0 ^ -1` likewise. `/`, `%` and `^` now raise an Elo failure of kind
   `schema` on JavaScript, Ruby and Python, also for a duration divided by
   zero; PostgreSQL already raised its own.
+- **Compiling a small program can no longer take seconds.** Three shapes
+  doubled the work per level of nesting: on SQL, a field read off a `let`
+  that holds an object, and `fail(...)` in a branch of `if` or `|`; and an
+  imported type whose definitions each name the one before twice. A node is
+  now written once per compile, and an imported type is expanded once per
+  name and refused past 10,000 types. Four more grew with the square of a
+  large source and are linear. Each stage also counts what it reads and
+  refuses a program that makes it read its parts more than a fixed number of
+  times, so a shape nobody thought of is an error and not a hang.
+- **SQL: `x | fail(...)` writes `x` once**, through a new prelude function,
+  `elo_or_fail`, and `fail` in a `let` in a branch compiles.
+- **The checker keeps a thousand diagnostics of one kind**, not one per use.
 - **A decimal handed by the host is a Float.** A `Decimal` on Python and a
   `BigDecimal` on Ruby, which is what a database driver gives for a numeric
   column: `_.price * 2`, `Float(_.price)`, `sqrt(_.price)` and

@@ -326,6 +326,46 @@ function operandOf(
 }
 
 /**
+ * The calls of `fail` to write as a condition, by their operands: what a
+ * binding is handed of the call.
+ */
+const RAISED = new WeakSet<IRExpr[]>();
+
+/**
+ * `fail(...)` where it stands for a whole branch, as a Bool that is never
+ * answered: PostgreSQL gives a CASE one type, and `fail` has none. Through a
+ * `let`, whose names the message may use, and a choice that fails on both
+ * sides. Null when the branch can answer.
+ */
+export function asRaised(ir: IRExpr): IRExpr | null {
+  // One per node: a node made anew each time it is asked for is a node the
+  // walk has never seen, which it would then walk each time.
+  let raised = AS_RAISED.get(ir);
+  if (raised === undefined) AS_RAISED.set(ir, (raised = raisedForm(ir)));
+  return raised;
+}
+
+const AS_RAISED = new WeakMap<IRExpr, IRExpr | null>();
+
+function raisedForm(ir: IRExpr): IRExpr | null {
+  if (ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1) {
+    const args = [...ir.args];
+    RAISED.add(args);
+    return { ...ir, args };
+  }
+  if (ir.type === 'let') {
+    const body = asRaised(ir.body);
+    return body && { ...ir, body };
+  }
+  if (ir.type === 'if') {
+    const then = asRaised(ir.then);
+    const otherwise = then && asRaised(ir.else);
+    return then && otherwise && { ...ir, then, else: otherwise };
+  }
+  return null;
+}
+
+/**
  * Create the SQL standard library binding
  */
 export function createSQLBinding(): StdLib<Sql> {
@@ -866,7 +906,9 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
   });
 
   // Error handling - uses elo_fail() PL/pgSQL function that raises an exception
-  sqlLib.register('fail', [Types.string], (args, ctx) => call('elo_fail', ctx.emit(args[0])));
+  // As a branch it is a condition, which the compiler asks for with `asRaised`.
+  sqlLib.register('fail', [Types.string], (args, ctx) =>
+    RAISED.has(args) ? call('elo_raise', ctx.emit(args[0])) : call('elo_fail', ctx.emit(args[0])));
 
   // Type selectors (information contracts)
   // These use elo_* PL/pgSQL functions that return NULL on parse failure

@@ -42,6 +42,7 @@ import {
   IRTypeExpr,
 } from '../ir';
 import { CONDITIONS, kindsOfType, operandKinds, ValueKind } from '../operands';
+import { Work } from '../work';
 import { NameScope } from '../scope';
 import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
@@ -186,19 +187,12 @@ export interface WalkOptions<T = string> {
   /** Drop `guard`/`check` assertions, for `--strip-guards`. */
   stripGuards: boolean;
   /**
-   * The text `emitOnce` reuses. Created per compile, so nothing outlives it.
-   * An entry is reused only under the same scope and helper set it was made
-   * with, because the text depends on both.
+   * The text of every node written so far, so that no node is walked twice.
+   * Created per compile: a node has one place in one program, and so one scope.
    */
-  memo: Map<IRExpr, EmittedMemo<T>>;
-}
-
-interface EmittedMemo<T> {
-  text: T;
-  scope: NameScope;
-  /** How many names the scope held: a `let` adds to its scope as it goes. */
-  scopeSize: number;
-  requiredHelpers: Set<string>;
+  memo: Map<IRExpr, T>;
+  /** The visits of this emission, counted: see `Work`. Made by the walk. */
+  work?: Work;
 }
 
 /**
@@ -217,7 +211,13 @@ export function emit<T = string>(
   // emission is a recursion, so the node in hand is always the piece of source
   // the refusal is about, and a refusal added later is positioned the same way.
   try {
+    // A node stands at one place in the program, so its text is the same however
+    // many times an emission asks for it: the second time is a lookup.
+    (options.work ??= new Work('the emission')).visit(ir);
+    const written = options.memo.get(ir);
+    if (written !== undefined) return written;
     const text = emitNode(ir, emitter, options, requiredHelpers, scope);
+    options.memo.set(ir, text);
     PROVEN.set(ir, builtProven(ir, scope));
     // Checked at every node, and `emitNode` checks what the children add up to
     // before it joins them, so nothing much longer than the limit is ever built.
@@ -404,15 +404,7 @@ function emitNode<T>(
   const ctx: EmitContext<T> = {
     emit: emitOperand,
     emitCondition,
-    emitOnce: (child) => {
-      const known = options.memo.get(child);
-      if (known && known.requiredHelpers === requiredHelpers && known.scope === scope && known.scopeSize === scope.ownSize) {
-        return known.text;
-      }
-      const text = recurse(child);
-      options.memo.set(child, { text, scope, scopeSize: scope.ownSize, requiredHelpers });
-      return text;
-    },
+    emitOnce: recurse,
     requireHelper: (name) => requiredHelpers.add(name),
   };
 

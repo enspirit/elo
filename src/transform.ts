@@ -61,6 +61,7 @@ import {
 } from './known';
 import { refuseMissingSignature } from './typecheck';
 import { parseExtractTemplate } from './extract';
+import { Work } from './work';
 import { assertAst } from './ast-validator';
 
 const FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set([
@@ -147,6 +148,8 @@ interface TransformContext {
   inScope: Map<string, string>;
   /** Emitted names in scope that are bound to a function or to an object holding one. */
   knownNames: Map<string, Known>;
+  /** The visits of this transform, counted: see `Work`. */
+  work: Work;
   /**
    * Every name a type definition has been emitted under *anywhere* in the
    * program, including scopes already closed.
@@ -216,6 +219,7 @@ export function transform(
     typeNames: new Set(),
     nextSuffix: new Map(),
     typeShapes: new Map(),
+    work: new Work('the transform'),
   };
   return transformWithDepth(expr, env, defining, 0, ctx);
 }
@@ -363,6 +367,7 @@ function transformWithDepth(
   ctx: TransformContext
 ): IRExpr {
   try {
+    ctx.work.visit(expr);
     const ir = transformNode(expr, env, defining, depth, ctx);
     noteKnown(ir, ctx);
     // The position travels with the node, so a refusal raised later — while

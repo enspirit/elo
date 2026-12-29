@@ -76,7 +76,7 @@ const FUNCTIONS = [
   // json and types
   'to_jsonb', 'pg_typeof',
   // the prelude
-  'elo_repeat', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_assertion_failed',
+  'elo_repeat', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_or_fail', 'elo_assertion_failed',
   'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_duration', 'elo_data',
   'elo_string', 'elo_to_string', 'elo_split',
 ] as const;
