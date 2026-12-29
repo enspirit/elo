@@ -10,6 +10,21 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **Only a function written in the program is called.** A function that
+  received itself — through a record, `let o = {f: fn(x ~> x.f(x))} in o.f(o)`,
+  through `map`, `let w = fn(g ~> map([g], g)) in w(w)`, or through a list —
+  called itself without end on JavaScript, Ruby and Python. A callee, and the
+  function handed to `map`, `filter`, `reduce`, `any`, `all`, `find`, `sortBy`
+  or `assertFails`, is now a lambda, a name bound to one, a field of an object
+  written in the program, what such a function answers, or an `if` between
+  those. `fn(g ~> g(1))`, `fn(g ~> map(xs, g))`, `_.callback(1)` and
+  `assertFails(patch([], .a, 1))` no longer compile; write
+  `assertFails(fn( ~> patch([], .a, 1)))`. Imported functions, `o.f(x)` on an
+  object of the program and `mk(1)(2)` are unchanged.
+- **A function is called with the number of operands it takes.**
+  `let f = fn(x, y ~> x) in f(1)`, `map(xs, fn(x, y ~> x))` and
+  `reduce(xs, 0, fn(x ~> x))` answered on JavaScript and raised the host's own
+  error on Ruby and Python. They no longer compile.
 - **SQL: two fields of unknown type are not ordered.** A field of the input
   whose type nothing says is read as text, so `_.id < _.price` compared `'10'`
   with `'9.5'` and answered true, without an error. `<`, `>`, `<=`, `>=`,

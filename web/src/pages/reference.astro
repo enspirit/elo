@@ -384,6 +384,19 @@ import Footer from '../components/Footer.astro';
           <pre class="language-elo">let double = fn( x ~> x * 2 ) in double(5)</pre>
           <p class="example-desc">Bind a lambda to a name, then call it. Returns 10.</p>
         </div>
+        <h3>Which Functions Can Be Called</h3>
+        <p>A call is written only on a <strong>function of the program</strong>: a lambda, a name bound to one, a field of an object written in the program (which is what an imported function is), what such a function answers, or an <code>if</code> between those. The same holds for the function handed to <code>map</code>, <code>filter</code>, <code>reduce</code>, <code>any</code>, <code>all</code>, <code>find</code>, <code>sortBy</code> and <code>assertFails</code>.</p>
+        <div class="example" data-action="click->doc#tryExample">
+          <div class="example-header">A Function Stored in an Object</div>
+          <pre class="language-elo">let math = {double: fn( x ~> x * 2 )} in map([1, 2], math.double)</pre>
+          <p class="example-desc">The object is written in the program, so its field is known to be that lambda. Returns [2, 4].</p>
+        </div>
+        <div class="example" data-action="click->doc#tryExample">
+          <div class="example-header">A Function That Answers a Function</div>
+          <pre class="language-elo">let adder = fn( a ~> fn( b ~> a + b ) ) in adder(1)(2)</pre>
+          <p class="example-desc">What <code>adder</code> answers is a lambda of the program too. Returns 3.</p>
+        </div>
+        <p>A value received through a lambda parameter, a list or the input is not a function of the program, and calling it does not compile: <code>fn( g ~> g(1) )</code>, <code>fn( g ~> map(xs, g) )</code> and <code>_.callback(1)</code> are refused. A function that receives itself could call itself without end, and this is what makes every Elo expression finish. For the same reason a function is called with the number of operands it takes: <code>map(xs, fn( x, y ~> x ))</code> is refused.</p>
         <p class="note"><strong>Note:</strong> Lambdas compile to JavaScript, Ruby, and Python only. SQL does not support function expressions.</p>
       </section>
 

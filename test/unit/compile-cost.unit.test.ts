@@ -1,3 +1,4 @@
+import { GIVEN } from '../../src/known';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -168,6 +169,9 @@ const UNMEASURED: string[] = [
   'all on sql', 'any on sql', 'filter on sql', 'find on sql', 'map on sql', 'reduce on sql', 'sortBy on sql',
   // A template needs a field: nested among the constructs instead.
   'extract on javascript', 'extract on python', 'extract on ruby', 'extract on sql',
+  // Its one operand is a function of the program, and its answer is not one:
+  // a lambda is nested among the constructs instead.
+  'assertFails on javascript', 'assertFails on python', 'assertFails on ruby', 'assertFails on sql',
 ].sort();
 
 describe('Nesting a call in any operand costs its depth, not a power of it', () => {
@@ -198,8 +202,9 @@ describe('Nesting a call in any operand costs its depth, not a power of it', () 
     shapes.get(group)!.set(text, wrap);
   };
   /** What stands where an operand of each kind is asked: by its type, then unknown. */
-  const operands = (kind: string): string[] => {
-    if (kind === 'fn') return [LITERALS.fn, '.a'];
+  const operands = (kind: string, name: string): string[] => {
+    // A function that is called is written with the operands it is given.
+    if (kind === 'fn') return [GIVEN[name] === 2 ? 'fn( x, y ~> x )' : LITERALS.fn, '.a'];
     return LITERALS[kind] ? [LITERALS[kind], '_'] : ['_'];
   };
   for (const name of eloTypeDefs.functionNames()) {
@@ -207,7 +212,7 @@ describe('Nesting a call in any operand costs its depth, not a power of it', () 
     if (/^(u32|xor32)$/.test(name)) continue;
     for (const signature of eloTypeDefs.signaturesOf(name)) {
       for (const choice of [0, 1]) {
-        const args = signature.map(type => operands(type.kind)[choice] ?? '_');
+        const args = signature.map(type => operands(type.kind, name)[choice] ?? '_');
         signature.forEach((_, position) => {
           const wrap = (inner: string) => call(name, args.map((arg, i) => (i === position ? inner : arg)));
           shape(name, wrap('•'), wrap);

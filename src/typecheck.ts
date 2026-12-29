@@ -44,6 +44,20 @@
  * overloaded signature table is all that is needed — unification would be the
  * wrong tool, not a more powerful one.
  */
+import {
+  Known,
+  calledOperands,
+  GIVEN,
+  isKnownFunction,
+  miscounted,
+  isStandardFunction,
+  knownAnswer,
+  knownField,
+  knownFunction,
+  knownObject,
+  knownOnAll,
+  unknownFunction,
+} from './known';
 import { ownEntry } from './lookup';
 
 import { assertAst } from './ast-validator';
@@ -304,6 +318,13 @@ class Checker {
   private readonly inputType?: TypeExpr;
   /** Paths a surrounding null check has established are not null. */
   private narrowed: Narrowing = new Set();
+  /**
+   * What each expression is known to be, as the transform has it (`known.ts`):
+   * a call on a function the program did not write is refused there, and
+   * reported here.
+   */
+  private known = new WeakMap<Expr, Known>();
+  private knownNames = new Map<string, Array<Known | undefined>>();
 
   constructor(options: TypecheckOptions) {
     this.allowUndefinedVariables = options.allowUndefinedVariables ?? false;
@@ -351,6 +372,7 @@ class Checker {
    */
   private check(expr: Expr, env: TypeEnv, types: TypeNameEnv, depth: number): EloType {
     const type = this.checkNode(expr, env, types, depth);
+    this.noteKnown(expr);
     if (!this.annotations.has(expr)) {
       this.annotations.set(expr, type);
     } else {
@@ -360,6 +382,70 @@ class Checker {
       if (seen && !structurallyEquals(seen, type)) this.annotations.set(expr, null);
     }
     return type;
+  }
+
+  private noteKnown(expr: Expr): void {
+    let known: Known | undefined;
+    switch (expr.type) {
+      case 'lambda':
+        known = knownFunction(expr.params.length, this.known.get(expr.body));
+        break;
+      case 'variable': {
+        const bound = this.knownNames.get(expr.name);
+        known = bound && bound[bound.length - 1];
+        break;
+      }
+      case 'object':
+        known = knownObject(expr.properties.map((property) => [property.key, this.known.get(property.value)]));
+        break;
+      case 'member_access':
+        known = knownField(this.known.get(expr.object), expr.property);
+        break;
+      case 'apply':
+        known = knownAnswer(this.known.get(expr.fn));
+        break;
+      case 'function_call': {
+        // `mk(1)` on a name bound to a function of the program is that
+        // function's answer; the transform makes an application of it.
+        const bound = this.knownNames.get(expr.name);
+        known = knownAnswer(bound && bound[bound.length - 1]);
+        break;
+      }
+      case 'let':
+      case 'typedef':
+      case 'guard':
+        known = this.known.get(expr.body);
+        break;
+      case 'if':
+        known = knownOnAll([this.known.get(expr.then), this.known.get(expr.else)]);
+        break;
+      default:
+        break;
+    }
+    if (known !== undefined) this.known.set(expr, known);
+    else this.known.delete(expr);
+  }
+
+  /** Reports a callee that is not a function of the program, or is given a number of operands it does not take. */
+  private reportUnknownFunction(
+    known: Known | undefined,
+    what: string,
+    given: number,
+    loc: SourceLocation | undefined
+  ): boolean {
+    const refusal = isKnownFunction(known) ? miscounted(what, known, given) : unknownFunction(what);
+    if (refusal !== null) this.report('not-allowed', refusal, loc);
+    return refusal === null;
+  }
+
+  private bindKnown(name: string, known: Known | undefined): void {
+    const bound = this.knownNames.get(name);
+    if (bound) bound.push(known);
+    else this.knownNames.set(name, [known]);
+  }
+
+  private unbindKnown(names: readonly string[]): void {
+    for (const name of names) this.knownNames.get(name)?.pop();
   }
 
   /**
@@ -438,6 +524,12 @@ class Checker {
       case 'apply':
         this.check(expr.fn, env, types, next);
         for (const arg of expr.args) this.check(arg, env, types, next);
+        this.reportUnknownFunction(
+          this.known.get(expr.fn),
+          expr.fn.type === 'variable' ? `'${expr.fn.name}'` : 'This value',
+          expr.args.length,
+          expr.loc
+        );
         return Types.any;
 
       case 'member_access': {
@@ -450,10 +542,15 @@ class Checker {
       case 'let': {
         // Bindings see the ones before them, so the environment grows as we go.
         const scope = new Scope(env);
+        const bound: string[] = [];
         for (const binding of expr.bindings) {
           scope.set(binding.name, this.check(binding.value, scope, types, next));
+          this.bindKnown(binding.name, this.known.get(binding.value));
+          bound.push(binding.name);
         }
-        return this.check(expr.body, scope, types, next);
+        const body = this.check(expr.body, scope, types, next);
+        this.unbindKnown(bound);
+        return body;
       }
 
       case 'if': {
@@ -527,8 +624,11 @@ class Checker {
           // A type name is callable as a coercion, and it names a structure.
           scope.set(definition.name, fnOf(declared));
           typeScope.set(definition.name, declared);
+          this.bindKnown(definition.name, knownFunction(1, undefined));
         }
-        return this.check(expr.body, scope, typeScope, next);
+        const body = this.check(expr.body, scope, typeScope, next);
+        this.unbindKnown(expr.definitions.map((definition) => definition.name));
+        return body;
       }
 
       case 'guard': {
@@ -569,10 +669,22 @@ class Checker {
       return declared;
     }
 
-    // A let-bound lambda: its result is whatever its body produced.
-    if (bound && bound.kind === 'fn') {
-      for (const arg of args) this.check(arg, env, types, depth);
-      return bound.result ?? Types.any;
+    // A name in scope: a function of the program, whose result is whatever
+    // its body produced, or a name that is only a call if the standard
+    // library has a function called that.
+    if (bound) {
+      const names = this.knownNames.get(name);
+      const known = names && names[names.length - 1];
+      if (isKnownFunction(known)) {
+        for (const arg of args) this.check(arg, env, types, depth);
+        this.reportUnknownFunction(known, `'${name}'`, args.length, loc);
+        return (bound.kind === 'fn' && bound.result) || Types.any;
+      }
+      if (!isStandardFunction(name)) {
+        for (const arg of args) this.check(arg, env, types, depth);
+        this.report('not-allowed', unknownFunction(`'${name}'`), loc);
+        return Types.any;
+      }
     }
 
     // `extract` is validated structurally by the transform, not by its
@@ -603,9 +715,15 @@ class Checker {
       if (arg.type === 'lambda') {
         const params = lambdaParamTypes(name, argTypes, arg.params.length);
         argTypes.push(this.checkLambda(arg, params, env, types, depth));
+        this.noteKnown(arg);
       } else {
         argTypes.push(this.check(arg, env, types, depth));
       }
+    }
+
+    for (const index of calledOperands(name, args.length)) {
+      const what = `Operand ${index + 1} of ${name}()`;
+      if (!this.reportUnknownFunction(this.known.get(args[index]), what, GIVEN[name], loc)) return Types.any;
     }
 
     const resolved = this.resolve(name, argTypes, 'no-matching-signature', loc);
@@ -629,7 +747,9 @@ class Checker {
     lambda.params.forEach((param, index) => {
       scope.set(param, paramTypes[index] ?? Types.any);
     });
+    for (const param of lambda.params) this.bindKnown(param, undefined);
     const result = this.check(lambda.body, scope, types, depth + 1);
+    this.unbindKnown(lambda.params);
     return fnOf(result);
   }
 

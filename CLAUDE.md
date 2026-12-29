@@ -145,6 +145,19 @@ signature with its operands declared, hands it every kind of value, and asks
 for the untyped answer or an Elo failure; `proven-operands.unit.test.ts` pins
 where the line is.
 
+**A call is written only on a function of the program.** Elo terminates
+because a function cannot reach itself, and the only way round is to receive
+oneself and call what was received. `src/known.ts` reads off the shape of the
+program what is a lambda, a name bound to one, or a field of an object written
+in place; the transform refuses any other callee, and any other function
+handed to a standard function that calls (`calledOperands`), and refuses a
+number of operands the callee does not take (`GIVEN`). It is not a type, and
+must not become one: do not make a value callable because its type "is a
+function". A new standard function that calls an operand declares it `fn` in
+`typedefs.ts` and says in `GIVEN` how many operands it gives; a new node kind
+through which a function may flow is a line in `noteKnown`, in the transform
+and in the checker, and `transform.unit.test.ts` lists the doors.
+
 **When you add a recursive walk over the AST or IR in `src/`**: make it
 iterative or depth-bounded. The per-node depth guard (100) does not protect a
 walk launched from the outermost node over the whole structure, and a stack

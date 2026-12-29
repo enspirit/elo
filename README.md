@@ -56,7 +56,7 @@ See also the Related work section below.
 - **Type definitions**: Finitio-like schema validation with `let Person = { name: String, age: Int } in data |> Person`. Schema field types are `Int`, `Float`, `Bool`, `String`, `Null`, `Date`, `Datetime`, `Duration`, `Data`, and `.` for any value
 - **Type prelude**: a `.elo` file may open with type definitions — `Person = { name: String, age: Int }` on their own lines — which scope the expression that follows. A file of definitions only is a valid file
 - **Imports**: a `.elo` file may open with imports — `import { Person, double } from './shared'` and `import './shared' as s` — which bring in the types and the value another file declares. Resolved at compile time, so the emitted code stays self-contained
-- **Lambdas**: `fn(x ~> x * 2)` or `x ~> x * 2` (sugar) for anonymous functions
+- **Lambdas**: `fn(x ~> x * 2)` or `x ~> x * 2` (sugar) for anonymous functions. A call is written only on a function of the program — a lambda, a name bound to one, a field of an object written in the program — and with the number of operands it takes, which is why no expression can recurse
 - **Guards**: `guard condition in body` for runtime validation with `check` for postconditions
 - **Input variable**: `_` for accessing external data passed to expressions
 - **Array iteration**: `map`, `filter`, `reduce`, `any`, `all` (JS/Ruby only)

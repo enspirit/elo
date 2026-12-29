@@ -60,15 +60,6 @@ function operands(call, index) {
   return args.join(' , ');
 }
 
-/**
- * A function called with a number of arguments it does not take: JavaScript
- * drops or invents them, Ruby and Python raise their own error. What Elo says
- * of it is a decision about the language, not taken here. Counted, so that the
- * day it is taken this stops matching and says so.
- */
-const ARITY = /^!native (ArgumentError wrong number of arguments|TypeError .*positional argument)/;
-let arity = 0;
-
 let failed = 0;
 let checked = 0;
 matrix.calls.forEach((call, callIndex) => {
@@ -78,9 +69,7 @@ matrix.calls.forEach((call, callIndex) => {
     const row = perTarget.map((results) => results[i]);
     checked++;
     const native = row.findIndex((outcome) => /^!native|^UNDEFINED|^OBJECT/.test(outcome));
-    if (row.some((outcome) => ARITY.test(outcome))) {
-      arity++;
-    } else if (native >= 0) {
+    if (native >= 0) {
       problems.push(`${operands(call, i)}: ${TARGETS[native]} raised on its own: ${row[native].slice(0, 100)}`);
     } else if (new Set(row).size > 1) {
       problems.push(`${operands(call, i)}: ${row.map((outcome, t) => `${TARGETS[t]} ${outcome.slice(0, 40)}`).join(' | ')}`);
@@ -142,13 +131,6 @@ matrix.calls.forEach((call, callIndex) => {
   }
 });
 console.log(`Declared operands: ${matrix.calls.reduce((n, call) => n + call.declaredAs.length, 0)} signatures, ${declaredChecked} combinations`);
-
-if (arity === 0) {
-  failed++;
-  console.log('  ✗ no call with the wrong number of arguments reaches the host any more: remove ARITY');
-} else {
-  console.log(`Open: ${arity} combinations call a function with a number of arguments it does not take`);
-}
 
 const open = Object.keys(OPEN).length;
 console.log(`Matrix: ${matrix.calls.length} calls, ${checked} combinations, ${failed} failed, ${open} open`);

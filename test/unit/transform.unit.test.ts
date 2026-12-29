@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { transform, TypeEnv } from '../../src/transform';
+import { PATH_FUNCTIONS, GIVEN } from '../../src/known';
 import { parse } from '../../src/parser';
 import { inferType } from '../../src/ir';
 import { compileToJavaScript } from '../../src/compilers/javascript';
@@ -27,6 +28,7 @@ import {
   objectLiteral,
 } from '../../src/ast';
 import { Types, objectOf } from '../../src/types';
+import { eloTypeDefs } from '../../src/typedefs';
 import { compileToRuby } from '../../src/compilers/ruby';
 import { compileToPython } from '../../src/compilers/python';
 import { compileToSQL } from '../../src/compilers/sql';
@@ -645,10 +647,12 @@ describe('transform - member access', () => {
 });
 
 describe('transform - method calls (apply on member access)', () => {
-  it('allows calling function stored in data', () => {
-    // _.callback() - calling a function stored in data should work
-    const ir = transform(apply(memberAccess(variable('_'), 'callback'), []));
-    assert.strictEqual(ir.type, 'apply');
+  it('refuses to call a function stored in data it did not write', () => {
+    // _.callback() - what the input holds is not a function of the program
+    assert.throws(
+      () => transform(apply(memberAccess(variable('_'), 'callback'), [])),
+      /cannot be called as a function/
+    );
   });
 
   it('rejects method call on datetime (caught by member access restriction)', () => {
@@ -716,10 +720,10 @@ describe('transform - apply recursion guard (security)', () => {
     assert.strictEqual(transform(parse('let f = fn(x ~> x) in (f)(5)')).type, 'let');
   });
 
-  it('still allows calling a function stored in data', () => {
+  it('still allows calling a function stored in an object of the program', () => {
     assert.strictEqual(
-      transform(apply(memberAccess(variable('_'), 'callback'), [])).type,
-      'apply'
+      transform(parse('let o = {callback: fn( ~> 1)} in o.callback()')).type,
+      'let'
     );
   });
 });
@@ -1300,58 +1304,42 @@ describe('transform - extract validation', () => {
 
 describe('transform - calling a function stored in data', () => {
   /**
-   * `r.double(2)` has always been allowed: a function stored in data may be
-   * applied. A name bound to that same field read is the same function, so
-   * calling it is the same application — which is what makes
+   * `r.double(2)` is a call when `r` is an object written in the program, and
+   * a name bound to that field is the same function — which is what makes
    * `import { double } from './m'` callable, since an import binds the name to
-   * a field of the module's value.
+   * a field of the module's value. A field of data nobody wrote is refused:
+   * see "only a function written in the program is called".
    */
-  it('applies a name bound to a field read', () => {
-    const ir = transform(parse('let f = o.g in f(1)'), new Map([['o', Types.object]]));
-    assert.strictEqual(ir.type, 'let');
+  it('applies a name bound to a field of an object of the program', () => {
+    const ir = transform(parse('let o = {g: fn(x ~> x)}, f = o.g in f(1)'));
     const body = ir.type === 'let' ? ir.body : ir;
     assert.strictEqual(body.type, 'apply');
     assert.strictEqual(body.type === 'apply' && body.fn.type, 'variable');
   });
 
-  it('applies a name bound to a path into the input', () => {
-    const ir = transform(parse('let f = _.g in f(1)'));
-    const body = ir.type === 'let' ? ir.body : ir;
-    assert.strictEqual(body.type, 'apply');
-  });
-
-  /**
-   * Everything else stays a call to a stdlib function nobody defined, which
-   * every compiler then refuses. The narrowness is the point: a lambda
-   * parameter is typed `any` too, and applying one to itself is the
-   * Y-combinator shape that would break Elo's termination guarantee.
-   */
-  it('leaves a call on a lambda parameter a call, which could not terminate', () => {
-    const ir = transform(parse('let g = fn( f ~> f(f) ) in g(1)'));
-    const lambda = ir.type === 'let' ? ir.bindings[0].value : ir;
-    assert.strictEqual(lambda.type === 'lambda' && lambda.body.type, 'call');
-  });
-
-  it('leaves a call on a name bound to something that is not a field a call', () => {
-    const ir = transform(parse('let f = 1 in f(1)'));
-    assert.strictEqual(ir.type === 'let' && ir.body.type, 'call');
+  it('refuses a name bound to a field of data it did not write', () => {
+    const refused = /cannot be called as a function/;
+    assert.throws(() => transform(parse('let f = o.g in f(1)'), new Map([['o', Types.object]])), refused);
+    assert.throws(() => transform(parse('let f = _.g in f(1)')), refused);
+    assert.throws(() => transform(parse('let g = fn( f ~> f(f) ) in g(1)')), refused);
+    assert.throws(() => transform(parse('let f = 1 in f(1)')), refused);
   });
 
   it('forgets the name once its binding is out of scope', () => {
-    // `+` on operands it cannot type is itself a call, so the second operand
-    // is its second argument: a call to `f`, not an application of it.
-    const ir = transform(parse('(let f = o.g in f(1)) + f(2)'), new Map([['o', Types.object]]));
+    // Out of its scope `f` is no name at all, so `f(2)` is a call to a
+    // standard function nobody defined, which every compiler refuses.
+    const source = '(let o = {g: fn(x ~> x)}, f = o.g in f(1)) + f(2)';
+    const ir = transform(parse(source));
     assert.strictEqual(ir.type, 'call');
     const outside = ir.type === 'call' ? ir.args[1] : ir;
     assert.strictEqual(outside.type, 'call');
     assert.strictEqual(outside.type === 'call' && outside.fn, 'f');
+    assert.throws(() => compileToJavaScript(parse(source)), /Unknown function f/);
   });
 
-  it('is refused by the compiler when the name is not a function', () => {
-    assert.throws(
-      () => compileToJavaScript(parse('let f = 1 in f(1)')),
-      /Unknown function f/
-    );
+  it('leaves a name that is a standard function a call to it', () => {
+    const ir = transform(parse("let length = 3 in length('abc')"));
+    assert.strictEqual(ir.type === 'let' && ir.body.type, 'call');
   });
 });
 
@@ -1413,5 +1401,120 @@ describe('transform - a name is written once in an object (security)', () => {
     assert.notStrictEqual(read.kind, 'int');
     const declared = inferType(transform(parse("let T = {a: Int, ...: Int} in ({a: 1} |> T).a")));
     assert.strictEqual(declared.kind, 'int');
+  });
+});
+
+describe('transform - only a function written in the program is called (0273)', () => {
+  // Recursion needs a function that receives itself, and what a function
+  // receives has no type. So a callee, and a function handed to the standard
+  // library, is one the compiler can follow back to a lambda it has read.
+  const refused = /only a function written in the program|cannot be called as a function/;
+
+  const doors: Array<[string, string]> = [
+    ['a member of a parameter', 'let o = {f: fn(x ~> x.f(x))} in o.f(o)'],
+    ['a member of a parameter, alone', 'fn(x ~> x.f(1))'],
+    ['a parameter handed to map', 'let w = fn(g ~> map([g], g)) in w(w)'],
+    ['the answer of a function', 'let l = [fn(x ~> first(x)(x))] in first(l)(l)'],
+    ['an element of a list', 'let l = [fn(x ~> 1)] in at(l, 0)(1)'],
+    ['a name bound to a member of a parameter', 'fn(x ~> let g = x.f in g(x))'],
+    ['a member of the input', '_.f(1)'],
+    ['a path, which is a list', '(.a)({a: 1})'],
+    ['a name bound to a path', 'let p = .a in p({a: 1})'],
+    ['a name bound to a member of the input', 'let g = _.f in g(1)'],
+    ['a choice with an unknown side', 'fn(x ~> (if true then fn(y ~> y) else x)(1))'],
+    ['an alternative with an unknown side', 'fn(x ~> (x | fn(y ~> y))(1))'],
+    ['what a parameter answers', 'fn(x ~> let o = {f: x} in o.f(1))'],
+    ['a field a typed list is said to hold', 'fn(l ~> map([fn(a ~> 1)] + l, fn(g ~> g(l))))'],
+    ['a parameter of a lambda handed to map', 'map([fn(a ~> 1)], fn(g ~> g(1)))'],
+  ];
+  for (const [what, source] of doors) {
+    it(`refuses ${what}`, () => {
+      assert.throws(() => transform(parse(source)), refused);
+    });
+  }
+
+  it('refuses an unknown function at every operand the standard library calls', () => {
+    const taking: string[] = [];
+    for (const name of eloTypeDefs.functionNames()) {
+      // A path is a list of segments that is walked: nothing is called.
+      if (PATH_FUNCTIONS.includes(name)) continue;
+      for (const signature of eloTypeDefs.signaturesOf(name)) {
+        signature.forEach((type, index) => {
+          if (type.kind !== 'fn') return;
+          const args = signature.map((_, at) => (at === index ? 'g' : at === 0 ? '[1]' : '1'));
+          const source = `fn(g ~> ${name}(${args.join(', ')}))`;
+          taking.push(`${name}/${index}`);
+          assert.throws(() => transform(parse(source)), refused, source);
+        });
+      }
+    }
+    assert.ok(taking.length >= 8, `only ${taking.length} operands found`);
+  });
+
+  const kept = [
+    '(fn(x ~> x + 1))(1)',
+    'let f = fn(x ~> x + 1) in f(1)',
+    'let f = fn(x ~> x + 1), g = f in g(1)',
+    'let o = {f: fn(x ~> x + 1)} in o.f(1)',
+    'let o = {f: fn(x ~> x + 1)}, g = o.f in g(1)',
+    'let o = {m: {f: fn(x ~> x + 1)}} in o.m.f(1)',
+    'let mk = fn(a ~> fn(b ~> a + b)) in mk(1)(2)',
+    'let mk = fn(a ~> {add: fn(b ~> a + b)}) in mk(1).add(2)',
+    'let f = fn(x ~> x + 1) in map([1, 2], f)',
+    'let o = {f: fn(x ~> x + 1)} in map([1, 2], o.f)',
+    'let f = if true then fn(x ~> 1) else fn(x ~> 2) in f(1)',
+    'fetch({a: 1}, .a)',
+    'let p = .a in fetch({a: 1}, p)',
+    'fn(d, p ~> fetch(d, p))',
+    'let T = Int in T(1)',
+  ];
+  for (const source of kept) {
+    it(`keeps ${source}`, () => {
+      assert.doesNotThrow(() => transform(parse(source)));
+    });
+  }
+
+  // Every callee is known, so the number of operands it takes is too. Given
+  // another number JavaScript answered and Ruby and Python raised on their own.
+  const miscounted = [
+    'let f = fn(x, y ~> x) in f(1)',
+    'let f = fn(x ~> x) in f(1, 2)',
+    '(fn(x ~> x))()',
+    'let o = {f: fn(x ~> x)} in o.f(1, 2)',
+    'let mk = fn(a ~> fn(b ~> a + b)) in mk(1)(2, 3)',
+    'let f = if true then fn(x ~> 1) else fn(x, y ~> 2) in f(1)',
+    'map([1], fn(x, y ~> x))',
+    'map([1], fn( ~> 5))',
+    'filter([1], fn(x, y ~> true))',
+    'any([1], fn( ~> true))',
+    'all([1], fn(x, y ~> true))',
+    'find([1], fn(x, y ~> true))',
+    'sortBy([2, 1], fn( ~> 1))',
+    'reduce([1], 0, fn(x ~> x))',
+    'reduce([1], 0, fn(x, y, z ~> x))',
+    'assertFails(fn(x ~> x))',
+    'let f = fn(x, y ~> x) in map([1], f)',
+    'let T = Int in T(1, 2)',
+  ];
+  for (const source of miscounted) {
+    it(`refuses ${source}`, () => {
+      assert.throws(() => transform(parse(source)), /takes \d+ operands? and is given \d+|cannot be called as a function/);
+    });
+  }
+
+  it('knows how many operands every called operand of the standard library is given', () => {
+    for (const name of eloTypeDefs.functionNames()) {
+      if (PATH_FUNCTIONS.includes(name)) continue;
+      for (const signature of eloTypeDefs.signaturesOf(name)) {
+        if (signature.some((type) => type.kind === 'fn')) assert.ok(name in GIVEN, name);
+      }
+    }
+  });
+
+  it('forgets what a name was when a parameter takes it', () => {
+    assert.throws(
+      () => transform(parse('let f = fn(x ~> 1) in fn(f ~> f(1))')),
+      refused
+    );
   });
 });

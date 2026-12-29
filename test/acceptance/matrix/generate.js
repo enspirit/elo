@@ -18,6 +18,7 @@ const dist = (name) => require(path.join(root, 'dist/src', name));
 const { parse, parseTypeExpr } = dist('parser');
 const { typecheckWithAnnotations } = dist('typecheck');
 const { eloTypeDefs } = dist('typedefs');
+const { calledOperands } = dist('known');
 const COMPILE = {
   js: dist('compilers/javascript').compileToJavaScript,
   ruby: dist('compilers/ruby').compileToRuby,
@@ -52,15 +53,22 @@ for (const name of eloTypeDefs.functionNames()) {
   const arities = new Set(eloTypeDefs.signaturesOf(name).map((signature) => signature.length));
   for (const arity of arities) {
     if (arity === 0 || arity > 3) continue;
-    const params = ['a', 'b', 'c'].slice(0, arity);
-    const body = ([a, b] = params, all = params) => BINARY[name] && arity === 2 ? `${a} ${BINARY[name]} ${b}`
+    // An operand the function calls is a function written in the program, or
+    // the call does not compile: it is written in place, and is no unknown.
+    const called = calledOperands(name, arity);
+    const lambda = name === 'reduce' ? 'fn( x, y ~> x )' : 'fn( x ~> x )';
+    const slots = ['a', 'b', 'c'].slice(0, arity).map((param, i) => (called.includes(i) ? lambda : param));
+    const params = slots.filter((_, i) => !called.includes(i));
+    const body = ([a, b] = slots, all = slots) => BINARY[name] && arity === 2 ? `${a} ${BINARY[name]} ${b}`
       : UNARY[name] && arity === 1 ? `${UNARY[name]}${a}`
         : name === 'extract' ? `extract(${a}, 'a{{x}}')`
           : `${name}(${all.join(', ')})`;
+    const onInput = slots.map((slot, i) => (called.includes(i) ? slot : `_.${slot}`));
     calls.push({
-      name: `${name}/${arity}`, fn: name, arity, body, source: `fn( ${params.join(', ')} ~> ${body()} )`,
+      name: `${name}/${arity}`, fn: name, arity: params.length, body, slots, called,
+      source: `fn( ${params.join(', ')} ~> ${body()} )`,
       // The same call on the fields of an input: what a declared input type types.
-      onInput: body(params.map((param) => `_.${param}`), params.map((param) => `_.${param}`)),
+      onInput: called.length > 0 ? null : body(onInput, onInput),
     });
   }
 }
@@ -75,13 +83,14 @@ const WRITTEN = VALUES3;
 for (const call of [...calls]) {
   // A condition that is not a Bool is listed as open in compare.js, written or not.
   if (call.arity < 2 || /^(and|or|assert)\//.test(call.name)) continue;
-  for (let position = 0; position < call.arity; position++) {
+  for (let position = 0; position < call.slots.length; position++) {
+    if (call.called.includes(position)) continue;
     for (const [literal] of WRITTEN) {
-      const unknown = ['a', 'b', 'c'].slice(0, call.arity).filter((_, i) => i !== position);
-      const operands = ['a', 'b', 'c'].slice(0, call.arity).map((param, i) => (i === position ? `(${literal})` : param));
+      const unknown = call.slots.filter((_, i) => i !== position && !call.called.includes(i));
+      const operands = call.slots.map((slot, i) => (i === position ? `(${literal})` : slot));
       calls.push({
         name: `${call.name} with operand ${position + 1} written ${literal}`,
-        arity: call.arity - 1,
+        arity: unknown.length,
         source: `fn( ${unknown.join(', ')} ~> ${call.body(operands, operands)} )`,
         written: true,
       });
@@ -96,8 +105,12 @@ calls.push(
 );
 
 /** What the table declares for a call on operands of these types, when it declares one. */
-function declared(call, types) {
-  if (!call.fn || !eloTypeDefs.has(call.fn, types.map((kind) => ({ kind })))) return null;
+function declared(call, unknown) {
+  if (!call.fn) return null;
+  // The operands written in place are functions, among the types of the others.
+  const types = [...unknown];
+  for (const position of call.called) types.splice(position, 0, 'fn');
+  if (!eloTypeDefs.has(call.fn, types.map((kind) => ({ kind })))) return null;
   return eloTypeDefs.lookup(call.fn, types.map((kind) => ({ kind }))).kind;
 }
 
@@ -122,7 +135,7 @@ function declaredVariants(call) {
   const variants = [];
   const seen = new Set();
   for (const signature of eloTypeDefs.signaturesOf(call.fn)) {
-    if (signature.length !== call.arity) continue;
+    if (signature.length !== call.slots.length) continue;
     const kinds = signature.map((type) => type.kind);
     if (kinds.some((kind) => !DECLARED_AS[kind]) || kinds.every((kind) => kind === 'any')) continue;
     if (seen.has(kinds.join())) continue;

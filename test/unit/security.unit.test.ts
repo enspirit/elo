@@ -372,13 +372,13 @@ describe('Security - JavaScript runtime sandbox escape via fetch (c0rydoras)', (
   });
 
   it('the full escape chain no longer reaches the Function constructor', () => {
-    // After the fix, fetch returns null, so the subsequent call throws a
-    // TypeError instead of constructing and running a function. The assertion
-    // is that it does NOT execute — a thrown TypeError is the safe outcome.
+    // After the fix, fetch returns null. Since 0273 the chain does not
+    // compile at all: what fetch answers is not a function of the program,
+    // so it is not called. The assertion is that it does NOT execute.
     (globalThis as Record<string, unknown>).__eloPwned = undefined;
     assert.throws(
       () => run(`fetch({__proto__: [].map}, [['constructor']])('globalThis.__eloPwned = 1')()`),
-      /is not a function|null/i
+      /cannot be called as a function/
     );
     assert.strictEqual(
       (globalThis as Record<string, unknown>).__eloPwned, undefined,

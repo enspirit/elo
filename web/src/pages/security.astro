@@ -88,6 +88,7 @@ import Footer from '../components/Footer.astro';
         <p>The code Elo emits is a pure function of its input. By construction it <strong>cannot</strong>:</p>
         <ul>
           <li>call <code>eval</code> or build code at runtime — what you see is what runs;</li>
+          <li>recurse — a call is only written on a function the program itself wrote, with the number of operands it takes, so no function can reach itself, through a parameter, a record, a list or the input;</li>
           <li>read files, open sockets, read environment variables, or reach host globals (<code>window</code>, <code>process</code>, …);</li>
           <li>reach host-runtime internals, such as the JavaScript prototype chain or the <code>Function</code> constructor.</li>
         </ul>

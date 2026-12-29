@@ -2,8 +2,12 @@
 #
 # On Ruby a Symbol after `&` is a method call: `reduce(…, &:instance_eval)`
 # calls `instance_eval` on the accumulator with the list element as its text.
-# The list functions must refuse anything that is not a function, on every
-# target. The lines are the report's own shapes, with a harmless expression.
-assert(assertFails(fn( ~> (fn(p ~> reduce(['6 * 7'], 1, at(p, 0))))(.instance_eval) )))
-assert(assertFails(fn( ~> reduce(['1 + 1'], '', fetch(.instance_eval, .0)) )))
-assert(assertFails(fn( ~> (fn(p ~> map(['1 + 1'], at(p, 0))))(.instance_eval) )))
+# The report's own shapes handed the list functions a value read from a list
+# or answered by `fetch`. They no longer compile: only a function written in
+# the program is handed to a function that calls, which
+# `transform.unit.test.ts` enumerates. What still compiles is a path where a
+# path is meant, and a function of the program where a function is.
+assert(fetch({instance_eval: 1}, .instance_eval) == 1)
+assert(reduce(['6 * 7'], 1, fn(acc, x ~> acc)) == 1)
+assert(map(['1 + 1'], fn(x ~> x)) == ['1 + 1'])
+assert((let f = fn(x ~> x) in map(['1 + 1'], f)) == ['1 + 1'])

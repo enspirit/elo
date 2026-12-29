@@ -4,6 +4,10 @@
 
 
 
-(lambda _: kAssert(kAssertFails(lambda : kApply(lambda v_p: functools.reduce(kFn((lambda a, i: a[i] if isinstance(a, list) and isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(a) else None)(v_p, 0)), ["6 * 7"], 1), ["instance_eval"]))))(None)
-(lambda _: kAssert(kAssertFails(lambda : functools.reduce(kFn(kFetch(["instance_eval"], [0])), ["1 + 1"], ""))))(None)
-(lambda _: kAssert(kAssertFails(lambda : kApply(lambda v_p: list(map(kFn((lambda a, i: a[i] if isinstance(a, list) and isinstance(i, int) and not isinstance(i, bool) and 0 <= i < len(a) else None)(v_p, 0)), ["1 + 1"])), ["instance_eval"]))))(None)
+
+
+
+(lambda _: kAssert(kEq(kFetch({"instance_eval": 1}, ["instance_eval"]), 1)))(None)
+(lambda _: kAssert(kEq(functools.reduce(kFn(lambda v_acc, v_x: v_acc), ["6 * 7"], 1), 1)))(None)
+(lambda _: kAssert(kEq(list(map(kFn(lambda v_x: v_x), ["1 + 1"])), ["1 + 1"])))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: v_x, list(map(kFn(v_f), ["1 + 1"])))[-1], ["1 + 1"])))(None)

@@ -47,6 +47,20 @@ import { TypeExpr } from './ast';
 import { Bindings, NameScope, Names, Scope } from './scope';
 import { EloType, Types, branchType, TypeKind, TypeAnnotations, distinctKeys, fnOf, propertyType } from './types';
 import { eloTypeDefs } from './typedefs';
+import {
+  Known,
+  calledOperands,
+  GIVEN,
+  isKnownFunction,
+  miscounted,
+  isStandardFunction,
+  knownAnswer,
+  knownField,
+  knownFunction,
+  knownObject,
+  knownOnAll,
+  unknownFunction,
+} from './known';
 import { refuseMissingSignature } from './typecheck';
 import { parseExtractTemplate } from './extract';
 import { assertAst } from './ast-validator';
@@ -133,17 +147,8 @@ interface TransformContext {
   renames: Map<string, string[]>;
   /** Emitted names in scope, each mapped to the Elo name it stands for. */
   inScope: Map<string, string>;
-  /**
-   * Emitted names bound to a field read — `let f = r.double in …`.
-   *
-   * A field read is opaque to inference, so such a name is typed `any`, and
-   * calling it would otherwise look like a call to a stdlib function nobody
-   * defined. A function stored in data may be applied — `r.double(2)` already
-   * is — so one reached through a binding may be too. The set is kept narrow
-   * on purpose: applying an arbitrary `any` would let a lambda parameter be
-   * applied to itself, which is how Elo's termination guarantee breaks.
-   */
-  fieldBound: Set<string>;
+  /** Emitted names in scope that are bound to a function or to an object holding one. */
+  knownNames: Map<string, Known>;
   /**
    * Every name a type definition has been emitted under *anywhere* in the
    * program, including scopes already closed.
@@ -209,7 +214,7 @@ export function transform(
     forceDynamic: options.forceDynamic ?? false,
     renames: new Map(),
     inScope: new Map(),
-    fieldBound: new Set(),
+    knownNames: new Map(),
     typeNames: new Set(),
     nextSuffix: new Map(),
     typeShapes: new Map(),
@@ -305,13 +310,59 @@ function openBinding(name: string, emitted: string, ctx: TransformContext): void
   ctx.inScope.set(emitted, name);
 }
 
+const KNOWN = new WeakMap<IRExpr, Known>();
+
+/**
+ * Records what a node just built is known to be, from what its operands were
+ * recorded as. One step per node, as the node is built: nothing here walks.
+ */
+function noteKnown(ir: IRExpr, ctx: TransformContext): void {
+  let known: Known | undefined;
+  switch (ir.type) {
+    case 'lambda':
+      known = knownFunction(ir.params.length, KNOWN.get(ir.body));
+      break;
+    case 'variable':
+      known = ctx.knownNames.get(ir.name);
+      break;
+    case 'object_literal':
+      known = knownObject(ir.properties.map((property) => [property.key, KNOWN.get(property.value)]));
+      break;
+    case 'member_access':
+      known = knownField(KNOWN.get(ir.object), ir.property);
+      break;
+    case 'apply':
+      known = knownAnswer(KNOWN.get(ir.fn));
+      break;
+    case 'let':
+    case 'typedef':
+    case 'guard':
+      known = KNOWN.get(ir.body);
+      break;
+    case 'if':
+      known = knownOnAll([KNOWN.get(ir.then), KNOWN.get(ir.else)]);
+      break;
+    default:
+      break;
+  }
+  if (known !== undefined) KNOWN.set(ir, known);
+}
+
+/** Refuses a callee, or a function handed to the standard library, that is not known. */
+function assertKnownFunction(ir: IRExpr, what: string, given: number): void {
+  const known = KNOWN.get(ir);
+  if (!isKnownFunction(known)) throw new Error(unknownFunction(what));
+  const refusal = miscounted(what, known, given);
+  if (refusal !== null) throw new Error(refusal);
+}
+
 /** Closes what `openBinding` opened, innermost first. */
 function closeBindings(opened: Array<[string, string]>, ctx: TransformContext): void {
   for (let i = opened.length - 1; i >= 0; i--) {
     const [name, emitted] = opened[i];
     ctx.renames.get(name)?.pop();
     ctx.inScope.delete(emitted);
-    ctx.fieldBound.delete(emitted);
+    ctx.knownNames.delete(emitted);
   }
 }
 
@@ -344,6 +395,7 @@ function transformWithDepth(
 ): IRExpr {
   try {
     const ir = transformNode(expr, env, defining, depth, ctx);
+    noteKnown(ir, ctx);
     // The position travels with the node, so a refusal raised later — while
     // emitting, where a target may have no implementation of a signature —
     // can say where in the source it is about.
@@ -477,21 +529,10 @@ function transformNode(
       const argsIR = expr.args.map((arg) => recurse(arg));
       const argTypes = dispatchTypes(argsIR, ctx);
 
-      // Reject applying a plain variable that is not known to hold a function.
-      // A lambda parameter is typed `any`, so applying one to itself — the
-      // Y-combinator shape (x)(x) — would otherwise compile to an unbounded
-      // self-call and break Elo's termination guarantee. Immediately-invoked
-      // lambdas (callee is a lambda), functions stored in data (member_access,
-      // handled below) and let-bound functions (variable inferred as `fn`)
-      // remain allowed.
-      if (fnIR.type === 'variable' && inferType(fnIR).kind !== 'fn') {
-        throw new Error(
-          `'${fnIR.name}' cannot be called as a function: only lambdas, ` +
-          `let-bound functions and functions stored in data may be applied. ` +
-          `Applying an arbitrary value (such as a lambda parameter) is not ` +
-          `allowed because it could build non-terminating recursion.`
-        );
-      }
+      // The callee is a function the program wrote, whatever form reaches
+      // it: see `Known`. A parameter applied to itself — (x)(x) — is the
+      // shortest of the refused forms, a field of one — x.f(x) — the next.
+      assertKnownFunction(fnIR, fnIR.type === 'variable' ? `'${fnIR.name}'` : 'This value', argsIR.length);
 
       // Reject method-call syntax on member access unless it's a function stored in data
       // This prevents calling runtime methods like DateTime.diff() or String.toUpperCase()
@@ -541,6 +582,7 @@ function transformNode(
         // The type name is a parser function returning that shape.
         newEnv.set(definition.name, fnOf(shape));
         openBinding(definition.name, emitted, ctx);
+        ctx.knownNames.set(emitted, knownFunction(1, undefined));
         opened.push([definition.name, emitted]);
         return { name: emitted, typeExpr: irTypeExpr };
       });
@@ -862,19 +904,28 @@ function transformFunctionCall(
   // Check if the name is a variable holding a lambda
   const varType = env.get(name);
   const emitted = emittedName(name, ctx);
-  if (varType && varType.kind === 'fn') {
-    // Lambda application: emit irApply. A type selector knows what it
-    // produces — `_ |> Order` is an Order — and a let-bound lambda does not,
-    // so `result` is absent there and the answer stays `any`.
-    const fnVar = irVariable(emitted, varType);
-    return irApply(fnVar, argsIR, argTypes, varType.result ?? Types.any);
+  if (varType) {
+    const known = ctx.knownNames.get(emitted);
+    if (isKnownFunction(known)) {
+      const refusal = miscounted(`'${name}'`, known, argsIR.length);
+      if (refusal !== null) throw new Error(refusal);
+      // Lambda application: emit irApply. A type selector knows what it
+      // produces — `_ |> Order` is an Order — and a let-bound lambda does not,
+      // so `result` is absent there and the answer stays `any`.
+      const fnVar = irVariable(emitted, varType);
+      KNOWN.set(fnVar, known);
+      const applied = irApply(fnVar, argsIR, argTypes, (varType.kind === 'fn' && varType.result) || Types.any);
+      return applied;
+    }
+    // A name in scope that is not a function the program wrote. It is only a
+    // call if the standard library has a function of that name.
+    if (!isStandardFunction(name)) {
+      throw new Error(unknownFunction(`'${name}'`));
+    }
   }
 
-  // A name bound to a field read — what `import { double } from './m'` is —
-  // holds whatever the data holds, and the data may hold a function. Calling
-  // it is the same application as calling the field directly.
-  if (varType && ctx.fieldBound.has(emitted)) {
-    return irApply(irVariable(emitted, varType), argsIR, argTypes, Types.any);
+  for (const index of calledOperands(name, argsIR.length)) {
+    assertKnownFunction(argsIR[index], `Operand ${index + 1} of ${name}()`, GIVEN[name]);
   }
 
   // stdlib function call
@@ -913,12 +964,10 @@ function transformLet(
 
     const valueIR = transformWithDepth(binding.value, newEnv, newDefining, depth, ctx);
     const valueType = inferType(valueIR);
-    // A field read is opaque, so remember that this name may hold a function.
-    if (valueIR.type === 'member_access' || valueIR.type === 'datapath') {
-      ctx.fieldBound.add(emitted);
-    }
     newEnv.set(binding.name, valueType);
     openBinding(binding.name, emitted, ctx);
+    const known = KNOWN.get(valueIR);
+    if (known !== undefined) ctx.knownNames.set(emitted, known);
     opened.push([binding.name, emitted]);
     return { name: emitted, value: valueIR };
   });
@@ -942,16 +991,25 @@ function transformLambda(
   // Build a new environment with params as 'any' type
   const newEnv = new Scope(env);
   const opened: Array<[string, string]> = [];
+  const shadowed: Array<[string, Known]> = [];
   const irParams = params.map((name) => {
     const emitted = paramName(name, newEnv, ctx);
     newEnv.set(name, Types.any);
     openBinding(name, emitted, ctx);
     opened.push([name, emitted]);
+    // A parameter may be emitted under the name of a binding around it, and
+    // what it holds is not what that binding held.
+    const hidden = ctx.knownNames.get(emitted);
+    if (hidden !== undefined) {
+      shadowed.push([emitted, hidden]);
+      ctx.knownNames.delete(emitted);
+    }
     return { name: emitted, inferredType: Types.any };
   });
 
   const bodyIR = transformWithDepth(body, newEnv, defining, depth, ctx);
   closeBindings(opened, ctx);
+  for (const [emitted, hidden] of shadowed) ctx.knownNames.set(emitted, hidden);
   const resultType = inferType(bodyIR);
   return irLambda(irParams, bodyIR, resultType);
 }
