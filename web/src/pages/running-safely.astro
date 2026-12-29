@@ -99,6 +99,16 @@ import Footer from '../components/Footer.astro';
 
       <section class="about-section">
         <h2>PostgreSQL</h2>
+        <p class="safe-callout">
+          <strong>Do not compile programs you do not trust to SQL.</strong> The three other targets run in a
+          process of their own, which you can give a memory ceiling and kill. A query runs inside your database
+          server, and PostgreSQL has no memory ceiling per query: <code>work_mem</code> is a hint for sorts
+          and hashes, not a limit on what an expression builds. Elo bounds each operation, not what a whole
+          query holds at once, and when the system kills a backend for memory PostgreSQL restarts and drops
+          every connection, yours included. Use the SQL target for programs written by people you trust
+          (your own rules, your team's), and JavaScript, Ruby or Python in a sandbox for the others. What
+          follows is how to run trusted SQL carefully; it does not make untrusted SQL safe.
+        </p>
         <p>
           The emitted SQL is a pure expression over supplied values and columns. Run it as a dedicated
           <strong>low-privilege, read-only role</strong> (no writes, no superuser, restricted
