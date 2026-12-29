@@ -1276,9 +1276,16 @@ for (const line of readProgram(program.body, true)) &#123;
             <tr><td><code>maxAstValues</code></td><td>100,000</td><td>Values of an AST, also one handed to the API</td></tr>
             <tr><td><code>maxOutputLength</code></td><td>1,000,000</td><td>Characters of code one expression compiles to</td></tr>
             <tr><td><code>maxModules</code></td><td>50</td><td>Distinct modules a program imports</td></tr>
-            <tr><td><code>maxImportDepth</code></td><td>16</td><td>How deep a chain of imports goes</td></tr>
+            <tr><td><code>maxImportDepth</code></td><td>8</td><td>How deep a chain of imports goes</td></tr>
             <tr><td><code>maxTypeSize</code></td><td>10,000</td><td>Types a named type is, once the types it names are written out in it</td></tr>
             <tr><td><code>maxWorkPerNode</code></td><td>16</td><td>Times a stage may read each part of the program, on average</td></tr>
+            <tr><td><code>maxLetDepth</code></td><td>8</td><td><code>let</code> written inside <code>let</code>. The names of one <code>let</code> are not nested</td></tr>
+            <tr><td><code>maxLiteralDepth</code></td><td>8</td><td>Records and lists written inside one another</td></tr>
+            <tr><td><code>maxLambdaDepth</code></td><td>4</td><td>Functions written inside one another</td></tr>
+            <tr><td><code>maxCallDepth</code></td><td>8</td><td>Calls written inside one another: a call in an operand of a call</td></tr>
+            <tr><td><code>maxGuardDepth</code></td><td>8</td><td>Guards and checks written inside one another</td></tr>
+            <tr><td><code>maxTypeDepth</code></td><td>8</td><td>Types written inside one another: a record, a list, a constraint</td></tr>
+            <tr><td><code>maxUnionMembers</code></td><td>8</td><td>Types one union names</td></tr>
             <tr><td><code>maxStringLength</code></td><td>1,000,000</td><td>When the code runs: the most one operation builds, in characters of a string or elements of a list (<code>+</code>, repeat, pad, <code>concat</code>, <code>replace</code>, <code>replaceAll</code>, <code>join</code>, <code>flat</code>, <code>patch</code>), and the bits of <code>^</code>. Not a limit on the strings a program is given, nor on what a whole run builds</td></tr>
             <tr><td><code>maxSearchCost</code></td><td>100,000,000</td><td>When the code runs: one search in a text, its length times that of what is looked for</td></tr>
             <tr><td><code>maxValueSize</code></td><td>1,000,000</td><td>When the code runs: the values one operation reads when it walks a value to its leaves (<code>==</code>, <code>String</code>, <code>deepMerge</code>, <code>unique</code>, <code>contains</code> on a list, a value checked against a type). A value built from shared parts counts as it is written out</td></tr>

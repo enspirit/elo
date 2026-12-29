@@ -78,6 +78,24 @@ export interface Limits {
    * so. Written into the helpers; SQL holds a value written out already.
    */
   maxValueSize: number;
+  /**
+   * The seven below are about the shape of a program as a person writes it,
+   * and are low on purpose (`src/nesting.ts`): how many `let` may be written
+   * inside one another. The names of one `let` are not counted.
+   */
+  maxLetDepth: number;
+  /** How many records and lists may be written inside one another. */
+  maxLiteralDepth: number;
+  /** How many functions may be written inside one another. */
+  maxLambdaDepth: number;
+  /** How many calls may be written inside one another: a call in an operand of a call. */
+  maxCallDepth: number;
+  /** How many guards and checks may be written inside one another. */
+  maxGuardDepth: number;
+  /** How many types (a record, a list, a constraint) may be written inside one another. */
+  maxTypeDepth: number;
+  /** How many types one union may name. */
+  maxUnionMembers: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
@@ -86,12 +104,19 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxAstValues: 100_000,
   maxOutputLength: 1_000_000,
   maxModules: 50,
-  maxImportDepth: 16,
+  maxImportDepth: 8,
   maxTypeSize: 10_000,
   maxWorkPerNode: 16,
   maxStringLength: 1_000_000,
   maxSearchCost: 100_000_000,
   maxValueSize: 1_000_000,
+  maxLetDepth: 8,
+  maxLiteralDepth: 8,
+  maxLambdaDepth: 4,
+  maxCallDepth: 8,
+  maxGuardDepth: 8,
+  maxTypeDepth: 8,
+  maxUnionMembers: 8,
 });
 
 /** The names of the limits, for a host or a command line that reads them from text. */

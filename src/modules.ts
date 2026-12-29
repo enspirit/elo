@@ -24,6 +24,7 @@
  * playground imports this and must not pull `fs` in behind it.
  */
 
+import { assertNesting } from './nesting';
 import { assertAst } from './ast-validator';
 import { spend } from './work';
 import { Limits, limitsOf, raise } from './limits';
@@ -165,7 +166,9 @@ export function scopeProgram(
   expr: Expr,
   options: { limits?: Partial<Limits> } = {}
 ): Expr {
-  assertAst(expr, { maxValues: limitsOf(options.limits).maxAstValues });
+  const limits = limitsOf(options.limits);
+  assertAst(expr, { maxValues: limits.maxAstValues });
+  assertNesting(expr, limits);
   if (!program) return expr;
   return withLetBindings(program.bindings, withTypeDefs(program.typeDefs, expr));
 }

@@ -44,6 +44,7 @@
  * overloaded signature table is all that is needed — unification would be the
  * wrong tool, not a more powerful one.
  */
+import { assertNesting } from './nesting';
 import {
   Known,
   calledOperands,
@@ -366,6 +367,7 @@ class Checker {
     // Every typecheck entry point reaches this: the AST is validated before it
     // is read (see src/ast-validator).
     assertAst(expr, { maxValues: this.limits.maxAstValues });
+    assertNesting(expr, this.limits);
     releaseTypeTable();
     const env = new Scope<EloType>();
     if (this.inputType) {
@@ -373,6 +375,7 @@ class Checker {
       // and counted, as the expression is. A type built by hand may share its
       // parts, and is read as the tree it stands for.
       assertAst(this.inputType, { root: 'typeExpr', maxValues: this.limits.maxAstValues });
+      assertNesting(this.inputType, this.limits);
       env.set('_', this.typeExprToCheckType(this.inputType, env, new Map(), 0));
     }
     const type = this.check(expr, env, new Map(), 0);

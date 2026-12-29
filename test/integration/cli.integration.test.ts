@@ -1088,7 +1088,8 @@ describe('CLI - the limits of the compiler', () => {
   it('lists the limits and their defaults in the help', () => {
     const help = eloc('--help');
     for (const limit of ['maxSourceLength=100000', 'maxDepth=100', 'maxAstValues=100000', 'maxOutputLength=1000000',
-      'maxModules=50', 'maxImportDepth=16', 'maxTypeSize=10000', 'maxWorkPerNode=16']) {
+      'maxModules=50', 'maxImportDepth=8', 'maxTypeSize=10000', 'maxWorkPerNode=16', 'maxLetDepth=8', 'maxLiteralDepth=8',
+      'maxLambdaDepth=4', 'maxCallDepth=8', 'maxGuardDepth=8', 'maxTypeDepth=8', 'maxUnionMembers=8']) {
       assert.ok(help.includes(limit), limit);
     }
   });

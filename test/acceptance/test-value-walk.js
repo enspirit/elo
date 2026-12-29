@@ -19,7 +19,8 @@ const path = require('node:path');
 const root = path.join(__dirname, '..', '..');
 const eloc = path.join(root, 'bin/eloc');
 const BUDGET_MS = 5000;
-const limited = (limit) => (limit ? ['--limit', limit] : []);
+// A type as deep as the values built here is deeper than a person writes one.
+const limited = (limit) => ['--limit', 'maxTypeDepth=40', ...(limit ? ['--limit', limit] : [])];
 const compile = (target, source, limit) => execFileSync('node', [eloc, '-t', target, ...limited(limit), '-e', source], { encoding: 'utf8' }).trim();
 const pythonPrelude = (limit) => execFileSync('node', [eloc, '--prelude-only', '-t', 'python', ...limited(limit)], { encoding: 'utf8' });
 

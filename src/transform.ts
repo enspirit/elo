@@ -9,6 +9,7 @@
  * - Tracks variable types through let bindings
  */
 
+import { assertNesting } from './nesting';
 import { Expr, locate } from './ast';
 import {
   IRExpr,
@@ -209,6 +210,7 @@ export function transform(
   // string) is refused here, before anything reads it. See src/ast-validator.
   const limits = limitsOf(options.limits);
   assertAst(expr, { maxValues: limits.maxAstValues });
+  assertNesting(expr, limits);
   refuseMissingSignature(expr, {
     limits: options.limits,
     maxDepth: options.maxDepth,

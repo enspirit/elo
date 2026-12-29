@@ -408,8 +408,9 @@ describe('Typecheck - robustness', () => {
   });
 
   it('guards deeply nested type expressions too', () => {
-    const nested = parse(`let X = ${'['.repeat(20)}Int${']'.repeat(20)} in 1`);
-    assert.doesNotThrow(() => typecheck(nested, { maxDepth: 5 }));
+    const limits = { maxTypeDepth: 100 };
+    const nested = parse(`let X = ${'['.repeat(20)}Int${']'.repeat(20)} in 1`, { limits });
+    assert.doesNotThrow(() => typecheck(nested, { maxDepth: 5, limits }));
   });
 
   it('reports an empty diagnostic list rather than null for a clean program', () => {

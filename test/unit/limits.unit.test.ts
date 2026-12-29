@@ -38,12 +38,19 @@ describe('Limits - the defaults', () => {
       maxAstValues: 100_000,
       maxOutputLength: 1_000_000,
       maxModules: 50,
-      maxImportDepth: 16,
+      maxImportDepth: 8,
       maxTypeSize: 10_000,
       maxWorkPerNode: 16,
       maxStringLength: 1_000_000,
       maxSearchCost: 100_000_000,
       maxValueSize: 1_000_000,
+      maxLetDepth: 8,
+      maxLiteralDepth: 8,
+      maxLambdaDepth: 4,
+      maxCallDepth: 8,
+      maxGuardDepth: 8,
+      maxTypeDepth: 8,
+      maxUnionMembers: 8,
     });
   });
 
@@ -246,9 +253,9 @@ describe('Limits - maxModules and maxImportDepth', () => {
   }
   const main = "import { f } from './m0'\nf(1)";
 
-  it('refuses by default imports more than sixteen deep', () => {
-    loadProgram(main, { loader: loader(chain(16)) });
-    assert.throws(() => loadProgram(main, { loader: loader(chain(17)) }), /more than 16 modules deep.*maxImportDepth/s);
+  it('refuses by default imports more than eight deep', () => {
+    loadProgram(main, { loader: loader(chain(8)) });
+    assert.throws(() => loadProgram(main, { loader: loader(chain(9)) }), /more than 8 modules deep.*maxImportDepth/s);
   });
 
   it('maxImportDepth lowered refuses sooner, raised accepts', () => {
@@ -318,8 +325,9 @@ describe('Limits - maxTypeSize', () => {
 
   it('counts a type once per mention, whatever it is named', () => {
     const wide = (n: number) => `let U = ${Array.from({ length: n }, (_, i) => `{a${i}: Int}`).join('|')}, T = [{ x: U, y: U }] in _ |> T`;
-    compileToJavaScript(parse(wide(100)));
-    assert.throws(() => compileToJavaScript(parse(wide(100)), { limits: { maxTypeSize: 300 } }), /'T'.*more than 300 types/s);
+    const limits = { maxUnionMembers: 100 };
+    compileToJavaScript(parse(wide(100), { limits }), { limits });
+    assert.throws(() => compileToJavaScript(parse(wide(100), { limits }), { limits: { ...limits, maxTypeSize: 300 } }), /'T'.*more than 300 types/s);
   });
 
   it('is about the type that is imported, not about its module', () => {
@@ -353,7 +361,8 @@ describe('Limits - maxWorkPerNode', () => {
  * four targets; here is that they are written, and JavaScript run.
  */
 describe('Limits - maxStringLength, maxSearchCost and maxValueSize, of the compiled code', () => {
-  const run = (source: string, limits?: Partial<Limits>) => compile<() => unknown>(source, { limits })();
+  // A type as deep as the values these tests build is deeper than a person writes one.
+  const run = (source: string, limits?: Partial<Limits>) => compile<() => unknown>(source, { limits: { maxTypeDepth: 40, ...limits } })();
 
   it('maxStringLength: the default accepts, lowered refuses, and names the limit', () => {
     assert.strictEqual(run(`length('ab' * 30)`), 60);
@@ -434,5 +443,68 @@ describe('Limits - maxStringLength, maxSearchCost and maxValueSize, of the compi
     }
     const everyHelper = compileToJavaScript(parse(`contains(_.a, 'x') and length('ab' * _.n) > 0 and padStart(_.a, 3, '-') == join(_.l, '-')`));
     assert.doesNotMatch(everyHelper, /ELO_MAX_STRING_LENGTH/);
+  });
+});
+
+/**
+ * The limits on the shape of a program: how deep a construct is written inside
+ * itself, how many types a union names. Low on purpose, checked on what the
+ * parser answers and again where an AST enters the compiler (`src/nesting.ts`).
+ */
+describe('Limits - nesting and unions', () => {
+  const lets = (n: number) => 'let a = 1 in '.repeat(n) + 'a';
+  const SHAPES: Array<[keyof Limits, RegExp, (n: number) => string]> = [
+    ['maxLetDepth', /`let` inside `let`/, lets],
+    ['maxLetDepth', /`let` inside `let`/, n => 'let a = '.repeat(n) + '1' + ' in a'.repeat(n)],
+    ['maxLiteralDepth', /records and lists inside one another/, n => '['.repeat(n) + '1' + ']'.repeat(n)],
+    ['maxLiteralDepth', /records and lists inside one another/, n => '{a: '.repeat(n) + '1' + '}'.repeat(n)],
+    ['maxLiteralDepth', /records and lists inside one another/, n => '[{a: '.repeat(n / 2) + '1' + '}]'.repeat(n / 2) + (n % 2 ? ' == [1]' : '')],
+    ['maxLambdaDepth', /functions inside one another/, n => 'fn( x ~> '.repeat(n) + 'x' + ' )'.repeat(n)],
+    ['maxCallDepth', /calls inside one another/, n => 'abs('.repeat(n) + '1' + ')'.repeat(n)],
+    ['maxCallDepth', /calls inside one another/, n => 'patch({}, .a, '.repeat(n) + '1' + ')'.repeat(n)],
+    ['maxCallDepth', /calls inside one another/, n => "replace('a', 'a', ".repeat(n) + "'b'" + ')'.repeat(n)],
+    ['maxCallDepth', /calls inside one another/, n => `let f = fn( x ~> x ) in ${'f('.repeat(n - 1)}abs(1)${')'.repeat(n - 1)}`],
+    ['maxGuardDepth', /guards and checks inside one another/, n => 'guard true in '.repeat(n) + '1'],
+    ['maxGuardDepth', /guards and checks inside one another/, n => 'check 1 > 0 in '.repeat(n) + '1'],
+    ['maxTypeDepth', /types inside one another/, n => `let T = ${'['.repeat(n)}Int${']'.repeat(n)} in 1`],
+    ['maxTypeDepth', /types inside one another/, n => `let T = ${'{a: '.repeat(n)}Int${'}'.repeat(n)} in 1`],
+    ['maxUnionMembers', /a union of \d+ types/, n => `let T = ${Array.from({ length: n }, (_, i) => `{a${i}: Int}`).join('|')} in 1`],
+  ];
+
+  for (const [limit, refusal, shape] of SHAPES) {
+    const most = DEFAULT_LIMITS[limit];
+    it(`${limit}: ${shape(2)} … accepted to ${most}, refused past it, by name`, () => {
+      const named = new RegExp(`${refusal.source}.*'${limit}'`, 's');
+      // The default refuses
+      assert.doesNotThrow(() => compileToJavaScript(parse(shape(most))), shape(most));
+      assert.throws(() => parse(shape(most + 2)), named);
+      // Lowered, sooner
+      assert.throws(() => parse(shape(4), { limits: { [limit]: 2 } }), named);
+      // Raised, accepted: by the parser and by what compiles its answer
+      const limits = { [limit]: most + 4 };
+      const ast = parse(shape(most + 2), { limits });
+      for (const compileTo of [compileToJavaScript, compileToRuby, compileToPython]) assert.doesNotThrow(() => compileTo(ast, { limits }));
+      // An AST never met the parser: every door refuses it with the default
+      assert.throws(() => compileToJavaScript(ast), named);
+      assert.throws(() => compileToSQL(ast), named);
+      assert.throws(() => typecheck(ast), named);
+    });
+  }
+
+  it('the names of one let are not nested, nor are the elements of one list', () => {
+    const names = Array.from({ length: 40 }, (_, i) => `a${i} = ${i}`).join(', ');
+    assert.doesNotThrow(() => compileToJavaScript(parse(`let ${names} in [${Array.from({ length: 40 }, (_, i) => `[a${i}]`).join(', ')}]`)));
+  });
+
+  it('a type of the input and a type parsed apart are held to the same', () => {
+    const deep = '['.repeat(12) + 'Int' + ']'.repeat(12);
+    assert.throws(() => parseTypeExpr(deep), /maxTypeDepth/);
+    const inputType = parseTypeExpr(deep, { limits: { maxTypeDepth: 20 } });
+    assert.throws(() => typecheck(parse('_'), { inputType }), /maxTypeDepth/);
+    assert.doesNotThrow(() => typecheck(parse('_'), { inputType, limits: { maxTypeDepth: 20 } }));
+  });
+
+  it('a type prelude is held to the same', () => {
+    assert.throws(() => splitProgramHeader(`T = ${'['.repeat(12)}Int${']'.repeat(12)}\n1`), /maxTypeDepth/);
   });
 });

@@ -1064,7 +1064,7 @@ describe('transform - depth limits', () => {
       ast = letExpr([{ name: `v${i}`, value: literal(i) }], ast);
     }
     assert.throws(
-      () => transform(ast, new Map(), new Set(), { maxDepth: 5 }),
+      () => transform(ast, new Map(), new Set(), { maxDepth: 5, limits: { maxLetDepth: 100 } }),
       /Maximum transform depth exceeded \(5\)/
     );
   });
@@ -1089,7 +1089,7 @@ describe('transform - depth limits', () => {
       typeExpr = arrayType(typeExpr);
     }
     assert.throws(
-      () => transform(typeDef([{ name: 'T', typeExpr }], literal(1)), new Map(), new Set(), { maxDepth: 5 }),
+      () => transform(typeDef([{ name: 'T', typeExpr }], literal(1)), new Map(), new Set(), { maxDepth: 5, limits: { maxTypeDepth: 100 } }),
       /Maximum transform depth exceeded \(5\)/
     );
   });
