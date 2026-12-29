@@ -26,6 +26,10 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **SQL: the host can say what its columns are.** `compileToSQL(ast, {
+  columns: ['price', 'title'] })`, or `eloc -t sql --columns price,title`,
+  refuses any other name the program does not bind. PostgreSQL reads a free
+  name in the host's query, where the name of a table is its whole row.
 - **SQL: a declared list field of the input is a list.** With `--optimize`
   and `--input-type '{tags: [String]}'`, `length(_.tags)`, `join`, `sum`,
   `contains` and the other list functions work on the field, bound as a row
