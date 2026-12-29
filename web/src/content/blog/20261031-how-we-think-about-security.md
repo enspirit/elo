@@ -45,7 +45,8 @@ Here is the honest part. Elo gives you a **capability sandbox**, not a
 **resource sandbox**. A legal Elo expression has no loops and no recursion — but
 it can still be *expensive* over the data you give it. We bound the primitives
 that let a short expression allocate out of proportion (array repeat is refused;
-string repeat and padding are capped by `ELO_MAX_STRING_LENGTH`), and we will
+what one operation builds is capped by the limit `maxStringLength` of the
+compile), and we will
 keep making that best effort — but bounding primitives does not bound total
 cost, and we will never claim it does.
 

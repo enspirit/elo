@@ -26,6 +26,11 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **`maxStringLength` is the most one operation builds, whatever builds it.**
+  `+` on two strings or two lists, `concat`, one `replace`, `flat` and
+  `String` of a list or a record check the size they are about to build, on
+  every target, as repeat and pad did. Thirty lines of `a = a + a` were a
+  gigabyte. It is not a limit on the strings a program is given.
 - **SQL: `replaceAll` and `join` have the size limit of the other targets**,
   `maxStringLength`. A short program could build a text of 900 MB.
 - **The limits of the compiled code are options of the compile, and
