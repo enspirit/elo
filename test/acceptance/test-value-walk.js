@@ -47,6 +47,10 @@ const shared = (name, levels, leaf, pair) => {
 };
 const list = (name, levels) => shared(name, levels, '[1]', x => `[${x}, ${x}]`);
 const record = (name, levels) => shared(name, levels, '{a: 1}', x => `{a: ${x}, b: ${x}}`);
+// A value inside a value, `levels` times: each name holds the one before it.
+const deep = (name, levels) => shared(name, levels, '[1]', x => `[${x}]`);
+const deepRecord = (name, levels) => shared(name, levels, '{a: 1}', x => `{a: ${x}}`);
+const TOO_DEEP = /refused: .*maxValueDepth/;
 const nested = (levels) => '['.repeat(levels + 1) + 'Int' + ']'.repeat(levels + 1);
 const REFUSED = /refused: .*maxValueSize/;
 
@@ -76,6 +80,19 @@ const CASES = [
   ['a shared value inside a map as the answer', `let ${list('a', 30)} in map([1], fn(x ~> a30))`, REFUSED],
   ['an answer under a lowered limit', `[[1, 2], [3, 4], [5, 6]]`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
   ['the same answer under the default', `[[1, 2], [3, 4], [5, 6]]`, /^size \d+$/m],
+  // How deep a value goes is the program's choice too, and a walk that calls
+  // itself per level ended in the host's own stack error.
+  ['== of two values 50 deep', `let ${deep('a', 50)}, ${deep('b', 50)} in a50 == b50`, /^(true|True)$/m],
+  ['== of two values 1,200 deep', `let ${deep('a', 1200)}, ${deep('b', 1200)} in a1200 == b1200`, TOO_DEEP],
+  ['String of a value 1,200 deep', `let ${deep('a', 1200)} in length(String(a1200))`, TOO_DEEP],
+  ['deepMerge of two records 1,200 deep', `let ${deepRecord('a', 1200)}, ${deepRecord('b', 1200)} in isNull(deepMerge(a1200, b1200))`, TOO_DEEP],
+  ['a value 1,200 deep looked for in a list', `let ${deep('a', 1200)}, ${deep('b', 1200)} in contains([a1200], b1200)`, TOO_DEEP],
+  ['unique of values 1,200 deep', `let ${deep('a', 1200)}, ${deep('b', 1200)} in length(unique([a1200, b1200]))`, TOO_DEEP],
+  ['a value 1,200 deep as the answer', `let ${deep('a', 1200)} in a1200`, TOO_DEEP],
+  ['a value 50 deep as the answer', `let ${deep('a', 50)} in a50`, /^size \d+$/m],
+  ['== under a lowered depth', `[[[[1]]]] == [[[[1]]]]`, /refused: Value depth limit \(3\).*maxValueDepth/, 'maxValueDepth=3'],
+  ['an answer under a lowered depth', `[[[[1]]]]`, /refused: Value depth limit \(3\).*maxValueDepth/, 'maxValueDepth=3'],
+  ['== of the same under the default', `[[[[1]]]] == [[[[1]]]]`, /^(true|True)$/m],
   // The limit is the compile's: lowered it refuses sooner, and a higher one accepts.
   ['== under a lowered limit', `[[1, 2], [3, 4], [5, 6]] == [[1, 2], [3, 4], [5, 6]]`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
   ['String under a lowered limit', `String([[1, 2], [3, 4], [5, 6]])`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],

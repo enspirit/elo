@@ -26,6 +26,13 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **A value walked goes no deeper than 100 levels**, the option
+  `maxValueDepth`, on JavaScript, Ruby and Python. `let b = [a], c = [b], …`
+  makes a level per name, and `==`, `String`, `deepMerge`, `contains` and
+  `unique` call themselves per level: at 1,200 levels each ended in the
+  host's own stack error (`RangeError`, `SystemStackError`,
+  `RecursionError`), which is not an Elo failure and which a Ruby `rescue`
+  does not catch. The answer of the program is held to the same depth.
 - **A union the compiler forms has at most 32 members**, the option
   `maxInferredUnionMembers`. Nobody writes these unions: a chain of `if`
   whose branches answer records of different shapes, a list of them, unions

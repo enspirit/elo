@@ -81,6 +81,13 @@ export interface Limits {
    */
   maxValueSize: number;
   /**
+   * How many values may stand one inside another in a value such an
+   * operation walks, and in the answer of the program. A walk calls itself
+   * per level, and `let b = [a], c = [b]` makes a level per name: past the
+   * host's stack that was the host's own error. Written into the helpers.
+   */
+  maxValueDepth: number;
+  /**
    * The seven below are about the shape of a program as a person writes it,
    * and are low on purpose (`src/nesting.ts`): how many `let` may be written
    * inside one another. The names of one `let` are not counted.
@@ -119,6 +126,7 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxStringLength: 1_000_000,
   maxSearchCost: 100_000_000,
   maxValueSize: 1_000_000,
+  maxValueDepth: 100,
   maxLetDepth: 8,
   maxLiteralDepth: 8,
   maxLambdaDepth: 4,

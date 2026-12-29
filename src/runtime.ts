@@ -41,13 +41,14 @@ export interface Helpers {
 const HELPERS = new Map<string, Helpers>();
 
 /** The helpers with the limits of a compile written in them. Made once per pair of limits. */
-export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize'> = DEFAULT_LIMITS): Helpers {
-  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}`;
+export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize' | 'maxValueDepth'> = DEFAULT_LIMITS): Helpers {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}/${limits.maxValueDepth}`;
   let helpers = HELPERS.get(key);
   if (helpers === undefined) {
     const refused = `Text search limit (${limits.maxSearchCost}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones`;
     const walked = `Value size limit (${limits.maxValueSize}) exceeded: one operation reads no more values than that, and a value built from shared parts counts as it is written out; raise the limit maxValueSize of the compiler to allow larger values`;
-    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked] as const;
+    const deep = `Value depth limit (${limits.maxValueDepth}) exceeded: no more values than that may stand one inside another in a value an operation walks or the program answers; raise the limit maxValueDepth of the compiler to allow deeper values`;
+    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked, limits.maxValueDepth, deep] as const;
     helpers = { js: jsHelpers(...given), ruby: rubyHelpers(...given), python: pyHelpers(...given) };
     HELPERS.set(key, helpers);
   }
@@ -81,7 +82,7 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
-const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string): Record<string, string> => ({
+const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string): Record<string, string> => ({
   kSegment: `function kSegment(seg) {
   if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
 }`,
@@ -131,7 +132,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return parts.join(sep);
 }`,
   kContains: `function kContains(s, x) {
-  if (Array.isArray(s)) { const w = [0]; return s.some(y => kEq(y, x, w)); }
+  if (Array.isArray(s)) { const w = [0, 0]; return s.some(y => kEq(y, x, w)); }
   kSearch(s, kArg(x, 'String'));
   return s.includes(x);
 }`,
@@ -294,22 +295,29 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   /* Called for every value a walk reads: see kEq, kString, kDeepMerge. A value
      built from shared parts is thirty lines of program and a billion values
      to walk, so a walk counts what it reads and stops at the limit. */
+  /* Called by a walk that calls itself, once per level it goes down, and
+     undone when it comes back (finally): how deep a value goes is the
+     program's choice, and the host's stack is not Elo's to run out of. */
+  kDown: `function kDown(w) { if (++w[1] > ${MAX_VALUE_DEPTH}) throw new Error("${DEPTH_REFUSED}"); }`,
   kWalk: `function kWalk(w) { if (++w[0] > ${MAX_VALUE_SIZE}) throw new Error("${WALK_REFUSED}"); }`,
   /* What a program answers, read as its host will write it: every value of
      it once per place it stands, counted like any walk. Without a recursion,
      because how deep a value goes is the program's choice too. */
   kResult: `function kResult(v) {
-  const w = [0], todo = [v];
+  const w = [0, 0], todo = [v], depths = [1];
   kWalk(w);
   while (todo.length > 0) {
-    const x = todo.pop();
-    if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { kWalk(w); todo.push(kAt(x, i)); } }
-    else if (kTypeOf(x) === 'Tuple') { for (const k of Object.keys(x)) { kWalk(w); todo.push(kMember(x, k)); } }
+    const x = todo.pop(), d = depths.pop();
+    if (d > ${MAX_VALUE_DEPTH}) throw new Error("${DEPTH_REFUSED}");
+    if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { kWalk(w); todo.push(kAt(x, i)); depths.push(d + 1); } }
+    else if (kTypeOf(x) === 'Tuple') { for (const k of Object.keys(x)) { kWalk(w); todo.push(kMember(x, k)); depths.push(d + 1); } }
   }
   return v;
 }`,
-  kEq: `function kEq(l, r, w = [0]) {
+  kEq: `function kEq(l, r, w = [0, 0]) {
   kWalk(w);
+  kDown(w);
+  try {
   if (l === null || l === undefined) return r === null || r === undefined;
   if (l === r) return true;
   if (typeof l !== 'object' || typeof r !== 'object' || r === null) return false;
@@ -320,6 +328,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (kind !== 'Tuple') return l.toMillis() === r.toMillis();
   const keys = Object.keys(l);
   return keys.length === Object.keys(r).length && keys.every(k => Object.prototype.hasOwnProperty.call(r, k) && kEq(kMember(l, k), kMember(r, k), w));
+  } finally { w[1]--; }
 }`,
   /* What two values that kEq holds equal have in common, as a text: unique
      looks a value up by it and compares only with what shares it, where it
@@ -328,6 +337,8 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      (an interval, a number that is not finite) has the name of its kind. */
   kKey: `function kKey(x, w) {
   kWalk(w);
+  kDown(w);
+  try {
   if (x === null || x === undefined) return 'N';
   if (typeof x === 'string') return 'S' + x.length + ':' + x;
   if (typeof x === 'boolean') return x ? 'B1' : 'B0';
@@ -337,9 +348,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   const kind = kTypeOf(x);
   if (kind === 'Tuple') return '{' + Object.keys(x).sort().map(k => k + ':' + kKey(kMember(x, k), w)).join(',') + '}';
   return kind === 'DateTime' || kind === 'Duration' ? kind + x.toMillis() : kind;
+  } finally { w[1]--; }
 }`,
   kUnique: `function kUnique(a) {
-  const seen = new Map(), out = [], w = [0];
+  const seen = new Map(), out = [], w = [0, 0];
   for (const x of a) {
     const key = kKey(x, w), found = seen.get(key);
     if (found === undefined) seen.set(key, [x]);
@@ -456,8 +468,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kMerge: `function kMerge(a, b) {
   return {...a, ...b};
 }`,
-  kDeepMerge: `function kDeepMerge(a, b, w = [0]) {
+  kDeepMerge: `function kDeepMerge(a, b, w = [0, 0]) {
   kWalk(w);
+  kDown(w);
+  try {
   if (kTypeOf(a) !== 'Tuple' || kTypeOf(b) !== 'Tuple') return b;
   const result = {...a};
   for (const key of Object.keys(b)) {
@@ -466,6 +480,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     pSet(result, key, merged);
   }
   return result;
+  } finally { w[1]--; }
 }`,
   // Type selectors. The Int() selector on a value the compiler could not type:
   // a number truncates, as the typed Int(Float) emission does; anything else
@@ -515,8 +530,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (typeof v === 'string') { try { return JSON.parse(v); } catch { return null; } }
   return v;
 }`,
-  kString: `function kString(v, w = [0]) {
+  kString: `function kString(v, w = [0, 0]) {
   kWalk(w);
+  kDown(w);
+  try {
   if (v === null || v === undefined) return 'null';
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return String(v);
@@ -530,6 +547,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   const parts = Array.isArray(v) ? v.map(e => kString(e, w)) : Object.keys(v).map(k => k + ': ' + kString(kMember(v, k), w));
   kBounded(parts.reduce((n, part) => n + part.length + 2, 2));
   return Array.isArray(v) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}';
+  } finally { w[1]--; }
 }`,
   /* `String(x)` is a *conversion*; kString is a *rendering*. They differ on
      exactly one input — a string, which kString quotes so that `[1, 'a']`
@@ -650,7 +668,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      kFetchObject, kPatch and kDeepMerge already do. */
   pSchema: `function pSchema(props, extrasMode, extrasParser) {
   const known = props.map(pr => pr[0]);
-  return (v, p, w = [0]) => {
+  return (v, p, w = [0, 0]) => {
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return pFail(p, 'expected object, got ' + (v === null ? 'Null' : typeof v));
     const o = {};
     for (const [key, parser, optional] of props) {
@@ -675,7 +693,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   };
 }`,
   pArray: `function pArray(elemParser) {
-  return (v, p, w = [0]) => {
+  return (v, p, w = [0, 0]) => {
     if (!Array.isArray(v)) return pFail(p, 'expected array, got ' + (v === null ? 'Null' : typeof v));
     const a = [];
     for (let i = 0; i < v.length; i++) {
@@ -688,7 +706,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   };
 }`,
   pUnion: `function pUnion(parsers) {
-  return (v, p, w = [0]) => {
+  return (v, p, w = [0, 0]) => {
     const causes = [];
     for (const up of parsers) {
       const r = up(v, p, w);
@@ -699,7 +717,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   };
 }`,
   pSubtype: `function pSubtype(baseParser, checks) {
-  return (v, p, w = [0]) => {
+  return (v, p, w = [0, 0]) => {
     const r = baseParser(v, p, w);
     if (!r.success) return r;
     for (const [message, label, fn] of checks) {
@@ -734,7 +752,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
  */
-const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string): Record<string, string> => ({
+const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string): Record<string, string> => ({
   // String#split drops trailing empty parts, and reads ' ' as "any whitespace".
   k_split: `def k_split(s, sep)
   k_search(s, sep)
@@ -840,7 +858,7 @@ end`,
   raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if n > ${MAX_STRING_LENGTH}
 end`,
   k_contains: `def k_contains(s, x)
-  w = [0]
+  w = [0, 0]
   return s.any? { |y| k_eq(y, x, w) } if Array === s
   k_search(s, k_arg(x, 'String'))
   s.include?(x)
@@ -850,6 +868,8 @@ end`,
   // 1 and 1.0 are one number, and two times are one instant whatever their class.
   k_key: `def k_key(x, w)
   k_walk(w)
+  k_down(w)
+  begin
   x = k_num(x)
   k = k_type_of(x)
   return [k, x.map { |e| k_key(e, w) }] if k == 'List'
@@ -860,10 +880,13 @@ end`,
   return [k, k_key(x.value, w)] if k == 'Duration'
   return [k, (Time === x ? x.to_datetime : x).ajd] if k == 'DateTime'
   [k]
+  ensure
+    w[1] -= 1
+  end
 end`,
   k_unique: `def k_unique(a)
   seen = {}
-  w = [0]
+  w = [0, 0]
   a.select do |x|
     key = k_key(x, w)
     found = seen[key]
@@ -879,6 +902,11 @@ end`,
   end
 end`,
   // Called for every value a walk reads: see k_eq, k_string, k_deep_merge.
+  // Called by a walk that calls itself, once per level: see kDown in JavaScript.
+  k_down: `def k_down(w)
+  w[1] += 1
+  raise "${DEPTH_REFUSED}" if w[1] > ${MAX_VALUE_DEPTH}
+end`,
   k_walk: `def k_walk(w)
   w[0] += 1
   raise "${WALK_REFUSED}" if w[0] > ${MAX_VALUE_SIZE}
@@ -886,24 +914,30 @@ end`,
   // What a program answers, read as its host will write it: see kResult in
   // JavaScript.
   k_result: `def k_result(v)
-  w = [0]
-  todo = [v]
+  w = [0, 0]
+  todo = [[v, 1]]
   k_walk(w)
   until todo.empty?
-    x = todo.pop
-    if x.is_a?(Array) then x.each { |e| k_walk(w); todo.push(e) }
-    elsif x.is_a?(Hash) then x.each_value { |e| k_walk(w); todo.push(e) }
+    x, d = todo.pop
+    raise "${DEPTH_REFUSED}" if d > ${MAX_VALUE_DEPTH}
+    if x.is_a?(Array) then x.each { |e| k_walk(w); todo.push([e, d + 1]) }
+    elsif x.is_a?(Hash) then x.each_value { |e| k_walk(w); todo.push([e, d + 1]) }
     end
   end
   v
 end`,
-  k_eq: `def k_eq(l, r, w = [0])
+  k_eq: `def k_eq(l, r, w = [0, 0])
   k_walk(w)
+  k_down(w)
+  begin
   k = k_pair(l, r)
   return false if k.nil?
   return l.length == r.length && l.each_with_index.all? { |x, i| k_eq(x, r[i], w) } if k == 'List'
   return l.length == r.length && l.all? { |key, x| r.key?(key) && k_eq(x, r[key], w) } if k == 'Tuple'
   k_num(l) == k_num(r)
+  ensure
+    w[1] -= 1
+  end
 end`,
   k_avg: `def k_avg(a)
   a.empty? ? nil : k_div(k_sum(a, 0), a.length)
@@ -1214,12 +1248,17 @@ end`,
   return l.fdiv(r) if k_pair(l, r) == 'Float'
   k_no_operator('/', l, r)
 end`,
-  k_deep_merge: `def k_deep_merge(a, b, w = [0])
+  k_deep_merge: `def k_deep_merge(a, b, w = [0, 0])
   k_walk(w)
+  k_down(w)
+  begin
   return b unless a.is_a?(Hash) && b.is_a?(Hash)
   result = a.dup
   b.each { |k, v| result[k] = k_deep_merge(a[k], v, w) }
   result
+  ensure
+    w[1] -= 1
+  end
 end`,
   k_patch: `def k_patch(d, p, v)
   return v if p.empty?
@@ -1296,7 +1335,7 @@ end`,
 end`,
   p_schema: `def p_schema(props, extras_mode, extras_parser = nil)
   known = props.map { |pr| pr[0] }
-  lambda do |v, p, w = [0]|
+  lambda do |v, p, w = [0, 0]|
     return p_fail(p, "expected object, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Hash)
     o = {}
     props.each do |key, parser, optional|
@@ -1323,7 +1362,7 @@ end`,
   end
 end`,
   p_array: `def p_array(elem_parser)
-  lambda do |v, p, w = [0]|
+  lambda do |v, p, w = [0, 0]|
     return p_fail(p, "expected array, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Array)
     a = []
     v.each_with_index do |e, i|
@@ -1336,7 +1375,7 @@ end`,
   end
 end`,
   p_union: `def p_union(parsers)
-  lambda do |v, p, w = [0]|
+  lambda do |v, p, w = [0, 0]|
     causes = []
     parsers.each do |up|
       r = up.call(v, p, w)
@@ -1347,7 +1386,7 @@ end`,
   end
 end`,
   p_subtype: `def p_subtype(base_parser, checks)
-  lambda do |v, p, w = [0]|
+  lambda do |v, p, w = [0, 0]|
     r = base_parser.call(v, p, w)
     return r unless r[:success]
     val = r[:value]
@@ -1429,8 +1468,10 @@ end`,
   raise p_err("#{path}: #{given.call(err[:message], 'type error')}", given.call(err[:kind], 'schema'), path, err[:label])
 end`,
   // Block forms: a replacement string would read \\' and \\\\ as back-references.
-  k_string: `def k_string(v, w = [0])
+  k_string: `def k_string(v, w = [0, 0])
   k_walk(w)
+  k_down(w)
+  begin
   return 'null' if v.nil?
   return v ? 'true' : 'false' if v == true || v == false
   return v.to_s if Numeric === v
@@ -1441,6 +1482,9 @@ end`,
   parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| k.to_s + ': ' + k_string(val, w) }
   k_bounded(parts.sum { |part| part.length + 2 } + 2)
   v.is_a?(Array) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}'
+  ensure
+    w[1] -= 1
+  end
 end`,
 });
 
@@ -1449,7 +1493,7 @@ end`,
  * These are embedded in compiled Python output when needed.
  * Special entries starting with _ are import statements, not functions.
  */
-const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string): Record<string, string> => ({
+const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string): Record<string, string> => ({
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(v)
@@ -1496,7 +1540,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kBounded: `def kBounded(n):
     if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")`,
   kContains: `def kContains(s, x):
-    if isinstance(s, list): return (lambda w: any(kEq(y, x, w) for y in s))([0])
+    if isinstance(s, list): return (lambda w: any(kEq(y, x, w) for y in s))([0, 0])
     kSearch(s, kArg(x, 'String'))
     return x in s`,
   kAvg: `def kAvg(a):
@@ -1707,8 +1751,12 @@ def _elo_end_of_year(dt):
         if str(e) == "Expected function to fail but it did not": raise
         return True`,
   // Called for every value a walk reads: see kEq, kString, kDeepMerge.
+  // Called by a walk that calls itself, once per level: see kDown in JavaScript.
+  kDown: `def kDown(w):
+    w[1] += 1
+    if w[1] > ${MAX_VALUE_DEPTH}: raise ValueError("${DEPTH_REFUSED}")`,
   kWalk: `def kWalk(w):
-    if w is None: w = [0]
+    if w is None: w = [0, 0]
     w[0] += 1
     if w[0] > ${MAX_VALUE_SIZE}: raise ValueError("${WALK_REFUSED}")
     return w`,
@@ -1717,37 +1765,41 @@ def _elo_end_of_year(dt):
   // key to Python already; True is not 1, so the kind is in the key.
   kKey: `def kKey(x, w):
     kWalk(w)
-    x = kNum(x)
-    k = kTypeOf(x)
-    if k == 'List': return (k, tuple(kKey(e, w) for e in x))
-    if k == 'Tuple': return (k, tuple(sorted(((str(key), kKey(x[key], w)) for key in x), key=lambda pair: pair[0])))
-    if k == 'Int': return ('Float', x)
-    if k == 'Float': return (k, x) if x == x else (k,)
-    if k in ('Null', 'Bool', 'String'): return (k, x)
-    if k == 'Duration': return (k, x.to_ms())
+    kDown(w)
     try:
-        hash(x)
-        return (k, x)
-    except TypeError:
-        return (k,)`,
+        x = kNum(x)
+        k = kTypeOf(x)
+        if k == 'List': return (k, tuple(kKey(e, w) for e in x))
+        if k == 'Tuple': return (k, tuple(sorted(((str(key), kKey(x[key], w)) for key in x), key=lambda pair: pair[0])))
+        if k == 'Int': return ('Float', x)
+        if k == 'Float': return (k, x) if x == x else (k,)
+        if k in ('Null', 'Bool', 'String'): return (k, x)
+        if k == 'Duration': return (k, x.to_ms())
+        try:
+            hash(x)
+            return (k, x)
+        except TypeError:
+            return (k,)
+    finally: w[1] -= 1`,
   // What a program answers, read as its host will write it: see kResult in
   // JavaScript.
   kResult: `def kResult(v):
     w = kWalk(None)
-    todo = [v]
+    todo = [(v, 1)]
     while todo:
-        x = todo.pop()
+        x, d = todo.pop()
+        if d > ${MAX_VALUE_DEPTH}: raise ValueError("${DEPTH_REFUSED}")
         if isinstance(x, list): items = x
         elif isinstance(x, dict): items = x.values()
         else: continue
         for e in items:
             kWalk(w)
-            todo.append(e)
+            todo.append((e, d + 1))
     return v`,
   kUnique: `def kUnique(a):
     seen = {}
     out = []
-    w = [0]
+    w = [0, 0]
     for x in a:
         key = kKey(x, w)
         found = seen.get(key)
@@ -1758,11 +1810,14 @@ def _elo_end_of_year(dt):
     return out`,
   kEq: `def kEq(l, r, w=None):
     w = kWalk(w)
-    k = kPair(l, r)
-    if k is None: return False
-    if k == 'List': return len(l) == len(r) and all(kEq(a, b, w) for a, b in zip(l, r))
-    if k == 'Tuple': return set(l.keys()) == set(r.keys()) and all(kEq(l[x], r[x], w) for x in l)
-    return kNum(l) == kNum(r)`,
+    kDown(w)
+    try:
+        k = kPair(l, r)
+        if k is None: return False
+        if k == 'List': return len(l) == len(r) and all(kEq(a, b, w) for a, b in zip(l, r))
+        if k == 'Tuple': return set(l.keys()) == set(r.keys()) and all(kEq(l[x], r[x], w) for x in l)
+        return kNum(l) == kNum(r)
+    finally: w[1] -= 1`,
   kNeq: `def kNeq(l, r):
     return not kEq(l, r)`,
   kUnion: `def kUnion(a, b):
@@ -1836,11 +1891,14 @@ def _elo_end_of_year(dt):
         return obj`,
   kDeepMerge: `def kDeepMerge(a, b, w=None):
     w = kWalk(w)
-    if not isinstance(a, dict) or not isinstance(b, dict): return b
-    result = dict(a)
-    for key in b:
-        result[key] = kDeepMerge(a.get(key), b[key], w)
-    return result`,
+    kDown(w)
+    try:
+        if not isinstance(a, dict) or not isinstance(b, dict): return b
+        result = dict(a)
+        for key in b:
+            result[key] = kDeepMerge(a.get(key), b[key], w)
+        return result
+    finally: w[1] -= 1`,
   kFirst: `def kFirst(arr):
     return arr[0] if len(arr) > 0 else None`,
   kLast: `def kLast(arr):
@@ -1888,20 +1946,23 @@ def _elo_end_of_year(dt):
     return v`,
   kString: `def kString(v, w=None):
     w = kWalk(w)
-    v = kNum(v)
-    if v is None: return 'null'
-    if isinstance(v, bool): return 'true' if v else 'false'
-    if isinstance(v, int): return str(v)
-    if isinstance(v, float): return str(v)
-    if isinstance(v, str): return "'" + v.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "'"
-    if isinstance(v, EloDuration): return _elo_dur_to_iso(v)
-    if isinstance(v, _dt.datetime):
-        if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
-        return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
-    if not isinstance(v, (list, dict)): kRefuse('a value with a text form', v)
-    parts = [kString(e, w) for e in v] if isinstance(v, list) else [k + ': ' + kString(v[k], w) for k in v]
-    kBounded(sum(len(part) + 2 for part in parts) + 2)
-    return '[' + ', '.join(parts) + ']' if isinstance(v, list) else '{' + ', '.join(parts) + '}'`,
+    kDown(w)
+    try:
+        v = kNum(v)
+        if v is None: return 'null'
+        if isinstance(v, bool): return 'true' if v else 'false'
+        if isinstance(v, int): return str(v)
+        if isinstance(v, float): return str(v)
+        if isinstance(v, str): return "'" + v.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "'"
+        if isinstance(v, EloDuration): return _elo_dur_to_iso(v)
+        if isinstance(v, _dt.datetime):
+            if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
+            return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
+        if not isinstance(v, (list, dict)): kRefuse('a value with a text form', v)
+        parts = [kString(e, w) for e in v] if isinstance(v, list) else [k + ': ' + kString(v[k], w) for k in v]
+        kBounded(sum(len(part) + 2 for part in parts) + 2)
+        return '[' + ', '.join(parts) + ']' if isinstance(v, list) else '{' + ', '.join(parts) + '}'
+    finally: w[1] -= 1`,
   _elo_dur_to_iso: `def _elo_dur_to_iso(d):
     mos = d.calendar_months()
     ms = d.time_ms()
