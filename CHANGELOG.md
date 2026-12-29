@@ -39,6 +39,17 @@ enumerate what the reports kept finding by hand.
 - **SQL: `x | fail(...)` writes `x` once**, through a new prelude function,
   `elo_or_fail`, and `fail` in a `let` in a branch compiles.
 - **The checker keeps a thousand diagnostics of one kind**, not one per use.
+- **A decimal compares as the float it is.** On Python, a `Decimal('0.1')`
+  from the host was not equal to `0.1` and was less than it; on Ruby, `1 / x`
+  with a `BigDecimal` zero answered Infinity. Comparison, division and modulo
+  take the float of a decimal on both.
+- **JavaScript: `Datetime('12')` is refused**, as `'2024'`, `'2024-01'` and
+  `'2024-01-01T10'` are: Luxon read them as today at noon or the first of
+  January, and the other targets refused them. The targets now accept the
+  same strings.
+- **SQL: a name bound to the input reads a row too** (`let x = _ in x.price`),
+  and a declared Datetime field is the instant, whatever the time zone of the
+  session: it was the wall time of that zone for a `timestamptz` column.
 - **A decimal handed by the host is a Float.** A `Decimal` on Python and a
   `BigDecimal` on Ruby, which is what a database driver gives for a numeric
   column: `_.price * 2`, `Float(_.price)`, `sqrt(_.price)` and

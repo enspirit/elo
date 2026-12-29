@@ -28,7 +28,7 @@ const COMPILE = {
 /** One value at least of every kind, and the ones a host language is lax about. */
 const VALUES = [
   ['null', 'null'], ['true', 'bool'], ['false', 'bool'], ['0', 'int'], ['1', 'int'], ['-1', 'int'], ['2', 'int'],
-  ['2.5', 'float'], ["'abc'", 'string'], ["''", 'string'], ["'2'", 'string'], ["'1'", 'string'],
+  ['2.5', 'float'], ['0.1', 'float'], ["'abc'", 'string'], ["''", 'string'], ["'2'", 'string'], ["'1'", 'string'],
   ['[]', 'array'], ['[1, 2]', 'array'], ["['b', 'a']", 'array'], ['{a: 1}', 'object'],
   ['{length: 0}', 'object'], ['D2024-01-15', 'date'], ['P1D', 'duration'], ['fn( x ~> x )', 'fn'],
   ['Interval({start: D2024-01-01, end: D2024-02-01})', 'interval'],

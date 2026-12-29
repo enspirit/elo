@@ -50,12 +50,20 @@ combinations = lambda do |arity|
 end
 # A decimal from the host is a Float: the call answers what it answers on the float.
 decimal = []
-as_decimal = ->(args) { args.map { |a| Float === a ? BigDecimal(a.to_s) : a } }
+# With the float zero for the integer one: a decimal zero is a Float.
+zero = ->(a) { Integer === a && a == 0 }
+as_floats = ->(args) { args.map { |a| zero.call(a) ? 0.0 : a } }
+# All of the floats, or one: a decimal next to a float is another case.
+as_decimal = ->(args, only = nil) { as_floats.call(args).each_with_index.map { |a, i| Float === a && (only.nil? || only == i) ? BigDecimal(a.to_s) : a } }
 decimals = lambda do |name, arity, expected, &call|
   combinations.call(arity).each_with_index do |args, i|
-    next unless args.any? { |a| Float === a }
-    got = outcome.call { call.call(as_decimal.call(args)) }
-    decimal << "#{name} given #{args.map { |a| show(a) }.join(', ')}: #{got[0, 60]}, and #{expected[i][0, 40]} on the float" if got != expected[i]
+    next unless args.any? { |a| Float === a || zero.call(a) }
+    on_float = args.any?(&zero) ? outcome.call { call.call(as_floats.call(args)) } : expected[i]
+    alone = arity > 1 ? as_floats.call(args).each_index.select { |p| Float === as_floats.call(args)[p] } : []
+    ([nil] + alone).each do |only|
+      got = outcome.call { call.call(as_decimal.call(args, only)) }
+      decimal << "#{only && "operand #{only + 1} a decimal, "}#{name} given #{as_floats.call(args).map { |a| show(a) }.join(', ')}: #{got[0, 60]}, and #{on_float[0, 40]} on the float" if got != on_float
+    end
   end
 end
 out = MATRIX['calls'].each_with_index.map do |call, index|

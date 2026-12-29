@@ -394,8 +394,14 @@ export const JS_HELPERS: Record<string, string> = {
   kDatetime: `function kDatetime(v) {
   if (v === null || v === undefined) return null;
   if (kIsDateTime(v)) return v.setZone("utc");
-  if (typeof v === 'string') { const d = DateTime.fromISO(v, { zone: "utc" }); return d.isValid ? d : null; }
+  if (typeof v === 'string' && kIsoDatetime(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); return d.isValid ? d : null; }
   return null;
+}`,
+  // The one grammar every target reads a datetime in: a date, then an hour
+  // and a minute at least. Luxon reads more of ISO 8601 than that: '12' was
+  // today at noon and '2024' the first of January, which the others refuse.
+  kIsoDatetime: `function kIsoDatetime(v) {
+  return /^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}([.]\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?$/.test(v);
 }`,
   kDuration: `function kDuration(v) {
   if (v === null || v === undefined) return null;
@@ -510,7 +516,7 @@ export const JS_HELPERS: Record<string, string> = {
 }`,
   pDatetime: `function pDatetime(v, p) {
   if (kIsDateTime(v)) return pOk(v.setZone("utc"), p);
-  if (typeof v === 'string') { const d = DateTime.fromISO(v, { zone: "utc" }); if (d.isValid) return pOk(d, p); }
+  if (typeof v === 'string' && kIsoDatetime(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); if (d.isValid) return pOk(d, p); }
   return pFail(p, 'expected Datetime, got ' + (v === null ? 'Null' : typeof v === 'string' ? 'invalid datetime ' + JSON.stringify(v) : typeof v));
 }`,
   pFloat: `function pFloat(v, p) {
@@ -719,7 +725,7 @@ end`,
   return false if k.nil?
   return l.length == r.length && l.each_with_index.all? { |x, i| k_eq(x, r[i]) } if k == 'List'
   return l.length == r.length && l.all? { |key, x| r.key?(key) && k_eq(x, r[key]) } if k == 'Tuple'
-  l == r
+  k_num(l) == k_num(r)
 end`,
   k_avg: `def k_avg(a)
   a.empty? ? nil : k_div(k_sum(a, 0), a.length)
@@ -756,19 +762,19 @@ end`,
 end`,
   k_gte: `def k_gte(l, r)
   k_ordered(l, r)
-  l >= r
+  k_num(l) >= k_num(r)
 end`,
   k_lte: `def k_lte(l, r)
   k_ordered(l, r)
-  l <= r
+  k_num(l) <= k_num(r)
 end`,
   k_gt: `def k_gt(l, r)
   k_ordered(l, r)
-  l > r
+  k_num(l) > k_num(r)
 end`,
   k_lt: `def k_lt(l, r)
   k_ordered(l, r)
-  l < r
+  k_num(l) < k_num(r)
 end`,
   k_ordered: `def k_ordered(l, r)
   return if ['Float', 'String', 'DateTime', 'Duration'].include?(k_pair(l, r))
@@ -970,6 +976,8 @@ end`,
   end
 end`,
   k_mod: `def k_mod(l, r)
+  l = k_num(l)
+  r = k_num(r)
   k_no_operator('%', l, r) unless k_pair(l, r) == 'Float'
   p_raise('schema', nil, 'division by zero') if r == 0
   l % r
@@ -1012,6 +1020,8 @@ end`,
   // 86400.0 where the typed path and the other three targets answer P1D, so
   // typeOf said 'Float'. `Duration#/` already returns a Duration.
   k_div: `def k_div(l, r)
+  l = k_num(l)
+  r = k_num(r)
   p_raise('schema', nil, 'division by zero') if (Integer === r || Float === r) && r == 0 && (k_duration(l) || k_pair(l, r) == 'Float')
   return l / r if k_duration(l) && Numeric === r
   return l.fdiv(r) if k_pair(l, r) == 'Float'
@@ -1304,16 +1314,16 @@ export const PY_HELPERS: Record<string, string> = {
     return -1 if kLt(l, r) else 1 if kLt(r, l) else 0`,
   kGte: `def kGte(l, r):
     kOrdered(l, r)
-    return l >= r`,
+    return kNum(l) >= kNum(r)`,
   kLte: `def kLte(l, r):
     kOrdered(l, r)
-    return l <= r`,
+    return kNum(l) <= kNum(r)`,
   kGt: `def kGt(l, r):
     kOrdered(l, r)
-    return l > r`,
+    return kNum(l) > kNum(r)`,
   kLt: `def kLt(l, r):
     kOrdered(l, r)
-    return l < r`,
+    return kNum(l) < kNum(r)`,
   kOrdered: `def kOrdered(l, r):
     if kPair(l, r) in ('Float', 'String', 'DateTime', 'Duration'): return
     raise EloFailure('expected two comparable values, got ' + kTypeOf(l) + ' and ' + kTypeOf(r), 'schema')`,
@@ -1491,7 +1501,7 @@ def _elo_end_of_year(dt):
     if k is None: return False
     if k == 'List': return len(l) == len(r) and all(kEq(a, b) for a, b in zip(l, r))
     if k == 'Tuple': return set(l.keys()) == set(r.keys()) and all(kEq(l[x], r[x]) for x in l)
-    return l == r`,
+    return kNum(l) == kNum(r)`,
   kNeq: `def kNeq(l, r):
     return not kEq(l, r)`,
   kUnion: `def kUnion(a, b):

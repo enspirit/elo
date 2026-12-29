@@ -23,3 +23,8 @@
 (lambda _: kAssert(kFloat(" 2.5 ") == 2.5))(None)
 (lambda _: kAssert(kBool("true")))(None)
 (lambda _: kAssert(kBool("false") == False))(None)
+(lambda _: kAssert(kAssertFails(lambda : kParseDatetime("12"))))(None)
+(lambda _: kAssert(kAssertFails(lambda : kParseDatetime("2024"))))(None)
+(lambda _: kAssert(kAssertFails(lambda : kParseDatetime("2024-01"))))(None)
+(lambda _: kAssert(kAssertFails(lambda : kParseDatetime("2024-W01-1"))))(None)
+(lambda _: kAssert(kAssertFails(lambda : kParseDatetime("2024-01-01T10"))))(None)

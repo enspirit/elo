@@ -53,17 +53,30 @@ def combinations(arity):
     return list(itertools.product(values3 if arity == 3 else values, repeat=arity))
 
 
-def as_decimal(args):
-    """The same operands, a float replaced by the decimal a database driver hands the host."""
-    return [Decimal(repr(a)) if isinstance(a, float) else a for a in args]
+def is_zero(a):
+    return isinstance(a, int) and not isinstance(a, bool) and a == 0
+
+
+def as_floats(args):
+    """The same operands, with the float zero for the integer one: a decimal zero is a Float."""
+    return [0.0 if is_zero(a) else a for a in args]
+
+
+def as_decimal(args, only=None):
+    """The same operands, a float replaced by the decimal a database driver hands the host: all of them, or one."""
+    return [Decimal(repr(a)) if isinstance(a, float) and only in (None, i) else a for i, a in enumerate(as_floats(args))]
 
 
 def decimals(name, fn, arity, expected):
     """A decimal from the host is a Float: the call answers what it answers on the float."""
     for i, args in enumerate(combinations(arity)):
-        if not any(isinstance(a, float) for a in args): continue
-        got = outcome(lambda: fn(as_decimal(args)))
-        if got != expected[i]: decimal.append(name + ' given ' + ', '.join(map(show, args)) + ': ' + got[:60] + ', and ' + expected[i][:40] + ' on the float')
+        if not any(isinstance(a, float) or is_zero(a) for a in args): continue
+        on_float = outcome(lambda: fn(as_floats(args))) if any(is_zero(a) for a in args) else expected[i]
+        # Every float a decimal, then each alone: a decimal next to a float is another case.
+        for only in [None] + [p for p, a in enumerate(as_floats(args)) if isinstance(a, float)][:arity if arity > 1 else 0]:
+            got = outcome(lambda: fn(as_decimal(args, only)))
+            if got == on_float: continue
+            decimal.append(('' if only is None else 'operand %d a decimal, ' % (only + 1)) + name + ' given ' + ', '.join(map(show, as_floats(args))) + ': ' + got[:60] + ', and ' + on_float[:40] + ' on the float')
 
 
 out = []

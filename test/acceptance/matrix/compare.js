@@ -130,7 +130,7 @@ read.forEach((file, t) => {
   if (decimal.length === 0) return;
   failed++;
   console.log(`  ✗ ${TARGETS[t]}: ${decimal.length} calls answer otherwise on a decimal than on the float`);
-  for (const line of decimal.slice(0, 12)) console.log(`      ${line}`);
+  for (const line of decimal.slice(0, 40)) console.log(`      ${line}`);
 });
 console.log(`Matrix: ${matrix.calls.length} calls, ${checked} combinations, ${failed} failed, ${open} open`);
 process.exit(failed === 0 ? 0 : 1);

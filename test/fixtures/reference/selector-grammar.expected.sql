@@ -23,3 +23,8 @@ CASE WHEN elo_float('1e3') = 1000.0::double precision THEN TRUE ELSE elo_asserti
 CASE WHEN elo_float(' 2.5 ') = 2.5::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_bool('true') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_bool('false') = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

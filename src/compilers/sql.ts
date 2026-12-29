@@ -3,10 +3,10 @@ import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } 
 import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
-import { asRaised, createSQLBinding, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
+import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier } from './_validate';
 import {
-  Sql, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
+  Sql, PgType, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
   parameter, pathArray, str, toText, typedConstant,
 } from './sql-code';
 
@@ -172,6 +172,18 @@ function rootedAtInputRow(node: IRExpr): boolean {
   return false;
 }
 
+/**
+ * The text of a field, as the type it is declared.
+ *
+ * A datetime goes through the selector, not a cast: the JSON form of a
+ * `timestamptz` column carries its offset, which `::timestamp` drops, leaving
+ * the wall time of the session's time zone. `elo_datetime` reads the offset
+ * and answers the instant, in UTC, as `Datetime('...')` does.
+ */
+function fieldAs(read: Sql, pg: PgType): Sql {
+  return pg === 'timestamp' ? call('elo_datetime', read) : cast(read, pg);
+}
+
 /** A call of `fail`, which answers nothing. */
 function isFail(ir: IRExpr): ir is IRCall {
   return ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1;
@@ -246,12 +258,12 @@ export const sqlEmitter: Emitter<Sql> = {
       // `ir.object`, so this emits the root itself rather than using the
       // object the walk already emitted.
       const root = ctx.emitOnce ? ctx.emitOnce(resolved.root) : ctx.emit(resolved.root);
-      // The input's declared type says what its fields are, not how the host
-      // binds `$1`: as a jsonb value or as a row of a table. `->>` reads the
-      // first only, so the input is read from its JSON form, as it is when
-      // nothing is declared.
-      const isInput = resolved.root.type === 'variable' && resolved.root.name === '_';
-      const rootExpr = isInput ? call('to_jsonb', root) : root;
+      // The type of the root says what its fields are, not what PostgreSQL
+      // holds it as: the input is a jsonb value or a row of a table, as the
+      // host binds `$1`, and a name bound to it is the same. `->>` reads the
+      // first only, so anything not built as jsonb here is read from its JSON
+      // form, as it is when nothing is declared.
+      const rootExpr = isJsonb(resolved.root) ? root : call('to_jsonb', root);
       const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
       // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
       // *text* and reading `.name` off that is not a json operation at all.
@@ -268,7 +280,7 @@ export const sqlEmitter: Emitter<Sql> = {
       // type is known the cast says so and the value composes like any other;
       // a String field needs none, since text is what the read already is.
       const pg = jsonFieldPgType(ir.inferredType);
-      return pg ? cast(paren(read), pg) : textRead(paren(read), ir);
+      return pg ? fieldAs(paren(read), pg) : textRead(paren(read), ir);
     }
 
     // A field of the input is read from the input's JSON form, like a field of
@@ -293,7 +305,7 @@ export const sqlEmitter: Emitter<Sql> = {
     // from the JSON form, which answers NULL for a value with no fields.
     const pg = jsonFieldPgType(ir.inferredType);
     const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
-    return pg ? cast(paren(read), pg) : textRead(read, ir);
+    return pg ? fieldAs(paren(read), pg) : textRead(read, ir);
   },
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot

@@ -235,22 +235,27 @@ done
 # --input-type), which selects another emitter. The declaration says what the
 # fields are, not how the host binds `$1`: a row of a table and a jsonb value
 # must both answer. The declared path wrote `$1->>'n'`, which has no meaning on
-# a row.
+# a row. A datetime of the row is an instant: its hour does not follow the
+# time zone of the session, which the row probe sets to Tokyo.
 DECLARED_PROBES=(
     "assert(_.n * 2 == 19)"
     "assert(_.title == 'a')"
     "assert(upper(_.title) == 'A')"
     "assert(_.n > 9)"
+    "assert((let x = _ in x.n) * 2 == 19)"
+    "assert((let x = _ in x.title) == 'a')"
+    "assert(_.at == D2024-01-15T08:00:00Z)"
+    "assert(hour(_.at) == 8)"
 )
 declared_probe() {
     local expr=$1 binding=$2 emitted
-    emitted=$($ELOC -t sql --optimize --input-type '{title: String, n: Float}' -e "$expr" 2>/dev/null) || return 1
+    emitted=$($ELOC -t sql --optimize --input-type '{title: String, n: Float, at: Datetime}' -e "$expr" 2>/dev/null) || return 1
     if [ "$binding" = row ]; then
-        printf 'BEGIN;\nCREATE TYPE elo_probe_row AS (title text, n numeric);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(%s, 9.5)::elo_probe_row);\nROLLBACK;\n' \
-            "$emitted" "'a'" | psql_run >/dev/null 2>&1
+        printf 'BEGIN;\nSET LOCAL TIME ZONE %s;\nCREATE TYPE elo_probe_row AS (title text, n numeric, at timestamptz);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(%s, 9.5, %s)::elo_probe_row);\nROLLBACK;\n' \
+            "'Asia/Tokyo'" "$emitted" "'a'" "'2024-01-15T10:00:00+02:00'" | psql_run >/dev/null 2>&1
     else
         printf "PREPARE elo_probe(jsonb) AS SELECT %s;\nEXECUTE elo_probe('%s');\n" \
-            "$emitted" '{"title": "a", "n": 9.5}' | psql_run >/dev/null 2>&1
+            "$emitted" '{"title": "a", "n": 9.5, "at": "2024-01-15T10:00:00+02:00"}' | psql_run >/dev/null 2>&1
     fi
 }
 echo "Declared-input probes:"
