@@ -74,6 +74,10 @@ person reading a section called security.
   that is the decision about what Elo may write. Do not add one that takes
   code as a string: `code-contract.unit.test.ts` feeds every constructor of
   every target hostile text, and scans the emitters for text and for casts.
+* In SQL, a field whose type nothing says is read as text, and two texts are
+  ordered as text: `'10' < '9.5'`. The read is marked (`textOfUnknownType`) and
+  `<`, `>`, `<=`, `>=`, `LEAST`, `GREATEST` and `ordered` refuse two marked
+  operands. A new form that orders its operands asks the same.
 * In SQL, `x.name` is `name(x)` whenever `x` has no such column, quoted or
   not. Never emit a member of a parameter or of an expression: read the field
   from `to_jsonb(x)`. How `$1` is bound is the host's choice, not something an
@@ -112,7 +116,10 @@ which operand of which constructor accepts an unknown kind, and a new entry is
 a decision.
 `src/operands.ts` derives, from the signatures in `src/typedefs.ts`, the kinds
 each position of each function takes, and the emitter wraps an `any` operand in
-`kArg` / `k_arg` before the binding sees it. A helper that takes two operands
+`kArg` / `k_arg` before the binding sees it, and an operand of a known type
+the function does not take as well: known is why nobody looked at it, and with
+another operand unknown the call takes the implementation written for anything.
+A helper that takes two operands
 together (`kAdd`, `kLt`, `kEq`) checks them itself and is listed in
 `CHECKED_TOGETHER`. So: give a new function its signatures, and do not emit a
 native operator on an `any` operand "because the helper would be overkill".

@@ -53,7 +53,9 @@ function everyCombination(arity, call) {
 }
 
 const out = matrix.calls.map((call, index) => {
-  const fn = load(mine.calls[index]);
+  let fn;
+  // Code the target cannot read is the host's own error on every combination.
+  try { fn = load(mine.calls[index]); } catch (e) { fn = () => { throw e; }; }
   return everyCombination(call.arity, (args) => fn(...args));
 });
 /** The same calls compiled with their operands declared: the operands are the fields of the input. */

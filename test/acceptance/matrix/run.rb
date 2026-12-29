@@ -48,7 +48,12 @@ combinations = lambda do |arity|
   pool.product(*([pool] * (arity - 1)))
 end
 out = MATRIX['calls'].each_with_index.map do |call, index|
-  fn = load_value.call(MINE['calls'][index])
+  fn = begin
+    load_value.call(MINE['calls'][index])
+  rescue SyntaxError => e
+    # Code the target cannot read is the host's own error on every combination.
+    ->(*) { raise e }
+  end
   combinations.call(call['arity']).map { |args| outcome.call { fn.call(*args) } }
 end
 # The same calls compiled with their operands declared: the operands are the fields of the input.

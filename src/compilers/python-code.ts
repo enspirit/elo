@@ -112,7 +112,8 @@ function helperName(value: string): string {
 /** A number, from its digits. */
 export function num(digits: string | number): Python {
   const text = digitsOf(digits, 'Python');
-  return make(text, text.startsWith('-') ? NEGATIVE : ATOM);
+  // `1.x` does not parse: a number is everything an atom is but a receiver.
+  return make(text, text.startsWith('-') ? NEGATIVE : ATOM - 1);
 }
 
 export function keyword(value: PythonKeyword): Python {

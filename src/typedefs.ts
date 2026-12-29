@@ -258,8 +258,12 @@ export function createTypeDefs(): TypeDefs {
   // ============================================
   // Logical operators -> bool
   // ============================================
-  defs.register('and', [Types.any, Types.any], Types.bool);
-  defs.register('or', [Types.any, Types.any], Types.bool);
+  // `a && b` answers one of its operands on every target, so it is a Bool only
+  // when both are: `('1' || false) == true` was compared as two Bools.
+  defs.register('and', [Types.bool, Types.bool], Types.bool);
+  defs.register('or', [Types.bool, Types.bool], Types.bool);
+  defs.register('and', [Types.any, Types.any], Types.any);
+  defs.register('or', [Types.any, Types.any], Types.any);
 
   // ============================================
   // Unary operators

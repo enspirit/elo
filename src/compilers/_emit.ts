@@ -39,7 +39,7 @@ import {
   IRObjectLiteral,
   IRTypeExpr,
 } from '../ir';
-import { kindsOfType, operandKinds } from '../operands';
+import { kindsOfType, operandKinds, ValueKind } from '../operands';
 import { NameScope } from '../scope';
 import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
@@ -249,13 +249,24 @@ function assertOutputLength(length: number): void {
  * kinds they may have. This is the one place it is decided: a binding asks for
  * the text of an operand and gets it checked, so no binding can leave it out.
  */
+const FUNCTION: readonly ValueKind[] = ['Function'];
+
 function unprovenOperands<T>(ir: IRExpr, emitter: Emitter<T>): ReadonlyMap<IRExpr, readonly string[]> {
   const unproven = new Map<IRExpr, readonly string[]>();
   if (ir.type !== 'call' || !emitter.operandHelper) return unproven;
   const kinds = operandKinds(ir.fn, ir.args.length);
   ir.args.forEach((arg, i) => {
     const accepted = kinds[i];
-    if (accepted && ir.argTypes[i].kind === 'any') unproven.set(arg, accepted);
+    if (!accepted) return;
+    const type = ir.argTypes[i].kind;
+    // An operand of a type the function does not take is checked as well, and
+    // refused when it runs. Its type is known, which is why nobody looked: with
+    // another operand unknown the call takes the implementation written for
+    // anything, and that one hands each operand to the target.
+    const own = type === 'fn' ? FUNCTION : kindsOfType(type);
+    if (type === 'any' || (own !== null && !own.every((kind) => accepted.includes(kind)))) {
+      unproven.set(arg, accepted);
+    }
   });
   return unproven;
 }

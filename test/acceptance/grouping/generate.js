@@ -19,6 +19,8 @@ const TARGETS = {
     unary: (c) => [
       ['-', (x) => c.sign('-', x, false)],
       ['!', (x) => c.not(x)],
+      ['.toUpperCase()', (x) => c.method(x, 'toUpperCase')],
+      ['.length', (x) => c.property(x, 'length')],
     ],
   },
   ruby: {
@@ -38,6 +40,8 @@ const TARGETS = {
       ['not', (x) => c.not(x)],
       ['is None', (x) => c.isNone(x)],
       ['is not None', (x) => c.isNotNone(x)],
+      ['.upper()', (x) => c.method(x, 'upper')],
+      ['.year', (x) => c.property(x, 'year')],
     ],
   },
   sql: {
@@ -65,6 +69,7 @@ for (const [target, { code: c, keywords, unary }] of Object.entries(TARGETS)) {
     [no, yes, no],
     [no, no, yes],
     [nil, c.num(2), yes],
+    [c.num(-3), c.num(2.5), c.num(-1)],
     [c.str('a'), c.str('b'), c.str('c')],
   ];
   const binaries = c.OPERATORS.map((o) => [o, (x, y) => c.op(x, o, y)]);
@@ -83,6 +88,9 @@ for (const [target, { code: c, keywords, unary }] of Object.entries(TARGETS)) {
       cases.push({ name, written, grouped });
     }
   };
+  // A value is an operand too: `1.upper()` is not `(1).upper()` to every target.
+  for (const [outer, U] of unaries) add(`${outer} x`, (g, x) => U(g(x)));
+  for (const [outer, B] of binaries) add(`x ${outer} y`, (g, x, y) => B(g(x), g(y)));
   for (const [outer, B] of binaries) {
     for (const [inner, b] of binaries) {
       add(`(x ${inner} y) ${outer} z`, (g, x, y, z) => B(g(b(x, y)), z));

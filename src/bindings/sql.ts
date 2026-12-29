@@ -10,7 +10,7 @@ import { StdLib, EmitContext, nullary } from '../stdlib';
 import {
   Sql, SqlOperator, PgType,
   array, arrayAggOrdered, assertFailsUnsupported, call, caseOf, caseWhen, cast, castAs, equalsAny, extract,
-  fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText,
+  fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText, ordered,
   keyword, like, listName, not, num, op, paren, position, rowColumn, sign, str, subquery, subscript, substring,
   terminateSession, typedConstant,
 } from '../compilers/sql-code';
@@ -86,9 +86,11 @@ function isEmptyList(ir: IRExpr): boolean {
 function arrayArg(
   ir: IRExpr,
   ctx: EmitContext<Sql>,
-  demand: EloType = Types.string
+  demand: EloType = Types.string,
+  /** The function about to order the list, when it is one that orders. */
+  ordering?: 'sort' | 'min' | 'max'
 ): Sql {
-  if (!isEmptyList(ir)) return ctx.emit(ir);
+  if (!isEmptyList(ir)) return ordering === undefined ? ctx.emit(ir) : ordered(ctx.emit(ir), ordering);
   const element = (ir as IRArrayLiteral).elementType.kind === 'any'
     ? demand
     : (ir as IRArrayLiteral).elementType;
@@ -606,9 +608,9 @@ export function createSQLBinding(): StdLib<Sql> {
   sqlLib.register('last', [Types.array], (args, ctx) =>
     element(arrayArg(args[0], ctx), call('CARDINALITY', arrayArg(args[0], ctx))));
   sqlLib.register('min', [Types.array], (args, ctx) =>
-    subquery(call('MIN', listName('v')), fromList(arrayArg(args[0], ctx), 'v')));
+    subquery(call('MIN', listName('v')), fromList(arrayArg(args[0], ctx, undefined, 'min'), 'v')));
   sqlLib.register('max', [Types.array], (args, ctx) =>
-    subquery(call('MAX', listName('v')), fromList(arrayArg(args[0], ctx), 'v')));
+    subquery(call('MAX', listName('v')), fromList(arrayArg(args[0], ctx, undefined, 'max'), 'v')));
   sqlLib.register('min', [Types.any, Types.any], (args, ctx) => call('LEAST', ...args.map(a => ctx.emit(a))));
   sqlLib.register('max', [Types.any, Types.any], (args, ctx) => call('GREATEST', ...args.map(a => ctx.emit(a))));
   sqlLib.register('sum', [Types.array], (args, ctx) =>
@@ -638,7 +640,7 @@ export function createSQLBinding(): StdLib<Sql> {
   sqlLib.register('contains', [Types.array, Types.any], (args, ctx) =>
     paren(equalsAny(ctx.emit(args[1]), arrayArg(args[0], ctx, inferType(args[1])))));
   sqlLib.register('sort', [Types.array], (args, ctx) => {
-    const arr = arrayArg(args[0], ctx);
+    const arr = arrayArg(args[0], ctx, undefined, 'sort');
     return aggregatedArray(args[0], subquery(arrayAggOrdered('v', 'v'), fromList(arr, 'v')), arr);
   });
 

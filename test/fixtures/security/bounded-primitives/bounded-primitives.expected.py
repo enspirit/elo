@@ -19,9 +19,9 @@
 
 
 
-(lambda _: kAssert(kEq(kPatch([], [2], 7), [None, None, 7])))(None)
-(lambda _: kAssert(kAssertFails(lambda : kPatch([], [20000000], 1))))(None)
-(lambda _: kAssert(kAssertFails(lambda : kPatch({"a": []}, ["a", 20000000], 1))))(None)
+(lambda _: kAssert(kEq(kPatch([], kArg([2], 'List'), 7), [None, None, 7])))(None)
+(lambda _: kAssert(kAssertFails(lambda : kPatch([], kArg([20000000], 'List'), 1))))(None)
+(lambda _: kAssert(kAssertFails(lambda : kPatch({"a": []}, kArg(["a", 20000000], 'List'), 1))))(None)
 
 
 

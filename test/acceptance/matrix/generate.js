@@ -58,10 +58,34 @@ for (const name of eloTypeDefs.functionNames()) {
         : name === 'extract' ? `extract(${a}, 'a{{x}}')`
           : `${name}(${all.join(', ')})`;
     calls.push({
-      name: `${name}/${arity}`, fn: name, arity, source: `fn( ${params.join(', ')} ~> ${body()} )`,
+      name: `${name}/${arity}`, fn: name, arity, body, source: `fn( ${params.join(', ')} ~> ${body()} )`,
       // The same call on the fields of an input: what a declared input type types.
       onInput: body(params.map((param) => `_.${param}`), params.map((param) => `_.${param}`)),
     });
+  }
+}
+/**
+ * Each call again with one operand written in place, of each kind in turn, and
+ * the others unknown: `fn( b ~> indexOf({a: 1}, b) )`. The compiler knows the
+ * type of the written one, and that is the operand nobody checked: its type is
+ * known, so it was left alone, and wrong, so it reached the target's own
+ * method. Counted with the other calls, and held to the same three rules.
+ */
+const WRITTEN = VALUES3;
+for (const call of [...calls]) {
+  // A condition that is not a Bool is listed as open in compare.js, written or not.
+  if (call.arity < 2 || /^(and|or|assert)\//.test(call.name)) continue;
+  for (let position = 0; position < call.arity; position++) {
+    for (const [literal] of WRITTEN) {
+      const unknown = ['a', 'b', 'c'].slice(0, call.arity).filter((_, i) => i !== position);
+      const operands = ['a', 'b', 'c'].slice(0, call.arity).map((param, i) => (i === position ? `(${literal})` : param));
+      calls.push({
+        name: `${call.name} with operand ${position + 1} written ${literal}`,
+        arity: call.arity - 1,
+        source: `fn( ${unknown.join(', ')} ~> ${call.body(operands, operands)} )`,
+        written: true,
+      });
+    }
   }
 }
 calls.push(
@@ -115,8 +139,14 @@ function declaredVariants(call) {
   return variants;
 }
 
+/** A call the compiler refuses on a target is not one to run: the refusal is the answer. */
+const compiles = (call) => Object.values(COMPILE).every((compile) => {
+  try { compile(parse(call.source)); return true; } catch { return false; }
+});
+const kept = calls.filter((call) => !call.written || compiles(call));
+
 const out = { values: VALUES.map(([source]) => source), values3: VALUES3.map(([source]) => source), calls: [], targets: {} };
-for (const call of calls) {
+for (const call of kept) {
   const pool = call.arity === 3 ? VALUES3 : VALUES;
   const results = [];
   const walk = (types) => {
@@ -126,7 +156,7 @@ for (const call of calls) {
   walk([]);
   out.calls.push({ name: call.name, arity: call.arity, source: call.source, declared: results });
 }
-const variants = calls.map(declaredVariants);
+const variants = kept.map(declaredVariants);
 out.calls.forEach((call, index) => {
   call.declaredAs = variants[index].map((variant) => variant.kinds);
 });
@@ -137,7 +167,7 @@ for (const [target, compile] of Object.entries(COMPILE)) {
   out.targets[target] = {
     values: VALUES.map(([source]) => compile(parse(source))),
     values3: VALUES3.map(([source]) => compile(parse(source))),
-    calls: calls.map((call) => compile(parse(call.source))),
+    calls: kept.map((call) => compile(parse(call.source))),
     declared: variants.map((ofCall) => ofCall.map((variant) => variant.compiled[target])),
     prelude: target === 'js' ? '' : execFileSync(path.join(root, 'bin/eloc'), ['--prelude-only', '-t', target]).toString(),
   };

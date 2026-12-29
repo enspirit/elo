@@ -10,6 +10,22 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **SQL: two fields of unknown type are not ordered.** A field of the input
+  whose type nothing says is read as text, so `_.id < _.price` compared `'10'`
+  with `'9.5'` and answered true, without an error. `<`, `>`, `<=`, `>=`,
+  `min`, `max` and `sort` of two such fields no longer compile: write
+  `Int(_.id) < Float(_.price)`, or declare the type of the input. Equality is
+  left as it is.
+- **An operand of a type the function does not take is refused when it runs**,
+  also when another operand is of unknown type. `indexOf({a: 1}, _.x)` or
+  `replaceAll(s, _.x, ['b'])` reached the target's own method with the record
+  or the list, and raised the host's error, called a function stored in the
+  data on JavaScript, or passed the string limit on Ruby. It is now a failure
+  of kind `schema` on every target.
+- **`a && b` and `a || b` are of unknown type unless both operands are Bool.**
+  They answer one of their operands, and were typed Bool:
+  `(_.s || false) == true` was true for the text `'1'` on JavaScript.
+
 - **A value that breaks its declared type is a failure.** With
   `--optimize --input-type '{i: Int}'`, `_.i * 4` on an input whose `i` is a
   string used to reach the target's own `*`; `at(_.xs, _.i)` with a string
@@ -147,6 +163,14 @@ enumerate what the reports kept finding by hand.
   like theirs. Twelve lines of expected SQL change for that; nothing else does.
 
 ### Fixed
+
+- **Sorting is fast again on Ruby and Python.** The kinds of the keys are
+  checked in one pass and the target orders them: 100,000 numbers took 2.5 s on
+  Ruby and 0.63 s on Python, and take 0.27 s and 0.07 s.
+- A number used as a receiver is parenthesised on JavaScript and Python
+  (`1.x` does not parse), and a negative number under a cast on SQL
+  (`-3::text` is `-(3::text)`). Python `Data` of a JSON nested too deep for
+  its parser is an Elo failure again.
 
 - **An operand that is itself an operation keeps its parentheses on every
   target.** `isNull(a || b)` was written `a or b is None` in Python and

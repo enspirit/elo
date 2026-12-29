@@ -4,6 +4,7 @@ import * as sql from '../../src/compilers/sql-code';
 import { column, binding, jsonObject, num, pathArray, str, toText, typedConstant } from '../../src/compilers/sql-code';
 import { variable, memberAccess, functionCall, literal, stringLiteral } from '../../src/ast';
 import { compileToSQL } from '../../src/compilers/sql';
+import { parse } from '../../src/parser';
 
 /**
  * The SQL compiler cannot write SQL that `sql-code.ts` has no constructor for.
@@ -63,5 +64,33 @@ describe('A hand-built AST gets the same SQL as a parsed one', () => {
     assert.strictEqual(sql.toText(sql.op(sql.isNull(a), '=', sql.keyword('TRUE'))), '(7 IS NULL) = TRUE');
     assert.strictEqual(sql.toText(sql.not(sql.op(a, '=', b))), 'NOT 7 = 2');
     assert.strictEqual(sql.toText(sql.cast(sql.op(a, '+', b), 'text')), '(7 + 2)::text');
+  });
+});
+
+describe('SQL does not order two fields it read as text', () => {
+  // A field of the input whose type nothing says is read as text. Two of them
+  // ordered are ordered as text: with id 10 and price 9.5, `_.id < _.price` was
+  // true, without an error. One of them against a number is PostgreSQL's own
+  // refusal already; two of them is a wrong answer, so it does not compile.
+  const refused = /fields whose type is not known/;
+
+  it('refuses an ordering, a minimum, a maximum and a sort of two such fields', () => {
+    for (const source of [
+      '_.id < _.price', '_.id > _.price', '_.id <= _.price', '_.id >= _.price',
+      'min(_.id, _.price)', 'max(_.id, _.price)',
+      'min([_.id, _.price])', 'max([_.id, _.price])', 'sort([_.id, _.price])',
+      '(_.id) < (_.price)',
+    ]) {
+      assert.throws(() => compileToSQL(parse(source)), refused, source);
+    }
+  });
+
+  it('compiles them once a side says what it is', () => {
+    for (const source of [
+      'Int(_.id) < Float(_.price)', '_.id < 5', 'Int(_.id) < _.price', 'min(Int(_.id), Int(_.price))',
+      'sort([Int(_.id), Int(_.price)])', 'price < budget', '_.name == _.other', '[_.id, _.price]',
+    ]) {
+      assert.doesNotThrow(() => compileToSQL(parse(source)), source);
+    }
   });
 });

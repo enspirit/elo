@@ -1,0 +1,6 @@
+assert((let f = fn( s ~> (s || false) == true ) in f('1')) == false)
+assert((let f = fn( s ~> (s && 1) == true ) in f(true)) == false)
+assert((let f = fn( s ~> (s || false) == true ) in f(true)))
+assert((let f = fn( a, b ~> (a && b) == true ) in f(true, true)))
+assert(((true || false) == true))
+assert(((true && false) == false))

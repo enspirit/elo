@@ -115,7 +115,8 @@ function helperName(name: string): string {
 /** A number, from its digits. */
 export function num(digits: string | number): Js {
   const text = digitsOf(digits, 'JavaScript');
-  return make(text, text.startsWith('-') ? UNARY : ATOM);
+  // `1.x` does not parse: a number is everything an atom is but a receiver.
+  return make(text, text.startsWith('-') ? UNARY : ATOM - 1);
 }
 
 export function keyword(word: JsKeyword): Js {

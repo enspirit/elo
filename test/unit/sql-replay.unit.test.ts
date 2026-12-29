@@ -207,7 +207,7 @@ const NOT_THIS_STRATEGY: Array<[string, string]> = [
   ['A nested patch() made the compiler hang (0xYoung)', 'compile-cost.unit.test.ts: the work is memoised, and every function is nested in each operand'],
   ['Selectors read more than Elo\'s grammar: Int(\' 12 \'), Datetime with an offset', 'the prelude, checked by selector-grammar.elo and sql-refusals.elo'],
   ['A patch at a huge index allocated without bound', 'the prelude helper elo_patch, checked by bounded-primitives.unit.test.ts'],
-  ['A json field read compared as text: \'10\' < \'9\'', 'acceptance fixtures: a wrong answer inside the grammar is still a wrong answer'],
+  ['A json field read compared as text: \'10\' < \'9\'', 'the constructors mark a field read as text of unknown type, and the forms that order refuse two of them: sql-code.unit.test.ts'],
   ['An operand lost its parentheses: `isNull(a || b)` was written `a OR b IS NULL` (attack round on 1.3.0)', 'the level each constructor gives its result and asks of its operands, enumerated by test-grouping.sh'],
 ];
 

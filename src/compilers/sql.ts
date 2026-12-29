@@ -1,12 +1,12 @@
 import { Expr } from '../ast';
-import { IRExpr, IRCall, IRArrayLiteral, inferType, usesInput } from '../ir';
+import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } from '../ir';
 import { transform } from '../transform';
 import { Types, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { createSQLBinding, isNativeBinaryOp, SQL_OP_MAP, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier } from './_validate';
 import {
-  Sql, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, letChain, num, op, paren,
+  Sql, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
   parameter, pathArray, str, toText, typedConstant,
 } from './sql-code';
 
@@ -195,6 +195,15 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
  * where SQL's data model genuinely differs and the node is needed too:
  * `member_access`, `array_literal` and `alternative`. See `_emit.ts`.
  */
+/**
+ * A field read as text. Marked when nothing says its type: a String field is
+ * text and orders as one, and a field of unknown type may be a number that
+ * would order as text.
+ */
+function textRead(read: Sql, ir: IRMemberAccess): Sql {
+  return ir.inferredType.kind === 'any' ? textOfUnknownType(read) : read;
+}
+
 /** Whether a member chain starts at the input row (`_`), and only goes through fields. */
 function rootedAtInputRow(node: IRExpr): boolean {
   let current: IRExpr = node;
@@ -293,7 +302,7 @@ export const sqlEmitter: Emitter<Sql> = {
       // type is known the cast says so and the value composes like any other;
       // a String field needs none, since text is what the read already is.
       const pg = jsonFieldPgType(ir.inferredType);
-      return pg ? cast(paren(read), pg) : paren(read);
+      return pg ? cast(paren(read), pg) : textRead(paren(read), ir);
     }
 
     // A field of the input is read from the input's JSON form, like a field of
@@ -318,7 +327,7 @@ export const sqlEmitter: Emitter<Sql> = {
     // from the JSON form, which answers NULL for a value with no fields.
     const pg = jsonFieldPgType(ir.inferredType);
     const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
-    return pg ? cast(paren(read), pg) : read;
+    return pg ? cast(paren(read), pg) : textRead(read, ir);
   },
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot

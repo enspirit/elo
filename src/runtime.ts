@@ -692,9 +692,13 @@ end`,
   k_min2: `def k_min2(a, b)
   k_lt(b, a) ? b : a
 end`,
+  // The keys are held to one comparable kind in one pass, and Ruby orders them
+  // then: checking each pair as it is compared made a sort of 100,000 numbers
+  // take seconds. A list of one is never compared, and never was.
   k_sort_by: `def k_sort_by(a, f)
   keyed = a.each_with_index.map { |x, i| [f.call(x), i, x] }
-  keyed.sort { |x, y| c = k_cmp(x[0], y[0]); c == 0 ? x[1] <=> y[1] : c }.map { |pair| pair.last }
+  keyed.each { |k| k_ordered(keyed[0][0], k[0]) } if keyed.length > 1
+  keyed.sort { |x, y| c = (x[0] <=> y[0]) || 0; c == 0 ? x[1] <=> y[1] : c }.map { |pair| pair.last }
 end`,
   k_sort: `def k_sort(a)
   k_sort_by(a, ->(x) { x })
@@ -1227,10 +1231,15 @@ export const PY_HELPERS: Record<string, string> = {
     return b if kLt(a, b) else a`,
   kMin2: `def kMin2(a, b):
     return b if kLt(b, a) else a`,
+  // The keys are held to one comparable kind in one pass, and Python orders
+  // them then. A list of one is never compared, and never was.
   kSortBy: `def kSortBy(a, f):
-    return [x[1] for x in sorted([(f(x), x) for x in a], key=functools.cmp_to_key(lambda x, y: kCmp(x[0], y[0])))]`,
+    keyed = [(f(x), x) for x in a]
+    if len(keyed) > 1:
+        for k in keyed: kOrdered(keyed[0][0], k[0])
+    return [x[1] for x in sorted(keyed, key=lambda x: x[0])]`,
   kSort: `def kSort(a):
-    return sorted(a, key=functools.cmp_to_key(kCmp))`,
+    return kSortBy(a, lambda x: x)`,
   kCmp: `def kCmp(l, r):
     return -1 if kLt(l, r) else 1 if kLt(r, l) else 0`,
   kGte: `def kGte(l, r):
@@ -1513,7 +1522,7 @@ def _elo_end_of_year(dt):
     if v is None: return None
     if isinstance(v, str):
         try: return json.loads(v)
-        except ValueError: raise EloFailure('.: invalid JSON: ' + repr(v), 'schema', '.')
+        except (ValueError, RecursionError): raise EloFailure('.: invalid JSON: ' + repr(v)[:80], 'schema', '.')
     return v`,
   kString: `def kString(v):
     if v is None: return 'null'

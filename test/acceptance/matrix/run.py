@@ -55,7 +55,11 @@ def combinations(arity):
 out = []
 declared = []
 for index, call in enumerate(MATRIX['calls']):
-    fn = load(MINE['calls'][index])
+    try:
+        fn = load(MINE['calls'][index])
+    except SyntaxError as e:
+        # Code the target cannot read is the host's own error on every combination.
+        def fn(*args, error=e): raise error
     out.append([outcome(lambda: fn(*args)) for args in combinations(call['arity'])])
     # The same call compiled with its operands declared: the operands are the fields of the input.
     variants = []

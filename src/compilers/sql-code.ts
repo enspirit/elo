@@ -91,6 +91,7 @@ export const OPERATORS = [
   '#>', '->>', '#>>',
 ] as const;
 export type SqlOperator = typeof OPERATORS[number];
+const ORDERINGS: readonly SqlOperator[] = ['<', '>', '<=', '>='];
 
 /**
  * How tightly each form binds, as PostgreSQL reads it. A constructor gives its
@@ -170,7 +171,9 @@ function castType(type: PgCastType): PgCastType {
 
 /** A number, from its digits. */
 export function num(digits: string | number): Sql {
-  return make(digitsOf(digits, 'SQL'));
+  const text = digitsOf(digits, 'SQL');
+  // `-3::text` is `-(3::text)`: a negative number is a sign and a number.
+  return make(text, text.startsWith('-') ? UNARY : ATOM);
 }
 
 export function keyword(word: SqlKeyword): Sql {
@@ -237,6 +240,7 @@ export function paren(x: Sql): Sql {
 }
 
 export function call(name: SqlFunction, ...args: Sql[]): Sql {
+  if (name === 'LEAST' || name === 'GREATEST') refuseTextOrder(args, name === 'LEAST' ? 'min' : 'max');
   return make(`${listed(FUNCTIONS, name, 'a function')}(${list(args)})`);
 }
 
@@ -246,12 +250,45 @@ export function op(left: Sql, operator: SqlOperator, right: Sql): Sql {
   const level = LEVELS[operator];
   // Left-associative: an operand of the same level needs parentheses on the right only.
   const leftMin = level === COMPARISON ? level + 1 : level;
+  if (ORDERINGS.includes(operator)) refuseTextOrder([left, right], `'${operator}'`);
   return make(`${at(left, leftMin)} ${operator} ${at(right, level + 1)}`, level);
 }
 
 /** `left->>right`, written without spaces. */
 export function jsonText(left: Sql, right: Sql): Sql {
   return make(`${at(left, OTHER)}->>${at(right, OTHER + 1)}`, OTHER);
+}
+
+/**
+ * The same code, marked as a field read as text whose type nothing says. A
+ * list of two of them is marked too, and a cast is a new piece of code.
+ */
+export function textOfUnknownType(read: Sql): Sql {
+  t(read);
+  return kit.unproven(read);
+}
+
+const readAsText = (x: Sql): boolean => x.unproven === true;
+
+/**
+ * Two fields read as text are ordered as text, `'10'` before `'9.5'`, and
+ * PostgreSQL says nothing. One of them against a number is its own refusal
+ * already. So the forms that order refuse two of them.
+ */
+function refuseTextOrder(operands: readonly Sql[], what: string): void {
+  if (operands.filter(readAsText).length < 2) return;
+  throw new Error(
+    `${what} would order two fields whose type is not known, and SQL reads such a field as text: ` +
+    "'10' comes before '9.5'. Say what they are, as in Int(_.id) < Float(_.price), or declare the type of the input."
+  );
+}
+
+/** A list that is about to be ordered: sorted, or asked for its least or greatest. */
+export function ordered(items: Sql, what: 'sort' | 'min' | 'max'): Sql {
+  t(items);
+  listed(['sort', 'min', 'max'], what, 'an ordering');
+  if (readAsText(items)) refuseTextOrder([items, items], what);
+  return items;
 }
 
 /**
@@ -291,7 +328,8 @@ export function castAs(x: Sql, type: PgType): Sql {
 
 /** `ARRAY[a, b]`. */
 export function array(elements: readonly Sql[]): Sql {
-  return make(`ARRAY[${list(elements)}]`);
+  const written = make(`ARRAY[${list(elements)}]`);
+  return elements.filter(readAsText).length >= 2 ? kit.unproven(written) : written;
 }
 
 /** `x[i]`. */
