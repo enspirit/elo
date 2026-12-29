@@ -68,6 +68,9 @@ ALLOWED_NAMES = {
     # kUnique: a list without its repetitions. It looks a value up by a key
     # and compares with kEq, where the emission compared every pair inline.
     'kUnique',
+    # kResult: what the program answers, walked and counted before the host
+    # has it. It reads its argument and gives it back.
+    'kResult',
     # kUnion: the hull of two intervals, with each operand written once; it only
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',

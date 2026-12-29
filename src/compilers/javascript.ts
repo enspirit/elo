@@ -9,7 +9,7 @@ import * as js from './js-code';
 import { Js } from './js-code';
 import { JS_HELPERS } from '../runtime';
 import { assertSafeIdentifier } from './_validate';
-import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
+import { constraintMessage, Emitter, emitProgram, resolveHelpers } from './_emit';
 import { ownEntry } from '../lookup';
 
 /**
@@ -76,7 +76,7 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
   const limits = limitsOf(options?.limits);
-  const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits }, requiredHelpers);
+  const code = emitProgram(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits }, requiredHelpers);
 
   const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true, limits);
   return { code: text, usesInput: actuallyUsesInput };
@@ -95,6 +95,7 @@ const jsEmitter: Emitter<Js> = {
   lib: jsLib,
   operandHelper: 'kArg',
   truthHelper: 'kTruthy',
+  resultHelper: 'kResult',
   code: {
     length: code => code.length,
     number: js.num,

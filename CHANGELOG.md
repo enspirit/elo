@@ -26,6 +26,11 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **The answer of a program is held to `maxValueSize` too**, on JavaScript,
+  Ruby and Python. A host writes the answer out, and a value of thirty shared
+  names is gigabytes of JSON: 67 MB at 24 names, measured. The answer is read
+  once before the host has it and refused past the limit, unless Elo built it
+  as a number, a string, a boolean or another value that holds no other.
 - **Ruby: a decimal from the host computes as the Float it is.** `+`, `-`
   and `*` on a `BigDecimal` computed exactly, so `_.price * 3 == 0.3` was true
   on Ruby and false on JavaScript and Python.

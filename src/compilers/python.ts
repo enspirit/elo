@@ -5,7 +5,7 @@ import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createPythonBinding } from '../bindings/python';
-import { constraintMessage, Emitter, emit } from './_emit';
+import { constraintMessage, Emitter, emitProgram } from './_emit';
 import * as py from './python-code';
 import { Python } from './python-code';
 import { ownEntry } from '../lookup';
@@ -63,7 +63,7 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
   // Helpers are provided by the prelude (--prelude-only), not embedded
   // per-expression, so the set is collected and not read back.
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits) }, requiredHelpers);
+  const code = emitProgram(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits) }, requiredHelpers);
 
   // Wrap as lambda: (lambda _: CODE)(None)
   return { code: py.program(code, options?.execute || false), usesInput: actuallyUsesInput };
@@ -83,6 +83,7 @@ const pyEmitter: Emitter<Python> = {
   lib: pyLib,
   operandHelper: 'kArg',
   truthHelper: 'kTruthy',
+  resultHelper: 'kResult',
   code: {
     length: code => code.length,
     number: py.num,

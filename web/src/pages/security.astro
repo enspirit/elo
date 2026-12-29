@@ -115,7 +115,7 @@ import Footer from '../components/Footer.astro';
           length of an exponentiation are capped by the limit <code>maxStringLength</code> of the compile,
           default 1,000,000, which is the most one operation builds and not a limit on what a whole run builds), and no single call may run for long (a search in a text is refused when the length of
           the text times that of what is looked for passes the limit <code>maxSearchCost</code>, default
-          100,000,000, and a comparison, a conversion to text, a deep merge or a check against a type is refused
+          100,000,000, and a comparison, a conversion to text, a deep merge or a check against a type is refused, and the answer of the program too,
           past the limit <code>maxValueSize</code>, default 1,000,000 values, where a value built from shared
           parts counts as it is written out; see <a href="/reference#limits">the limits of a compile</a>) — but bounding
           primitives does not bound total cost, and we will

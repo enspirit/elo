@@ -295,6 +295,19 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      built from shared parts is thirty lines of program and a billion values
      to walk, so a walk counts what it reads and stops at the limit. */
   kWalk: `function kWalk(w) { if (++w[0] > ${MAX_VALUE_SIZE}) throw new Error("${WALK_REFUSED}"); }`,
+  /* What a program answers, read as its host will write it: every value of
+     it once per place it stands, counted like any walk. Without a recursion,
+     because how deep a value goes is the program's choice too. */
+  kResult: `function kResult(v) {
+  const w = [0], todo = [v];
+  kWalk(w);
+  while (todo.length > 0) {
+    const x = todo.pop();
+    if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { kWalk(w); todo.push(kAt(x, i)); } }
+    else if (kTypeOf(x) === 'Tuple') { for (const k of Object.keys(x)) { kWalk(w); todo.push(kMember(x, k)); } }
+  }
+  return v;
+}`,
   kEq: `function kEq(l, r, w = [0]) {
   kWalk(w);
   if (l === null || l === undefined) return r === null || r === undefined;
@@ -869,6 +882,20 @@ end`,
   k_walk: `def k_walk(w)
   w[0] += 1
   raise "${WALK_REFUSED}" if w[0] > ${MAX_VALUE_SIZE}
+end`,
+  // What a program answers, read as its host will write it: see kResult in
+  // JavaScript.
+  k_result: `def k_result(v)
+  w = [0]
+  todo = [v]
+  k_walk(w)
+  until todo.empty?
+    x = todo.pop
+    if x.is_a?(Array) then x.each { |e| k_walk(w); todo.push(e) }
+    elsif x.is_a?(Hash) then x.each_value { |e| k_walk(w); todo.push(e) }
+    end
+  end
+  v
 end`,
   k_eq: `def k_eq(l, r, w = [0])
   k_walk(w)
@@ -1703,6 +1730,20 @@ def _elo_end_of_year(dt):
         return (k, x)
     except TypeError:
         return (k,)`,
+  // What a program answers, read as its host will write it: see kResult in
+  // JavaScript.
+  kResult: `def kResult(v):
+    w = kWalk(None)
+    todo = [v]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, list): items = x
+        elif isinstance(x, dict): items = x.values()
+        else: continue
+        for e in items:
+            kWalk(w)
+            todo.append(e)
+    return v`,
   kUnique: `def kUnique(a):
     seen = {}
     out = []

@@ -9,7 +9,9 @@
  * walk is counted and refused past it (the limit
  * `maxValueSize`), the check of a value against a type too, and `unique`
  * looks a scalar up instead of comparing it. Run on JavaScript, Ruby and
- * Python under a time budget; SQL holds a value as the tree it is.
+ * Python under a time budget; SQL holds a value as the tree it is. The answer
+ * of a program is walked the same way before the host has it, because a host
+ * writes it out.
  */
 'use strict';
 
@@ -28,12 +30,14 @@ const pythonPrelude = (limit) => execFileSync('node', [eloc, '--prelude-only', '
 const RUN = {
   js: (code, limit) => ['node', ['-e',
     `const n = Array.from({ length: 40000 }, (_, i) => i % 20000); const input = { n, l: n.slice(0, 6000).map(i => [i % 3000]) };
-     try { console.log((${code})(input)) } catch (e) { console.log('refused: ' + e.message) }`]],
+     const size = (v) => (typeof v === 'object' && v !== null ? 'size ' + JSON.stringify(v).length : v);
+     try { console.log(size((${code})(input))) } catch (e) { console.log('refused: ' + e.message) }`]],
   ruby: (code, limit) => ['ruby', ['-ractive_support/all', '-e',
     `n = (0...40000).map { |i| i % 20000 }; input = { n: n, l: n.first(6000).map { |i| [i % 3000] } }
-     begin; puts((${code}).call(input)); rescue => e; puts 'refused: ' + e.message; end`]],
+     size = ->(v) { v.is_a?(Array) || v.is_a?(Hash) ? "size #{v.to_json.length}" : v }
+     begin; puts(size.call((${code}).call(input))); rescue => e; puts 'refused: ' + e.message; end`]],
   python: (code, limit) => ['python3', ['-c',
-    `${pythonPrelude(limit)}\nn = [i % 20000 for i in range(40000)]\ninput = {'n': n, 'l': [[i % 3000] for i in n[:6000]]}\ntry: print((${code})(input))\nexcept Exception as e: print('refused: ' + str(e))`]],
+    `${pythonPrelude(limit)}\nn = [i % 20000 for i in range(40000)]\ninput = {'n': n, 'l': [[i % 3000] for i in n[:6000]]}\nimport json\nsize = lambda v: 'size %d' % len(json.dumps(v)) if isinstance(v, (list, dict)) else v\ntry: print(size((${code})(input)))\nexcept Exception as e: print('refused: ' + str(e))`]],
 };
 
 const shared = (name, levels, leaf, pair) => {
@@ -62,6 +66,16 @@ const CASES = [
   ['unique of 40,000 numbers', `length(unique(_.n))`, /^20000$/m],
   ['unique keeps what == tells apart', `length(unique([1, 1.0, 2.5, 'a', '1', true, [1], [1], {a: 1}, {a: 1}, null, null, 2.5, 'a', false]))`, /^9$/m],
   ['unique of 6,000 lists is answered or refused', `length(unique(_.l))`, /^3000$|refused: .*maxValueSize/m],
+  // What a program answers is written out by its host, as the tree it stands for.
+  ['a small shared value as the answer', `let ${list('a', 3)} in a3`, /^size \d+$/m],
+  ['the input as the answer', `_.n`, /^size \d+$/m],
+  ['a list shared thirty times as the answer', `let ${list('a', 30)} in a30`, REFUSED],
+  ['a record shared thirty times as the answer', `let ${record('a', 30)} in a30`, REFUSED],
+  ['a shared value as one branch of the answer', `let ${list('a', 30)} in if length(_.n) > 0 then {x: a30} else []`, REFUSED],
+  ['a shared value answered by a function', `let ${list('a', 30)}, f = fn(x ~> [x, a30]) in f(1)`, REFUSED],
+  ['a shared value inside a map as the answer', `let ${list('a', 30)} in map([1], fn(x ~> a30))`, REFUSED],
+  ['an answer under a lowered limit', `[[1, 2], [3, 4], [5, 6]]`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
+  ['the same answer under the default', `[[1, 2], [3, 4], [5, 6]]`, /^size \d+$/m],
   // The limit is the compile's: lowered it refuses sooner, and a higher one accepts.
   ['== under a lowered limit', `[[1, 2], [3, 4], [5, 6]] == [[1, 2], [3, 4], [5, 6]]`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
   ['String under a lowered limit', `String([[1, 2], [3, 4], [5, 6]])`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],

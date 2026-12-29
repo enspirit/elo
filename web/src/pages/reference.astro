@@ -1288,7 +1288,7 @@ for (const line of readProgram(program.body, true)) &#123;
             <tr><td><code>maxUnionMembers</code></td><td>8</td><td>Types one union names</td></tr>
             <tr><td><code>maxStringLength</code></td><td>1,000,000</td><td>When the code runs: the most one operation builds, in characters of a string or elements of a list (<code>+</code>, repeat, pad, <code>concat</code>, <code>replace</code>, <code>replaceAll</code>, <code>join</code>, <code>flat</code>, <code>patch</code>), and the bits of <code>^</code>. Not a limit on the strings a program is given, nor on what a whole run builds</td></tr>
             <tr><td><code>maxSearchCost</code></td><td>100,000,000</td><td>When the code runs: one search in a text, its length times that of what is looked for</td></tr>
-            <tr><td><code>maxValueSize</code></td><td>1,000,000</td><td>When the code runs: the values one operation reads when it walks a value to its leaves (<code>==</code>, <code>String</code>, <code>deepMerge</code>, <code>unique</code>, <code>contains</code> on a list, a value checked against a type). A value built from shared parts counts as it is written out</td></tr>
+            <tr><td><code>maxValueSize</code></td><td>1,000,000</td><td>When the code runs: the values one operation reads when it walks a value to its leaves (<code>==</code>, <code>String</code>, <code>deepMerge</code>, <code>unique</code>, <code>contains</code> on a list, a value checked against a type), and the answer of the program, read once before the host has it. A value built from shared parts counts as it is written out</td></tr>
           </tbody>
         </table>
         <p>

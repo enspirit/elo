@@ -36,12 +36,12 @@ describe('Python Compiler - String Literals', () => {
 
 describe('Python Compiler - Variables', () => {
   it('should compile input variable _', () => {
-    assert.strictEqual(compileToPython(variable('_')), wrapPy('_'));
+    assert.strictEqual(compileToPython(variable('_')), wrapPy('kResult(_)'));
   });
 
   it('should compile member access on _ through kMember', () => {
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('kMember(_, "price")'));
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('kMember(_, "userName")'));
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('kResult(kMember(_, "price"))'));
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('kResult(kMember(_, "userName"))'));
   });
 });
 
