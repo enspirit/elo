@@ -33,18 +33,29 @@ end
 load_value = ->(code) { eval(code).call(nil) }
 values = MINE['values'].map(&load_value)
 values3 = MINE['values3'].map(&load_value)
-out = MATRIX['calls'].each_with_index.map do |call, index|
-  fn = load_value.call(MINE['calls'][index])
-  pool = call['arity'] == 3 ? values3 : values
-  pool.product(*([pool] * (call['arity'] - 1))).map do |args|
-    begin
-      show(fn.call(*args))
-    rescue Exception => e
-      if e.respond_to?(:kind) && e.kind then "!#{e.kind}"
-      elsif e.instance_of?(RuntimeError) || e.instance_of?(StandardError) then '!refused'
-      else "!native #{e.class} #{e.message[0, 90]}"
-      end
+outcome = lambda do |&call|
+  begin
+    show(call.call)
+  rescue Exception => e
+    if e.respond_to?(:kind) && e.kind then "!#{e.kind}"
+    elsif e.instance_of?(RuntimeError) || e.instance_of?(StandardError) then '!refused'
+    else "!native #{e.class} #{e.message[0, 90]}"
     end
   end
 end
-File.write(ARGV[1], out.to_json)
+combinations = lambda do |arity|
+  pool = arity == 3 ? values3 : values
+  pool.product(*([pool] * (arity - 1)))
+end
+out = MATRIX['calls'].each_with_index.map do |call, index|
+  fn = load_value.call(MINE['calls'][index])
+  combinations.call(call['arity']).map { |args| outcome.call { fn.call(*args) } }
+end
+# The same calls compiled with their operands declared: the operands are the fields of the input.
+declared = MATRIX['calls'].each_with_index.map do |call, index|
+  MINE['declared'][index].map do |code|
+    fn = eval(code)
+    combinations.call(call['arity']).map { |a, b, c| outcome.call { fn.call({ a: a, b: b, c: c }) } }
+  end
+end
+File.write(ARGV[1], { calls: out, declared: declared }.to_json)

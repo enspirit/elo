@@ -150,17 +150,18 @@ describe('Compiling with the checker\'s types', () => {
   describe('what the annotation reaches', () => {
     it('types a field of a declared schema', () => {
       const code = optimized("let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b", 'ruby');
-      assert.match(code, /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
+      assert.match(code, /- k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)/);
     });
 
     it('types a lambda parameter from the element type of a declared list', () => {
       const code = optimized("let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))", 'python');
-      assert.match(code, /x \* 2/);
+      // Typed from the checker and not proven: a bare `*`, on a value held to Int.
+      assert.match(code, /kArg\(v_x, 'Int'\) \* 2/);
     });
 
     it('types a let-bound value carrying a schema field through', () => {
       const code = optimized("let T = { a: Int }, k = _ |> T, v = k.a in v - 1", 'ruby');
-      assert.match(code, /v - 1/);
+      assert.match(code, /k_arg\(v_v, 'Int'\) - 1/);
     });
 
     it('leaves an undeclared input exactly as it was', () => {

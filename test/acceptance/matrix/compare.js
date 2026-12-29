@@ -9,6 +9,15 @@
  *  3. a value is of the type src/typedefs.ts declares for the call, when it
  *     declares one: the checker and --optimize emit from that type.
  *
+ *
+ * And for every call compiled again with its operands declared, as `--optimize
+ * --input-type` compiles it, on every combination all the same:
+ *
+ *  4. values of the declared types get what the call gets with nothing known;
+ *  5. values the declaration forbids get that too, or one of Elo's failures:
+ *     never the host's own error and never another answer. A declared type is
+ *     a promise, and a broken one must not reach the target's own operators.
+ *
  * OPEN lists the calls that do not hold yet, each with the reason. It is a
  * to-do list: an entry that holds is reported, so that the list cannot rot.
  */
@@ -19,7 +28,9 @@ const fs = require('node:fs');
 const [matrixFile, ...outcomeFiles] = process.argv.slice(2);
 const matrix = JSON.parse(fs.readFileSync(matrixFile));
 const TARGETS = ['js', 'ruby', 'python'];
-const outcomes = outcomeFiles.map((file) => JSON.parse(fs.readFileSync(file)));
+const read = outcomeFiles.map((file) => JSON.parse(fs.readFileSync(file)));
+const outcomes = read.map((file) => file.calls);
+const declaredOutcomes = read.map((file) => file.declared);
 
 /**
  * A condition that is not a Bool is true or false by the target's own rule:
@@ -76,6 +87,50 @@ matrix.calls.forEach((call, callIndex) => {
     for (const problem of problems.slice(0, 5)) console.log(`      ${problem}`);
   }
 });
+
+/** The kinds of the operands of combination `index`, in order. */
+function operandKinds(call, index) {
+  const pool = call.arity === 3 ? matrix.kinds3 : matrix.kinds;
+  const kinds = [];
+  for (let position = 0; position < call.arity; position++) {
+    kinds.unshift(pool[index % pool.length]);
+    index = Math.floor(index / pool.length);
+  }
+  return kinds;
+}
+
+/** Whether a value of kind `actual` is what a declaration of `declared` promises. */
+// A Date is not what a Datetime declaration promises: Ruby holds them in two
+// classes, and refuses the one for the other rather than guess the hour.
+const HONEST = { float: ['int', 'float'] };
+const keeps = (declared, actual) => declared === 'any' || (HONEST[declared] ?? [declared]).includes(actual);
+
+let declaredChecked = 0;
+matrix.calls.forEach((call, callIndex) => {
+  const problems = [];
+  call.declaredAs.forEach((declaredAs, variant) => {
+    TARGETS.forEach((target, t) => {
+      const plain = outcomes[t][callIndex];
+      const typed = declaredOutcomes[t][callIndex][variant];
+      for (let i = 0; i < plain.length; i++) {
+        declaredChecked++;
+        const honest = operandKinds(call, i).every((kind, position) => keeps(declaredAs[position], kind));
+        const where = `declared (${declaredAs.join(', ')}), given ${operands(call, i)}: ${target}`;
+        if (/^!native|^UNDEFINED|^OBJECT/.test(typed[i])) {
+          problems.push(`${where} raised on its own: ${typed[i].slice(0, 90)}`);
+        } else if (typed[i] !== plain[i] && (honest || !typed[i].startsWith('!'))) {
+          problems.push(`${where} answers ${typed[i].slice(0, 40)}, and ${plain[i].slice(0, 40)} with nothing declared`);
+        }
+      }
+    });
+  });
+  if (problems.length > 0 && !OPEN[call.name]) {
+    failed++;
+    console.log(`  ✗ ${call.name} with its operands declared: ${problems.length}`);
+    for (const problem of problems.slice(0, 4)) console.log(`      ${problem}`);
+  }
+});
+console.log(`Declared operands: ${matrix.calls.reduce((n, call) => n + call.declaredAs.length, 0)} signatures, ${declaredChecked} combinations`);
 
 const open = Object.keys(OPEN).length;
 console.log(`Matrix: ${matrix.calls.length} calls, ${checked} combinations, ${failed} failed, ${open} open`);

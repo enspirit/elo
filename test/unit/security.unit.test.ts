@@ -735,24 +735,18 @@ describe('Security - typed at() sandbox escape under --optimize (type confusion)
     return new Function('DateTime', 'Duration', `return (${code});`)()(input);
   }
 
-  it('at(_.xs, _.i) with a string index reads no host member', () => {
-    assert.strictEqual(
-      run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: 'constructor' }),
-      null,
-    );
-    assert.strictEqual(
-      run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: {}, i: 'constructor' }),
-      null,
-    );
-    assert.strictEqual(
-      run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: '__proto__' }),
-      null,
-    );
-  });
+  /** A broken promise about the input is one of Elo's failures, of kind `schema`. */
+  function refused(source: string, inputType: string, input: unknown): void {
+    assert.throws(() => run(source, inputType, input), (e: Error & { kind?: string }) => e.kind === 'schema');
+  }
 
-  it('the typed at() never leaks a function value', () => {
-    const leaked = run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: 'constructor' });
-    assert.notStrictEqual(typeof leaked, 'function', 'typed at() leaked a host constructor');
+  it('at(_.xs, _.i) with a string index reads no host member', () => {
+    // The index is declared Int and is not proven to be one: it is held to it.
+    refused('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: 'constructor' });
+    refused('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: {}, i: 'constructor' });
+    refused('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: '__proto__' });
+    assert.strictEqual(run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [7], i: 0 }), 7);
+    assert.strictEqual(run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [7], i: 5 }), null);
   });
 
   it('the typed at() emits no bare bracket read of a runtime-supplied index', () => {

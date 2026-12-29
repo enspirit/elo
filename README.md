@@ -412,8 +412,13 @@ field of a declared schema is emitted as the type it was declared to be.
 
 ```bash
 ./bin/eloc -t ruby -e "let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b"
-# ... k[:a] - k[:b]
+# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')
 ```
+
+A type chooses the operation and is not taken on trust. Where a value was not
+built in front of the operation that uses it (a field, the input, a lambda
+parameter), its kind is checked once, and a value that breaks its declaration
+raises a failure of kind `schema` on every target.
 
 What the flag adds is what the checker works out and the compiler does not —
 chiefly a lambda parameter typed from the element type of a declared list,
@@ -424,7 +429,7 @@ which is inference about a *call* rather than the shape of a declaration:
 # ... s.xs.map((x) => kMul(x, 2))
 
 ./bin/eloc -t js --optimize -e "let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))"
-# ... s.xs.map((x) => x * 2)
+# ... s.xs.map((x) => kArg(x, 'Int') * 2)
 ```
 
 So the gain is a real operation instead of a function call per operation, and a

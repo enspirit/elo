@@ -38,18 +38,32 @@ def load(code):
 
 values = [load(code) for code in MINE['values']]
 values3 = [load(code) for code in MINE['values3']]
+def outcome(call):
+    try:
+        return show(call())
+    except BaseException as e:
+        kind = getattr(e, 'kind', None)
+        if kind: return '!' + kind
+        if type(e) is Exception or type(e).__name__ == 'EloFailure': return '!refused'
+        return '!native ' + type(e).__name__ + ' ' + str(e)[:90]
+
+
+def combinations(arity):
+    return list(itertools.product(values3 if arity == 3 else values, repeat=arity))
+
+
 out = []
+declared = []
 for index, call in enumerate(MATRIX['calls']):
     fn = load(MINE['calls'][index])
-    results = []
-    for args in itertools.product(values3 if call['arity'] == 3 else values, repeat=call['arity']):
-        try:
-            outcome = show(fn(*args))
-        except BaseException as e:
-            kind = getattr(e, 'kind', None)
-            if kind: outcome = '!' + kind
-            elif type(e) is Exception or type(e).__name__ == 'EloFailure': outcome = '!refused'
-            else: outcome = '!native ' + type(e).__name__ + ' ' + str(e)[:90]
-        results.append(outcome)
-    out.append(results)
-json.dump(out, open(sys.argv[2], 'w'))
+    out.append([outcome(lambda: fn(*args)) for args in combinations(call['arity'])])
+    # The same call compiled with its operands declared: the operands are the fields of the input.
+    variants = []
+    for code in MINE['declared'][index]:
+        typed = eval(code, G)
+        variants.append([
+            outcome(lambda: typed(dict(zip('abc', list(args) + [None] * (3 - len(args))))))
+            for args in combinations(call['arity'])
+        ])
+    declared.append(variants)
+json.dump({'calls': out, 'declared': declared}, open(sys.argv[2], 'w'))

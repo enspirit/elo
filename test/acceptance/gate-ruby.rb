@@ -107,8 +107,10 @@ ALLOWED_CALLS = %w[
   # reaches an overload of a Ruby operator that Elo never asked for. They take
   # values and call no method the expression can name.
   # k_arg: the check in front of one operand; it returns the value or refuses.
+  # k_held_datetime: the same for an operand held for a Datetime, which a Ruby
+  # Date is not.
   # k_type_of: the name of a value's kind, a constant string.
-  k_arg k_type_of
+  k_arg k_held_datetime k_type_of
   k_eq k_lt k_gt k_lte k_gte
   k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains
   k_join k_replace k_replace_all k_slice k_split k_substring

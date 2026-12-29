@@ -123,11 +123,20 @@ answer null declares `any` (`avg`, `indexOf`, `first`).
 grammar first, then hand the string to the target's parser. `Date.parse`,
 `::timestamp`, `float()` and `Duration.fromISO` each read a different language.
 
-**When the checker's type is what makes an emission safe**: it is not enough.
-A declared `--input-type` is a promise, not a runtime check — `_.i` reads the
-raw value uncoerced — so under `--optimize` an attacker can hand a program a
-value its declared type forbids. A bare operation is safe only on a
-**compile-time literal**, never on a runtime-supplied value of a declared type.
+**A type chooses the implementation; it never proves the value.** The type of
+a field comes from a model of the record, the type of the input from a
+declaration nobody checks, the type of a lambda parameter from the checker,
+and each has been wrong with a bare operator written on it. So the walk
+(`builtProven` in `src/compilers/_emit.ts`) keeps the two apart: an operand is
+proven when it is a literal, the answer of one of Elo's functions, a name bound
+to one, or a choice between proven values. Any other typed operand is wrapped
+in `kArg` / `k_arg` with the kinds of its type before the typed implementation
+sees it, and a value that breaks its type is a failure of kind `schema`. Do
+not make a new node kind proven because its type "cannot be wrong": that
+sentence is the bug. `test-matrix.sh` compiles every function once per
+signature with its operands declared, hands it every kind of value, and asks
+for the untyped answer or an Elo failure; `proven-operands.unit.test.ts` pins
+where the line is.
 
 **When you add a recursive walk over the AST or IR in `src/`**: make it
 iterative or depth-bounded. The per-node depth guard (100) does not protect a

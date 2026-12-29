@@ -39,8 +39,9 @@ import {
   IRObjectLiteral,
   IRTypeExpr,
 } from '../ir';
-import { operandKinds } from '../operands';
+import { kindsOfType, operandKinds } from '../operands';
 import { NameScope } from '../scope';
+import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
 import { assertNumericLiteral, formatFloatLiteral } from './_validate';
 
@@ -168,6 +169,12 @@ export interface Emitter<T = string> {
    * expression itself: SQL.
    */
   operandHelper?: string;
+  /**
+   * The helper that checks an operand held for a type, where the target tells
+   * apart values that are one kind to Elo: a Date and a Datetime in Ruby.
+   * `operandHelper` for every other type.
+   */
+  claimHelpers?: Partial<Record<TypeKind, string>>;
 
   /** What to say when the target cannot express a node at all. */
   unsupported: Partial<Record<IRExpr['type'], string>>;
@@ -210,6 +217,7 @@ export function emit<T = string>(
   // the refusal is about, and a refusal added later is positioned the same way.
   try {
     const text = emitNode(ir, emitter, options, requiredHelpers, scope);
+    PROVEN.set(ir, builtProven(ir, scope));
     // Checked at every node, and `emitNode` checks what the children add up to
     // before it joins them, so nothing much longer than the limit is ever built.
     assertOutputLength(emitter.code.length(text));
@@ -252,6 +260,65 @@ function unprovenOperands<T>(ir: IRExpr, emitter: Emitter<T>): ReadonlyMap<IRExp
   return unproven;
 }
 
+/**
+ * Whether the kind of what a node answers is known from how it is built.
+ *
+ * A type is what the compiler worked out, and the implementation of a call is
+ * chosen from it. It is not a proof: the type of a field comes from a model of
+ * the record, the type of the input from a declaration nobody checks, the type
+ * of a lambda's parameter from the checker. Each of those has been wrong, and
+ * a bare operator of the target was written on it.
+ *
+ * So the walk keeps the two apart. Proven is a literal, the answer of one of
+ * Elo's own functions (the matrix holds each to the type the table declares),
+ * a name bound to one, and a choice between proven values. A field read, an
+ * application and a name bound to anything else are not, whatever their type:
+ * `emitOperand` has them checked when they run.
+ *
+ * Read off the children, which the walk has emitted first, so nothing here
+ * recurses.
+ */
+const PROVEN = new WeakMap<IRExpr, boolean>();
+
+function builtProven(ir: IRExpr, scope: NameScope): boolean {
+  const known = (child: IRExpr): boolean => PROVEN.get(child) === true;
+  switch (ir.type) {
+    case 'int_literal':
+    case 'float_literal':
+    case 'bool_literal':
+    case 'null_literal':
+    case 'string_literal':
+    case 'date_literal':
+    case 'datetime_literal':
+    case 'duration_literal':
+    case 'object_literal':
+    case 'array_literal':
+    case 'lambda':
+    case 'datapath':
+      return true;
+    case 'variable':
+      return scope.proves(ir.name);
+    case 'call':
+      return ir.resultType.kind !== 'any';
+    case 'let': {
+      // A chain of `let`s is emitted as one scope, and its body once.
+      let body: IRExpr = ir;
+      while (body.type === 'let') body = body.body;
+      return known(body);
+    }
+    case 'if':
+      return known(ir.then) && known(ir.else);
+    case 'alternative':
+      return ir.alternatives.every(known);
+    case 'typedef':
+    case 'guard':
+      return known(ir.body);
+    case 'member_access':
+    case 'apply':
+      return false;
+  }
+}
+
 function emitNode<T>(
   ir: IRExpr,
   emitter: Emitter<T>,
@@ -286,8 +353,19 @@ function emitNode<T>(
         if (!code.checked) throw new Error('This target names an operand helper and cannot write its call');
         requiredHelpers.add(emitter.operandHelper!);
         text = code.checked(emitter.operandHelper!, text, kinds);
-      } else if (code.unproven && ir.type === 'call' && ir.argTypes[ir.args.indexOf(child)]?.kind === 'any') {
-        text = code.unproven(text);
+      } else if (ir.type === 'call' && emitter.operandHelper) {
+        const type = ir.argTypes[ir.args.indexOf(child)];
+        const claimed = type === undefined ? null : kindsOfType(type.kind);
+        if (type?.kind === 'any') {
+          if (code.unproven) text = code.unproven(text);
+        } else if (claimed && PROVEN.get(child) !== true) {
+          // Typed and not proven: the implementation was chosen from the type,
+          // so the value is held to it before that implementation sees it.
+          if (!code.checked) throw new Error('This target names an operand helper and cannot write its call');
+          const helper = emitter.claimHelpers?.[type.kind] ?? emitter.operandHelper;
+          requiredHelpers.add(helper);
+          text = code.checked(helper, text, claimed);
+        }
       }
       operands.set(child, text);
     }
@@ -373,7 +451,7 @@ function emitNode<T>(
       while (current.type === 'let') {
         for (const binding of current.bindings) {
           bindings.push({ name: binding.name, value: emitIn(binding.value, inScope) });
-          inScope.add(binding.name);
+          inScope.add(binding.name, PROVEN.get(binding.value) === true);
         }
         current = current.body;
       }

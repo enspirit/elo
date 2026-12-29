@@ -1018,7 +1018,14 @@ People = [Person]
           declared to be.
         </p>
         <pre class="language-shell">eloc -t ruby -e "let T = &#123; a: Int, b: Int &#125;, k = _ |> T in k.a - k.b"
-# ... k[:a] - k[:b]</pre>
+# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')</pre>
+        <p>
+          A type chooses the operation and is not taken on trust. Where a value
+          was not built in front of the operation that uses it (a field, the
+          input, a lambda parameter), its kind is checked once, and a value that
+          breaks its declaration raises a failure of kind <code>schema</code> on
+          every target.
+        </p>
         <p>
           What the flag adds is what the checker works out and the compiler does
           not — chiefly a lambda parameter typed from the element type of a
@@ -1029,7 +1036,7 @@ People = [Person]
 # ... s.xs.map((x) => kMul(x, 2))
 
 eloc -t js --optimize -e "let S = &#123; xs: [Int] &#125;, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))"
-# ... s.xs.map((x) => x * 2)</pre>
+# ... s.xs.map((x) => kArg(x, 'Int') * 2)</pre>
         <p>
           The gain is a real operation instead of a function call per operation,
           and a smaller output, wherever a type is known. The benefit is

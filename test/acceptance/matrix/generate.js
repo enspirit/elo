@@ -15,7 +15,8 @@ const { execFileSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..', '..', '..');
 const dist = (name) => require(path.join(root, 'dist/src', name));
-const { parse } = dist('parser');
+const { parse, parseTypeExpr } = dist('parser');
+const { typecheckWithAnnotations } = dist('typecheck');
 const { eloTypeDefs } = dist('typedefs');
 const COMPILE = {
   js: dist('compilers/javascript').compileToJavaScript,
@@ -52,11 +53,15 @@ for (const name of eloTypeDefs.functionNames()) {
   for (const arity of arities) {
     if (arity === 0 || arity > 3) continue;
     const params = ['a', 'b', 'c'].slice(0, arity);
-    const body = BINARY[name] && arity === 2 ? `a ${BINARY[name]} b`
-      : UNARY[name] && arity === 1 ? `${UNARY[name]}a`
-        : name === 'extract' ? "extract(a, 'a{{x}}')"
-          : `${name}(${params.join(', ')})`;
-    calls.push({ name: `${name}/${arity}`, fn: name, arity, source: `fn( ${params.join(', ')} ~> ${body} )` });
+    const body = ([a, b] = params, all = params) => BINARY[name] && arity === 2 ? `${a} ${BINARY[name]} ${b}`
+      : UNARY[name] && arity === 1 ? `${UNARY[name]}${a}`
+        : name === 'extract' ? `extract(${a}, 'a{{x}}')`
+          : `${name}(${all.join(', ')})`;
+    calls.push({
+      name: `${name}/${arity}`, fn: name, arity, source: `fn( ${params.join(', ')} ~> ${body()} )`,
+      // The same call on the fields of an input: what a declared input type types.
+      onInput: body(params.map((param) => `_.${param}`), params.map((param) => `_.${param}`)),
+    });
   }
 }
 calls.push(
@@ -72,6 +77,44 @@ function declared(call, types) {
   return eloTypeDefs.lookup(call.fn, types.map((kind) => ({ kind }))).kind;
 }
 
+/**
+ * The type expression that declares an operand of each kind. A signature that
+ * takes a function or an interval has none, and is left to the untyped matrix.
+ */
+const DECLARED_AS = {
+  int: 'Int', float: 'Float', bool: 'Bool', string: 'String', date: 'Date', datetime: 'Datetime',
+  duration: 'Duration', array: '[Any]', object: '{...}', null: 'Null', any: 'Any',
+};
+
+/**
+ * Each call again, once per signature, with its operands declared of the types
+ * the signature takes: `_.a + _.b` under `--optimize --input-type '{a: Int, b:
+ * Int}'`. The runners hand it every combination of values all the same, most of
+ * which the declaration forbids. A declared type is a promise the host makes,
+ * and nothing checks it but the emitted code.
+ */
+function declaredVariants(call) {
+  if (!call.onInput) return [];
+  const variants = [];
+  const seen = new Set();
+  for (const signature of eloTypeDefs.signaturesOf(call.fn)) {
+    if (signature.length !== call.arity) continue;
+    const kinds = signature.map((type) => type.kind);
+    if (kinds.some((kind) => !DECLARED_AS[kind]) || kinds.every((kind) => kind === 'any')) continue;
+    if (seen.has(kinds.join())) continue;
+    seen.add(kinds.join());
+    const fields = kinds.map((kind, i) => `${'abc'[i]}: ${DECLARED_AS[kind]}`).join(', ');
+    const ast = parse(call.onInput);
+    const { types, diagnostics } = typecheckWithAnnotations(ast, { inputType: parseTypeExpr(`{${fields}}`) });
+    // eloc does not compile from the types of a program the checker reported on.
+    if (diagnostics.length > 0) continue;
+    const compiled = {};
+    for (const [target, compile] of Object.entries(COMPILE)) compiled[target] = compile(ast, { types });
+    variants.push({ kinds, compiled });
+  }
+  return variants;
+}
+
 const out = { values: VALUES.map(([source]) => source), values3: VALUES3.map(([source]) => source), calls: [], targets: {} };
 for (const call of calls) {
   const pool = call.arity === 3 ? VALUES3 : VALUES;
@@ -83,11 +126,19 @@ for (const call of calls) {
   walk([]);
   out.calls.push({ name: call.name, arity: call.arity, source: call.source, declared: results });
 }
+const variants = calls.map(declaredVariants);
+out.calls.forEach((call, index) => {
+  call.declaredAs = variants[index].map((variant) => variant.kinds);
+});
+const kindsOf = (pool) => pool.map(([, kind]) => kind);
+out.kinds = kindsOf(VALUES);
+out.kinds3 = kindsOf(VALUES3);
 for (const [target, compile] of Object.entries(COMPILE)) {
   out.targets[target] = {
     values: VALUES.map(([source]) => compile(parse(source))),
     values3: VALUES3.map(([source]) => compile(parse(source))),
     calls: calls.map((call) => compile(parse(call.source))),
+    declared: variants.map((ofCall) => ofCall.map((variant) => variant.compiled[target])),
     prelude: target === 'js' ? '' : execFileSync(path.join(root, 'bin/eloc'), ['--prelude-only', '-t', target]).toString(),
   };
 }

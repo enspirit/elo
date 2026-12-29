@@ -60,6 +60,15 @@ export const CHECKED_TOGETHER: ReadonlySet<string> = new Set([
 export const TOTAL: ReadonlySet<string> = new Set(['at', 'extract', 'deepMerge']);
 export const CONDITIONS: ReadonlySet<string> = new Set(['and', 'or', 'not', 'assert']);
 
+/**
+ * The kinds a value of a type has when it runs, for a type the compiler holds
+ * without having seen the value built. Null where no kind says it: a function
+ * is checked where it is called, and `any` promises nothing.
+ */
+export function kindsOfType(kind: TypeKind): readonly ValueKind[] | null {
+  return VALUE_KINDS[kind];
+}
+
 const cache = new Map<string, ReadonlyArray<readonly ValueKind[] | null>>();
 
 /**

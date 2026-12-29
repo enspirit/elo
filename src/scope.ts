@@ -60,6 +60,7 @@ export class Scope<V> implements Bindings<V> {
 /** A set of names with the same layering. */
 export class NameScope implements Names {
   private readonly own: Set<string>;
+  private readonly provenNames = new Set<string>();
 
   constructor(private readonly parent?: Names, names: Iterable<string> = []) {
     this.own = new Set(names);
@@ -74,9 +75,25 @@ export class NameScope implements Names {
     return scope !== undefined && scope.has(name);
   }
 
-  add(name: string): this {
+  /**
+   * Binds a name. `proven` says that the kind of its value is known from how
+   * the value was built, which the innermost binding of a name decides.
+   */
+  add(name: string, proven = false): this {
     this.own.add(name);
+    if (proven) this.provenNames.add(name);
+    else this.provenNames.delete(name);
     return this;
+  }
+
+  /** Whether the binding a use of `name` refers to here holds a proven value. */
+  proves(name: string): boolean {
+    let scope: Names | undefined = this;
+    while (scope instanceof NameScope) {
+      if (scope.own.has(name)) return scope.provenNames.has(name);
+      scope = scope.parent;
+    }
+    return false;
   }
 
   get ownSize(): number {

@@ -742,6 +742,14 @@ end`,
   return v.to_i if k == 'Float' && kinds.include?('Int') && v.finite? && v == v.floor
   k_refuse(kinds.join(' or '), v)
 end`,
+  // A Date is a DateTime to Elo and another class to Ruby, without the hour
+  // and the minute: where the compiler holds a value for a Datetime without
+  // having seen it built, a Date is not one.
+  k_held_datetime: `def k_held_datetime(v, *kinds)
+  k_arg(v, *kinds)
+  k_refuse('Datetime', v) if v.instance_of?(Date)
+  v
+end`,
   // Asked without naming the constant when it is not there: a program without
   // temporal values runs on plain Ruby, and no value of it can be a Duration.
   k_duration: `def k_duration(v)

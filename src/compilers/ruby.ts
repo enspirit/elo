@@ -127,6 +127,7 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
 const rubyEmitter: Emitter<Ruby> = {
   lib: rubyLib,
   operandHelper: 'k_arg',
+  claimHelpers: { datetime: 'k_held_datetime' },
   needsParens,
   code: {
     length: code => code.length,

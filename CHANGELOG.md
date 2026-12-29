@@ -10,6 +10,13 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **A value that breaks its declared type is a failure.** With
+  `--optimize --input-type '{i: Int}'`, `_.i * 4` on an input whose `i` is a
+  string used to reach the target's own `*`; `at(_.xs, _.i)` with a string
+  index answered null. Both are now a failure of kind `schema`, on JavaScript,
+  Ruby and Python. A program whose input keeps its declaration answers as
+  before.
+
 - **An object names each attribute once.** `{a: 1, a: 2}` and
   `{a: Int, a: String}` no longer compile, from source or from an AST built by
   hand. Every target kept the last value while the type was read off the first.
@@ -67,6 +74,18 @@ enumerate what the reports kept finding by hand.
   that is not a code point.
 
 ### Security
+
+- **A bare operation is written only on a value whose kind is proven.** A
+  type used to be enough: of a field, of the declared input, of a lambda
+  parameter the checker typed. The type chooses the implementation still, and
+  the value is now held to it when it runs (`kArg(x, 'Int') * 4`) unless it is
+  a literal, the answer of one of Elo's functions, or a name bound to one. This
+  closes the family rather than its members: under `--optimize` with a
+  declared input, a string where an Int was declared reached Ruby's and
+  Python's unbounded `String * Int` and `sprintf`, and 75 of the 123 functions
+  raised a host error or answered something else than without the flag. The
+  matrix now runs every function, compiled once per signature with its
+  operands declared, on every kind of value: 136,644 combinations per target.
 
 - **A type the value contradicts.** The type of `{a: 1, a: 'ab'}.a` was `Int`
   and its value a string, so Ruby and Python applied their own `*` and `%` to

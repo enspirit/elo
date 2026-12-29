@@ -36,19 +36,29 @@ function failure(e) {
 
 const values = mine.values.map(load);
 const values3 = mine.values3.map(load);
-const out = matrix.calls.map((call, index) => {
-  const fn = load(mine.calls[index]);
-  const pool = call.arity === 3 ? values3 : values;
+/** Every combination of the pool, handed to `call` as its operands. */
+function everyCombination(arity, call) {
+  const pool = arity === 3 ? values3 : values;
   const results = [];
   const walk = (args) => {
-    if (args.length === call.arity) {
+    if (args.length === arity) {
       let outcome;
-      try { outcome = show(fn(...args)); } catch (e) { outcome = failure(e); }
+      try { outcome = show(call(args)); } catch (e) { outcome = failure(e); }
       return void results.push(outcome);
     }
     for (const value of pool) walk([...args, value]);
   };
   walk([]);
   return results;
+}
+
+const out = matrix.calls.map((call, index) => {
+  const fn = load(mine.calls[index]);
+  return everyCombination(call.arity, (args) => fn(...args));
 });
-fs.writeFileSync(process.argv[3], JSON.stringify(out));
+/** The same calls compiled with their operands declared: the operands are the fields of the input. */
+const declared = matrix.calls.map((call, index) => mine.declared[index].map((code) => {
+  const fn = new Function('DateTime', 'Duration', 'Interval', `return (${code})`)(DateTime, Duration, Interval);
+  return everyCombination(call.arity, ([a, b, c]) => fn({ a, b, c }));
+}));
+fs.writeFileSync(process.argv[3], JSON.stringify({ calls: out, declared }));
