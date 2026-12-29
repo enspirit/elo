@@ -20,7 +20,7 @@
 (lambda _: kAssert(kEq((v_f := lambda v_s: kArg(v_s, 'String').rstrip(), kApply(v_f, "a  "))[-1], "a")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: (len(kArg(v_s, 'String', 'List')) == 0), kApply(v_f, ""))[-1], True)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: (len(kArg(v_s, 'String').strip()) == 0), kApply(v_f, "  "))[-1], True)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_s: kArg(v_s, 'String') + "b", kApply(v_f, "a"))[-1], "ab")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s: kCat(kArg(v_s, 'String'), "b"), kApply(v_f, "a"))[-1], "ab")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kArg(v_s, 'String').startswith("ab"), kApply(v_f, "abc"))[-1], True)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kArg(v_s, 'String').endswith("bc"), kApply(v_f, "abc"))[-1], True)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kIndexOf(kArg(v_s, 'String'), "b"), kApply(v_f, "abc"))[-1], 1)))(None)
@@ -51,7 +51,7 @@
 
 (lambda _: kAssert("  a  ".strip() == "a"))(None)
 (lambda _: kAssert((len("  ".strip()) == 0) == True))(None)
-(lambda _: kAssert("a" + "b" == "ab"))(None)
+(lambda _: kAssert(kCat("a", "b") == "ab"))(None)
 (lambda _: kAssert(kEq(kIndexOf("abc", "b"), 1)))(None)
 (lambda _: kAssert(kSubstring("abcd", 1, 2) == "bc"))(None)
 (lambda _: kAssert(kReplaceAll("aba", "a", "z") == "zbz"))(None)

@@ -434,7 +434,8 @@ export function createSQLBinding(): StdLib<Sql> {
   }
 
   // String concatenation uses || in SQL
-  sqlLib.register('add', [Types.string, Types.string], sqlBinaryOp('||'));
+  sqlLib.register('add', [Types.string, Types.string], (args, ctx) =>
+    call('elo_cat', ctx.emit(args[0]), ctx.emit(args[1])));
 
   // String multiplication (repeat). elo_repeat bounds the result length by
   // the limit maxStringLength, as kRepeat does on the other targets; bare REPEAT
@@ -454,7 +455,7 @@ export function createSQLBinding(): StdLib<Sql> {
     if (emptyLeft && emptyRight) return arrayArg(args[0], ctx);
     if (emptyLeft) return ctx.emit(args[1]);
     if (emptyRight) return ctx.emit(args[0]);
-    return sqlBinaryOp('||')(args, ctx);
+    return call('elo_cat_list', ctx.emit(args[0]), ctx.emit(args[1]));
   });
 
   // PostgreSQL types an integer literal that fits in 32 bits as `integer`,
@@ -698,7 +699,7 @@ export function createSQLBinding(): StdLib<Sql> {
       fromRow([['s', ctx.emit(args[0])], ['a', ctx.emit(args[1])], ['b', ctx.emit(args[2])]])
     ));
   sqlLib.register('concat', [Types.string, Types.string], (args, ctx) =>
-    call('CONCAT', ctx.emit(args[0]), ctx.emit(args[1])));
+    call('elo_concat', ctx.emit(args[0]), ctx.emit(args[1])));
   // indexOf returns NULL when not found, 0-based index otherwise
   // elo_position answers from 1 (or 0 if not found), NULLIF converts 0 to NULL
   sqlLib.register('indexOf', [Types.string, Types.string], (args, ctx) =>
@@ -1041,7 +1042,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
         .map(e => (e.type === 'array_literal' ? e.elementType : Types.any))
         .find(t => t.kind !== 'any') ?? Types.string;
       const parts = outer.elements.map(e => arrayArg(e, ctx, sibling));
-      return parts.length === 1 ? parts[0] : paren(parts.reduce((all, part) => op(all, '||', part)));
+      return parts.reduce((all, part) => call('elo_cat_list', all, part));
     }
     // Otherwise one UNNEST, which flattens a rectangular two-dimensional array
     // in a single step and leaves a flat list alone — the most SQL can do for a

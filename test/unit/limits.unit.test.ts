@@ -389,7 +389,8 @@ describe('Limits - maxStringLength, maxSearchCost and maxValueSize, of the compi
       `let ${shared('a', levels)}, ${shared('b', levels)} in length(unique([a${levels}, b${levels}]))`,
       `let T = ${'['.repeat(levels + 1)}Int${']'.repeat(levels + 1)} in let ${shared('a', levels)} in length(a${levels} |> T)`,
     ];
-    for (const walk of walks(30)) assert.throws(() => run(walk), /Value size limit \(1000000\).*maxValueSize/, walk);
+    // The text of a value is refused for its length before its walk is.
+    for (const walk of walks(30)) assert.throws(() => run(walk), /(Value size|String length) limit \(1000000\).*(maxValueSize|maxStringLength)/, walk);
     for (const walk of walks(4)) {
       assert.doesNotThrow(() => run(walk), walk);
       assert.throws(() => run(walk, { maxValueSize: 20 }), /Value size limit \(20\).*maxValueSize/, walk);

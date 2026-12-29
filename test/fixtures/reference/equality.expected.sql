@@ -9,7 +9,7 @@ CASE WHEN FALSE = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') 
 CASE WHEN TRUE <> FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (1 = 1) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN 'hello' = 'hello' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN 'hel' || 'lo' = 'hello' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_cat('hel', 'lo') = 'hello' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN 'hello' <> 'world' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN DATE '2024-01-15' = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN DATE '2024-01-14' + INTERVAL 'P1D' = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

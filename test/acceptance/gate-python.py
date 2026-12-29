@@ -61,6 +61,10 @@ ALLOWED_NAMES = {
     'kDiv', 'kEq', 'kExtract', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate', 'kPos',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
+    # kCat, kFlat: two strings or two lists as one, and a list of lists as one,
+    # with the size checked before it is built. They were a bare `+` and an
+    # inline comprehension.
+    'kCat', 'kFlat',
     # kUnique: a list without its repetitions. It looks a value up by a key
     # and compares with kEq, where the emission compared every pair inline.
     'kUnique',

@@ -430,7 +430,7 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
   it('still flattens a ragged list, because flat() never builds it', () => {
     // flat() concatenates the parts, so the nested array is never constructed
     // and the restriction does not apply.
-    assert.strictEqual(sql('flat([[1], [2, 3]])'), '(ARRAY[1] || ARRAY[2, 3])');
-    assert.strictEqual(sql('flat([[], [1, 2]])'), "('{}'::integer[] || ARRAY[1, 2])");
+    assert.strictEqual(sql('flat([[1], [2, 3]])'), 'elo_cat_list(ARRAY[1], ARRAY[2, 3])');
+    assert.strictEqual(sql('flat([[], [1, 2]])'), "elo_cat_list('{}'::integer[], ARRAY[1, 2])");
   });
 });

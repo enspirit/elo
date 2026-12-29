@@ -91,7 +91,7 @@ export function createPythonBinding(): StdLib<Python> {
   }
 
   // String concatenation
-  pyLib.register('add', [Types.string, Types.string], simpleBinaryOp('+'));
+  pyLib.register('add', [Types.string, Types.string], helperCall('kCat'));
 
   // String repetition, length-bounded to prevent OOM
   pyLib.register('mul', [Types.string, Types.int], (args, ctx) => {
@@ -104,7 +104,7 @@ export function createPythonBinding(): StdLib<Python> {
   });
 
   // List concatenation
-  pyLib.register('add', [Types.array, Types.array], simpleBinaryOp('+'));
+  pyLib.register('add', [Types.array, Types.array], helperCall('kCat'));
 
   // Comparison operators - native for numeric types
   for (const leftType of [Types.int, Types.float]) {
@@ -286,7 +286,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
   pyLib.register('substring', [Types.string, Types.int, Types.int], helperCall('kSubstring'));
   pyLib.register('slice', [Types.string, Types.int, Types.int], (args, ctx) =>
     py.slice(receiverOf(args[0], ctx), ctx.emit(args[1]), ctx.emit(args[2])));
-  pyLib.register('concat', [Types.string, Types.string], simpleBinaryOp('+'));
+  pyLib.register('concat', [Types.string, Types.string], helperCall('kCat'));
   pyLib.register('padStart', [Types.string, Types.int, Types.string], (args, ctx) => {
     ctx.requireHelper('kPad');
     return py.helperCall('kPad', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2]), py.keyword('True'));
@@ -341,8 +341,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
   // what `.flat()` does on JavaScript and `.flatten(1)` on Ruby. Iterating
   // every element unconditionally made `flat([1, 2])` raise "'int' object is
   // not iterable" where the other three targets answer `[1, 2]`.
-  pyLib.register('flat', [Types.array], (args, ctx) =>
-    py.flattened(ctx.emit(args[0])));
+  pyLib.register('flat', [Types.array], helperCall('kFlat'));
   pyLib.register('join', [Types.array, Types.string], helperCall('kJoin'));
 
   // Array iteration

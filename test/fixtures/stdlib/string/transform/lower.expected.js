@@ -1,3 +1,3 @@
 (function(_) { return (function() { if (!("WORLD".toLowerCase() == "world")) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!("MiXeD".toLowerCase() == "mixed")) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(("HELLO" + " " + "WORLD").toLowerCase() == "hello world")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { function kBounded(n) { if (n > 1000000) throw new Error("String length limit (1000000) exceeded; raise the limit maxStringLength of the compiler to allow larger strings"); } function kCat(l, r) { kBounded(l.length + r.length); return typeof l === 'string' ? l + r : l.concat(r); } return (function() { if (!(kCat(kCat("HELLO", " "), "WORLD").toLowerCase() == "hello world")) throw new Error("Assertion failed"); return true; })(); })(null);

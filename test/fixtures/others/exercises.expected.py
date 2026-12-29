@@ -1,4 +1,4 @@
-(lambda _: kAssert("Hello, " + "World!" == "Hello, World!"))(None)
+(lambda _: kAssert(kCat("Hello, ", "World!") == "Hello, World!"))(None)
 (lambda _: kAssert(kArg(kMember({"price": 25, "quantity": 4}, "price"), 'Int') * kArg(kMember({"price": 25, "quantity": 4}, "quantity"), 'Int') == 100))(None)
 (lambda _: kAssert("  hello  ".strip().upper() == "HELLO"))(None)
 (lambda _: kAssert((v_width := 8, v_height := 5, v_width * v_height)[-1] == 40))(None)

@@ -148,7 +148,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
   }
 
   // String concatenation
-  jsLib.register('add', [Types.string, Types.string], simpleBinaryOp('+'));
+  jsLib.register('add', [Types.string, Types.string], helperCall('kCat'));
 
   // String multiplication (repeat), length-bounded to prevent OOM
   jsLib.register('mul', [Types.string, Types.int], (args, ctx) => {
@@ -161,8 +161,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
   });
 
   // List concatenation
-  jsLib.register('add', [Types.array, Types.array], (args, ctx) =>
-    js.method(ctx.emit(args[0]), 'concat', ctx.emit(args[1])));
+  jsLib.register('add', [Types.array, Types.array], helperCall('kCat'));
 
   // Temporal addition
   jsLib.register('add', [Types.date, Types.duration], (args, ctx) =>
@@ -418,8 +417,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
       js.method(wrapReceiver(args, ctx), 'endsWith', ctx.emit(args[1])));
     // A search in a text is bounded, in the helpers: see MAX_SEARCH_COST.
     jsLib.register('contains', [t, Types.string], helperCall('kContains'));
-    jsLib.register('concat', [t, Types.string], (args, ctx) =>
-      js.method(wrapReceiver(args, ctx), 'concat', ctx.emit(args[1])));
+    jsLib.register('concat', [t, Types.string], helperCall('kCat'));
     jsLib.register('indexOf', [t, Types.string], helperCall('kIndexOf'));
     jsLib.register('isEmpty', [t], (args, ctx) =>
       js.paren(js.op(js.property(wrapReceiver(args, ctx), 'length'), '===', js.num(0))));
@@ -678,8 +676,7 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   jsLib.register('reverse', [Types.array], (args, ctx) =>
     js.method(js.copyOf(ctx.emit(args[0])), 'reverse'));
   jsLib.register('unique', [Types.array], helperCall('kUnique'));
-  jsLib.register('flat', [Types.array], (args, ctx) =>
-    js.method(ctx.emit(args[0]), 'flat'));
+  jsLib.register('flat', [Types.array], helperCall('kFlat'));
 
   // Join list elements with separator
   for (const t of [Types.array, Types.any]) {

@@ -91,7 +91,26 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return Interval.fromDateTimes(kArg(kMember(v, 'start'), 'DateTime'), kArg(kMember(v, 'end'), 'DateTime'));
 }`,
   /* A function replacement: a string one would read $& and $' as patterns. */
-  kReplace: `function kReplace(s, a, b) { kSearch(s, a); return s.replace(a, () => b); }`,
+  kReplace: `function kReplace(s, a, b) {
+  kSearch(s, a);
+  const at = s.indexOf(a);
+  if (at < 0) return s;
+  kBounded(s.length - a.length + b.length);
+  return s.slice(0, at) + b + s.slice(at + a.length);
+}`,
+  /* Two strings, or two lists, as one: what \`+\` and concat build. The size
+     is known before anything of that size exists, as for every operation
+     that builds. */
+  kCat: `function kCat(l, r) {
+  kBounded(l.length + r.length);
+  return typeof l === 'string' ? l + r : l.concat(r);
+}`,
+  kFlat: `function kFlat(a) {
+  let n = 0;
+  for (const x of a) n += Array.isArray(x) ? x.length : 1;
+  kBounded(n);
+  return a.flat();
+}`,
   /* Called before every search in a text: see MAX_SEARCH_COST. */
   kSearch: `function kSearch(s, x) { if ((s.length - x.length) * x.length > ${MAX_SEARCH_COST}) throw new Error("${SEARCH_REFUSED}"); }`,
   kIndexOf: `function kIndexOf(s, x) {
@@ -149,8 +168,8 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return atStart ? s.padStart(n, p) : s.padEnd(n, p);
 }`,
   kAdd: `function kAdd(l, r) {
-  if (typeof l === typeof r && (typeof l === 'number' || typeof l === 'string')) return l + r;
-  if (Array.isArray(l) && Array.isArray(r)) return l.concat(r);
+  if (typeof l === 'number' && typeof r === 'number') return l + r;
+  if ((typeof l === 'string' && typeof r === 'string') || (Array.isArray(l) && Array.isArray(r))) return kCat(l, r);
   if (kIsDateTime(l) && kIsDuration(r)) return l.plus(r);
   if (kIsDuration(l) && kIsDateTime(r)) return r.plus(l);
   if (kIsDuration(l) && kIsDuration(r)) return l.plus(r);
@@ -494,9 +513,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     const iso = v.toISO();
     return iso.substring(11, 19) !== '00:00:00' ? 'D' + iso.substring(0, 19) : 'D' + iso.substring(0, 10);
   }
-  if (Array.isArray(v)) return '[' + v.map(e => kString(e, w)).join(', ') + ']';
-  if (kTypeOf(v) === 'Tuple') return '{' + Object.keys(v).map(k => k + ': ' + kString(kMember(v, k), w)).join(', ') + '}';
-  return kRefuse('a value with a text form', v);
+  if (!Array.isArray(v) && kTypeOf(v) !== 'Tuple') return kRefuse('a value with a text form', v);
+  const parts = Array.isArray(v) ? v.map(e => kString(e, w)) : Object.keys(v).map(k => k + ': ' + kString(kMember(v, k), w));
+  kBounded(parts.reduce((n, part) => n + part.length + 2, 2));
+  return Array.isArray(v) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}';
 }`,
   /* `String(x)` is a *conversion*; kString is a *rendering*. They differ on
      exactly one input — a string, which kString quotes so that `[1, 'a']`
@@ -743,7 +763,18 @@ end`,
 end`,
   k_replace: `def k_replace(s, a, b)
   k_search(s, a)
+  return s unless s.include?(a)
+  k_bounded(s.length - a.length + b.length)
   s.sub(a) { b }
+end`,
+  // Two strings, or two lists, as one: see kCat in JavaScript.
+  k_cat: `def k_cat(l, r)
+  k_bounded(l.length + r.length)
+  l + r
+end`,
+  k_flat: `def k_flat(a)
+  k_bounded(a.sum { |x| Array === x ? x.length : 1 })
+  a.flatten(1)
 end`,
   k_substring: `def k_substring(s, start, length)
   from = [0, start].max
@@ -1131,7 +1162,9 @@ end`,
   // not, which is the shape CLAUDE.md warns about: a native operator on an
   // `any` operand reaching overloads Elo never asked for.
   k_add: `def k_add(l, r)
-  return l + r if ['Float', 'String', 'List', 'Duration'].include?(k_pair(l, r))
+  k = k_pair(l, r)
+  return k_cat(l, r) if k == 'String' || k == 'List'
+  return l + r if k == 'Float' || k == 'Duration'
   return l + r if k_type_of(l) == 'DateTime' && k_duration(r)
   return r + l if k_duration(l) && k_type_of(r) == 'DateTime'
   k_no_operator('+', l, r)
@@ -1371,9 +1404,10 @@ end`,
   return "'" + v.gsub("\\\\") { "\\\\\\\\" }.gsub("'") { "\\\\'" } + "'" if v.is_a?(String)
   return v.iso8601 if k_duration(v)
   return v.strftime(v.to_time == v.to_date.to_time ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
-  return '[' + v.map { |e| k_string(e, w) }.join(', ') + ']' if v.is_a?(Array)
-  return '{' + v.map { |k, val| k.to_s + ': ' + k_string(val, w) }.join(', ') + '}' if v.is_a?(Hash)
-  k_refuse('a value with a text form', v)
+  k_refuse('a value with a text form', v) unless v.is_a?(Array) || v.is_a?(Hash)
+  parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| k.to_s + ': ' + k_string(val, w) }
+  k_bounded(parts.sum { |part| part.length + 2 } + 2)
+  v.is_a?(Array) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}'
 end`,
 });
 
@@ -1408,7 +1442,16 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     if (len(s) - len(x)) * len(x) > ${MAX_SEARCH_COST}: raise ValueError("${SEARCH_REFUSED}")`,
   kReplace: `def kReplace(s, a, b):
     kSearch(s, a)
+    if a not in s: return s
+    kBounded(len(s) - len(a) + len(b))
     return s.replace(a, b, 1)`,
+  // Two strings, or two lists, as one: see kCat in JavaScript.
+  kCat: `def kCat(l, r):
+    kBounded(len(l) + len(r))
+    return l + r`,
+  kFlat: `def kFlat(a):
+    kBounded(sum(len(x) if isinstance(x, list) else 1 for x in a))
+    return [x for sub in a for x in (sub if isinstance(sub, list) else [sub])]`,
   kReplaceAll: `def kReplaceAll(s, a, b):
     kSearch(s, a)
     kBounded(len(s) + s.count(a) * (len(b) - len(a)))
@@ -1808,9 +1851,10 @@ def _elo_end_of_year(dt):
     if isinstance(v, _dt.datetime):
         if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
         return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
-    if isinstance(v, list): return '[' + ', '.join(kString(e, w) for e in v) + ']'
-    if isinstance(v, dict): return '{' + ', '.join(k + ': ' + kString(v[k], w) for k in v) + '}'
-    kRefuse('a value with a text form', v)`,
+    if not isinstance(v, (list, dict)): kRefuse('a value with a text form', v)
+    parts = [kString(e, w) for e in v] if isinstance(v, list) else [k + ': ' + kString(v[k], w) for k in v]
+    kBounded(sum(len(part) + 2 for part in parts) + 2)
+    return '[' + ', '.join(parts) + ']' if isinstance(v, list) else '{' + ', '.join(parts) + '}'`,
   _elo_dur_to_iso: `def _elo_dur_to_iso(d):
     mos = d.calendar_months()
     ms = d.time_ms()
@@ -1836,7 +1880,8 @@ def _elo_end_of_year(dt):
     l = kNum(l)
     r = kNum(r)
     k = kPair(l, r)
-    if k in ('Float', 'String', 'List'): return l + r
+    if k in ('String', 'List'): return kCat(l, r)
+    if k == 'Float': return l + r
     if k == 'Duration': return l.plus(r)
     if isinstance(l, _dt.datetime) and isinstance(r, EloDuration): return _elo_dt_plus(l, r)
     if isinstance(l, EloDuration) and isinstance(r, _dt.datetime): return _elo_dt_plus(r, l)
