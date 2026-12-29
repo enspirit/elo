@@ -1,3 +1,5 @@
+import { Expr } from './ast';
+import { IRExpr } from './ir';
 import { eloTypeDefs } from './typedefs';
 
 /**
@@ -73,6 +75,58 @@ function knownOnBoth(a: Known, b: Known | undefined): Known | undefined {
     }
   }
   return fields.size > 0 ? { fn: false, fields } : undefined;
+}
+
+/**
+ * What a node is known to be, from what its operands were recorded as and
+ * what the names in scope are bound to. The rule is written here once: the
+ * transform asks it of the node it has just built, and the checker of the
+ * node it has just read, which is the same node before its rewriting. One
+ * step per node: nothing here walks.
+ *
+ * A new node kind through which a function may flow is a case here.
+ */
+export function knownOf<N extends Expr | IRExpr>(
+  node: N,
+  recorded: (operand: N) => Known | undefined,
+  bound: (name: string) => Known | undefined
+): Known | undefined {
+  const of = recorded as (operand: Expr | IRExpr) => Known | undefined;
+  const at: Expr | IRExpr = node;
+  switch (at.type) {
+    case 'lambda':
+      return knownFunction(at.params.length, of(at.body));
+    case 'variable':
+      return bound(at.name);
+    case 'object':
+    case 'object_literal':
+      return knownObject(at.properties.map((property): [string, Known | undefined] => [property.key, of(property.value)]));
+    case 'member_access':
+      return knownField(of(at.object), at.property);
+    case 'apply':
+      return knownAnswer(of(at.fn));
+    case 'function_call':
+      // `mk(1)` on a name bound to a function of the program is that
+      // function's answer; the transform makes an application of it.
+      return knownAnswer(bound(at.name));
+    case 'let':
+    case 'typedef':
+    case 'guard':
+      return of(at.body);
+    case 'if':
+      return knownOnAll([of(at.then), of(at.else)]);
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Why this value is not called, or null: it is not a function of the
+ * program, or it is given a number of operands it does not take. The
+ * transform throws it and the checker reports it.
+ */
+export function refusalToCall(known: Known | undefined, what: string, given: number): string | null {
+  return isKnownFunction(known) ? miscounted(what, known, given) : unknownFunction(what);
 }
 
 /**

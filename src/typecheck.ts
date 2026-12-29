@@ -49,13 +49,10 @@ import {
   calledOperands,
   GIVEN,
   isKnownFunction,
-  miscounted,
   isStandardFunction,
-  knownAnswer,
-  knownField,
   knownFunction,
-  knownObject,
-  knownOnAll,
+  knownOf,
+  refusalToCall,
   unknownFunction,
 } from './known';
 import { ownEntry } from './lookup';
@@ -385,43 +382,10 @@ class Checker {
   }
 
   private noteKnown(expr: Expr): void {
-    let known: Known | undefined;
-    switch (expr.type) {
-      case 'lambda':
-        known = knownFunction(expr.params.length, this.known.get(expr.body));
-        break;
-      case 'variable': {
-        const bound = this.knownNames.get(expr.name);
-        known = bound && bound[bound.length - 1];
-        break;
-      }
-      case 'object':
-        known = knownObject(expr.properties.map((property) => [property.key, this.known.get(property.value)]));
-        break;
-      case 'member_access':
-        known = knownField(this.known.get(expr.object), expr.property);
-        break;
-      case 'apply':
-        known = knownAnswer(this.known.get(expr.fn));
-        break;
-      case 'function_call': {
-        // `mk(1)` on a name bound to a function of the program is that
-        // function's answer; the transform makes an application of it.
-        const bound = this.knownNames.get(expr.name);
-        known = knownAnswer(bound && bound[bound.length - 1]);
-        break;
-      }
-      case 'let':
-      case 'typedef':
-      case 'guard':
-        known = this.known.get(expr.body);
-        break;
-      case 'if':
-        known = knownOnAll([this.known.get(expr.then), this.known.get(expr.else)]);
-        break;
-      default:
-        break;
-    }
+    const known = knownOf(expr, (operand) => this.known.get(operand), (name) => {
+      const bound = this.knownNames.get(name);
+      return bound && bound[bound.length - 1];
+    });
     if (known !== undefined) this.known.set(expr, known);
     else this.known.delete(expr);
   }
@@ -433,7 +397,7 @@ class Checker {
     given: number,
     loc: SourceLocation | undefined
   ): boolean {
-    const refusal = isKnownFunction(known) ? miscounted(what, known, given) : unknownFunction(what);
+    const refusal = refusalToCall(known, what, given);
     if (refusal !== null) this.report('not-allowed', refusal, loc);
     return refusal === null;
   }

@@ -54,11 +54,9 @@ import {
   isKnownFunction,
   miscounted,
   isStandardFunction,
-  knownAnswer,
-  knownField,
   knownFunction,
-  knownObject,
-  knownOnAll,
+  knownOf,
+  refusalToCall,
   unknownFunction,
 } from './known';
 import { refuseMissingSignature } from './typecheck';
@@ -317,42 +315,13 @@ const KNOWN = new WeakMap<IRExpr, Known>();
  * recorded as. One step per node, as the node is built: nothing here walks.
  */
 function noteKnown(ir: IRExpr, ctx: TransformContext): void {
-  let known: Known | undefined;
-  switch (ir.type) {
-    case 'lambda':
-      known = knownFunction(ir.params.length, KNOWN.get(ir.body));
-      break;
-    case 'variable':
-      known = ctx.knownNames.get(ir.name);
-      break;
-    case 'object_literal':
-      known = knownObject(ir.properties.map((property) => [property.key, KNOWN.get(property.value)]));
-      break;
-    case 'member_access':
-      known = knownField(KNOWN.get(ir.object), ir.property);
-      break;
-    case 'apply':
-      known = knownAnswer(KNOWN.get(ir.fn));
-      break;
-    case 'let':
-    case 'typedef':
-    case 'guard':
-      known = KNOWN.get(ir.body);
-      break;
-    case 'if':
-      known = knownOnAll([KNOWN.get(ir.then), KNOWN.get(ir.else)]);
-      break;
-    default:
-      break;
-  }
+  const known = knownOf(ir, (operand) => KNOWN.get(operand), (name) => ctx.knownNames.get(name));
   if (known !== undefined) KNOWN.set(ir, known);
 }
 
 /** Refuses a callee, or a function handed to the standard library, that is not known. */
 function assertKnownFunction(ir: IRExpr, what: string, given: number): void {
-  const known = KNOWN.get(ir);
-  if (!isKnownFunction(known)) throw new Error(unknownFunction(what));
-  const refusal = miscounted(what, known, given);
+  const refusal = refusalToCall(KNOWN.get(ir), what, given);
   if (refusal !== null) throw new Error(refusal);
 }
 

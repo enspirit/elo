@@ -168,8 +168,8 @@ number of operands the callee does not take (`GIVEN`). It is not a type, and
 must not become one: do not make a value callable because its type "is a
 function". A new standard function that calls an operand declares it `fn` in
 `typedefs.ts` and says in `GIVEN` how many operands it gives; a new node kind
-through which a function may flow is a line in `noteKnown`, in the transform
-and in the checker, and `transform.unit.test.ts` lists the doors.
+through which a function may flow is a case in `knownOf`, which the transform
+and the checker both ask, and `transform.unit.test.ts` lists the doors.
 
 **When you add a recursive walk over the AST or IR in `src/`**: make it
 iterative or depth-bounded. The per-node depth guard (100) does not protect a
