@@ -43,6 +43,7 @@ describe('Limits - the defaults', () => {
       maxWorkPerNode: 16,
       maxStringLength: 1_000_000,
       maxSearchCost: 100_000_000,
+      maxValueSize: 1_000_000,
     });
   });
 
@@ -346,12 +347,12 @@ describe('Limits - maxWorkPerNode', () => {
 });
 
 /**
- * The two limits that are met when the compiled code runs. They are written
+ * The limits that are met when the compiled code runs. They are written
  * into what runs: the helpers JavaScript and Ruby embed, the preludes of
  * Python and SQL. `test/acceptance/test-runtime-limits.js` runs them on the
  * four targets; here is that they are written, and JavaScript run.
  */
-describe('Limits - maxStringLength and maxSearchCost, of the compiled code', () => {
+describe('Limits - maxStringLength, maxSearchCost and maxValueSize, of the compiled code', () => {
   const run = (source: string, limits?: Partial<Limits>) => compile<() => unknown>(source, { limits })();
 
   it('maxStringLength: the default accepts, lowered refuses, and names the limit', () => {
@@ -374,16 +375,48 @@ describe('Limits - maxStringLength and maxSearchCost, of the compiled code', () 
     }
   });
 
+  it('maxValueSize: the default refuses a value shared thirty times, lowered refuses sooner, raised accepts', () => {
+    const shared = (name: string, levels: number) => {
+      let source = `${name}0 = [1]`;
+      for (let i = 1; i <= levels; i++) source += `, ${name}${i} = [${name}${i - 1}, ${name}${i - 1}]`;
+      return source;
+    };
+    const walks = (levels: number) => [
+      `let ${shared('a', levels)}, ${shared('b', levels)} in a${levels} == b${levels}`,
+      `let ${shared('a', levels)}, ${shared('b', levels)} in a${levels} != b${levels}`,
+      `let ${shared('a', levels)} in length(String(a${levels}))`,
+      `let ${shared('a', levels)}, ${shared('b', levels)} in contains([b${levels}], a${levels})`,
+      `let ${shared('a', levels)}, ${shared('b', levels)} in length(unique([a${levels}, b${levels}]))`,
+      `let T = ${'['.repeat(levels + 1)}Int${']'.repeat(levels + 1)} in let ${shared('a', levels)} in length(a${levels} |> T)`,
+    ];
+    for (const walk of walks(30)) assert.throws(() => run(walk), /Value size limit \(1000000\).*maxValueSize/, walk);
+    for (const walk of walks(4)) {
+      assert.doesNotThrow(() => run(walk), walk);
+      assert.throws(() => run(walk, { maxValueSize: 20 }), /Value size limit \(20\).*maxValueSize/, walk);
+      assert.doesNotThrow(() => run(walk, { maxValueSize: 200 }), walk);
+    }
+    const records = `let a0 = {a: 1}, a1 = {a: a0, b: a0}, a2 = {a: a1, b: a1}, a3 = {a: a2, b: a2} in deepMerge(a3, a3) == a3`;
+    assert.strictEqual(run(records), true);
+    assert.throws(() => run(records, { maxValueSize: 10 }), /maxValueSize/);
+  });
+
+  it('unique keeps the first of what == holds equal, whatever its kind', () => {
+    assert.deepStrictEqual(run(`unique([1, 1.0, 2.5, 'a', '1', true, [1], [1], {a: 1}, {a: 1}, null, null, 2.5, 'a', false, 1])`),
+      [1, 2.5, 'a', '1', true, [1], { a: 1 }, null, false]);
+  });
+
   it('the dynamic path has the same limits', () => {
     assert.throws(() => run(`let f = fn( s, n ~> s * n ) in f('ab', 30)`, { maxStringLength: 50 }), /maxStringLength/);
     assert.throws(() => run(`let f = fn( s, x ~> contains(s, x) ) in f('a' * 200, 'aa' * 10)`, { maxSearchCost: 100 }), /maxSearchCost/);
   });
 
   it('are written into the helpers of Ruby, and into the preludes of Python and SQL', () => {
-    const limits = { maxStringLength: 4321, maxSearchCost: 98765 };
+    const limits = { maxStringLength: 4321, maxSearchCost: 98765, maxValueSize: 1357 };
     const ruby = compileToRuby(parse(`contains(_.a, 'x') and length('ab' * _.n) > 0`), { limits });
     assert.match(ruby, /String length limit \(4321\)/);
     assert.match(ruby, /Text search limit \(98765\)/);
+    assert.match(compileToRuby(parse(`_.a == _.b`), { limits }), /Value size limit \(1357\)/);
+    assert.match(getPrelude('python', { limits }), /Value size limit \(1357\)/);
     for (const target of ['python', 'sql'] as const) {
       const prelude = getPrelude(target, { limits });
       assert.match(prelude, /String length limit \(4321\)/, target);

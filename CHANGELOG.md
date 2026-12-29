@@ -18,6 +18,14 @@ enumerate what the reports kept finding by hand.
   one call into the host, which `worker.terminate()` and `statement_timeout`
   could not interrupt: a chosen pattern held a PostgreSQL backend for 22 seconds
   under a timeout of one.
+- **One operation reads no more than 1,000,000 values**, the option
+  `maxValueSize` of the compile, on JavaScript, Ruby and Python. `==`, `!=`,
+  `String`, `deepMerge`, `unique`, `contains` on a list and the check of a
+  value against a type walk a value to its leaves, and `let b = [a, a],
+  c = [b, b], …` makes in thirty lines a value that is a billion values to
+  walk: each of them ran for minutes in one call. They fail past the limit.
+  `unique` no longer compares every element with every other: numbers,
+  strings and booleans are looked up.
 - **SQL: `replaceAll` and `join` have the size limit of the other targets**,
   `maxStringLength`. A short program could build a text of 900 MB.
 - **The limits of the compiled code are options of the compile, and

@@ -336,10 +336,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
   // works when the type is unknown. Declared here rather than next to the
   // String implementation so the three sit together.
   pyLib.register('reverse', [Types.any], (args, ctx) => py.reversedOf(ctx.emit(args[0])));
-  pyLib.register('unique', [Types.array], (args, ctx) => {
-    ctx.requireHelper('kEq');
-    return py.uniqueOf(ctx.emit(args[0]));
-  });
+  pyLib.register('unique', [Types.array], helperCall('kUnique'));
   // One level deep, and an element that is not a list passes through — which is
   // what `.flat()` does on JavaScript and `.flatten(1)` on Ruby. Iterating
   // every element unconditionally made `flat([1, 2])` raise "'int' object is

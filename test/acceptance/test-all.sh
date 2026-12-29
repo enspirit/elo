@@ -90,6 +90,9 @@ fi
 if ! node "$SCRIPTS_DIR/test-runtime-limits.js"; then
     EXIT_CODE=1
 fi
+if ! node "$SCRIPTS_DIR/test-value-walk.js"; then
+    EXIT_CODE=1
+fi
 
 echo ""
 

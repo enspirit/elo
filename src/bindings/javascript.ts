@@ -677,10 +677,7 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   // List manipulation functions
   jsLib.register('reverse', [Types.array], (args, ctx) =>
     js.method(js.copyOf(ctx.emit(args[0])), 'reverse'));
-  jsLib.register('unique', [Types.array], (args, ctx) => {
-    ctx.requireHelper('kEq');
-    return js.uniqueOf(ctx.emit(args[0]));
-  });
+  jsLib.register('unique', [Types.array], helperCall('kUnique'));
   jsLib.register('flat', [Types.array], (args, ctx) =>
     js.method(ctx.emit(args[0]), 'flat'));
 

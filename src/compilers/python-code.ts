@@ -294,14 +294,9 @@ export function elementOfAny(items: Python, index: Python): Python {
   );
 }
 
-/** The elements of a list, each once, by Elo's equality. */
-export function uniqueOf(items: Python): Python {
-  return make(`(lambda a: [x for i, x in enumerate(a) if not any(${helperName('kEq')}(x, a[j]) for j in range(i))])(${proven(items, 'a comprehension')})`);
-}
-
 /** A list with the lists it holds opened, one level. */
 export function flattened(items: Python): Python {
-  // The list is an argument, as in uniqueOf: Python refuses an assignment
+  // The list is an argument, as everywhere here: Python refuses an assignment
   // expression, which is what a `let` is, in the iterable of a comprehension.
   return make(`(lambda a: [x for sub in a for x in (sub if isinstance(sub, list) else [sub])])(${proven(items, 'a comprehension')})`);
 }

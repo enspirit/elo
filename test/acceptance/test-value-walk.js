@@ -1,0 +1,91 @@
+#!/usr/bin/env node
+/*
+ * Acceptance: one call costs what the value is, as it was built.
+ *
+ * `let a1 = [a0, a0], a2 = [a1, a1], …` builds in thirty steps a value that
+ * is a billion values when it is walked as the tree it stands for, and `==`,
+ * `String` and `deepMerge` walk it so. `unique` compared every element with
+ * every one before it. Each took minutes in one call of a short program. A
+ * walk is counted and refused past it (the limit
+ * `maxValueSize`), the check of a value against a type too, and `unique`
+ * looks a scalar up instead of comparing it. Run on JavaScript, Ruby and
+ * Python under a time budget; SQL holds a value as the tree it is.
+ */
+'use strict';
+
+const { spawnSync, execFileSync } = require('node:child_process');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..', '..');
+const eloc = path.join(root, 'bin/eloc');
+const BUDGET_MS = 5000;
+const limited = (limit) => (limit ? ['--limit', limit] : []);
+const compile = (target, source, limit) => execFileSync('node', [eloc, '-t', target, ...limited(limit), '-e', source], { encoding: 'utf8' }).trim();
+const pythonPrelude = (limit) => execFileSync('node', [eloc, '--prelude-only', '-t', 'python', ...limited(limit)], { encoding: 'utf8' });
+
+// The input `_`: 40,000 numbers of which 20,000 are distinct, then as many lists.
+const RUN = {
+  js: (code, limit) => ['node', ['-e',
+    `const n = Array.from({ length: 40000 }, (_, i) => i % 20000); const input = { n, l: n.slice(0, 6000).map(i => [i % 3000]) };
+     try { console.log((${code})(input)) } catch (e) { console.log('refused: ' + e.message) }`]],
+  ruby: (code, limit) => ['ruby', ['-ractive_support/all', '-e',
+    `n = (0...40000).map { |i| i % 20000 }; input = { n: n, l: n.first(6000).map { |i| [i % 3000] } }
+     begin; puts((${code}).call(input)); rescue => e; puts 'refused: ' + e.message; end`]],
+  python: (code, limit) => ['python3', ['-c',
+    `${pythonPrelude(limit)}\nn = [i % 20000 for i in range(40000)]\ninput = {'n': n, 'l': [[i % 3000] for i in n[:6000]]}\ntry: print((${code})(input))\nexcept Exception as e: print('refused: ' + str(e))`]],
+};
+
+const shared = (name, levels, leaf, pair) => {
+  let source = `${name}0 = ${leaf}`;
+  for (let i = 1; i <= levels; i++) source += `, ${name}${i} = ${pair(`${name}${i - 1}`)}`;
+  return source;
+};
+const list = (name, levels) => shared(name, levels, '[1]', x => `[${x}, ${x}]`);
+const record = (name, levels) => shared(name, levels, '{a: 1}', x => `{a: ${x}, b: ${x}}`);
+const nested = (levels) => '['.repeat(levels + 1) + 'Int' + ']'.repeat(levels + 1);
+const REFUSED = /refused: .*maxValueSize/;
+
+const CASES = [
+  ['String of a small shared value', `let ${list('a', 3)} in String(a3)`, /^\[\[\[\[1\], \[1\]\], \[\[1\], \[1\]\]\], \[\[\[1\], \[1\]\], \[\[1\], \[1\]\]\]\]$/m],
+  ['== of two small shared values', `let ${record('a', 8)}, ${record('b', 8)} in a8 == b8`, /^(true|True)$/m],
+  ['deepMerge of two small shared values', `let ${record('a', 8)}, ${record('b', 8)} in deepMerge(a8, b8) == a8`, /^(true|True)$/m],
+  ['String of a value shared thirty times', `let ${list('a', 30)} in length(String(a30))`, REFUSED],
+  ['== of two lists shared thirty times', `let ${list('a', 30)}, ${list('b', 30)} in a30 == b30`, REFUSED],
+  ['== of two records shared thirty times', `let ${record('a', 30)}, ${record('b', 30)} in a30 == b30`, REFUSED],
+  ['!= of two records shared thirty times', `let ${record('a', 30)}, ${record('b', 30)} in a30 != b30`, REFUSED],
+  ['deepMerge of two records shared thirty times', `let ${record('a', 30)}, ${record('b', 30)} in isNull(deepMerge(a30, b30))`, REFUSED],
+  ['a shared value looked for in a list', `let ${list('a', 30)}, ${list('b', 30)} in contains([b30], a30)`, REFUSED],
+  ['a small shared value against its type', `let T = ${nested(3)} in let ${list('a', 3)} in length(a3 |> T)`, /^2$/m],
+  ['a value shared thirty times against its type', `let T = ${nested(30)} in let ${list('a', 30)} in length(a30 |> T)`, REFUSED],
+  ['a record shared thirty times against an open type', `let T = {a: Any, ...: Any} in let ${record('a', 30)} in isNull(a30 |> T)`, /^(false|False)$/m],
+  ['unique of 40,000 numbers', `length(unique(_.n))`, /^20000$/m],
+  ['unique keeps what == tells apart', `length(unique([1, 1.0, 2.5, 'a', '1', true, [1], [1], {a: 1}, {a: 1}, null, null, 2.5, 'a', false]))`, /^9$/m],
+  ['unique of 6,000 lists is answered or refused', `length(unique(_.l))`, /^3000$|refused: .*maxValueSize/m],
+  // The limit is the compile's: lowered it refuses sooner, and a higher one accepts.
+  ['== under a lowered limit', `[[1, 2], [3, 4], [5, 6]] == [[1, 2], [3, 4], [5, 6]]`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
+  ['String under a lowered limit', `String([[1, 2], [3, 4], [5, 6]])`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
+  ['a type under a lowered limit', `let T = [[Int]] in length([[1, 2], [3, 4], [5, 6]] |> T)`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
+  ['== of a shared value under a lowered limit', `let ${list('a', 5)}, ${list('b', 5)} in a5 == b5`, /refused: Value size limit \(50\).*maxValueSize/, 'maxValueSize=50'],
+  ['== of the same under a higher one', `let ${list('a', 5)}, ${list('b', 5)} in a5 == b5`, /^(true|True)$/m, 'maxValueSize=200'],
+];
+
+let failures = 0;
+for (const [target, command] of Object.entries(RUN)) {
+  for (const [name, source, wanted, limit] of CASES) {
+    const [cmd, args] = command(compile(target, source, limit), limit);
+    const started = Date.now();
+    const run = spawnSync(cmd, args, { encoding: 'utf8', timeout: BUDGET_MS, maxBuffer: 64 * 1024 * 1024 });
+    if (run.error && run.error.code === 'ENOENT') {
+      console.error(`${cmd} is not on PATH; this acceptance check needs it`);
+      process.exit(1);
+    }
+    const ok = run.signal === null && wanted.test(run.stdout + run.stderr);
+    console.log(`  ${ok ? '✓' : '✗'} ${target}: ${name} (${Date.now() - started} ms)`);
+    if (!ok) {
+      failures++;
+      console.log(`    ${run.signal ? `killed after ${BUDGET_MS} ms` : (run.stdout + run.stderr).replace(/\s+/g, ' ').slice(-200)}`);
+    }
+  }
+}
+console.log(failures === 0 ? 'Value walk: all checks passed' : `Value walk: ${failures} failed`);
+process.exit(failures === 0 ? 0 : 1);

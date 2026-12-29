@@ -1281,10 +1281,11 @@ for (const line of readProgram(program.body, true)) &#123;
             <tr><td><code>maxWorkPerNode</code></td><td>16</td><td>Times a stage may read each part of the program, on average</td></tr>
             <tr><td><code>maxStringLength</code></td><td>1,000,000</td><td>When the code runs: the string or list one operation builds (repeat, pad, <code>replaceAll</code>, <code>join</code>, <code>patch</code>), the bits of <code>^</code></td></tr>
             <tr><td><code>maxSearchCost</code></td><td>100,000,000</td><td>When the code runs: one search in a text, its length times that of what is looked for</td></tr>
+            <tr><td><code>maxValueSize</code></td><td>1,000,000</td><td>When the code runs: the values one operation reads when it walks a value to its leaves (<code>==</code>, <code>String</code>, <code>deepMerge</code>, <code>unique</code>, <code>contains</code> on a list, a value checked against a type). A value built from shared parts counts as it is written out</td></tr>
           </tbody>
         </table>
         <p>
-          The last two are met by the compiled code, so they are written into
+          The last three are met by the compiled code, so they are written into
           it: into the helpers JavaScript and Ruby embed, and into the Python
           and SQL preludes. Make the prelude with the limits you compile with:
           <code>eloc --prelude-only -t sql --limit maxStringLength=5000000</code>.

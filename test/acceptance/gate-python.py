@@ -61,6 +61,9 @@ ALLOWED_NAMES = {
     'kDiv', 'kEq', 'kExtract', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate', 'kPos',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
+    # kUnique: a list without its repetitions. It looks a value up by a key
+    # and compares with kEq, where the emission compared every pair inline.
+    'kUnique',
     # kUnion: the hull of two intervals, with each operand written once; it only
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',

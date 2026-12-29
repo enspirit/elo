@@ -16,13 +16,14 @@ import { DEFAULT_LIMITS, Limits } from './limits';
  *
  * `maxStringLength` bounds what one operation may build: a string repeated or
  * padded, the text `replaceAll` and `join` answer, the list a `patch` grows,
- * the bits of an exponentiation. `maxSearchCost` bounds one search in a text
+ * the bits of an exponentiation. `maxValueSize` bounds the values one operation
+ * reads when it walks a value to its leaves (`kWalk`). `maxSearchCost` bounds one search in a text
  * (`contains`, `indexOf`, `split`, `replace`, `replaceAll`): the characters of
  * the text times those of what is looked for, which is what the host's search
  * costs on a chosen pattern, inside one native call that neither
  * `worker.terminate()` nor PostgreSQL's `statement_timeout` interrupts.
  *
- * Both are limits of the compile (`src/limits.ts`), written into the helpers
+ * All are limits of the compile (`src/limits.ts`), written into the helpers
  * of that compile: `helpersFor(limits)`. The tables exported under their old
  * names are the ones of the default limits, and say which helpers exist.
  */
@@ -40,12 +41,13 @@ export interface Helpers {
 const HELPERS = new Map<string, Helpers>();
 
 /** The helpers with the limits of a compile written in them. Made once per pair of limits. */
-export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost'> = DEFAULT_LIMITS): Helpers {
-  const key = `${limits.maxStringLength}/${limits.maxSearchCost}`;
+export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize'> = DEFAULT_LIMITS): Helpers {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}`;
   let helpers = HELPERS.get(key);
   if (helpers === undefined) {
     const refused = `Text search limit (${limits.maxSearchCost}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones`;
-    const given = [limits.maxStringLength, limits.maxSearchCost, refused] as const;
+    const walked = `Value size limit (${limits.maxValueSize}) exceeded: one operation reads no more values than that, and a value built from shared parts counts as it is written out; raise the limit maxValueSize of the compiler to allow larger values`;
+    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked] as const;
     helpers = { js: jsHelpers(...given), ruby: rubyHelpers(...given), python: pyHelpers(...given) };
     HELPERS.set(key, helpers);
   }
@@ -79,7 +81,7 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
-const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string): Record<string, string> => ({
+const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string): Record<string, string> => ({
   kSegment: `function kSegment(seg) {
   if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
 }`,
@@ -110,7 +112,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return parts.join(sep);
 }`,
   kContains: `function kContains(s, x) {
-  if (Array.isArray(s)) return s.some(y => kEq(y, x));
+  if (Array.isArray(s)) { const w = [0]; return s.some(y => kEq(y, x, w)); }
   kSearch(s, kArg(x, 'String'));
   return s.includes(x);
 }`,
@@ -270,17 +272,50 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // Math.sqrt is correctly rounded (IEEE 754), as on the other targets, but
   // answers NaN for a negative number where they raise.
   kSqrt: `function kSqrt(x) { if (kArg(x, 'Int', 'Float') < 0) pRaise('schema', null, 'sqrt of a negative number'); return Math.sqrt(x); }`,
-  kEq: `function kEq(l, r) {
+  /* Called for every value a walk reads: see kEq, kString, kDeepMerge. A value
+     built from shared parts is thirty lines of program and a billion values
+     to walk, so a walk counts what it reads and stops at the limit. */
+  kWalk: `function kWalk(w) { if (++w[0] > ${MAX_VALUE_SIZE}) throw new Error("${WALK_REFUSED}"); }`,
+  kEq: `function kEq(l, r, w = [0]) {
+  kWalk(w);
   if (l === null || l === undefined) return r === null || r === undefined;
   if (l === r) return true;
   if (typeof l !== 'object' || typeof r !== 'object' || r === null) return false;
-  if (Array.isArray(l) || Array.isArray(r)) return Array.isArray(l) && Array.isArray(r) && l.length === r.length && l.every((x, i) => kEq(x, kAt(r, i)));
+  if (Array.isArray(l) || Array.isArray(r)) return Array.isArray(l) && Array.isArray(r) && l.length === r.length && l.every((x, i) => kEq(x, kAt(r, i), w));
   const kind = kTypeOf(l);
   if (kind !== kTypeOf(r)) return false;
   if (kind === 'Interval') return l.equals(r);
   if (kind !== 'Tuple') return l.toMillis() === r.toMillis();
   const keys = Object.keys(l);
-  return keys.length === Object.keys(r).length && keys.every(k => Object.prototype.hasOwnProperty.call(r, k) && kEq(kMember(l, k), kMember(r, k)));
+  return keys.length === Object.keys(r).length && keys.every(k => Object.prototype.hasOwnProperty.call(r, k) && kEq(kMember(l, k), kMember(r, k), w));
+}`,
+  /* What two values that kEq holds equal have in common, as a text: unique
+     looks a value up by it and compares only with what shares it, where it
+     compared every element with every other. Equal values must have one key;
+     two keys for unequal values are not needed, and what has no cheap key
+     (an interval, a number that is not finite) has the name of its kind. */
+  kKey: `function kKey(x, w) {
+  kWalk(w);
+  if (x === null || x === undefined) return 'N';
+  if (typeof x === 'string') return 'S' + x.length + ':' + x;
+  if (typeof x === 'boolean') return x ? 'B1' : 'B0';
+  if (typeof x === 'number') return Number.isFinite(x) ? 'F' + x : 'F?';
+  if (typeof x !== 'object') return typeof x;
+  if (Array.isArray(x)) return '[' + x.map(e => kKey(e, w)).join(',') + ']';
+  const kind = kTypeOf(x);
+  if (kind === 'Tuple') return '{' + Object.keys(x).sort().map(k => k + ':' + kKey(kMember(x, k), w)).join(',') + '}';
+  return kind === 'DateTime' || kind === 'Duration' ? kind + x.toMillis() : kind;
+}`,
+  kUnique: `function kUnique(a) {
+  const seen = new Map(), out = [], w = [0];
+  for (const x of a) {
+    const key = kKey(x, w), found = seen.get(key);
+    if (found === undefined) seen.set(key, [x]);
+    else if (found.some(y => kEq(x, y, w))) continue;
+    else found.push(x);
+    out.push(x);
+  }
+  return out;
 }`,
   kNeq: `function kNeq(l, r) {
   return !kEq(l, r);
@@ -389,11 +424,12 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kMerge: `function kMerge(a, b) {
   return {...a, ...b};
 }`,
-  kDeepMerge: `function kDeepMerge(a, b) {
+  kDeepMerge: `function kDeepMerge(a, b, w = [0]) {
+  kWalk(w);
   if (kTypeOf(a) !== 'Tuple' || kTypeOf(b) !== 'Tuple') return b;
   const result = {...a};
   for (const key of Object.keys(b)) {
-    const merged = kDeepMerge(kMember(a, key), kMember(b, key));
+    const merged = kDeepMerge(kMember(a, key), kMember(b, key), w);
     /* Reads through kMember and the write through pSet, so a __proto__ key is data both ways. */
     pSet(result, key, merged);
   }
@@ -447,7 +483,8 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (typeof v === 'string') { try { return JSON.parse(v); } catch { return null; } }
   return v;
 }`,
-  kString: `function kString(v) {
+  kString: `function kString(v, w = [0]) {
+  kWalk(w);
   if (v === null || v === undefined) return 'null';
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return String(v);
@@ -457,8 +494,8 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     const iso = v.toISO();
     return iso.substring(11, 19) !== '00:00:00' ? 'D' + iso.substring(0, 19) : 'D' + iso.substring(0, 10);
   }
-  if (Array.isArray(v)) return '[' + v.map(kString).join(', ') + ']';
-  if (kTypeOf(v) === 'Tuple') return '{' + Object.keys(v).map(k => k + ': ' + kString(kMember(v, k))).join(', ') + '}';
+  if (Array.isArray(v)) return '[' + v.map(e => kString(e, w)).join(', ') + ']';
+  if (kTypeOf(v) === 'Tuple') return '{' + Object.keys(v).map(k => k + ': ' + kString(kMember(v, k), w)).join(', ') + '}';
   return kRefuse('a value with a text form', v);
 }`,
   /* `String(x)` is a *conversion*; kString is a *rendering*. They differ on
@@ -580,12 +617,13 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      kFetchObject, kPatch and kDeepMerge already do. */
   pSchema: `function pSchema(props, extrasMode, extrasParser) {
   const known = props.map(pr => pr[0]);
-  return (v, p) => {
+  return (v, p, w = [0]) => {
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return pFail(p, 'expected object, got ' + (v === null ? 'Null' : typeof v));
     const o = {};
     for (const [key, parser, optional] of props) {
+      kWalk(w);
       if (optional && kMember(v, key) == null) continue;
-      const r = parser(kMember(v, key), p + '.' + key);
+      const r = parser(kMember(v, key), p + '.' + key, w);
       if (!r.success) return pFail(p, null, [Object.prototype.hasOwnProperty.call(v, key) ? r : { ...r, kind: 'missing' }]);
       pSet(o, key, r.value);
     }
@@ -594,7 +632,8 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     } else if (extrasMode === 'typed' && extrasParser) {
       for (const k in v) {
         if (known.includes(k)) continue;
-        const re = extrasParser(kMember(v, k), p + '.' + k);
+        kWalk(w);
+        const re = extrasParser(kMember(v, k), p + '.' + k, w);
         if (!re.success) return pFail(p, null, [re]);
         pSet(o, k, re.value);
       }
@@ -603,11 +642,12 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   };
 }`,
   pArray: `function pArray(elemParser) {
-  return (v, p) => {
+  return (v, p, w = [0]) => {
     if (!Array.isArray(v)) return pFail(p, 'expected array, got ' + (v === null ? 'Null' : typeof v));
     const a = [];
     for (let i = 0; i < v.length; i++) {
-      const r = elemParser(v[i], p + '.' + i);
+      kWalk(w);
+      const r = elemParser(v[i], p + '.' + i, w);
       if (!r.success) return pFail(p, null, [r]);
       a.push(r.value);
     }
@@ -615,10 +655,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   };
 }`,
   pUnion: `function pUnion(parsers) {
-  return (v, p) => {
+  return (v, p, w = [0]) => {
     const causes = [];
     for (const up of parsers) {
-      const r = up(v, p);
+      const r = up(v, p, w);
       if (r.success) return r;
       causes.push(r);
     }
@@ -626,8 +666,8 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   };
 }`,
   pSubtype: `function pSubtype(baseParser, checks) {
-  return (v, p) => {
-    const r = baseParser(v, p);
+  return (v, p, w = [0]) => {
+    const r = baseParser(v, p, w);
     if (!r.success) return r;
     for (const [message, label, fn] of checks) {
       if (!fn(r.value)) return pFail(p, message, [], 'constraint', label);
@@ -661,7 +701,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
  */
-const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string): Record<string, string> => ({
+const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string): Record<string, string> => ({
   // String#split drops trailing empty parts, and reads ' ' as "any whitespace".
   k_split: `def k_split(s, sep)
   k_search(s, sep)
@@ -756,18 +796,55 @@ end`,
   raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if n > ${MAX_STRING_LENGTH}
 end`,
   k_contains: `def k_contains(s, x)
-  return s.any? { |y| k_eq(y, x) } if Array === s
+  w = [0]
+  return s.any? { |y| k_eq(y, x, w) } if Array === s
   k_search(s, k_arg(x, 'String'))
   s.include?(x)
 end`,
-  k_unique: `def k_unique(a)
-  a.each_with_object([]) { |x, acc| acc << x unless acc.any? { |y| k_eq(x, y) } }
+  // What two values that k_eq holds equal have in common: see kKey in
+  // JavaScript. A Hash looks an Array up by what it holds, so the key is one;
+  // 1 and 1.0 are one number, and two times are one instant whatever their class.
+  k_key: `def k_key(x, w)
+  k_walk(w)
+  x = k_num(x)
+  k = k_type_of(x)
+  return [k, x.map { |e| k_key(e, w) }] if k == 'List'
+  return [k, x.map { |key, v| [key.to_s, k_key(v, w)] }.sort_by { |pair| pair[0] }] if k == 'Tuple'
+  return ['Float', x] if k == 'Int'
+  return ['Float', x.finite? && x == x.floor ? x.to_i : x] if k == 'Float'
+  return [k, x] if k == 'Null' || k == 'Bool' || k == 'String'
+  return [k, k_key(x.value, w)] if k == 'Duration'
+  return [k, (Time === x ? x.to_datetime : x).ajd] if k == 'DateTime'
+  [k]
 end`,
-  k_eq: `def k_eq(l, r)
+  k_unique: `def k_unique(a)
+  seen = {}
+  w = [0]
+  a.select do |x|
+    key = k_key(x, w)
+    found = seen[key]
+    if found.nil?
+      seen[key] = [x]
+      true
+    elsif found.any? { |y| k_eq(x, y, w) }
+      false
+    else
+      found << x
+      true
+    end
+  end
+end`,
+  // Called for every value a walk reads: see k_eq, k_string, k_deep_merge.
+  k_walk: `def k_walk(w)
+  w[0] += 1
+  raise "${WALK_REFUSED}" if w[0] > ${MAX_VALUE_SIZE}
+end`,
+  k_eq: `def k_eq(l, r, w = [0])
+  k_walk(w)
   k = k_pair(l, r)
   return false if k.nil?
-  return l.length == r.length && l.each_with_index.all? { |x, i| k_eq(x, r[i]) } if k == 'List'
-  return l.length == r.length && l.all? { |key, x| r.key?(key) && k_eq(x, r[key]) } if k == 'Tuple'
+  return l.length == r.length && l.each_with_index.all? { |x, i| k_eq(x, r[i], w) } if k == 'List'
+  return l.length == r.length && l.all? { |key, x| r.key?(key) && k_eq(x, r[key], w) } if k == 'Tuple'
   k_num(l) == k_num(r)
 end`,
   k_avg: `def k_avg(a)
@@ -1071,10 +1148,11 @@ end`,
   return l.fdiv(r) if k_pair(l, r) == 'Float'
   k_no_operator('/', l, r)
 end`,
-  k_deep_merge: `def k_deep_merge(a, b)
+  k_deep_merge: `def k_deep_merge(a, b, w = [0])
+  k_walk(w)
   return b unless a.is_a?(Hash) && b.is_a?(Hash)
   result = a.dup
-  b.each { |k, v| result[k] = k_deep_merge(a[k], v) }
+  b.each { |k, v| result[k] = k_deep_merge(a[k], v, w) }
   result
 end`,
   k_patch: `def k_patch(d, p, v)
@@ -1152,12 +1230,13 @@ end`,
 end`,
   p_schema: `def p_schema(props, extras_mode, extras_parser = nil)
   known = props.map { |pr| pr[0] }
-  lambda do |v, p|
+  lambda do |v, p, w = [0]|
     return p_fail(p, "expected object, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Hash)
     o = {}
     props.each do |key, parser, optional|
       next if optional && v[key].nil?
-      r = parser.call(v[key], "#{p}.#{key}")
+      k_walk(w)
+      r = parser.call(v[key], "#{p}.#{key}", w)
       return p_fail(p, nil, [v.key?(key) ? r : r.merge(kind: 'missing')]) unless r[:success]
       o[key] = r[:value]
     end
@@ -1168,7 +1247,8 @@ end`,
     elsif extras_mode == 'typed' && !extras_parser.nil?
       v.each_key do |k|
         next if known.include?(k)
-        re = extras_parser.call(v[k], "#{p}.#{k}")
+        k_walk(w)
+        re = extras_parser.call(v[k], "#{p}.#{k}", w)
         return p_fail(p, nil, [re]) unless re[:success]
         o[k] = re[:value]
       end
@@ -1177,11 +1257,12 @@ end`,
   end
 end`,
   p_array: `def p_array(elem_parser)
-  lambda do |v, p|
+  lambda do |v, p, w = [0]|
     return p_fail(p, "expected array, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Array)
     a = []
     v.each_with_index do |e, i|
-      r = elem_parser.call(e, "#{p}.#{i}")
+      k_walk(w)
+      r = elem_parser.call(e, "#{p}.#{i}", w)
       return p_fail(p, nil, [r]) unless r[:success]
       a << r[:value]
     end
@@ -1189,10 +1270,10 @@ end`,
   end
 end`,
   p_union: `def p_union(parsers)
-  lambda do |v, p|
+  lambda do |v, p, w = [0]|
     causes = []
     parsers.each do |up|
-      r = up.call(v, p)
+      r = up.call(v, p, w)
       return r if r[:success]
       causes << r
     end
@@ -1200,8 +1281,8 @@ end`,
   end
 end`,
   p_subtype: `def p_subtype(base_parser, checks)
-  lambda do |v, p|
-    r = base_parser.call(v, p)
+  lambda do |v, p, w = [0]|
+    r = base_parser.call(v, p, w)
     return r unless r[:success]
     val = r[:value]
     checks.each do |message, label, fn|
@@ -1213,47 +1294,47 @@ end`,
   p_raise: `def p_raise(k, l, m)
   raise p_err(m, k, nil, l)
 end`,
-  p_any: `def p_any(v, p) p_ok(v, p) end`,
-  p_null: `def p_null(v, p)
+  p_any: `def p_any(v, p, _w = nil) p_ok(v, p) end`,
+  p_null: `def p_null(v, p, _w = nil)
   return p_ok(nil, p) if v.nil?
   p_fail(p, "expected Null, got #{v.class}")
 end`,
-  p_string: `def p_string(v, p)
+  p_string: `def p_string(v, p, _w = nil)
   return p_ok(v, p) if v.is_a?(String)
   p_fail(p, "expected String, got #{v.nil? ? 'Null' : v.class}")
 end`,
-  p_int: `def p_int(v, p)
+  p_int: `def p_int(v, p, _w = nil)
   return p_ok(v, p) if Integer === v
   return p_ok(k_int(v), p) if String === v rescue nil
   p_fail(p, "expected Int, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_bool: `def p_bool(v, p)
+  p_bool: `def p_bool(v, p, _w = nil)
   return p_ok(v, p) if v == true || v == false
   return p_ok(true, p) if v == 'true'
   return p_ok(false, p) if v == 'false'
   p_fail(p, "expected Bool, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_datetime: `def p_datetime(v, p)
+  p_datetime: `def p_datetime(v, p, _w = nil)
   return p_ok(v, p) if DateTime === v || Time === v
   return p_ok(k_datetime(v), p) if String === v rescue nil
   p_fail(p, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + v.inspect : v.class}")
 end`,
-  p_float: `def p_float(v, p)
+  p_float: `def p_float(v, p, _w = nil)
   return p_ok(v, p) if v.is_a?(Numeric)
   return p_ok(k_float(v), p) if v.is_a?(String) rescue nil
   p_fail(p, "expected Float, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_date: `def p_date(v, p)
+  p_date: `def p_date(v, p, _w = nil)
   return p_ok(k_date(v), p) if Date === v || Time === v || String === v rescue nil
   p_fail(p, "expected Date (YYYY-MM-DD), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_duration: `def p_duration(v, p)
+  p_duration: `def p_duration(v, p, _w = nil)
   return p_ok(v, p) if v.is_a?(ActiveSupport::Duration)
   d = k_parse_duration(v)
   return p_ok(d, p) if d
   p_fail(p, "expected Duration (ISO 8601), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_data: `def p_data(v, p)
+  p_data: `def p_data(v, p, _w = nil)
   if v.is_a?(String)
     begin
       return p_ok(JSON.parse(v, symbolize_names: true), p)
@@ -1282,15 +1363,16 @@ end`,
   raise p_err("#{path}: #{given.call(err[:message], 'type error')}", given.call(err[:kind], 'schema'), path, err[:label])
 end`,
   // Block forms: a replacement string would read \\' and \\\\ as back-references.
-  k_string: `def k_string(v)
+  k_string: `def k_string(v, w = [0])
+  k_walk(w)
   return 'null' if v.nil?
   return v ? 'true' : 'false' if v == true || v == false
   return v.to_s if Numeric === v
   return "'" + v.gsub("\\\\") { "\\\\\\\\" }.gsub("'") { "\\\\'" } + "'" if v.is_a?(String)
   return v.iso8601 if k_duration(v)
   return v.strftime(v.to_time == v.to_date.to_time ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
-  return '[' + v.map { |e| k_string(e) }.join(', ') + ']' if v.is_a?(Array)
-  return '{' + v.map { |k, val| k.to_s + ': ' + k_string(val) }.join(', ') + '}' if v.is_a?(Hash)
+  return '[' + v.map { |e| k_string(e, w) }.join(', ') + ']' if v.is_a?(Array)
+  return '{' + v.map { |k, val| k.to_s + ': ' + k_string(val, w) }.join(', ') + '}' if v.is_a?(Hash)
   k_refuse('a value with a text form', v)
 end`,
 });
@@ -1300,7 +1382,7 @@ end`,
  * These are embedded in compiled Python output when needed.
  * Special entries starting with _ are import statements, not functions.
  */
-const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string): Record<string, string> => ({
+const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string): Record<string, string> => ({
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(v)
@@ -1338,7 +1420,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kBounded: `def kBounded(n):
     if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")`,
   kContains: `def kContains(s, x):
-    if isinstance(s, list): return any(kEq(y, x) for y in s)
+    if isinstance(s, list): return (lambda w: any(kEq(y, x, w) for y in s))([0])
     kSearch(s, kArg(x, 'String'))
     return x in s`,
   kAvg: `def kAvg(a):
@@ -1548,11 +1630,48 @@ def _elo_end_of_year(dt):
     except Exception as e:
         if str(e) == "Expected function to fail but it did not": raise
         return True`,
-  kEq: `def kEq(l, r):
+  // Called for every value a walk reads: see kEq, kString, kDeepMerge.
+  kWalk: `def kWalk(w):
+    if w is None: w = [0]
+    w[0] += 1
+    if w[0] > ${MAX_VALUE_SIZE}: raise ValueError("${WALK_REFUSED}")
+    return w`,
+  // What two values that kEq holds equal have in common: see kKey in
+  // JavaScript. A tuple is looked up by what it holds, and 1 and 1.0 are one
+  // key to Python already; True is not 1, so the kind is in the key.
+  kKey: `def kKey(x, w):
+    kWalk(w)
+    x = kNum(x)
+    k = kTypeOf(x)
+    if k == 'List': return (k, tuple(kKey(e, w) for e in x))
+    if k == 'Tuple': return (k, tuple(sorted(((str(key), kKey(x[key], w)) for key in x), key=lambda pair: pair[0])))
+    if k == 'Int': return ('Float', x)
+    if k == 'Float': return (k, x) if x == x else (k,)
+    if k in ('Null', 'Bool', 'String'): return (k, x)
+    if k == 'Duration': return (k, x.to_ms())
+    try:
+        hash(x)
+        return (k, x)
+    except TypeError:
+        return (k,)`,
+  kUnique: `def kUnique(a):
+    seen = {}
+    out = []
+    w = [0]
+    for x in a:
+        key = kKey(x, w)
+        found = seen.get(key)
+        if found is None: seen[key] = [x]
+        elif any(kEq(x, y, w) for y in found): continue
+        else: found.append(x)
+        out.append(x)
+    return out`,
+  kEq: `def kEq(l, r, w=None):
+    w = kWalk(w)
     k = kPair(l, r)
     if k is None: return False
-    if k == 'List': return len(l) == len(r) and all(kEq(a, b) for a, b in zip(l, r))
-    if k == 'Tuple': return set(l.keys()) == set(r.keys()) and all(kEq(l[x], r[x]) for x in l)
+    if k == 'List': return len(l) == len(r) and all(kEq(a, b, w) for a, b in zip(l, r))
+    if k == 'Tuple': return set(l.keys()) == set(r.keys()) and all(kEq(l[x], r[x], w) for x in l)
     return kNum(l) == kNum(r)`,
   kNeq: `def kNeq(l, r):
     return not kEq(l, r)`,
@@ -1625,11 +1744,12 @@ def _elo_end_of_year(dt):
         existing = obj.get(seg)
         obj[seg] = kPatch(next_default if existing is None else existing, rest, value)
         return obj`,
-  kDeepMerge: `def kDeepMerge(a, b):
+  kDeepMerge: `def kDeepMerge(a, b, w=None):
+    w = kWalk(w)
     if not isinstance(a, dict) or not isinstance(b, dict): return b
     result = dict(a)
     for key in b:
-        result[key] = kDeepMerge(a.get(key), b[key])
+        result[key] = kDeepMerge(a.get(key), b[key], w)
     return result`,
   kFirst: `def kFirst(arr):
     return arr[0] if len(arr) > 0 else None`,
@@ -1676,7 +1796,8 @@ def _elo_end_of_year(dt):
         try: return json.loads(v)
         except (ValueError, RecursionError): raise EloFailure('.: invalid JSON: ' + repr(v)[:80], 'schema', '.')
     return v`,
-  kString: `def kString(v):
+  kString: `def kString(v, w=None):
+    w = kWalk(w)
     v = kNum(v)
     if v is None: return 'null'
     if isinstance(v, bool): return 'true' if v else 'false'
@@ -1687,8 +1808,8 @@ def _elo_end_of_year(dt):
     if isinstance(v, _dt.datetime):
         if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
         return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
-    if isinstance(v, list): return '[' + ', '.join(kString(e) for e in v) + ']'
-    if isinstance(v, dict): return '{' + ', '.join(k + ': ' + kString(v[k]) for k in v) + '}'
+    if isinstance(v, list): return '[' + ', '.join(kString(e, w) for e in v) + ']'
+    if isinstance(v, dict): return '{' + ', '.join(k + ': ' + kString(v[k], w) for k in v) + '}'
     kRefuse('a value with a text form', v)`,
   _elo_dur_to_iso: `def _elo_dur_to_iso(d):
     mos = d.calendar_months()
@@ -1880,52 +2001,52 @@ def _elo_end_of_year(dt):
   pAssert: `def pAssert(cond, k, l, m):
     if not cond: raise EloFailure(m, k, None, l)
     return True`,
-  pAny: `def pAny(v, p):
+  pAny: `def pAny(v, p, w=None):
     return pOk(v, p)`,
-  pNull: `def pNull(v, p):
+  pNull: `def pNull(v, p, w=None):
     if v is None: return pOk(None, p)
     return pFail(p, "expected Null, got " + type(v).__name__)`,
-  pString: `def pString(v, p):
+  pString: `def pString(v, p, w=None):
     if isinstance(v, str): return pOk(v, p)
     return pFail(p, "expected String, got " + ("Null" if v is None else type(v).__name__))`,
-  pInt: `def pInt(v, p):
+  pInt: `def pInt(v, p, w=None):
     if isinstance(v, bool): return pFail(p, "expected Int, got Bool")
     if isinstance(v, int): return pOk(v, p)
     if isinstance(v, str):
         try: return pOk(kInt(v), p)
         except: pass
     return pFail(p, "expected Int, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pFloat: `def pFloat(v, p):
+  pFloat: `def pFloat(v, p, w=None):
     if isinstance(v, bool): return pFail(p, "expected Float, got Bool")
     if isinstance(v, (int, float, _Decimal)): return pOk(float(v), p)
     if isinstance(v, str):
         try: return pOk(kFloat(v), p)
         except: pass
     return pFail(p, "expected Float, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pBool: `def pBool(v, p):
+  pBool: `def pBool(v, p, w=None):
     if isinstance(v, bool): return pOk(v, p)
     if v == "true": return pOk(True, p)
     if v == "false": return pOk(False, p)
     return pFail(p, "expected Bool, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pDuration: `def pDuration(v, p):
+  pDuration: `def pDuration(v, p, w=None):
     if isinstance(v, EloDuration): return pOk(v, p)
     if isinstance(v, str):
         try: return pOk(EloDuration.from_iso(v), p)
         except: pass
     return pFail(p, "expected Duration (ISO 8601), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pData: `def pData(v, p):
+  pData: `def pData(v, p, w=None):
     import json
     if isinstance(v, str):
         try: return pOk(json.loads(v), p)
         except: return pFail(p, "invalid JSON: " + repr(v))
     return pOk(v, p)`,
-  pDate: `def pDate(v, p):
+  pDate: `def pDate(v, p, w=None):
     if isinstance(v, _dt.datetime): return pOk(kParseDate(v), p)
     if isinstance(v, str):
         try: return pOk(kParseDate(v), p)
         except: pass
     return pFail(p, "expected Date (YYYY-MM-DD), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pDatetime: `def pDatetime(v, p):
+  pDatetime: `def pDatetime(v, p, w=None):
     if isinstance(v, _dt.datetime): return pOk(v, p)
     if isinstance(v, str):
         try: return pOk(kParseDatetime(v), p)
@@ -1933,14 +2054,16 @@ def _elo_end_of_year(dt):
     return pFail(p, "expected Datetime, got " + ("Null" if v is None else "invalid datetime " + repr(v) if isinstance(v, str) else type(v).__name__))`,
   pSchema: `def pSchema(props, extras_mode, extras_parser=None):
     known_keys = [p[0] for p in props]
-    def parser(v, p):
+    def parser(v, p, w=None):
+        w = kWalk(w)
         if not isinstance(v, dict): return pFail(p, "expected object, got " + ("Null" if v is None else type(v).__name__))
         o = {}
         for key, prop_parser, optional in props:
             val = v.get(key)
             if optional and val is None:
                 continue
-            r = prop_parser(val, p + "." + key)
+            kWalk(w)
+            r = prop_parser(val, p + "." + key, w)
             if not r["success"]:
                 # A key that never arrived is a different event from one that
                 # arrived and was refused, and only the schema can tell them
@@ -1953,33 +2076,38 @@ def _elo_end_of_year(dt):
         elif extras_mode == "typed" and extras_parser is not None:
             for k in v:
                 if k not in known_keys:
-                    re = extras_parser(v[k], p + "." + k)
+                    kWalk(w)
+                    re = extras_parser(v[k], p + "." + k, w)
                     if not re["success"]: return pFail(p, None, [re])
                     o[k] = re["value"]
         return pOk(o, p)
     return parser`,
   pArray: `def pArray(elem_parser):
-    def parser(v, p):
+    def parser(v, p, w=None):
+        w = kWalk(w)
         if not isinstance(v, list): return pFail(p, "expected array, got " + ("Null" if v is None else type(v).__name__))
         a = []
         for i, e in enumerate(v):
-            r = elem_parser(e, p + "." + str(i))
+            kWalk(w)
+            r = elem_parser(e, p + "." + str(i), w)
             if not r["success"]: return pFail(p, None, [r])
             a.append(r["value"])
         return pOk(a, p)
     return parser`,
   pUnion: `def pUnion(parsers):
-    def parser(v, p):
+    def parser(v, p, w=None):
+        w = kWalk(w)
         causes = []
         for up in parsers:
-            r = up(v, p)
+            r = up(v, p, w)
             if r["success"]: return r
             causes.append(r)
         return pFail(p, "no union alternative matched", causes)
     return parser`,
   pSubtype: `def pSubtype(base_parser, checks):
-    def parser(v, p):
-        r = base_parser(v, p)
+    def parser(v, p, w=None):
+        w = kWalk(w)
+        r = base_parser(v, p, w)
         if not r["success"]: return r
         val = r["value"]
         for message, label, check in checks:
