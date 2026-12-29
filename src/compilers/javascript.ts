@@ -1,6 +1,7 @@
 import { Expr } from '../ast';
 import { usesInput } from '../ir';
 import { transform } from '../transform';
+import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createJavaScriptBinding } from '../bindings/javascript';
@@ -15,6 +16,8 @@ import { ownEntry } from '../lookup';
  * JavaScript compilation options
  */
 export interface JavaScriptCompileOptions {
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /** If true, always wrap output as a function (even if _ is not used) */
   asFunction?: boolean;
   /** If true, immediately execute the function with null as input */
@@ -69,10 +72,10 @@ export function compileToJavaScript(expr: Expr, options?: JavaScriptCompileOptio
  * The usesInput field indicates whether _ is actually referenced.
  */
 export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptCompileOptions): JavaScriptCompileResult {
-  const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic });
+  const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
+  const code = emit(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits) }, requiredHelpers);
 
   const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true);
   return { code: text, usesInput: actuallyUsesInput };

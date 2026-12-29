@@ -1038,3 +1038,58 @@ describe('CLI - a diagnostic says where it is', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('CLI - the limits of the compiler', () => {
+  const nested = '((((((((((1))))))))))';
+
+  it('eloc refuses past a limit given with --limit, and names it', () => {
+    const result = elocWithError(`-e "${nested}" --limit maxDepth=5`);
+    assert.strictEqual(result.exitCode, 1);
+    assert.match(result.stderr, /depth exceeded \(5\).*maxDepth/);
+    assert.strictEqual(eloc(`-e "${nested}" --limit maxDepth=50`), '(function(_) { return 1; })');
+  });
+
+  it('eloc takes --limit more than once, on every target', () => {
+    for (const target of ['js', 'ruby', 'python', 'sql']) {
+      const refused = elocWithError(`-e "[1, 2, 3, 4, 5, 6]" -t ${target} --limit maxDepth=50 --limit maxOutputLength=5`);
+      assert.strictEqual(refused.exitCode, 1, target);
+      assert.match(refused.stderr, /longer than 5 characters.*maxOutputLength/, target);
+      const short = elocWithError(`-e "[1, 2, 3, 4, 5, 6]" -t ${target} --limit maxSourceLength=5`);
+      assert.match(short.stderr, /longer than 5 characters.*maxSourceLength/, target);
+    }
+  });
+
+  it('eloc gives the limit to the checker and to the type of the input', () => {
+    const checked = elocWithError(`-e "${nested}" --typecheck --limit maxAstValues=3`);
+    assert.strictEqual(checked.exitCode, 1);
+    assert.match(checked.stderr, /maxAstValues/);
+    const typed = elocWithError(`-e "_.a" --input-type "{ a: Int, b: Int }" --limit maxSourceLength=8`);
+    assert.match(typed.stderr, /Invalid --input-type.*maxSourceLength/);
+  });
+
+  it('refuses a limit that is not one, or not a number', () => {
+    for (const bin of [elocWithError, eloWithError]) {
+      for (const limit of ['maxDepht=5', 'maxDepth=many', 'maxDepth=0', 'maxDepth']) {
+        const result = bin(`-e "1" --limit ${limit}`);
+        assert.strictEqual(result.exitCode, 1, limit);
+        assert.match(result.stderr, /limit/i, limit);
+        assert.doesNotMatch(result.stderr, /\n\s+at /, 'a stack trace');
+      }
+    }
+  });
+
+  it('elo evaluates within the limits it is given', () => {
+    assert.strictEqual(elo(`-e "${nested}" --limit maxDepth=50`), '1');
+    const result = eloWithError(`-e "${nested}" --limit maxDepth=5`);
+    assert.strictEqual(result.exitCode, 1);
+    assert.match(result.stderr, /maxDepth/);
+  });
+
+  it('lists the limits and their defaults in the help', () => {
+    const help = eloc('--help');
+    for (const limit of ['maxSourceLength=100000', 'maxDepth=100', 'maxAstValues=100000', 'maxOutputLength=1000000',
+      'maxModules=50', 'maxImportDepth=16', 'maxTypeSize=10000', 'maxWorkPerNode=16']) {
+      assert.ok(help.includes(limit), limit);
+    }
+  });
+});

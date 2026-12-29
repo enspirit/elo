@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText } from './limits';
 import { readFileSync, writeFileSync } from 'fs';
 import { parse, parseTypeExpr, TRAILING_INPUT } from './parser';
 import { loadProgram, scopeProgram, hasNoExpression, readProgram } from './modules';
@@ -57,6 +58,8 @@ interface Options {
    */
   optimize?: boolean;
   forceDynamic?: boolean;
+  /** The limits of the compiler given with --limit. */
+  limits?: Partial<Limits>;
 }
 
 function parseArgs(args: string[]): Options {
@@ -118,6 +121,15 @@ function parseArgs(args: string[]): Options {
         // Strict without checking would have nothing to be strict about.
         options.strict = true;
         options.typecheck = true;
+        break;
+
+      case '--limit':
+        try {
+          options.limits = limitFromText(args[++i] ?? '', options.limits);
+        } catch (error) {
+          console.error(`Error: ${error instanceof Error ? error.message : error}`);
+          process.exit(1);
+        }
         break;
 
       case '--force-dynamic':
@@ -202,6 +214,9 @@ Options:
                             operand type were known, so every call takes the
                             runtime dispatcher. The two must answer the same;
                             a difference between them is a bug in Elo
+  --limit <name>=<number>   Change a limit of the compiler, which refuses a
+                            program past any of them. May be given more than
+                            once. Defaults: ${LIMIT_NAMES.map(name => `${name}=${DEFAULT_LIMITS[name]}`).join(',\n                            ')}
   -f, --file <path>         Output to file instead of stdout
   -v, --version             Show version number
   -h, --help                Show this help message
@@ -258,10 +273,11 @@ interface CompileOptions {
   file?: string;
   /** Which line of that file the source starts on. */
   firstLine?: number;
+  limits?: Partial<Limits>;
 }
 
 function compile(source: string, target: Target, options: CompileOptions = {}): string {
-  const { includePrelude = false, execute = false, stripGuards = false, types, forceDynamic } = options;
+  const { includePrelude = false, execute = false, stripGuards = false, types, forceDynamic, limits } = options;
   // Reuse the checker's tree when there is one: the annotations are keyed on
   // node identity, so a second parse would produce a map that matches nothing.
   // Positions are recorded on the compile path too, and not only under
@@ -269,30 +285,31 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
   // about, which is the whole reason to pay for them.
   const ast = options.ast ?? scopeProgram(
     options.scope,
-    parse(source, { locations: true, file: options.file, firstLine: options.firstLine })
+    parse(source, { locations: true, file: options.file, firstLine: options.firstLine, limits }),
+    { limits }
   );
 
   let code: string;
   switch (target) {
     case 'ruby': {
-      const result = compileToRubyWithMeta(ast, { execute, stripGuards, types, forceDynamic });
+      const result = compileToRubyWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits });
       code = result.code;
       break;
     }
     case 'js': {
-      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, types, forceDynamic });
+      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits });
       code = result.code;
       break;
     }
     case 'sql': {
       // SQL doesn't support execute option (no function wrapping)
       // and guards already throw an error, so stripGuards is not needed
-      const result = compileToSQLWithMeta(ast, { types, forceDynamic });
+      const result = compileToSQLWithMeta(ast, { types, forceDynamic, limits });
       code = result.code;
       break;
     }
     case 'python': {
-      const result = compileToPythonWithMeta(ast, { execute, stripGuards, types, forceDynamic });
+      const result = compileToPythonWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits });
       code = result.code;
       break;
     }
@@ -395,6 +412,7 @@ function main() {
       // An inlined module keeps the locations of its own file, so a diagnostic
       // about it says which file its line and column are in.
       locations: true,
+      limits: options.limits,
     });
     sources = readProgram(scope.body, options.lines);
   } catch (error) {
@@ -433,6 +451,7 @@ function main() {
           // The annotations are keyed on AST node identity, so they only mean
           // anything against the tree the checker walked.
           forceDynamic: options.forceDynamic,
+          limits: options.limits,
           ...(options.optimize ? checked[index] : {}),
         });
       } catch (error) {
@@ -502,7 +521,7 @@ function reportTypeDiagnostics(
   let inputType: TypeExpr | undefined;
   if (options.inputType !== undefined) {
     try {
-      inputType = parseTypeExpr(options.inputType);
+      inputType = parseTypeExpr(options.inputType, { limits: options.limits });
     } catch (error) {
       console.error(`Invalid --input-type: ${error}`);
       process.exit(1);
@@ -519,11 +538,12 @@ function reportTypeDiagnostics(
       // for: a diagnostic the author can act on points at a column.
       // `firstLine` is what makes a line number count from the top of the file
       // rather than from the top of the line this read on its own.
-      const ast = scopeProgram(scope, parse(source, { locations: true, firstLine: index + 1 }));
+      const ast = scopeProgram(scope, parse(source, { locations: true, firstLine: index + 1, limits: options.limits }), options);
       const result = typecheckWithAnnotations(ast, {
         allowUndefinedVariables,
         strict: options.strict,
         inputType,
+        limits: options.limits,
       });
       diagnostics = result.diagnostics;
       checked[index] = { ast, types: result.types };

@@ -1,0 +1,296 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert';
+import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText, limitsOf } from '../../src/limits';
+import { parse, parseTypeExpr, splitProgramHeader } from '../../src/parser';
+import { compile } from '../../src/compile';
+import { compileToJavaScript } from '../../src/compilers/javascript';
+import { compileToRuby } from '../../src/compilers/ruby';
+import { compileToPython } from '../../src/compilers/python';
+import { compileToSQL } from '../../src/compilers/sql';
+import { typecheck } from '../../src/typecheck';
+import { loadProgram, ModuleLoader } from '../../src/modules';
+import { Work } from '../../src/work';
+
+/**
+ * Every bound of the compiler is an option of the compile, with a default
+ * made for an expression a person wrote. Each limit is shown three ways: the
+ * default refuses, the limit lowered refuses sooner, the limit raised accepts.
+ */
+
+const TARGETS = { javascript: compileToJavaScript, ruby: compileToRuby, python: compileToPython, sql: compileToSQL };
+
+function loader(sources: Record<string, string>): ModuleLoader {
+  return (path: string) => {
+    const id = path.replace(/^\.\//, '') + '.elo';
+    if (!(id in sources)) throw new Error(`no module ${id}`);
+    return { id, source: sources[id] };
+  };
+}
+
+describe('Limits - the defaults', () => {
+  // A list edited on purpose: a default raised is a decision about what one
+  // compile may cost a host that changed nothing.
+  it('are these', () => {
+    assert.deepStrictEqual({ ...DEFAULT_LIMITS }, {
+      maxSourceLength: 100_000,
+      maxDepth: 100,
+      maxAstValues: 100_000,
+      maxOutputLength: 1_000_000,
+      maxModules: 50,
+      maxImportDepth: 16,
+      maxTypeSize: 10_000,
+      maxWorkPerNode: 16,
+    });
+  });
+
+  it('cannot be changed in place', () => {
+    assert.throws(() => { (DEFAULT_LIMITS as Limits).maxDepth = 1_000_000; });
+    assert.strictEqual(limitsOf().maxDepth, 100);
+  });
+
+  it('are what a compile without options has', () => {
+    assert.strictEqual(limitsOf(), DEFAULT_LIMITS);
+    assert.deepStrictEqual(limitsOf({}), { ...DEFAULT_LIMITS });
+    assert.deepStrictEqual(limitsOf({ maxDepth: 7 }), { ...DEFAULT_LIMITS, maxDepth: 7 });
+  });
+});
+
+describe('Limits - what is not a limit is refused', () => {
+  it('refuses a name that is not a limit', () => {
+    assert.throws(() => limitsOf({ maxDepht: 5 } as Partial<Limits>), /'maxDepht' is not a limit/);
+    assert.throws(() => parse('1', { limits: { depth: 5 } as Partial<Limits> }), /is not a limit/);
+    for (const compileTo of Object.values(TARGETS)) {
+      assert.throws(() => compileTo(parse('1'), { limits: { nope: 1 } as Partial<Limits> }), /is not a limit/);
+    }
+  });
+
+  it('refuses what is not a whole number of at least one', () => {
+    for (const value of [0, -1, 1.5, NaN, Infinity, '100', null, true, {}, 2 ** 60]) {
+      for (const name of LIMIT_NAMES) {
+        assert.throws(() => limitsOf({ [name]: value } as Partial<Limits>), /whole number/, `${name}=${String(value)}`);
+      }
+    }
+  });
+
+  it('refuses limits that are not an object', () => {
+    for (const value of [5, 'maxDepth=5', null]) {
+      assert.throws(() => limitsOf(value as unknown as Partial<Limits>), /must be an object/);
+    }
+  });
+
+  it('reads one from text, as a command line gives it', () => {
+    assert.deepStrictEqual(limitFromText('maxDepth=200'), { maxDepth: 200 });
+    assert.deepStrictEqual(limitFromText('maxModules=3', { maxDepth: 200 }), { maxDepth: 200, maxModules: 3 });
+    for (const text of ['', 'maxDepth', 'maxDepth=', 'maxDepth=-1', 'maxDepth=1e9', 'maxDepth= 5', 'maxDepth=0', 'nope=5', '__proto__=5', 'constructor=5']) {
+      assert.throws(() => limitFromText(text), /limit/i, text);
+    }
+  });
+});
+
+describe('Limits - maxSourceLength', () => {
+  const long = (n: number) => `'${'a'.repeat(n)}'`;
+
+  it('refuses by default a source longer than a hundred thousand characters', () => {
+    assert.throws(() => parse(long(100_000)), /longer than 100000 characters.*maxSourceLength/s);
+    parse(long(99_000));
+  });
+
+  it('refuses before reading the source', () => {
+    // Not valid Elo: a source past the limit is not looked at.
+    assert.throws(() => parse('('.repeat(200_000)), /maxSourceLength/);
+  });
+
+  it('is an option of everything that reads a source', () => {
+    const limits = { maxSourceLength: 10 };
+    assert.throws(() => parse('1 + 2 + 3 + 4', { limits }), /longer than 10 characters/);
+    assert.throws(() => parseTypeExpr('{ name: String }', { limits }), /maxSourceLength/);
+    assert.throws(() => splitProgramHeader('let T = Int\n1 + 2', { limits }), /maxSourceLength/);
+    assert.throws(() => loadProgram('let T = Int\n1 + 2', { limits }), /maxSourceLength/);
+    assert.throws(() => compile('1 + 2 + 3 + 4', { limits }), /maxSourceLength/);
+    assert.strictEqual(compile<() => number>('1 + 2', { limits })(), 3);
+  });
+
+  it('is the limit of a module too', () => {
+    const sources = { 'm.elo': `let double = fn( x ~> x * 2 ) in { double: double }` };
+    const program = "import { double } from './m'\ndouble(2)";
+    loadProgram(program, { loader: loader(sources) });
+    assert.throws(
+      () => loadProgram(program, { loader: loader(sources), limits: { maxSourceLength: 45 } }),
+      /maxSourceLength/
+    );
+  });
+
+  it('raised, accepts', () => {
+    const limits = { maxSourceLength: 1_000_000 };
+    assert.strictEqual(compile<() => number>(`length(${long(200_000)})`, { limits })(), 200_000);
+  });
+});
+
+describe('Limits - maxDepth', () => {
+  const nested = (n: number) => '('.repeat(n) + '1' + ')'.repeat(n);
+
+  it('names the limit when it refuses', () => {
+    assert.throws(() => parse(nested(200)), /depth exceeded \(100\).*maxDepth/s);
+  });
+
+  it('lowered refuses sooner, raised accepts', () => {
+    assert.throws(() => parse(nested(20), { limits: { maxDepth: 10 } }), /depth exceeded \(10\)/);
+    const limits = { maxDepth: 400 };
+    const ast = parse(nested(200), { limits });
+    for (const compileTo of Object.values(TARGETS)) compileTo(ast, { limits });
+    assert.deepStrictEqual(typecheck(ast, { limits }), []);
+  });
+
+  it('is the limit of the transform and of the checker, given an AST', () => {
+    const limits = { maxDepth: 400 };
+    const deep = parse('-'.repeat(150) + '1', { limits });
+    for (const [target, compileTo] of Object.entries(TARGETS)) {
+      assert.throws(() => compileTo(deep), /depth exceeded \(100\).*maxDepth/s, target);
+      compileTo(deep, { limits });
+    }
+    assert.ok(typecheck(deep).some(d => /maxDepth/.test(d.message)));
+    assert.deepStrictEqual(typecheck(deep, { limits }), []);
+  });
+
+  it('gives way to the older option of the same name', () => {
+    assert.throws(() => parse(nested(20), { maxDepth: 10, limits: { maxDepth: 400 } }), /depth exceeded \(10\)/);
+  });
+});
+
+describe('Limits - maxAstValues', () => {
+  const list = (n: number) => `[${Array.from({ length: n }, () => '1').join(',')}]`;
+
+  it('refuses by default an AST of more than a hundred thousand values', () => {
+    const limits = { maxSourceLength: 1_000_000 };
+    const ast = parse(list(40_000), { limits });
+    for (const [target, compileTo] of Object.entries(TARGETS)) {
+      assert.throws(() => compileTo(ast), /limit of 100000 values.*maxAstValues/s, target);
+    }
+    assert.throws(() => typecheck(ast), /maxAstValues/);
+  });
+
+  it('lowered refuses sooner, raised accepts', () => {
+    const ast = parse(list(40_000), { limits: { maxSourceLength: 1_000_000 } });
+    const limits = { maxAstValues: 1_000_000 };
+    for (const [target, compileTo] of Object.entries(TARGETS)) {
+      assert.throws(() => compileTo(parse(list(100)), { limits: { maxAstValues: 50 } }), /limit of 50 values/, target);
+      compileTo(ast, { limits });
+    }
+    assert.deepStrictEqual(typecheck(ast, { limits }), []);
+  });
+});
+
+describe('Limits - maxOutputLength', () => {
+  it('lowered refuses sooner on every target, and names the limit', () => {
+    const ast = parse(`upper('abc') + lower('DEF')`);
+    for (const [target, compileTo] of Object.entries(TARGETS)) {
+      assert.throws(() => compileTo(ast, { limits: { maxOutputLength: 10 } }), /longer than 10 characters.*maxOutputLength/s, target);
+      compileTo(ast, { limits: { maxOutputLength: 10_000 } });
+    }
+  });
+
+  it('refuses by default code of more than a million characters, and raised accepts', () => {
+    const source = `[${Array.from({ length: 15_000 }, (_, i) => `upper('${'x'.repeat(60)}${i}')`).join(',')}]`;
+    const ast = parse(source, { limits: { maxSourceLength: 2_000_000 } });
+    assert.throws(() => compileToJavaScript(ast), /longer than 1000000 characters/);
+    assert.ok(compileToJavaScript(ast, { limits: { maxOutputLength: 5_000_000 } }).length > 1_000_000);
+  });
+});
+
+describe('Limits - maxModules and maxImportDepth', () => {
+  /** A chain of `n` modules, each importing the next. */
+  function chain(n: number): Record<string, string> {
+    const sources: Record<string, string> = {};
+    for (let i = 0; i < n; i++) {
+      sources[`m${i}.elo`] = i === n - 1
+        ? `let f = fn( x ~> x ) in { f: f }`
+        : `import { f } from './m${i + 1}'\nlet g = fn( x ~> f(x) ) in { f: g }`;
+    }
+    return sources;
+  }
+  /** `n` modules side by side. */
+  function wide(n: number): [string, Record<string, string>] {
+    const sources: Record<string, string> = {};
+    let program = '';
+    for (let i = 0; i < n; i++) {
+      sources[`w${i}.elo`] = `let f = fn( x ~> x ) in { f${i}: f }`;
+      program += `import { f${i} } from './w${i}'\n`;
+    }
+    return [program + 'f0(1)', sources];
+  }
+  const main = "import { f } from './m0'\nf(1)";
+
+  it('refuses by default imports more than sixteen deep', () => {
+    loadProgram(main, { loader: loader(chain(16)) });
+    assert.throws(() => loadProgram(main, { loader: loader(chain(17)) }), /more than 16 modules deep.*maxImportDepth/s);
+  });
+
+  it('maxImportDepth lowered refuses sooner, raised accepts', () => {
+    assert.throws(
+      () => loadProgram(main, { loader: loader(chain(5)), limits: { maxImportDepth: 3 } }),
+      /more than 3 modules deep/
+    );
+    loadProgram(main, { loader: loader(chain(30)), limits: { maxImportDepth: 40 } });
+  });
+
+  it('refuses by default more than fifty modules', () => {
+    const [few, fewSources] = wide(50);
+    loadProgram(few, { loader: loader(fewSources) });
+    const [many, manySources] = wide(51);
+    assert.throws(() => loadProgram(many, { loader: loader(manySources) }), /more than 50 modules.*maxModules/s);
+  });
+
+  it('maxModules lowered refuses sooner, raised accepts', () => {
+    const [program, sources] = wide(60);
+    assert.throws(
+      () => loadProgram(program, { loader: loader(sources), limits: { maxModules: 5 } }),
+      /more than 5 modules/
+    );
+    loadProgram(program, { loader: loader(sources), limits: { maxModules: 100 } });
+  });
+});
+
+describe('Limits - maxTypeSize', () => {
+  /** A module whose type T doubles `n` times, and a small one beside it. */
+  const doubling = (n: number) => {
+    let source = 'T0 = { a: Int }\n';
+    for (let i = 1; i <= n; i++) source += `T${i} = { l: T${i - 1}, r: T${i - 1} }\n`;
+    return source + 'Small = { a: Int }\n';
+  };
+  const sources = { 'types.elo': doubling(14) };
+  const big = "import { T14 } from './types'\n1";
+
+  it('refuses by default a type of more than ten thousand types written out', () => {
+    assert.throws(() => loadProgram(big, { loader: loader(sources) }), /'T14'.*more than 10000 types.*maxTypeSize/s);
+  });
+
+  it('lowered refuses sooner, raised accepts', () => {
+    const small = "import { T3 } from './types'\n1";
+    loadProgram(small, { loader: loader(sources) });
+    assert.throws(() => loadProgram(small, { loader: loader(sources), limits: { maxTypeSize: 10 } }), /more than 10 types/);
+    loadProgram(big, { loader: loader(sources), limits: { maxTypeSize: 1_000_000 } });
+  });
+
+  it('is about the type that is imported, not about its module', () => {
+    loadProgram("import { Small } from './types'\n1", { loader: loader(sources) });
+  });
+});
+
+describe('Limits - maxWorkPerNode', () => {
+  const again = (work: Work, times: number) => { const node = {}; for (let i = 0; i < times; i++) work.visit(node); };
+
+  it('refuses a stage that reads a node more often, and names the limit', () => {
+    again(new Work('a stage'), 1000);
+    assert.throws(() => again(new Work('a stage'), 1100), /a stage read its 1 parts.*maxWorkPerNode/s);
+    assert.throws(() => again(new Work('a stage', 1), 1002), /maxWorkPerNode/);
+    again(new Work('a stage', 500), 1400);
+  });
+
+  it('is accepted by every stage, and one read per part is enough for a program of today', () => {
+    const source = `[${Array.from({ length: 800 }, (_, i) => `if _.a${i} > 1 then upper(_.b) | 'x' else trim(_.c)`).join(', ')}]`;
+    const ast = parse(source);
+    const limits = { maxWorkPerNode: 1 };
+    for (const compileTo of Object.values(TARGETS)) compileTo(ast, { limits });
+    typecheck(ast, { limits });
+  });
+});

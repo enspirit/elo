@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { GIVEN } from '../../src/known';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
@@ -5,7 +6,6 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parse } from '../../src/parser';
 import { typecheckWithAnnotations } from '../../src/typecheck';
-import { MAX_OUTPUT_LENGTH } from '../../src/compilers/_emit';
 import { compileToJavaScript } from '../../src/compilers/javascript';
 import { compileToRuby } from '../../src/compilers/ruby';
 import { compileToPython } from '../../src/compilers/python';
@@ -58,6 +58,9 @@ function within(budget: number, what: string, run: () => unknown): void {
     `${what} took ${elapsed}ms, over ${budget}ms. Something costs the size of what is declared each time it is used.`);
 }
 
+/** These programs are far larger than a compile accepts by default: that is what they measure. */
+const LIMITS = { limits: LARGE };
+
 describe('Compiling many declarations and many uses costs their sum, not their product', () => {
   const programs: Array<[string, string, boolean]> = [];
   for (const [sql, declarations] of [[true, DECLARATIONS], [false, DECLARATIONS_WITHOUT_SQL]] as const) {
@@ -80,24 +83,24 @@ describe('Compiling many declarations and many uses costs their sum, not their p
 
   for (const [name, source, sql] of programs) {
     it(`${name}, ${sql ? 'SQL' : 'JavaScript'}`, () => {
-      const ast = parse(source);
-      within(BUDGET_MS, name, () => (sql ? compileToSQL : compileToJavaScript)(ast));
+      const ast = parse(source, LIMITS);
+      within(BUDGET_MS, name, () => (sql ? compileToSQL : compileToJavaScript)(ast, LIMITS));
     });
   }
 
   it('many let bindings do not overflow the stack on any target', () => {
-    const ast = parse(`let ${times(20_000, i => `a${i} = 1`)} in a0`);
-    for (const compile of [compileToJavaScript, compileToRuby, compileToPython, compileToSQL]) compile(ast);
+    const ast = parse(`let ${times(20_000, i => `a${i} = 1`)} in a0`, LIMITS);
+    for (const compile of [compileToJavaScript, compileToRuby, compileToPython, compileToSQL]) compile(ast, LIMITS);
   });
 
   it('a template of many fields', () => {
     const source = `extract('a', '${Array.from({ length: 40_000 }, (_, i) => `{{f${i}}}`).join('-')}')`;
-    within(BUDGET_MS, 'extract', () => compileToPython(parse(source)));
+    within(BUDGET_MS, 'extract', () => compileToPython(parse(source, LIMITS), LIMITS));
   });
 
   it('many reads of undeclared fields', () => {
     const source = `let T = {${times(N, i => `f${i}: Int`)}}, o = _ |> T in [${times(N, i => `o.g${i}`)}]`;
-    within(BUDGET_MS, 'unknown fields', () => typecheckWithAnnotations(parse(source)));
+    within(BUDGET_MS, 'unknown fields', () => typecheckWithAnnotations(parse(source, LIMITS), LIMITS));
   });
 });
 
@@ -114,14 +117,14 @@ describe('Emitted text is bounded before it is built', () => {
     const element = nested(17, inner => `(_ % ${inner})`);
     const source = `[${times(400, () => element)}]`;
     const before = process.memoryUsage().rss;
-    assert.throws(() => compileToSQL(parse(source)), /longer than/);
+    assert.throws(() => compileToSQL(parse(source, LIMITS), LIMITS), /compiled code .* longer than/);
     const grown = process.memoryUsage().rss - before;
-    assert.ok(grown < 40 * MAX_OUTPUT_LENGTH, `memory grew by ${Math.round(grown / 1e6)} MB`);
+    assert.ok(grown < 40 * LARGE.maxOutputLength!, `memory grew by ${Math.round(grown / 1e6)} MB`);
   });
 
   it('an operand written several times is walked once', () => {
     const source = nested(60, inner => `(_ % ${inner})`);
-    within(BUDGET_MS, 'nested %', () => assert.throws(() => compileToSQL(parse(source)), /longer than/));
+    within(BUDGET_MS, 'nested %', () => assert.throws(() => compileToSQL(parse(source, LIMITS), LIMITS), /compiled code .* longer than/));
   });
 });
 
@@ -273,14 +276,14 @@ describe('Nesting a call in any operand costs its depth, not a power of it', () 
       for (const [target, compile] of Object.entries(TARGETS)) {
         let measured = false;
         for (const [text, wrap] of wraps) {
-          const forget = FORGET.find(f => timed(() => compile(parse(nest(wrap, f, 3)))).done);
+          const forget = FORGET.find(f => timed(() => compile(parse(nest(wrap, f, 3)), LIMITS)).done);
           if (!forget) continue;
           measured = true;
           for (const depth of DEPTHS) {
             let tree: ReturnType<typeof parse>;
             // Deeper than the parser allows, once the forgetting is counted.
             try { tree = parse(nest(wrap, forget, depth)); } catch { continue; }
-            quick(`${text} on ${target} at depth ${depth}`, () => compile(tree));
+            quick(`${text} on ${target} at depth ${depth}`, () => compile(tree, LIMITS));
           }
           const tree = parse(nest(wrap, forget, DEPTHS[0]));
           quick(`${text} checked at depth ${DEPTHS[0]}`, () => typecheckWithAnnotations(tree));

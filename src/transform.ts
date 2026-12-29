@@ -62,6 +62,7 @@ import {
 import { refuseMissingSignature } from './typecheck';
 import { parseExtractTemplate } from './extract';
 import { Work } from './work';
+import { Limits, limitsOf, raise } from './limits';
 import { assertAst } from './ast-validator';
 
 const FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set([
@@ -88,7 +89,10 @@ type DefiningSet = Names;
  * Options for the transform function
  */
 export interface TransformOptions {
+  /** The same as `limits.maxDepth`, which it wins over. */
   maxDepth?: number;
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /**
    * If true, allow undefined variables (for SQL where they represent column names).
    * If false (default), undefined variables throw an error to prevent access to host globals.
@@ -183,8 +187,6 @@ interface TransformContext {
   typeShapes: Map<string, EloType>;
 }
 
-const DEFAULT_MAX_DEPTH = 100;
-
 /**
  * Transform an AST expression into IR
  *
@@ -202,14 +204,17 @@ export function transform(
   // The one place an AST enters the compiler. A value that is not an Elo AST
   // (a programmatic AST can carry anything where the parser would put a
   // string) is refused here, before anything reads it. See src/ast-validator.
-  assertAst(expr);
+  const limits = limitsOf(options.limits);
+  assertAst(expr, { maxValues: limits.maxAstValues });
   refuseMissingSignature(expr, {
+    limits: options.limits,
+    maxDepth: options.maxDepth,
     // A bare name is a column reference in SQL, so the checker must not be
     // stricter than the compiler about it. Same flag, same reason.
     allowUndefinedVariables: options.allowUndefinedVariables ?? false,
   });
   const ctx: TransformContext = {
-    maxDepth: options.maxDepth ?? DEFAULT_MAX_DEPTH,
+    maxDepth: options.maxDepth ?? limits.maxDepth,
     allowUndefinedVariables: options.allowUndefinedVariables ?? false,
     types: options.types,
     forceDynamic: options.forceDynamic ?? false,
@@ -219,7 +224,7 @@ export function transform(
     typeNames: new Set(),
     nextSuffix: new Map(),
     typeShapes: new Map(),
-    work: new Work('the transform'),
+    work: new Work('the transform', limits.maxWorkPerNode),
   };
   return transformWithDepth(expr, env, defining, 0, ctx);
 }
@@ -388,7 +393,7 @@ function transformNode(
   ctx: TransformContext
 ): IRExpr {
   if (depth > ctx.maxDepth) {
-    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth})`);
+    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth}): ${raise('maxDepth')}`);
   }
   const nextDepth = depth + 1;
   const recurse = (e: Expr, newEnv: TypeEnv = env, newDefining: DefiningSet = defining) =>
@@ -616,7 +621,7 @@ function transformTypeExprWithContext(
   // schemas, unions). Count each level against the same guard so deeply nested
   // types raise a typed error rather than overflowing the host call stack.
   if (depth > ctx.maxDepth) {
-    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth})`);
+    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth}): ${raise('maxDepth')}`);
   }
   const nextDepth = depth + 1;
   switch (typeExpr.kind) {

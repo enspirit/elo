@@ -22,6 +22,7 @@
  * This module depends on `src/ast.ts` for types only.
  */
 import type { RecordName, RuntimeSpec } from './spec';
+import { DEFAULT_LIMITS, raise } from '../limits';
 import { EXPR_SCHEMAS, INVARIANTS, Invariant, RECORD_SCHEMAS, TYPE_EXPR_SCHEMAS } from './schema';
 
 export type { AstKind, ExprKind, TypeExprKind } from './schema';
@@ -47,7 +48,7 @@ export function assertAst(value: unknown, options: AstValidationOptions = {}): v
  * a handful of values per token — while bounding the work at well under a
  * second. Cyclic values are refused by the same limit.
  */
-export const DEFAULT_MAX_VALUES = 1_000_000;
+export const DEFAULT_MAX_VALUES = DEFAULT_LIMITS.maxAstValues;
 
 /** How many errors a refusal reports at most. */
 export const MAX_ERRORS = 100;
@@ -407,7 +408,7 @@ export function validateAst(value: unknown, options: AstValidationOptions = {}):
     if (!(error instanceof TooLarge)) throw error;
     return {
       ok: false,
-      errors: [{ path: error.path, reason: `value exceeds the limit of ${maxValues} values (too large, or cyclic)` }],
+      errors: [{ path: error.path, reason: `value exceeds the limit of ${maxValues} values (too large, or cyclic): ${raise('maxAstValues')}` }],
     };
   }
   return walk.errors.length === 0 ? { ok: true } : { ok: false, errors: walk.errors };

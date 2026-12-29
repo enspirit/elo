@@ -1,6 +1,7 @@
 import { Expr } from '../ast';
 import { usesInput } from '../ir';
 import { transform } from '../transform';
+import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createPythonBinding } from '../bindings/python';
@@ -13,6 +14,8 @@ import { ownEntry } from '../lookup';
  * Python compilation options
  */
 export interface PythonCompileOptions {
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /** If true, immediately execute the function with None as input */
   execute?: boolean;
   /** If true, strip guard/check assertions from output */
@@ -55,12 +58,12 @@ export function compileToPython(expr: Expr, options?: PythonCompileOptions): str
  * Compiles Elo expressions to Python with metadata about input usage.
  */
 export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptions): PythonCompileResult {
-  const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic });
+  const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
   const actuallyUsesInput = usesInput(ir);
   // Helpers are provided by the prelude (--prelude-only), not embedded
   // per-expression, so the set is collected and not read back.
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
+  const code = emit(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits) }, requiredHelpers);
 
   // Wrap as lambda: (lambda _: CODE)(None)
   return { code: py.program(code, options?.execute || false), usesInput: actuallyUsesInput };

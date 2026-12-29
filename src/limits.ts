@@ -1,0 +1,110 @@
+/**
+ * The limits of one compile.
+ *
+ * Elo compiles programs that somebody else wrote, so everything the compiler
+ * does on their behalf is bounded: how deep it recurses, how much it reads,
+ * how much it writes. Each bound used to be a constant in the file that
+ * needed it. They are one value here, which a host passes as `limits` to
+ * whatever it calls — `parse`, `loadProgram`, `typecheck`, `compileTo...`,
+ * `compile` — and of which it gives only the limits it wants changed.
+ *
+ * The defaults are for what Elo is written for: an expression a person wrote,
+ * a formula or a rule, not a generated program. A host that compiles larger
+ * programs raises the limit it meets, and the refusal names it.
+ */
+export interface Limits {
+  /**
+   * How many characters a source may be: a program, a module it imports, a
+   * type written as text. Refused before it is read, so nothing past this
+   * point works on more than this.
+   */
+  maxSourceLength: number;
+  /**
+   * How deep an expression may nest: parentheses, calls, lets. The parser,
+   * the checker and the transform recurse per level, so this is what keeps a
+   * program from overflowing the stack of the host.
+   */
+  maxDepth: number;
+  /**
+   * How many values an AST may hold: nodes, records, lists and leaves. A
+   * source line is a handful of values per token. A cyclic AST handed through
+   * the API is refused by the same count.
+   */
+  maxAstValues: number;
+  /** How many characters of code one expression may compile to. */
+  maxOutputLength: number;
+  /** How many distinct modules one program may import, directly or not. */
+  maxModules: number;
+  /** How deep a chain of imports may go. */
+  maxImportDepth: number;
+  /**
+   * How many types an imported type may be once the types it names are
+   * written out in it. A definition that names the one before it twice
+   * doubles per definition.
+   */
+  maxTypeSize: number;
+  /**
+   * How many times a stage of the compiler may read each part of the program,
+   * on average. Every compile that did not finish was one part read once per
+   * level of something around it; past this, the program is refused.
+   */
+  maxWorkPerNode: number;
+}
+
+export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
+  maxSourceLength: 100_000,
+  maxDepth: 100,
+  maxAstValues: 100_000,
+  maxOutputLength: 1_000_000,
+  maxModules: 50,
+  maxImportDepth: 16,
+  maxTypeSize: 10_000,
+  maxWorkPerNode: 16,
+});
+
+/** The names of the limits, for a host or a command line that reads them from text. */
+export const LIMIT_NAMES = Object.keys(DEFAULT_LIMITS) as ReadonlyArray<keyof Limits>;
+
+/**
+ * The limits of a compile: the defaults, with what the host changed.
+ *
+ * A limit is a whole number of at least one. Anything else is refused, and so
+ * is a name that is not a limit: a limit misspelled is a limit not applied,
+ * which nobody would see.
+ */
+export function limitsOf(given?: Partial<Limits>): Limits {
+  if (given === undefined) return DEFAULT_LIMITS;
+  if (given === null || typeof given !== 'object') throw new Error('limits must be an object');
+  const limits: Limits = { ...DEFAULT_LIMITS };
+  for (const name of Object.keys(given)) {
+    if (!LIMIT_NAMES.includes(name as keyof Limits)) {
+      throw new Error(`'${name}' is not a limit of the compiler. The limits are: ${LIMIT_NAMES.join(', ')}`);
+    }
+    const value = given[name as keyof Limits];
+    if (value === undefined) continue;
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+      throw new Error(`The limit ${name} must be a whole number of at least 1`);
+    }
+    limits[name as keyof Limits] = value;
+  }
+  return limits;
+}
+
+/** How a refusal says which limit was met, and that a host can raise it. */
+export function raise(name: keyof Limits): string {
+  return `the limit '${name}' of the compiler, which the host can raise`;
+}
+
+/**
+ * One limit read from text, as a command line gives it: `maxDepth=200`.
+ * Added to what was read before, and checked as `limitsOf` checks.
+ */
+export function limitFromText(text: string, before: Partial<Limits> = {}): Partial<Limits> {
+  const found = /^([A-Za-z]+)=([0-9]{1,15})$/.exec(text);
+  if (found === null) {
+    throw new Error(`A limit is written name=number, as in maxDepth=200, not '${text}'. The limits are: ${LIMIT_NAMES.join(', ')}`);
+  }
+  const limits = { ...before, [found[1]]: Number(found[2]) };
+  limitsOf(limits);
+  return limits;
+}

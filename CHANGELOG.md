@@ -168,6 +168,22 @@ enumerate what the reports kept finding by hand.
   for a value that has no fields. The read is text unless the input's type is
   declared, so `_.price * 2` on a row needs `Int(_.price)` or a declared
   `--input-type`.
+- **The limits of the compiler are options, and their defaults are much
+  lower.** Each bound of the compiler was a constant in the file that needed
+  it. They are one `limits` option, taken by `compile`, `parse`, `loadProgram`,
+  `typecheck` and every `compileTo...`, and `--limit <name>=<number>` on `eloc`
+  and `elo`; a refusal names the limit it met. The defaults are made for an
+  expression a person wrote: the values of an AST 1,000,000 → 100,000
+  (`maxAstValues`), the code of one expression 10,000,000 → 1,000,000
+  characters (`maxOutputLength`), the modules of a program 200 → 50
+  (`maxModules`), the depth of imports 32 → 16 (`maxImportDepth`). Unchanged:
+  nesting 100 (`maxDepth`), an imported type written out 10,000
+  (`maxTypeSize`), reads per part 16 (`maxWorkPerNode`). **New: a source of
+  more than 100,000 characters is refused before it is read**
+  (`maxSourceLength`), a program, a module or a type given as text; there was
+  no limit. A host that compiles larger programs raises the limit it meets.
+  An imported type is now measured when it is imported, so a module is no
+  longer refused for a large type nobody imports.
 - **`avg` and a conditional with branches of different types are of unknown
   type** to the checker and to `--optimize`, which emitted an unchecked
   operation from the type of the first branch, or from Float for an empty

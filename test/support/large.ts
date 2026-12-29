@@ -1,0 +1,14 @@
+import type { Limits } from '../../src/limits';
+
+/**
+ * Limits for a test that compiles a program far larger than a person writes,
+ * to measure the compiler on it: what the defaults were before they became
+ * conservative. A test of a limit gives that limit itself.
+ */
+export const LARGE: Partial<Limits> = {
+  maxSourceLength: 10_000_000,
+  maxAstValues: 10_000_000,
+  maxOutputLength: 10_000_000,
+  maxModules: 200,
+  maxImportDepth: 32,
+};

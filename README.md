@@ -318,6 +318,9 @@ statements no host can run as an expression.
   operand type were known, so every call takes the runtime dispatcher. The two
   must answer the same; a difference is a bug in Elo, and Elo's own suite runs
   the whole corpus through both
+- `--limit <name>=<number>` - Change a limit of the compiler, as in
+  `--limit maxDepth=200`; may be given more than once (see
+  [The limits of a compile](#the-limits-of-a-compile))
 - `-f, --file <path>` - Output to file instead of stdout
 - `-h, --help` - Show help message
 
@@ -602,6 +605,38 @@ const run = compile<(input: null) => unknown>(readFileSync('main.elo', 'utf-8'),
 itself must stay importable in a browser, where there are no files to read.
 A host may pass its own `ModuleLoader` instead — over a map of sources, a
 database, or a bundler's virtual filesystem — which is sometimes what it wants.
+
+### The limits of a compile
+
+Elo compiles programs somebody else wrote, so everything the compiler does for
+one is bounded, and a program past a limit is refused with an error that names
+the limit. The defaults are deliberately small: they are made for an expression
+a person wrote, not for a generated program. A host that needs more raises the
+limit it met, and only that one, with the `limits` option that `compile`,
+`parse`, `loadProgram`, `typecheck` and every `compileTo...` take:
+
+```typescript
+import { compile, DEFAULT_LIMITS } from '@enspirit/elo';
+
+compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
+```
+
+| Limit | Default | What it bounds |
+|---|---|---|
+| `maxSourceLength` | 100,000 | Characters of a source: a program, a module it imports, a type given as text. Refused before it is read |
+| `maxDepth` | 100 | How deep an expression nests |
+| `maxAstValues` | 100,000 | Values of an AST: nodes, lists and leaves, also for an AST handed to the API |
+| `maxOutputLength` | 1,000,000 | Characters of code one expression compiles to |
+| `maxModules` | 50 | Distinct modules a program imports, directly or not |
+| `maxImportDepth` | 16 | How deep a chain of imports goes |
+| `maxTypeSize` | 10,000 | Types an imported type is, once the types it names are written out in it |
+| `maxWorkPerNode` | 16 | Times a stage of the compiler may read each part of the program, on average |
+
+A name that is not a limit, or a value that is not a whole number of at least
+one, is refused: a limit misspelled would be a limit not applied. Give the same
+limits to every call of one compile. These bound the *compiler*; what the
+compiled code may cost when it runs is the host's to bound, see
+[Security](#security).
 
 ### Reading a file of one-line expressions
 

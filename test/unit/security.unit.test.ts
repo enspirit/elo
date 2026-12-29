@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
 import { compileToRuby, compileToJavaScript, compileToSQL, compileToPython, compile } from '../../src/index';
@@ -1366,9 +1367,9 @@ describe('Security - many sibling type definitions sharing one name stay linear'
   const source = '[' + Array(20000).fill('let T = Int in 1').join(', ') + ']';
 
   it('compiles 20,000 same-name type definitions within the budget', () => {
-    const ast = parse(source);
+    const ast = parse(source, { limits: LARGE });
     const started = Date.now();
-    compileToJavaScript(ast);
+    compileToJavaScript(ast, { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });
@@ -1385,9 +1386,9 @@ describe('Security - a union of many distinct record members stays linear', () =
   const members = Array.from({ length: 20000 }, (_, i) => `{a${i}: Int}`).join(' | ');
 
   it('compiles a 20,000-member union of distinct records within the budget', () => {
-    const ast = parse(`let T = ${members} in 1`);
+    const ast = parse(`let T = ${members} in 1`, { limits: LARGE });
     const started = Date.now();
-    compileToJavaScript(ast);
+    compileToJavaScript(ast, { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });
@@ -1564,14 +1565,14 @@ describe('Security - emitted code is limited in size, and the refusal is an Elo 
     return `[${Array.from({ length: chains }, () => chain).join(', ')}]`;
   };
 
-  it('the limit is ten million characters', () => {
-    assert.strictEqual(MAX_OUTPUT_LENGTH, 10_000_000);
+  it('the limit is a million characters, unless the host says otherwise', () => {
+    assert.strictEqual(MAX_OUTPUT_LENGTH, 1_000_000);
   });
 
   it('refuses code longer than the limit with an Elo error, not a RangeError', () => {
     const started = Date.now();
     assert.throws(
-      () => compileToSQL(parse(wideReplace(1000, 97))),
+      () => compileToSQL(parse(wideReplace(1000, 97), { limits: LARGE }), { limits: LARGE }),
       (e: Error) => !(e instanceof RangeError) && /longer than 10000000 characters/.test(e.message),
     );
     const elapsed = Date.now() - started;
@@ -1579,8 +1580,8 @@ describe('Security - emitted code is limited in size, and the refusal is an Elo 
   });
 
   it('compiles code under the limit as before', () => {
-    const sql = compileToSQL(parse(wideReplace(200, 97)));
-    assert.ok(sql.length < MAX_OUTPUT_LENGTH && sql.length > 1_000_000, `SQL is ${sql.length} characters`);
+    const sql = compileToSQL(parse(wideReplace(200, 97), { limits: LARGE }), { limits: LARGE });
+    assert.ok(sql.length < LARGE.maxOutputLength! && sql.length > 1_000_000, `SQL is ${sql.length} characters`);
   });
 });
 

@@ -182,6 +182,18 @@ sees a node it never saw; and a table kept per value (`SHARED` in `known.ts`,
 `exportedTypes` in `modules.ts`) is how a pass over many uses of one thing
 stays linear. `walk-once.unit.test.ts` holds the shapes.
 
+**A limit of the compiler is an option, with a default made for an expression
+a person wrote.** `src/limits.ts` is the list: the length of a source, the
+depth, the values of an AST, the length of the output, the modules, the depth
+of imports, the size of an imported type, the reads per node. Every entry
+point takes `limits` and resolves it with `limitsOf`, which refuses a name
+that is not a limit. A new bound that can refuse a program is a field there,
+with a default that errs on the small side, a refusal that names it
+(`raise`), and its three cases in `limits.unit.test.ts`: the default refuses,
+lowered refuses sooner, raised accepts. Do not write it as a constant beside
+the code that needs it. A test that compiles a very large program on purpose
+says so with `LARGE` (`test/support/large.ts`).
+
 **When you add a recursive walk over the AST or IR in `src/`**: make it
 iterative or depth-bounded. The per-node depth guard (100) does not protect a
 walk launched from the outermost node over the whole structure, and a stack

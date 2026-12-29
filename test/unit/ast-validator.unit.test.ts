@@ -348,7 +348,7 @@ describe('AST validator - size limit and iterative walk', () => {
   });
 
   it('walks a tree far deeper than the call stack without overflowing', () => {
-    assertAccepted(validateAst(chain(200_000)), 'deep chain');
+    assertAccepted(validateAst(chain(200_000), { maxValues: 1_000_000 }), 'deep chain');
   });
 
   it('refuses a value larger than the limit', () => {

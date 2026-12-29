@@ -57,6 +57,7 @@ import {
 } from './known';
 import { ownEntry } from './lookup';
 import { Work } from './work';
+import { Limits, limitsOf, raise } from './limits';
 
 import { assertAst } from './ast-validator';
 import { Bindings, NameScope, Names, Scope } from './scope';
@@ -155,8 +156,11 @@ export interface TypecheckOptions {
    * Maximum expression nesting the checker will walk. Matches the transform's
    * guard: the checker runs at compile time, so it carries the same obligation
    * to terminate on hostile input rather than overflow the host stack.
+   * The same as `limits.maxDepth`, which it wins over.
    */
   maxDepth?: number;
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /**
    * Declare the type of the input `_`.
    *
@@ -179,8 +183,6 @@ export interface TypecheckOptions {
    */
   strict?: boolean;
 }
-
-const DEFAULT_MAX_DEPTH = 100;
 
 /**
  * How many member combinations the checker will try when resolving a call on
@@ -346,11 +348,14 @@ class Checker {
   private known = new WeakMap<Expr, Known>();
   private knownNames = new Map<string, Array<Known | undefined>>();
   private reported = new Map<DiagnosticCode, number>();
-  private work = new Work('the type checker');
+  private readonly work: Work;
+  private readonly limits: Limits;
 
   constructor(options: TypecheckOptions) {
     this.allowUndefinedVariables = options.allowUndefinedVariables ?? false;
-    this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
+    this.limits = limitsOf(options.limits);
+    this.maxDepth = options.maxDepth ?? this.limits.maxDepth;
+    this.work = new Work('the type checker', this.limits.maxWorkPerNode);
     this.strict = options.strict ?? false;
     this.inputType = options.inputType;
   }
@@ -358,7 +363,7 @@ class Checker {
   run(expr: Expr): { type: EloType; diagnostics: Diagnostic[]; types: TypeAnnotations } {
     // Every typecheck entry point reaches this: the AST is validated before it
     // is read (see src/ast-validator).
-    assertAst(expr);
+    assertAst(expr, { maxValues: this.limits.maxAstValues });
     releaseTypeTable();
     const env = new Scope<EloType>();
     if (this.inputType) {
@@ -445,7 +450,7 @@ class Checker {
    */
   private checkNode(expr: Expr, env: TypeEnv, types: TypeNameEnv, depth: number): EloType {
     if (depth > this.maxDepth) {
-      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth})`, expr.loc);
+      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth}): ${raise('maxDepth')}`, expr.loc);
       return Types.any;
     }
     const next = depth + 1;
@@ -941,7 +946,7 @@ class Checker {
     // be nested arbitrarily deep. Count each level against the same guard so a
     // hostile declaration raises rather than overflowing the host stack.
     if (depth > this.maxDepth) {
-      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth})`, loc);
+      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth}): ${raise('maxDepth')}`, loc);
       return Types.any;
     }
     const next = depth + 1;

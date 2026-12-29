@@ -1,6 +1,7 @@
 import { Expr } from '../ast';
 import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } from '../ir';
 import { transform } from '../transform';
+import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
@@ -14,6 +15,8 @@ import {
  * SQL compilation options
  */
 export interface SQLCompileOptions {
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /** If true, always mark as using input (even if _ is not used) */
   asFunction?: boolean;
   /**
@@ -135,11 +138,11 @@ export function compileToSQL(expr: Expr, options?: SQLCompileOptions): string {
  */
 export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): SQLCompileResult {
   // SQL allows undefined variables since they represent column names
-  const ir = transform(expr, new Map(), new Set(), { allowUndefinedVariables: true, types: options?.types, forceDynamic: options?.forceDynamic });
+  const ir = transform(expr, new Map(), new Set(), { allowUndefinedVariables: true, types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = toText(emit(ir, sqlEmitter, { stripGuards: false, memo: new Map() }, new Set()));
+  const code = toText(emit(ir, sqlEmitter, { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits) }, new Set()));
 
   return { code, usesInput: needsInput || false };
 }

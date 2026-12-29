@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { parse } from '../../src/parser';
@@ -106,13 +107,13 @@ describe('Compiler - termination on deep member chains', () => {
   }
 
   it('transform refuses a deep member chain via the depth guard, not a stack overflow', () => {
-    const err = rejection(() => transform(parse(deepChain), new Map(), new Set(), {}));
+    const err = rejection(() => transform(parse(deepChain, { limits: LARGE }), new Map(), new Set(), { limits: LARGE }));
     assert.ok(!(err instanceof RangeError), `stack overflow instead of a controlled rejection: ${err.message}`);
     assert.match(err.message, /depth exceeded/i);
   });
 
   it('the checker refuses a deep member chain via the depth guard, not a stack overflow', () => {
-    const { diagnostics } = typecheckWithType(parse(deepChain), {});
+    const { diagnostics } = typecheckWithType(parse(deepChain, { limits: LARGE }), { limits: LARGE });
     // The checker reports rather than throws; it must report the depth guard
     // and must not have crashed on the way.
     assert.ok(
@@ -128,13 +129,13 @@ describe('Compiler - termination on deep member chains', () => {
   const deepAnd = 'if ' + 'isNotNull(_.a) and '.repeat(40000) + 'isNotNull(_.b) then 1 else 2';
 
   it('transform refuses a deep && condition via the depth guard, not a stack overflow', () => {
-    const err = rejection(() => transform(parse(deepAnd), new Map(), new Set(), {}));
+    const err = rejection(() => transform(parse(deepAnd, { limits: LARGE }), new Map(), new Set(), { limits: LARGE }));
     assert.ok(!(err instanceof RangeError), `stack overflow instead of a controlled rejection: ${err.message}`);
     assert.match(err.message, /depth exceeded/i);
   });
 
   it('the checker refuses a deep && condition via the depth guard, not a stack overflow', () => {
-    const { diagnostics } = typecheckWithType(parse(deepAnd), {});
+    const { diagnostics } = typecheckWithType(parse(deepAnd, { limits: LARGE }), { limits: LARGE });
     assert.ok(
       diagnostics.some(d => /depth exceeded/i.test(d.message)),
       `expected a depth-guard diagnostic, got: ${diagnostics.map(d => d.message).join('; ')}`

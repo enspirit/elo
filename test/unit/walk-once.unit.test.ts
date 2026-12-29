@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { parse } from '../../src/parser';
@@ -71,6 +72,6 @@ describe('A node is walked once, whatever stands around it', () => {
 
   it('a large program is not refused for its size', () => {
     const source = `[${Array.from({ length: 20000 }, (_, i) => `${i} + 1`).join(', ')}]`;
-    assert.doesNotThrow(() => compileToSQL(parse(source)));
+    assert.doesNotThrow(() => compileToSQL(parse(source, { limits: LARGE }), { limits: LARGE }));
   });
 });

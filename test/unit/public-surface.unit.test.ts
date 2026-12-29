@@ -39,6 +39,7 @@ import * as elo from '../../src/index';
 const PUBLIC = [
   // Compiling and evaluating
   'compile', 'CompileOptions', 'EloRuntime',
+  'DEFAULT_LIMITS', 'Limits',
   'parse', 'ParserOptions',
   'compileToRuby', 'RubyCompileOptions',
   'compileToJavaScript', 'JavaScriptCompileOptions',

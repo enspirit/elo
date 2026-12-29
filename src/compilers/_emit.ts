@@ -43,6 +43,7 @@ import {
 } from '../ir';
 import { CONDITIONS, kindsOfType, operandKinds, ValueKind } from '../operands';
 import { Work } from '../work';
+import { DEFAULT_LIMITS, Limits, raise } from '../limits';
 import { NameScope } from '../scope';
 import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
@@ -193,6 +194,8 @@ export interface WalkOptions<T = string> {
   memo: Map<IRExpr, T>;
   /** The visits of this emission, counted: see `Work`. Made by the walk. */
   work?: Work;
+  /** The limits of this compile; the defaults when absent. */
+  limits?: Limits;
 }
 
 /**
@@ -213,7 +216,8 @@ export function emit<T = string>(
   try {
     // A node stands at one place in the program, so its text is the same however
     // many times an emission asks for it: the second time is a lookup.
-    (options.work ??= new Work('the emission')).visit(ir);
+    const limits = (options.limits ??= DEFAULT_LIMITS);
+    (options.work ??= new Work('the emission', limits.maxWorkPerNode)).visit(ir);
     const written = options.memo.get(ir);
     if (written !== undefined) return written;
     const text = emitNode(ir, emitter, options, requiredHelpers, scope);
@@ -221,7 +225,7 @@ export function emit<T = string>(
     PROVEN.set(ir, builtProven(ir, scope));
     // Checked at every node, and `emitNode` checks what the children add up to
     // before it joins them, so nothing much longer than the limit is ever built.
-    assertOutputLength(emitter.code.length(text));
+    assertOutputLength(emitter.code.length(text), limits.maxOutputLength);
     return text;
   } catch (error) {
     throw locate(error, ir.loc);
@@ -235,13 +239,13 @@ export function emit<T = string>(
  * near this; a refusal is an Elo error, where a host would otherwise get a
  * RangeError or a process that runs out of memory.
  */
-export const MAX_OUTPUT_LENGTH = 10_000_000;
+export const MAX_OUTPUT_LENGTH = DEFAULT_LIMITS.maxOutputLength;
 
-function assertOutputLength(length: number): void {
-  if (length <= MAX_OUTPUT_LENGTH) return;
+function assertOutputLength(length: number, max: number): void {
+  if (length <= max) return;
   throw new Error(
-    `The compiled code for this expression is longer than ${MAX_OUTPUT_LENGTH} characters, ` +
-    'so it is refused. Split the expression, or reduce its nesting.'
+    `The compiled code for this expression is longer than ${max} characters, ` +
+    `so it is refused. Split the expression, or reduce its nesting. This is ${raise('maxOutputLength')}.`
   );
 }
 
@@ -346,7 +350,7 @@ function emitNode<T>(
   const emitIn = (child: IRExpr, childScope: NameScope): T => {
     const text = emit(child, emitter, options, requiredHelpers, childScope);
     produced += code.length(text);
-    assertOutputLength(produced);
+    assertOutputLength(produced, (options.limits ?? DEFAULT_LIMITS).maxOutputLength);
     return text;
   };
   const recurse = (child: IRExpr) => emitIn(child, scope);

@@ -25,6 +25,7 @@
  */
 
 import { assertAst } from './ast-validator';
+import { Limits, limitsOf, raise } from './limits';
 import {
   assertDistinctNames,
   Expr,
@@ -65,6 +66,8 @@ export interface LoadOptions {
    * compiler that recurses per module owes the host a bound.
    */
   maxImportDepth?: number;
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
 }
 
 /**
@@ -87,17 +90,6 @@ export interface LoadedProgram {
   /** The source with its header blanked out, so lines and columns still hold. */
   body: string;
 }
-
-const DEFAULT_MAX_IMPORT_DEPTH = 32;
-
-/**
- * How many modules one program may import.
- *
- * A module counts once however many importers name it, so this is reached by a
- * program that honestly reads that many distinct files — a graph's size, not
- * its shape. The depth guard does not bound it, and this does.
- */
-const MAX_MODULES = 200;
 
 /**
  * The prefix of the names module values are bound under.
@@ -163,9 +155,16 @@ interface Linking {
  * where it can see nothing of the importer, which is what makes it a module
  * rather than a macro. Its `_` is the program's input, as any `_` at that
  * level is.
+ *
+ * The expression is checked to be an AST, within `options.limits`: the limits
+ * the source was parsed with.
  */
-export function scopeProgram(program: LoadedProgram | undefined, expr: Expr): Expr {
-  assertAst(expr);
+export function scopeProgram(
+  program: LoadedProgram | undefined,
+  expr: Expr,
+  options: { limits?: Partial<Limits> } = {}
+): Expr {
+  assertAst(expr, { maxValues: limitsOf(options.limits).maxAstValues });
   if (!program) return expr;
   return withLetBindings(program.bindings, withTypeDefs(program.typeDefs, expr));
 }
@@ -271,7 +270,7 @@ function resolveImports(
 
       for (const name of decl.names) {
         if (isTypeName(name)) {
-          typeDefs.push({ name, typeExpr: exportedType(module, name, decl) });
+          typeDefs.push({ name, typeExpr: exportedType(module, name, decl, limitsOf(options.limits)) });
           continue;
         }
         bindings.push({
@@ -297,16 +296,22 @@ function loadModule(
   if (stack.includes(id)) {
     throw new ImportError(`Import cycle: ${[...stack, id].join(' -> ')}`);
   }
-  if (++linking.read > MAX_MODULES) {
+  // A module counts once however many importers name it, so the first limit
+  // is reached by a program that reads that many distinct files: the size of
+  // a graph, which the depth does not bound.
+  const limits = limitsOf(options.limits);
+  if (++linking.read > limits.maxModules) {
     throw new ImportError(
-      `This program imports more than ${MAX_MODULES} modules, at ${[...stack, id].join(' -> ')}. ` +
-      `A module counts once however many importers name it, so this is that many distinct files.`
+      `This program imports more than ${limits.maxModules} modules, at ${[...stack, id].join(' -> ')}. ` +
+      `A module counts once however many importers name it, so this is that many distinct files. ` +
+      `This is ${raise('maxModules')}.`
     );
   }
-  const maxDepth = options.maxImportDepth ?? DEFAULT_MAX_IMPORT_DEPTH;
+  const maxDepth = options.maxImportDepth ?? limits.maxImportDepth;
   if (stack.length >= maxDepth) {
     throw new ImportError(
-      `Imports go more than ${maxDepth} modules deep: ${[...stack, id].join(' -> ')}`
+      `Imports go more than ${maxDepth} modules deep: ${[...stack, id].join(' -> ')}. ` +
+      `This is ${raise('maxImportDepth')}.`
     );
   }
 
@@ -318,7 +323,7 @@ function loadModule(
     assertDistinctNames(program.typeDefs, 'type definition');
     const value = hasNoExpression(program.body)
       ? undefined
-      : scopeProgram(program, parse(program.body, parserOptions(nested)));
+      : scopeProgram(program, parse(program.body, parserOptions(nested)), nested);
     return { id, types: program.typeDefs, value };
   } catch (error) {
     // A refusal that already names its module says it once, however many
@@ -338,11 +343,20 @@ function loadModule(
  * ordered — a type can only name one defined before it — so expanding always
  * terminates.
  */
-function exportedType(module: Module, name: string, decl: ImportDecl): TypeExpr {
+function exportedType(module: Module, name: string, decl: ImportDecl, limits: Limits): TypeExpr {
   const exported = exportedTypes(module).get(name);
   if (exported === undefined) {
     throw new ImportError(
       `'${module.id}' defines no type '${name}', imported from '${decl.path}'`
+    );
+  }
+  // Expanded, a definition that names the one before it twice is twice its
+  // size, and twenty of them a million: everything downstream reads a type as
+  // the tree it is. Sized here, where one name is to blame.
+  if (expandedSize(exported) > limits.maxTypeSize) {
+    throw new ImportError(
+      `The type '${name}' of '${module.id}' is more than ${limits.maxTypeSize} types once the ` +
+      `types it names are written out in it. This is ${raise('maxTypeSize')}.`
     );
   }
   return exported;
@@ -363,15 +377,6 @@ function exportedTypes(module: Module): Map<string, TypeExpr> {
     const scope = new Map<string, TypeExpr>();
     for (const type of module.types) {
       const whole = expandTypeRefs(type.typeExpr, scope);
-      // Expanded, a definition that names the one before it twice is twice
-      // its size, and twenty of them a million: everything downstream reads a
-      // type as the tree it is. Sized here, where one name is to blame.
-      if (expandedSize(whole) > MAX_EXPANDED_TYPE) {
-        throw new ImportError(
-          `The type '${type.name}' of '${module.id}' is more than ${MAX_EXPANDED_TYPE} types once the ` +
-          `types it names are written out in it`
-        );
-      }
       if (!exported.has(type.name)) exported.set(type.name, whole);
       scope.set(type.name, whole);
     }
@@ -379,9 +384,6 @@ function exportedTypes(module: Module): Map<string, TypeExpr> {
   }
   return exported;
 }
-
-/** Most types one exported type may be, written out. */
-const MAX_EXPANDED_TYPE = 10000;
 
 /**
  * How many types a type is, counting a part once per mention. Kept per part,
@@ -528,7 +530,7 @@ function refuseModuleName(name: string, decl: ImportDecl): string {
 }
 
 function parserOptions(options: LoadOptions): ParserOptions {
-  return { locations: options.locations, file: options.file };
+  return { locations: options.locations, file: options.file, limits: options.limits };
 }
 
 function isTypeName(name: string): boolean {

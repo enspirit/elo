@@ -11,12 +11,14 @@
  * second. A shape nobody has thought of is then an Elo error and not a host
  * that hangs.
  */
+import { DEFAULT_LIMITS, raise } from './limits';
+
 export class Work {
   private visits = 0;
   private readonly seen = new WeakSet<object>();
   private distinct = 0;
 
-  constructor(private readonly stage: string) {}
+  constructor(private readonly stage: string, private readonly perNode: number = DEFAULT_LIMITS.maxWorkPerNode) {}
 
   /** Counts one visit of `node`, and refuses when the stage reads its nodes too often. */
   visit(node: object): void {
@@ -25,20 +27,15 @@ export class Work {
       this.seen.add(node);
       this.distinct++;
     }
-    if (this.visits > WORK_ALLOWANCE + WORK_PER_NODE * this.distinct) {
+    if (this.visits > WORK_ALLOWANCE + this.perNode * this.distinct) {
       throw new Error(
         `This program takes too much work to compile: ${this.stage} read its ${this.distinct} ` +
         `parts ${this.visits} times. Nesting that makes each level read the one inside it ` +
-        `more than once is refused.`
+        `more than once is refused. This is ${raise('maxWorkPerNode')}.`
       );
     }
   }
 }
-
-/** Visits a stage may make of each distinct node, on average. */
-// The whole test corpus stays under two; a shape that reads a node once per
-// level of its nesting passes any constant at a depth of a few.
-export const WORK_PER_NODE = 16;
 
 /** Visits a stage may make whatever its size, so that a small program is not measured. */
 export const WORK_ALLOWANCE = 1000;

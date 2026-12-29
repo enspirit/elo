@@ -1,6 +1,7 @@
 import { Expr } from '../ast';
 import { usesInput } from '../ir';
 import { transform } from '../transform';
+import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
 import { createRubyBinding } from '../bindings/ruby';
@@ -14,6 +15,8 @@ import { ownEntry } from '../lookup';
  * Ruby compilation options
  */
 export interface RubyCompileOptions {
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /** If true, always wrap output as a lambda (even if _ is not used) */
   asFunction?: boolean;
   /** If true, immediately execute the lambda with nil as input */
@@ -70,10 +73,10 @@ export function compileToRuby(expr: Expr, options?: RubyCompileOptions): string 
  * The usesInput field indicates whether _ is actually referenced.
  */
 export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions): RubyCompileResult {
-  const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic });
+  const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
-  const code = emit(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map() }, requiredHelpers);
+  const code = emit(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits) }, requiredHelpers);
 
   const text = rb.program(resolveHelpers(requiredHelpers, RUBY_HELPERS), code, options?.execute === true);
   return { code: text, usesInput: actuallyUsesInput };
