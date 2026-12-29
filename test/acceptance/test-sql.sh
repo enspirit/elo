@@ -270,6 +270,49 @@ for expr in "${DECLARED_PROBES[@]}"; do
     done
 done
 
+# A list declared in the input. The read of a field is text, and PostgreSQL has
+# no CARDINALITY, UNNEST or ANY of a text: every one of these was refused. A
+# declared list field is read as the array it is, of the type of its elements,
+# whether the host binds a row with array columns or a jsonb value.
+LIST_PROBES=(
+    "assert(length(_.tags) == 2)"
+    "assert(_.tags == ['a', 'b'])"
+    "assert(join(_.tags, '-') == 'a-b')"
+    "assert(contains(_.tags, 'b'))"
+    "assert(first(_.tags) == 'a')"
+    "assert(_.tags + ['c'] == ['a', 'b', 'c'])"
+    "assert(reverse(_.tags) == ['b', 'a'])"
+    "assert(sum(_.nums) == 6)"
+    "assert(at(_.nums, 1) + 1 == 3)"
+    "assert(max(_.nums) == 3)"
+    "assert(length(_.none) == 0)"
+    "assert(_.flags == [true, false])"
+    "assert(isNull(_.absent))"
+)
+list_probe() {
+    local expr=$1 binding=$2 emitted
+    emitted=$($ELOC -t sql --optimize --input-type '{tags: [String], nums: [Int], none: [String], flags: [Bool], absent: [Int]}' -e "$expr" 2>/dev/null) || return 1
+    if [ "$binding" = row ]; then
+        printf 'BEGIN;\nCREATE TYPE elo_probe_row AS (tags text[], nums integer[], none text[], flags boolean[]);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(ARRAY[%s], ARRAY[1, 2, 3], ARRAY[]::text[], ARRAY[TRUE, FALSE])::elo_probe_row);\nROLLBACK;\n' \
+            "$emitted" "'a', 'b'" | psql_run 2>&1 | grep -q ERROR && return 1
+    else
+        printf "PREPARE elo_probe(jsonb) AS SELECT %s;\nEXECUTE elo_probe('%s');\n" \
+            "$emitted" '{"tags": ["a", "b"], "nums": [1, 2, 3], "none": [], "flags": [true, false]}' | psql_run 2>&1 | grep -q ERROR && return 1
+    fi
+    return 0
+}
+echo "Declared-list probes:"
+for expr in "${LIST_PROBES[@]}"; do
+    for binding in row jsonb; do
+        if list_probe "$expr" "$binding"; then
+            echo "  ✓ $expr [$binding]"
+        else
+            echo "  ✗ $expr [$binding]"
+            ((FAILED++)) || true
+        fi
+    done
+done
+
 # `fail` in a branch that is not taken. It was typed VOID, so the CASE around it
 # was: `if _.title == 'a' then 'yes' else fail('no')` answered an empty value
 # instead of 'yes', and a number in the other branch did not compile. Each
