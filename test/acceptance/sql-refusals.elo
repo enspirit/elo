@@ -55,3 +55,10 @@ cmin
 cmax
 tableoid
 CTID
+
+# Dividing by zero is a failure on every target: PostgreSQL raises its own error, the others one of Elo's.
+1 / 0
+1.5 / 0
+1 % 0
+0 ^ -1
+P1D / 0

@@ -229,7 +229,10 @@ import Footer from '../components/Footer.astro';
         <code>7 % -3</code> is <code>-2</code>: <code>x % n</code> stays inside
         <code>[0, n)</code> for a positive <code>n</code>, which is what a
         cycle like <code>day % 7</code> is written for. JavaScript and
-        PostgreSQL take the sign of the dividend natively, so Elo corrects them.</p>
+        PostgreSQL take the sign of the dividend natively, so Elo corrects them.
+        <strong>Dividing by zero is a failure</strong> on every target, for
+        <code>/</code>, <code>%</code> and <code>0 ^ -1</code>: Elo has no
+        Infinity to answer.</p>
         <p class="note"><strong>Integers do not overflow at 2<sup>31</sup>.</strong>
         <code>2147483646 * 40503</code> is <code>86979530113938</code> on every
         target. Ruby and Python integers have no size limit and JavaScript is

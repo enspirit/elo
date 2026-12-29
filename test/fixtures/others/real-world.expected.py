@@ -3,4 +3,4 @@
 (lambda _: kAssert(1000 * kPow(1 + 0.05, 10) > 1500))(None)
 (lambda _: kAssert(30 >= 18 and (50000 > 30000 or True == True)))(None)
 (lambda _: kAssert(0.8 * 100 == 80))(None)
-(lambda _: kAssert(70 / kPow(1.75, 2) < 25))(None)
+(lambda _: kAssert(kDiv(70, kPow(1.75, 2)) < 25))(None)

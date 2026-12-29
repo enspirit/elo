@@ -18,7 +18,7 @@
 (lambda _: kAssert(2 * ((3) if (False) else (4)) == 8))(None)
 (lambda _: kAssert(((3) if (False) else (4)) * 2 == 8))(None)
 (lambda _: kAssert(10 - ((3) if (False) else (4)) == 6))(None)
-(lambda _: kAssert(12 / ((3) if (False) else (4)) == 3))(None)
+(lambda _: kAssert(kDiv(12, ((3) if (False) else (4))) == 3))(None)
 (lambda _: kAssert("a" + (("b") if (False) else ("c")) == "ac"))(None)
 (lambda _: kAssert(-((3) if (False) else (4)) == -4))(None)
 (lambda _: kAssert(not ((True) if (False) else (False))))(None)

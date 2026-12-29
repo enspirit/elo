@@ -23,7 +23,7 @@
 (lambda _: kAssert(12 * (1 + 2) == 36))(None)
 (lambda _: kAssert(12 - (1 + 2) == 9))(None)
 (lambda _: kAssert(-(40 + 15) == -55))(None)
-(lambda _: kAssert(24 / (6 / 2) == 8))(None)
+(lambda _: kAssert(kDiv(24, 6 / 2) == 8))(None)
 
 
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kGt(kAdd(v_x, v_y), 10), kApply(v_f, 6, 5))[-1], True)))(None)

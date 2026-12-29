@@ -97,6 +97,10 @@ the two paths agree.
   Ruby/Python `String * Int` repeats unbounded, `String % x` is `sprintf`,
   `Int ** Int` is an exact bignum. If a bound lives in a prelude helper, **every**
   path must call it — typed, dynamic, and all four targets.
+* A bound is not only about `any`. `/` and `%` by zero are Infinity, NaN or
+  the host's own error depending on the target, with both operands typed: the
+  typed binding calls the helper too, unless the divisor is a number written
+  in the program and not zero (`isNonZeroNumber`).
 * A native accessor on an `any` operand reaches the host object model: the JS
   prototype chain (`constructor`, `__proto__`), Python dunders. Index through
   the guard helper, not `x[k]`. The rule, measured over the whole emitted

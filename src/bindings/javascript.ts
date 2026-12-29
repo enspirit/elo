@@ -5,7 +5,7 @@
  * Uses luxon for temporal operations.
  */
 
-import { IRExpr } from '../ir';
+import { IRExpr, isNonZeroNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, needsGrouping, nullary, FunctionEmitter, EmitContext } from '../stdlib';
 import * as js from '../compilers/js-code';
@@ -160,7 +160,10 @@ export function createJavaScriptBinding(): StdLib<Js> {
       jsLib.register('add', [leftType, rightType], simpleBinaryOp('+'));
       jsLib.register('sub', [leftType, rightType], simpleBinaryOp('-'));
       jsLib.register('mul', [leftType, rightType], simpleBinaryOp('*'));
-      jsLib.register('div', [leftType, rightType], simpleBinaryOp('/'));
+      // By a number written in the program and not zero, the bare operator;
+      // otherwise kDiv, which refuses zero where `/` answers Infinity.
+      jsLib.register('div', [leftType, rightType], (args, ctx) =>
+        isNonZeroNumber(args[1]) ? simpleBinaryOp('/')(args, ctx) : helperCall('kDiv')(args, ctx));
       // Not a bare `%`: JavaScript truncates where Elo floors. Same reason
       // `round` goes through kRound — when the native operator disagrees with
       // Elo's semantics, the helper is the emission.
@@ -226,10 +229,12 @@ export function createJavaScriptBinding(): StdLib<Js> {
     js.globalCall('Duration.fromMillis', js.op(js.method(ctx.emit(args[0]), 'toMillis'), '*', ctx.emit(args[1]))));
 
   // Duration division
-  jsLib.register('div', [Types.duration, Types.int], (args, ctx) =>
-    js.globalCall('Duration.fromMillis', js.op(js.method(ctx.emit(args[0]), 'toMillis'), '/', ctx.emit(args[1]))));
-  jsLib.register('div', [Types.duration, Types.float], (args, ctx) =>
-    js.globalCall('Duration.fromMillis', js.op(js.method(ctx.emit(args[0]), 'toMillis'), '/', ctx.emit(args[1]))));
+  for (const divisor of [Types.int, Types.float]) {
+    jsLib.register('div', [Types.duration, divisor], (args, ctx) =>
+      isNonZeroNumber(args[1])
+        ? js.globalCall('Duration.fromMillis', js.op(js.method(ctx.emit(args[0]), 'toMillis'), '/', ctx.emit(args[1])))
+        : helperCall('kDiv')(args, ctx));
+  }
 
   // Comparison operators - type generalization handles most combinations
   // Date/datetime equality needs special toMillis comparison

@@ -168,6 +168,7 @@ export const JS_HELPERS: Record<string, string> = {
   return kNoOperator('*', l, r);
 }`,
   kDiv: `function kDiv(l, r) {
+  if (typeof r === 'number' && (typeof l === 'number' || kIsDuration(l)) && r === 0) pRaise('schema', null, 'division by zero');
   if (typeof r === 'number' && typeof l === 'number') return l / r;
   if (typeof r === 'number' && kIsDuration(l)) return Duration.fromMillis(l.toMillis() / r);
   return kNoOperator('/', l, r);
@@ -225,7 +226,7 @@ export const JS_HELPERS: Record<string, string> = {
   if (n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) pRaise('schema', null, 'expected a code point, got ' + n);
   return String.fromCodePoint(n);
 }`,
-  kMod: `function kMod(l, r) { if (typeof l !== 'number' || typeof r !== 'number') return kNoOperator('%', l, r); const m = l % r; if (m === 0) return r < 0 ? -0 : 0; return (m < 0) !== (r < 0) ? m + r : m; }`,
+  kMod: `function kMod(l, r) { if (typeof l !== 'number' || typeof r !== 'number') return kNoOperator('%', l, r); if (r === 0) pRaise('schema', null, 'division by zero'); const m = l % r; if (m === 0) return r < 0 ? -0 : 0; return (m < 0) !== (r < 0) ? m + r : m; }`,
   // An integer power builds an exact bignum on Ruby and Python, so a one-token
   // literal (2 ^ 1e9) allocates gigabytes there; JavaScript's float Math.pow
   // does not, but must refuse the same expression so the targets agree. The
@@ -235,6 +236,7 @@ export const JS_HELPERS: Record<string, string> = {
   if (typeof l !== 'number' || typeof r !== 'number') return kNoOperator('^', l, r);
   if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > ${MAX_STRING_LENGTH}) throw new Error("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results");
   if (l < 0 && Number.isFinite(l) && Number.isFinite(r) && !Number.isInteger(r)) pRaise('schema', null, 'a negative number has no fractional power');
+  if (l === 0 && r < 0) pRaise('schema', null, 'division by zero');
   return Math.pow(l, r);
 }`,
   // Math.sqrt is correctly rounded (IEEE 754), as on the other targets, but
@@ -897,6 +899,7 @@ end`,
   k_no_operator('^', l, r) unless k_pair(l, r) == 'Float'
   raise "Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > ${MAX_STRING_LENGTH}
   p_raise('schema', nil, 'a negative number has no fractional power') if l < 0 && Float === r && r.finite? && r != r.floor
+  p_raise('schema', nil, 'division by zero') if l == 0 && r < 0
   v = l ** r
   Rational === v ? v.to_f : v
 end`,
@@ -959,6 +962,7 @@ end`,
 end`,
   k_mod: `def k_mod(l, r)
   k_no_operator('%', l, r) unless k_pair(l, r) == 'Float'
+  p_raise('schema', nil, 'division by zero') if r == 0
   l % r
 end`,
   k_round_to: `def k_round_to(x, n)
@@ -998,6 +1002,7 @@ end`,
   // 86400.0 where the typed path and the other three targets answer P1D, so
   // typeOf said 'Float'. `Duration#/` already returns a Duration.
   k_div: `def k_div(l, r)
+  p_raise('schema', nil, 'division by zero') if (Integer === r || Float === r) && r == 0 && (k_duration(l) || k_pair(l, r) == 'Float')
   return l / r if k_duration(l) && Numeric === r
   return l.fdiv(r) if k_pair(l, r) == 'Float'
   k_no_operator('/', l, r)
@@ -1669,6 +1674,7 @@ def _elo_end_of_year(dt):
     f = 10.0 ** n
     return kRound(x * f) / f`,
   kDiv: `def kDiv(l, r):
+    if kTypeOf(r) in ('Int', 'Float') and r == 0 and (isinstance(l, EloDuration) or kPair(l, r) == 'Float'): raise EloFailure('division by zero', 'schema')
     if kPair(l, r) == 'Float': return l / r
     if isinstance(l, EloDuration) and kTypeOf(r) in ('Int', 'Float'): return l.divide(r)
     kNoOperator('/', l, r)`,
@@ -1694,11 +1700,13 @@ def _elo_end_of_year(dt):
     return chr(n)`,
   kMod: `def kMod(l, r):
     if kPair(l, r) != 'Float': kNoOperator('%', l, r)
+    if r == 0: raise EloFailure('division by zero', 'schema')
     return l % r`,
   kPow: `def kPow(l, r):
     if kPair(l, r) != 'Float': kNoOperator('^', l, r)
     if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results")
     if l < 0 and isinstance(r, float) and math.isfinite(r) and not r.is_integer(): raise EloFailure('a negative number has no fractional power', 'schema')
+    if l == 0 and r < 0: raise EloFailure('division by zero', 'schema')
     return l ** r`,
   // math.sqrt would take True as 1, and raises ValueError on a negative number.
   kSqrt: `def kSqrt(x):

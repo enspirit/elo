@@ -22,15 +22,15 @@
 (lambda _: kAssert(-9 % 5 == 1))(None)
 
 
-(lambda _: kAssert(7 % -3 == -2))(None)
-(lambda _: kAssert(1 % -3 == -2))(None)
-(lambda _: kAssert(-7 % -3 == -1))(None)
-(lambda _: kAssert(-9 % -5 == -4))(None)
+(lambda _: kAssert(kMod(7, -3) == -2))(None)
+(lambda _: kAssert(kMod(1, -3) == -2))(None)
+(lambda _: kAssert(kMod(-7, -3) == -1))(None)
+(lambda _: kAssert(kMod(-9, -5) == -4))(None)
 
 
 (lambda _: kAssert(7.5 % 2 == 1.5))(None)
 (lambda _: kAssert(-7.5 % 2 == 0.5))(None)
-(lambda _: kAssert(7.5 % -2 == -0.5))(None)
+(lambda _: kAssert(kMod(7.5, -2) == -0.5))(None)
 
 
 (lambda _: kAssert(-1 % 7 == 6))(None)

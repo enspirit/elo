@@ -262,11 +262,11 @@ describe('Ruby Compiler - Operator Precedence', () => {
   });
 
   it('should handle right-associative division', () => {
-    // Every numeric division goes through fdiv, including the outer one: a
-    // value declared Float can still be an Integer at runtime, and Ruby's `/`
-    // would then truncate.
+    // By a number written in the program, division is fdiv: a value declared
+    // Float can still be an Integer at runtime, and Ruby's `/` would then
+    // truncate. By anything else it is k_div, which refuses zero.
     const ast = binary('/', literal(20), binary('/', literal(10), literal(2)));
-    assert.strictEqual(compileToRuby(ast), '->(_) { 20.fdiv(10.fdiv(2)) }');
+    assert.ok(compileToRuby(ast).endsWith('k_div(20, 10.fdiv(2)) }'));
   });
 
   it('should handle power precedence', () => {

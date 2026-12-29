@@ -27,7 +27,7 @@ const COMPILE = {
 
 /** One value at least of every kind, and the ones a host language is lax about. */
 const VALUES = [
-  ['null', 'null'], ['true', 'bool'], ['false', 'bool'], ['1', 'int'], ['-1', 'int'], ['2', 'int'],
+  ['null', 'null'], ['true', 'bool'], ['false', 'bool'], ['0', 'int'], ['1', 'int'], ['-1', 'int'], ['2', 'int'],
   ['2.5', 'float'], ["'abc'", 'string'], ["''", 'string'], ["'2'", 'string'], ["'1'", 'string'],
   ['[]', 'array'], ['[1, 2]', 'array'], ["['b', 'a']", 'array'], ['{a: 1}', 'object'],
   ['{length: 0}', 'object'], ['D2024-01-15', 'date'], ['P1D', 'duration'], ['fn( x ~> x )', 'fn'],
@@ -35,7 +35,7 @@ const VALUES = [
 ];
 /** Fewer for three operands: the product is the cube. */
 const VALUES3 = [
-  ['null', 'null'], ['true', 'bool'], ['1', 'int'], ['2', 'int'], ["''", 'string'], ["'a'", 'string'],
+  ['null', 'null'], ['true', 'bool'], ['0', 'int'], ['1', 'int'], ['2', 'int'], ["''", 'string'], ["'a'", 'string'],
   ['2.5', 'float'], ["'abc'", 'string'], ['[1, 2]', 'array'], ['{a: 1}', 'object'], ['P1D', 'duration'],
   ['fn( x, y ~> x )', 'fn'],
 ];

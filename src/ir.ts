@@ -498,6 +498,15 @@ export function irGuard(constraints: IRConstraint[], body: IRExpr, guardType: 'g
 }
 
 /**
+ * A number written in the program that is not zero. Dividing by one is the
+ * target's own operator; by anything else it is the helper, which refuses
+ * zero: the targets answer Infinity, NaN or an error of their own.
+ */
+export function isNonZeroNumber(ir: IRExpr): boolean {
+  return (ir.type === 'int_literal' || ir.type === 'float_literal') && ir.value !== 0;
+}
+
+/**
  * Infer the type of an IR expression
  */
 /**

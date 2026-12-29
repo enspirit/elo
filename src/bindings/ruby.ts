@@ -4,7 +4,7 @@
  * This module defines how Elo IR functions are emitted as Ruby code.
  */
 
-import { IRExpr } from '../ir';
+import { IRExpr, isNonZeroNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, EmitContext, FunctionEmitter, nullary, needsGrouping } from '../stdlib';
 import * as rb from '../compilers/ruby-code';
@@ -194,14 +194,18 @@ export function createRubyBinding(): StdLib<Ruby> {
   for (const leftType of [Types.int, Types.float]) {
     for (const rightType of [Types.int, Types.float]) {
       rubyLib.register('div', [leftType, rightType], (args, ctx) => {
+        // k_div refuses zero, where `fdiv` answers Infinity.
+        if (!isNonZeroNumber(args[1])) return helperCall('k_div')(args, ctx);
         const left = ctx.emit(args[0]);
         const receiver = isNativeBinaryOp(args[0]) ? rb.paren(left) : left;
         return rb.method(receiver, 'fdiv', ctx.emit(args[1]));
       });
     }
   }
-  rubyLib.register('div', [Types.duration, Types.int], simpleBinaryOp('/'));
-  rubyLib.register('div', [Types.duration, Types.float], simpleBinaryOp('/'));
+  for (const divisor of [Types.int, Types.float]) {
+    rubyLib.register('div', [Types.duration, divisor], (args, ctx) =>
+      isNonZeroNumber(args[1]) ? simpleBinaryOp('/')(args, ctx) : helperCall('k_div')(args, ctx));
+  }
   rubyLib.register('div', [Types.any, Types.any], helperCall('k_div'));
   // Numeric modulo is the native (floored) operator; the unknown-type case
   // goes through a dispatcher so that a String operand is refused rather than
@@ -209,7 +213,8 @@ export function createRubyBinding(): StdLib<Ruby> {
   rubyLib.register('mod', [Types.any, Types.any], helperCall('k_mod'));
   for (const leftType of [Types.int, Types.float]) {
     for (const rightType of [Types.int, Types.float]) {
-      rubyLib.register('mod', [leftType, rightType], simpleBinaryOp('%'));
+      rubyLib.register('mod', [leftType, rightType], (args, ctx) =>
+        isNonZeroNumber(args[1]) ? simpleBinaryOp('%')(args, ctx) : helperCall('k_mod')(args, ctx));
     }
   }
   // `**` answers a Rational for an Integer base and a negative Integer

@@ -59,8 +59,12 @@ function plain(source: string, target: 'js' | 'ruby' | 'python' | 'sql'): string
   }
 }
 
-/** Dynamic dispatchers, which a fully typed program has no use for. */
-const DISPATCHERS = /\b(kAdd|kSub|kMul|kDiv|kEq|kNeq|k_add|k_sub|k_mul|k_div|k_eq|k_neq)\b/g;
+/**
+ * Dynamic dispatchers, which a fully typed program has no use for. Division
+ * is not one of them: by anything but a number written in the program it is
+ * `kDiv` / `k_div` whatever the types, because that is where zero is refused.
+ */
+const DISPATCHERS = /\b(kAdd|kSub|kMul|kEq|kNeq|k_add|k_sub|k_mul|k_eq|k_neq)\b/g;
 
 function dispatchersIn(code: string): string[] {
   return [...new Set(code.match(DISPATCHERS) ?? [])].sort();

@@ -21,10 +21,10 @@
 (lambda _: kAssert(7.5 / 2.5 == 3))(None)
 
 
-(lambda _: kAssert((v_n := 2, 7 / v_n)[-1] == 3.5))(None)
-(lambda _: kAssert((v_a := 10, v_b := 4, v_a / v_b)[-1] == 2.5))(None)
+(lambda _: kAssert((v_n := 2, kDiv(7, v_n))[-1] == 3.5))(None)
+(lambda _: kAssert((v_a := 10, v_b := 4, kDiv(v_a, v_b))[-1] == 2.5))(None)
 
 
 (lambda _: kAssert((1 + 1) / 4 == 0.5))(None)
-(lambda _: kAssert(24 / (6 / 2) == 8))(None)
+(lambda _: kAssert(kDiv(24, 6 / 2) == 8))(None)
 (lambda _: kAssert(kRound(7 / 2) == 4))(None)

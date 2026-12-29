@@ -21,6 +21,12 @@ enumerate what the reports kept finding by hand.
   `assertFails(patch([], .a, 1))` no longer compile; write
   `assertFails(fn( ~> patch([], .a, 1)))`. Imported functions, `o.f(x)` on an
   object of the program and `mk(1)(2)` are unchanged.
+- **Dividing by zero is a failure on every target.** `1 / 0` answered
+  Infinity on JavaScript and Ruby and raised Python's own ZeroDivisionError;
+  `1 % 0` answered NaN on JavaScript and raised the host's error on Ruby and
+  Python; `0 ^ -1` likewise. `/`, `%` and `^` now raise an Elo failure of kind
+  `schema` on JavaScript, Ruby and Python, also for a duration divided by
+  zero; PostgreSQL already raised its own.
 - **A condition has one rule on every target: `null` and `false` are false,
   every other value is true.** A condition of unknown type followed the
   target: `''` and `[]` were false on Python and true on Ruby, `0` false on

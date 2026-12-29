@@ -4,7 +4,7 @@
  * This module defines how Elo IR functions are emitted as Python code.
  */
 
-import { IRExpr } from '../ir';
+import { IRExpr, isNonZeroNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, needsGrouping, FunctionEmitter, EmitContext } from '../stdlib';
 import * as py from '../compilers/python-code';
@@ -99,8 +99,12 @@ export function createPythonBinding(): StdLib<Python> {
       pyLib.register('add', [leftType, rightType], simpleBinaryOp('+'));
       pyLib.register('sub', [leftType, rightType], simpleBinaryOp('-'));
       pyLib.register('mul', [leftType, rightType], simpleBinaryOp('*'));
-      pyLib.register('div', [leftType, rightType], simpleBinaryOp('/'));
-      pyLib.register('mod', [leftType, rightType], simpleBinaryOp('%'));
+      // By a number written in the program and not zero, the bare operator;
+      // otherwise the helper, which refuses zero as an Elo failure.
+      pyLib.register('div', [leftType, rightType], (args, ctx) =>
+        isNonZeroNumber(args[1]) ? simpleBinaryOp('/')(args, ctx) : helperCall('kDiv')(args, ctx));
+      pyLib.register('mod', [leftType, rightType], (args, ctx) =>
+        isNonZeroNumber(args[1]) ? simpleBinaryOp('%')(args, ctx) : helperCall('kMod')(args, ctx));
       // Via kPow, not a bare `**`: the helper refuses a result whose bit length
       // would exceed the cap, so a short literal like `2 ^ 1e9` cannot build a
       // multi-gigabyte bignum. Matches the JavaScript target.

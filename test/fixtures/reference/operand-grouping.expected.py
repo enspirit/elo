@@ -1,5 +1,5 @@
-(lambda _: kAssert(7 % (2 * 3) == 1))(None)
-(lambda _: kAssert(7 % (2 + 3) == 2))(None)
+(lambda _: kAssert(kMod(7, 2 * 3) == 1))(None)
+(lambda _: kAssert(kMod(7, 2 + 3) == 2))(None)
 (lambda _: kAssert(((True or False) is None) == False))(None)
 (lambda _: kAssert(((False or True) is None) == False))(None)
 (lambda _: kAssert(((True and False) is not None)))(None)
