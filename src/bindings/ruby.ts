@@ -62,15 +62,21 @@ function receiverOf(ir: IRExpr, ctx: EmitContext<Ruby>): Ruby {
 }
 
 /**
- * A function argument of a list function, as the block `&` passes it.
- *
- * Only a Proc may stand there: `&` turns a Symbol into a method call, so a data
- * path such as `.instance_eval` would run that method. `k_proc` refuses anything
- * else with an Elo error.
+ * A function argument of `sortBy`, which takes it as a value: `k_proc` accepts
+ * a function only. The list functions that take a block get the same check
+ * from `rb.methodWithBlock` itself.
  */
 function procArg(code: Ruby, ctx: EmitContext<Ruby>): Ruby {
   ctx.requireHelper('k_proc');
   return rb.helperCall('k_proc', code);
+}
+
+/** A list method given a function as its block. */
+function withBlock(method: RubyMethod, fn: number, ...before: number[]): FunctionEmitter<Ruby> {
+  return (args, ctx) => {
+    ctx.requireHelper('k_proc');
+    return rb.methodWithBlock(receiverOf(args[0], ctx), method, ctx.emit(args[fn]), ...before.map(i => ctx.emit(args[i])));
+  };
 }
 
 /**
@@ -378,18 +384,12 @@ export function createRubyBinding(): StdLib<Ruby> {
 
   // Array iteration functions (register for both array and any to support dynamic types)
   for (const t of [Types.array, Types.any]) {
-    rubyLib.register('map', [t, Types.fn], (args, ctx) =>
-      rb.methodWithBlock(receiverOf(args[0], ctx), 'map', procArg(ctx.emit(args[1]), ctx)));
-    rubyLib.register('filter', [t, Types.fn], (args, ctx) =>
-      rb.methodWithBlock(receiverOf(args[0], ctx), 'select', procArg(ctx.emit(args[1]), ctx)));
-    rubyLib.register('reduce', [t, Types.any, Types.fn], (args, ctx) =>
-      rb.methodWithBlock(receiverOf(args[0], ctx), 'reduce', procArg(ctx.emit(args[2]), ctx), ctx.emit(args[1])));
-    rubyLib.register('any', [t, Types.fn], (args, ctx) =>
-      rb.methodWithBlock(receiverOf(args[0], ctx), 'any?', procArg(ctx.emit(args[1]), ctx)));
-    rubyLib.register('all', [t, Types.fn], (args, ctx) =>
-      rb.methodWithBlock(receiverOf(args[0], ctx), 'all?', procArg(ctx.emit(args[1]), ctx)));
-    rubyLib.register('find', [t, Types.fn], (args, ctx) =>
-      rb.methodWithBlock(receiverOf(args[0], ctx), 'find', procArg(ctx.emit(args[1]), ctx)));
+    rubyLib.register('map', [t, Types.fn], withBlock('map', 1));
+    rubyLib.register('filter', [t, Types.fn], withBlock('select', 1));
+    rubyLib.register('reduce', [t, Types.any, Types.fn], withBlock('reduce', 2, 1));
+    rubyLib.register('any', [t, Types.fn], withBlock('any?', 1));
+    rubyLib.register('all', [t, Types.fn], withBlock('all?', 1));
+    rubyLib.register('find', [t, Types.fn], withBlock('find', 1));
     rubyLib.register('sortBy', [t, Types.fn], (args, ctx) => {
       ctx.requireHelper('k_sort_by');
       const list = ctx.emit(args[0]);

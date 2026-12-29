@@ -16,7 +16,8 @@
  *   `system` and `constantize` have no spelling;
  * * a constant is reached only as one of `GLOBALS` and `GLOBAL_FUNCTIONS`;
  * * a helper is called by a name the prelude defines;
- * * a regular expression is written by `matchFields`, which closes it;
+ * * there is no regex literal: the pattern of `matchFields` is a string
+ *   literal like any other, so it neither interpolates nor closes;
  * * every statement is one of a few fixed shapes.
  */
 
@@ -179,10 +180,14 @@ export function method(receiver: Ruby, value: RubyMethod, ...args: Ruby[]): Ruby
   return make(args.length === 0 ? called : `${called}(${list(args)})`);
 }
 
-/** `x.method(a, &block)`: a method given a block. */
+/**
+ * `x.method(a, &k_proc(block))`: a method given a block. The block goes
+ * through `k_proc`, which accepts a function only: `&` on a Symbol is a call
+ * of the method of that name.
+ */
 export function methodWithBlock(receiver: Ruby, value: RubyMethod, block: Ruby, ...args: Ruby[]): Ruby {
   const before = args.length === 0 ? '' : `${list(args)}, `;
-  return make(`${t(receiver)}.${listed(METHODS, value, 'a method')}(${before}&${t(block)})`);
+  return make(`${t(receiver)}.${listed(METHODS, value, 'a method')}(${before}&${helperName('k_proc')}(${t(block)}))`);
 }
 
 /** `left op right`. */
@@ -264,16 +269,14 @@ export function firstPresent(alternatives: readonly Ruby[]): Ruby {
 
 /**
  * The fields a regular expression captures in a string, as a hash; every
- * field nil when it does not match. The pattern is written between slashes
- * here, and nowhere else.
+ * field nil when it does not match. The pattern is a string literal, which
+ * `match` reads as a regular expression.
  */
 export function matchFields(pattern: string, fields: readonly string[], subject: Ruby): Ruby {
-  if (typeof pattern !== 'string') throw new Error('Invalid pattern for Ruby');
-  const escapedPattern = pattern.replace(/\//g, '\\/');
   const matched = fields.map((f, i) => `${assertSafeIdentifier(f, 'extract field')}: _m[${i + 1}]`).join(', ');
   const unmatched = fields.map(f => `${assertSafeIdentifier(f, 'extract field')}: nil`).join(', ');
   return make(
-    `(->(s) { _m = s.is_a?(String) ? s.match(/${escapedPattern}/) : nil; ` +
+    `(->(s) { _m = s.is_a?(String) ? s.match(${rubyString(pattern)}) : nil; ` +
     `_m ? {${matched}} : {${unmatched}} }).call(${t(subject)})`
   );
 }

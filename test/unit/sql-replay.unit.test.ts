@@ -1,8 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import ts from 'typescript';
+import { typecheckSnippets } from '../support/replay';
 import * as sql from '../../src/compilers/sql-code';
 import { Sql, toText } from '../../src/compilers/sql-code';
 
@@ -24,16 +22,6 @@ import { Sql, toText } from '../../src/compilers/sql-code';
  * A case that this strategy does NOT stop is listed at the end, so that the
  * list is not read as more than it is.
  */
-
-function repoRoot(): string {
-  let dir = __dirname;
-  while (!existsSync(join(dir, 'package.json'))) {
-    const up = dirname(dir);
-    if (up === dir) throw new Error('could not locate the repository root');
-    dir = up;
-  }
-  return dir;
-}
 
 interface Replay {
   /** What was reported, and where it was fixed. */
@@ -224,8 +212,6 @@ const NOT_THIS_STRATEGY: Array<[string, string]> = [
 
 /** Type-check each snippet as the body of an SQL emitter, and collect what TypeScript says. */
 function typecheck(snippets: string[]): string[][] {
-  const root = repoRoot();
-  const virtual = join(root, 'test/unit/__sql_replay_snippets__.ts');
   const header = [
     "import * as sql from '../../src/compilers/sql-code';",
     "import { Sql } from '../../src/compilers/sql-code';",
@@ -241,31 +227,7 @@ function typecheck(snippets: string[]): string[][] {
     'declare const args: IRExpr[]; declare const ctx: EmitContext<Sql>;',
     'void assertSafeIdentifier; void bindingName;',
   ];
-  const lines = [...header, ...snippets.map((snippet, i) => `export function snippet${i}(): Sql { ${snippet} }`)];
-  const source = lines.join('\n');
-
-  const options: ts.CompilerOptions = {
-    strict: true, noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
-    moduleResolution: ts.ModuleResolutionKind.Node10, esModuleInterop: true, skipLibCheck: true, types: ['node'],
-  };
-  const host = ts.createCompilerHost(options);
-  const { getSourceFile, fileExists, readFile } = host;
-  host.fileExists = file => file === virtual || fileExists.call(host, file);
-  host.readFile = file => (file === virtual ? source : readFile.call(host, file));
-  host.getSourceFile = (file, languageVersion, ...rest) =>
-    file === virtual
-      ? ts.createSourceFile(file, source, languageVersion, true)
-      : getSourceFile.call(host, file, languageVersion, ...rest);
-
-  const program = ts.createProgram([virtual], options, host);
-  const file = program.getSourceFile(virtual)!;
-  const found: string[][] = snippets.map(() => []);
-  for (const diagnostic of ts.getPreEmitDiagnostics(program, file)) {
-    const line = file.getLineAndCharacterOfPosition(diagnostic.start ?? 0).line - header.length;
-    assert.ok(line >= 0, `the snippet header does not build: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, ' ')}`);
-    found[line].push(ts.flattenDiagnosticMessageText(diagnostic.messageText, ' '));
-  }
-  return found;
+  return typecheckSnippets('Sql', header, snippets);
 }
 
 describe('Every past SQL security bug, replayed against constructors', () => {

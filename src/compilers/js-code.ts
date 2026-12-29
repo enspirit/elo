@@ -17,8 +17,8 @@
  * * a global is reached only as one of `GLOBAL_FUNCTIONS`. `constructor`,
  *   `globalThis`, `Function` and `process` have no spelling;
  * * a helper is called by a name the prelude defines;
- * * a regular expression is written by `matchFields`, which closes it against
- *   `/`, U+2028 and U+2029;
+ * * there is no regex literal: the pattern of `matchFields` is a string
+ *   literal like any other, so nothing in it can close it;
  * * every statement is one of a few fixed shapes (`block`, `guarded`, `fail`).
  *
  * `Js` is checked where it is used, when Elo is built and when it runs.
@@ -264,19 +264,15 @@ export function fetcher(path: Js): Js {
  * The fields a regular expression captures in a string, as an object; every
  * field null when it does not match.
  *
- * The pattern is written between slashes here, and nowhere else: a regex
- * literal is closed by `/`, and by U+2028 and U+2029 too.
+ * The pattern is a string literal, which `match` reads as a regular
+ * expression. Between slashes it was closed by `/` after an escaped
+ * backslash, and by U+2028 and U+2029.
  */
 export function matchFields(pattern: string, fields: readonly string[], subject: Js): Js {
-  if (typeof pattern !== 'string') throw new Error('Invalid pattern for JavaScript');
-  const safePattern = pattern
-    .replace(/\//g, '\\/')
-    .replace(/\u2028/g, '\\u2028')
-    .replace(/\u2029/g, '\\u2029');
   const matched = fields.map((f, i) => `${objectKey(f, 'extract field')}: _m[${i + 1}]`).join(', ');
   const unmatched = fields.map(f => `${objectKey(f, 'extract field')}: null`).join(', ');
   return make(
-    `(function(s) { var _m = typeof s === 'string' ? s.match(/${safePattern}/) : null; ` +
+    `(function(s) { var _m = typeof s === 'string' ? s.match(${t(str(pattern))}) : null; ` +
     `return _m ? {${matched}} : {${unmatched}}; })(${t(subject)})`
   );
 }

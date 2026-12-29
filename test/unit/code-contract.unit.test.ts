@@ -70,8 +70,6 @@ const TARGETS: Target[] = [
     hostile: `x"); process.mainModule.require('child_process') //`,
     marks: ['process', 'require'],
     codeOf: text => text
-      // The pattern of `matchFields` is a regex literal, closed against `/`.
-      .replace(/\.match\(\/(?:[^/\\\n]|\\.)*\/\)/g, '.match(//)')
       .replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/'(?:[^'\\]|\\.)*'/g, "''"),
     fillers: x => [x, [['HOSTILE', x]], ['HOSTILE'], [x], [], 'guard', 'kEq', true, [{ label: 'HOSTILE', condition: x, message: 'HOSTILE' }]],
     textOf: made => (typeof made === 'string' ? made : js.toText(made as js.Js)),
@@ -84,7 +82,6 @@ const TARGETS: Target[] = [
     hostile: `x"); system('id'); #{system('id')} #@x ("`,
     marks: ['system'],
     codeOf: text => text
-      .replace(/\.match\(\/(?:[^/\\\n]|\\.)*\/\)/g, '.match(//)')
       // A double-quoted string interpolates: one that holds an unescaped `#{`,
       // `#@` or `#$` is code, and is left in.
       .replace(/"(?:[^"\\]|\\.)*"/g, m => (/(^|[^\\])(\\\\)*#[{@$]/.test(m) ? m : '""'))

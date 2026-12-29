@@ -208,8 +208,10 @@ describe('Security - Ruby temporal literal interpolation (RCE)', () => {
 });
 
 /**
- * Security: extract() builds a Ruby regex *literal* `/.../`, and `escapeRegex`
- * must neutralize `#` so the `#`-interpolation family cannot fire inside it.
+ * Security: extract() built a Ruby regex *literal* `/.../`, and `escapeRegex`
+ * had to neutralize `#` so the `#`-interpolation family could not fire inside
+ * it. The pattern is a string literal since task 0265, written by the one
+ * string writer, which escapes `#` itself; what follows is the history.
  *
  * `#{code}` was already blocked (escapeRegex escapes `{`, so `#{` becomes `#\{`),
  * but `#@ivar` / `#@@cvar` need no brace and `@` was left unescaped — so
@@ -227,7 +229,8 @@ describe('Security - extract regex # interpolation (Ruby)', () => {
     const code = compileToRuby(parse(`extract(_, 'a#{1}b {{name}}')`));
     // The helpers interpolate on purpose: the literal is in the body after them.
     const body = code.slice(code.lastIndexOf('; end') + 1);
-    assert.match(body, /\\#\\\{1\\\}/, `the template is not in: ${body}`);
+    // The pattern is a string literal now: its backslashes are doubled, and its `#` escaped.
+    assert.ok(body.includes('s.match("a\\\\\\#\\\\{1\\\\}b (.*)$")'), `the template is not in: ${body}`);
     assert.doesNotMatch(body, /[^\\]#\{/, `#{} interpolation survived: ${body}`);
   });
 

@@ -80,6 +80,14 @@ enumerate what the reports kept finding by hand.
   are written. With the
   four targets ported, the helpers that wrote code as text are removed from
   `src/stdlib.ts`.
+- **Past reports are replayed.** `emission-replay.unit.test.ts` holds the
+  vulnerable line of 39 reports on the JavaScript, Ruby and Python emissions
+  and checks that each no longer builds, and that its careless rewrite is
+  refused or harmless. It also lists the 16 reports that this does not stop,
+  with what does. Writing it found two places where a constructor still relied
+  on its caller: a regex literal, and a Ruby block. No target writes a regex
+  literal any more (the pattern of `extract` is a string on JavaScript and Ruby
+  as on Python), and a Ruby block is always given through `k_proc`.
 - The pattern of `extract` is written by the same string-constant writer as
   every other string, so its backslashes are doubled under an `E'…'` prefix
   like theirs. Twelve lines of expected SQL change for that; nothing else does.

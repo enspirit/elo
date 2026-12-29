@@ -31,9 +31,10 @@ describe('What the JavaScript constructors write', () => {
     assert.strictEqual(toText(object([['__proto__', num(1)]], 'test')), `({['__proto__']: 1})`);
   });
 
-  it('closes a regular expression against every character that ends one', () => {
-    const text = toText(code.matchFields('a/b\u2028c\u2029d', ['f'], str('s')));
-    assert.ok(text.includes('/a\\/b\\u2028c\\u2029d/'), text);
+  it('writes a pattern that no character in it can end, and that still matches', () => {
+    const text = toText(code.matchFields('a/b\u2028c\u2029d(.*)$', ['f'], str('a/b\u2028c\u2029d!')));
+    assert.ok(!/\.match\(\//.test(text), text);
+    assert.deepStrictEqual(new Function(`return ${text}`)(), { f: '!' });
   });
 
   it('writes only what the grammar gate accepts', () => {
@@ -62,5 +63,13 @@ describe('A hand-built AST gets the same JavaScript as a parsed one', () => {
       }
       assert.ok(!codeOf(text).includes('process'), text);
     }
+  });
+
+  it('a pattern as a string, which nothing in it can close', () => {
+    // A regex literal is closed by `/`, and `\\/` is an escaped backslash then
+    // a bare slash: written between slashes, the rest of this pattern was code.
+    const text = code.toText(code.matchFields('\\/.source, globalThis.pwned = 1, /a', ['x'], code.str('s')));
+    assert.ok(text.includes('s.match("\\\\/.source, globalThis.pwned = 1, /a")'), text);
+    assert.ok(!/\.match\(\//.test(text), text);
   });
 });

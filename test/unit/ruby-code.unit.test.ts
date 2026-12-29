@@ -30,4 +30,18 @@ describe('What the Ruby constructors write', () => {
   it('a guard only of the two kinds', () => {
     assert.throws(() => rb.guardBlock(`x'); exit; ('` as never, [], num(1)), /not a kind of guard/);
   });
+
+  it('a pattern as a string, which does not interpolate and nothing can close', () => {
+    // Between slashes, `#{…}` ran as Ruby unless something upstream had escaped
+    // it, and `\\/` closed the literal.
+    const text = toText(rb.matchFields('#{exit} \\/ ; exit; /a', ['x'], str('s')));
+    assert.ok(text.includes('s.match("\\#{exit} \\\\/ ; exit; /a")'), text);
+    assert.ok(!/\.match\(\//.test(text), text);
+  });
+
+  it('a block only through the check that it is a function', () => {
+    // `&:sym` calls the method of that name: a path passed as a function was
+    // a method call on the host's objects.
+    assert.strictEqual(toText(rb.methodWithBlock(name('xs', 'test'), 'map', rb.pathArray(['upcase']))), 'v_xs.map(&k_proc([:upcase]))');
+  });
 });

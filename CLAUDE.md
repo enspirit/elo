@@ -81,7 +81,10 @@ person reading a section called security.
 * The threat model covers values arriving through the **compiler AST API**, not
   only through the parser. "The lexer cannot produce that character" is not a
   defence; it is a reason the bug is quiet.
-* A JS regex literal is closed by U+2028/U+2029 as well as by `/`.
+* No target writes a regex literal: a pattern is a string literal, which
+  `match` reads as a regular expression. A literal is closed by `/` after an
+  escaped backslash, in JavaScript by U+2028/U+2029 too, and in Ruby it
+  interpolates.
 
 **When you add a stdlib binding**: register the `any` signature too, and make
 the two paths agree.
@@ -148,7 +151,10 @@ review. Elo's output is a tiny sub-grammar of each target, written down in:
 
 JavaScript, Ruby and Python are gated. SQL needs no gate: its compiler cannot
 write SQL outside `src/compilers/sql-code.ts` (see the security invariants), and
-`sql-replay.unit.test.ts` replays every past SQL security bug against that. The
+`sql-replay.unit.test.ts` replays every past SQL security bug against that.
+`emission-replay.unit.test.ts` does the same for the three other targets, and
+lists the reports that constructors do not stop with what does. A new report
+goes in one of the two lists. The
 SQL prelude, which the constructors do not cover, is enumerated in
 `sql-prelude-consistency.unit.test.ts`.
 
