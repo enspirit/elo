@@ -635,6 +635,8 @@ export class Parser {
   private failedRangeStarts: Set<number> = new Set();
   private depth: number = 0;
   private maxDepth: number;
+  private maxLetDepth: number;
+  private letDepth = 0;
   private locations: boolean;
   private file?: string;
   private firstLine: number;
@@ -652,6 +654,7 @@ export class Parser {
     this.lexer = new Lexer(input);
     this.currentToken = this.lexer.nextToken();
     this.maxDepth = options.maxDepth ?? limits.maxDepth;
+    this.maxLetDepth = limits.maxLetDepth;
     this.locations = options.locations ?? false;
     this.file = options.file;
     this.firstLine = options.firstLine ?? 1;
@@ -1305,6 +1308,21 @@ export class Parser {
    * nesting, which is why this is a list and not a recursion on the tail.
    */
   private letExpr(): Expr {
+    // Counted here as well as on the tree (`assertNesting`): a `let` too deep
+    // is refused where it is read, before the body under it is, which the
+    // range speculation reads once per `let` around it.
+    if (this.letDepth >= this.maxLetDepth) {
+      throw new Error(`Too deep: \`let\` inside \`let\`, more than ${this.maxLetDepth} times: ${raise('maxLetDepth')}`);
+    }
+    this.letDepth++;
+    try {
+      return this.letExprWithin();
+    } finally {
+      this.letDepth--;
+    }
+  }
+
+  private letExprWithin(): Expr {
     const letToken = this.here();
     this.eat('LET');
 
