@@ -44,6 +44,7 @@ describe('Limits - the defaults', () => {
       maxStringLength: 1_000_000,
       maxSearchCost: 100_000_000,
       maxValueSize: 1_000_000,
+      maxValueDepth: 100,
       maxLetDepth: 8,
       maxLiteralDepth: 8,
       maxLambdaDepth: 4,
@@ -579,5 +580,42 @@ describe('a union the compiler forms is held to maxInferredUnionMembers', () => 
     compileToJavaScript(parse(`[${Array(100).fill('{k: 1}').join(', ')}]`));
     compileToJavaScript(parse(list(40)), { limits: { maxInferredUnionMembers: 100 } });
     assert.throws(() => compileToJavaScript(parse(list(40))), /maxInferredUnionMembers/);
+  });
+});
+
+describe('a value goes no deeper than maxValueDepth where it is walked', () => {
+  const run = (source: string, limits?: Partial<Limits>) => compile<(input: unknown) => unknown>(source, { limits })(null);
+  const deep = (name: string, levels: number): string => {
+    let source = `${name}0 = [1]`;
+    for (let i = 1; i <= levels; i++) source += `, ${name}${i} = [${name}${i - 1}]`;
+    return source;
+  };
+  const walks: Array<[string, (n: number) => string]> = [
+    ['==', n => `let ${deep('a', n)}, ${deep('b', n)} in a${n} == b${n}`],
+    ['String', n => `let ${deep('a', n)} in length(String(a${n})) > 0`],
+    ['contains', n => `let ${deep('a', n)}, ${deep('b', n)} in contains([a${n}], b${n})`],
+    ['unique', n => `let ${deep('a', n)}, ${deep('b', n)} in length(unique([a${n}, b${n}])) == 1`],
+    ['the answer', n => `let ${deep('a', n)} in a${n}`],
+  ];
+
+  for (const [what, source] of walks) {
+    it(`${what}: the default accepts 90 levels and refuses 2,000 as an Elo failure`, () => {
+      assert.ok(run(source(90)));
+      assert.throws(() => run(source(2000)), /Value depth limit \(100\).*maxValueDepth/);
+    });
+    it(`${what}: lowered refuses sooner, raised accepts`, () => {
+      assert.throws(() => run(source(20), { maxValueDepth: 10 }), /Value depth limit \(10\).*maxValueDepth/);
+      assert.ok(run(source(150), { maxValueDepth: 200 }));
+    });
+  }
+
+  it('counts the levels of one walk, not of the walks before it', () => {
+    const many = `let ${deep('a', 60)}, ${deep('b', 60)} in [${Array(5).fill('a60 == b60').join(', ')}]`;
+    assert.deepStrictEqual(run(many), [true, true, true, true, true]);
+  });
+
+  it('is written into the prelude of Python and the helpers of Ruby', () => {
+    assert.match(compileToRuby(parse('[1] == [1]'), { limits: { maxValueDepth: 7 } }), /Value depth limit \(7\)/);
+    assert.match(getPrelude('python', { limits: { maxValueDepth: 7 } }), /Value depth limit \(7\)/);
   });
 });

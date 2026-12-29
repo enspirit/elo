@@ -192,11 +192,12 @@ function, a call, a guard or a type is written inside itself and how wide a unio
 (`src/nesting.ts`, low on purpose), how wide a union the compiler forms
 (`maxInferredUnionMembers`, which `join` in `src/types.ts` refuses past), and the three the
 compiled code meets when it runs (`maxStringLength`, `maxSearchCost`,
-`maxValueSize`), which
+`maxValueSize`, `maxValueDepth`), which
 are written into the helpers and preludes of the compile (`helpersFor`,
 `getPrelude(target, { limits })`). A helper that walks a value to its leaves
 takes the walk's count as its last operand and calls `kWalk` / `k_walk` per
-value read: a value built from shared parts is thirty lines of program and a
+value read, and `kDown` / `k_down` per level when it calls itself, undone in
+a `finally`: a value built from shared parts is thirty lines of program and a
 billion values. Every entry
 point takes `limits` and resolves it with `limitsOf`, which refuses a name
 that is not a limit. A new bound that can refuse a program is a field there,
