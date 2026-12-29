@@ -65,7 +65,7 @@ const FUNCTIONS = [
   // numbers
   'ABS', 'ROUND', 'FLOOR', 'CEIL', 'SQRT', 'POWER', 'TRUNC', 'LEAST', 'GREATEST',
   // text
-  'LENGTH', 'UPPER', 'LOWER', 'TRIM', 'LTRIM', 'RTRIM', 'REVERSE', 'CONCAT', 'CHR',
+  'LENGTH', 'UPPER', 'LOWER', 'TRIM', 'LTRIM', 'RTRIM', 'REVERSE', 'CHR',
   'starts_with', 'regexp_match',
   // lists
   'CARDINALITY', 'MIN', 'MAX', 'SUM', 'AVG', 'STRING_AGG', 'ARRAY_AGG',
@@ -78,7 +78,7 @@ const FUNCTIONS = [
   // the prelude
   'elo_repeat', 'elo_position', 'elo_replace', 'elo_replace_all', 'elo_join', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_or_fail', 'elo_assertion_failed',
   'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_duration', 'elo_data',
-  'elo_string', 'elo_to_string', 'elo_split',
+  'elo_string', 'elo_to_string', 'elo_split', 'elo_cat', 'elo_concat', 'elo_cat_list',
 ] as const;
 export type SqlFunction = typeof FUNCTIONS[number];
 

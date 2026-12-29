@@ -39,6 +39,8 @@ const BOUNDED_OPERATIONS = [
   'mul', 'pow', 'mod', 'at', 'patch', 'padStart', 'padEnd', 'replace', 'replaceAll', 'round',
   // What searches a text: the cost is a product of two inputs, in one host call.
   'contains', 'indexOf', 'split', 'join',
+  // What joins two values into one: doubled thirty times it is a gigabyte.
+  'add', 'concat', 'flat',
 ];
 
 /** Either the bound lives in a helper this signature calls, or it does not need one. */
@@ -122,8 +124,44 @@ const SQL_TYPED_OPERANDS: Expectation = {
  * What each signature must do. Complete: every registered signature of every
  * name in BOUNDED_OPERATIONS, on every target, appears exactly once.
  */
+const ONE_VALUE: Expectation = {
+  native:
+    'The sum of two numbers, of a time and a duration or of two durations is one '
+    + 'value whose size does not depend on the operands. Only a string and a list '
+    + 'grow when they are added, and those go through the helper.',
+};
+
+const SQL_PLUS: Expectation = {
+  native:
+    'PostgreSQL has no `+` for two texts or two arrays, so the operator on operands '
+    + 'of unknown type adds numbers, times and intervals or fails. What joins is '
+    + '`||`, which Elo writes only inside elo_cat and elo_cat_list.',
+};
+
+const SQL_FLAT: Expectation = {
+  native:
+    'On a list that is not written in place, flat is one UNNEST of it: as many '
+    + 'elements as the list holds already. A list written in place is joined part '
+    + 'by part with elo_cat_list.',
+};
+
 const EXPECTED: Record<string, Record<string, Expectation>> = {
   javascript: {
+    'add:any,any': { helper: 'kAdd' },
+    'add:array,array': { helper: 'kCat' },
+    'add:date,duration': ONE_VALUE,
+    'add:datetime,duration': ONE_VALUE,
+    'add:duration,date': ONE_VALUE,
+    'add:duration,datetime': ONE_VALUE,
+    'add:duration,duration': ONE_VALUE,
+    'add:float,float': ONE_VALUE,
+    'add:float,int': ONE_VALUE,
+    'add:int,float': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'kCat' },
+    'concat:any,string': { helper: 'kCat' },
+    'concat:string,string': { helper: 'kCat' },
+    'flat:array': { helper: 'kFlat' },
     'at:any,any': { helper: 'kAt' },
     // A bare `x[k]` is emitted only for a compile-time integer literal index,
     // which can never name a meta-property; anything else takes kAt. The test
@@ -178,6 +216,20 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'join:array,string': { helper: 'kJoin' },
   },
   ruby: {
+    'add:any,any': { helper: 'k_add' },
+    'add:array,array': { helper: 'k_cat' },
+    'add:date,duration': ONE_VALUE,
+    'add:duration,date': ONE_VALUE,
+    'add:duration,datetime': ONE_VALUE,
+    'add:duration,duration': ONE_VALUE,
+    'add:float,float': ONE_VALUE,
+    'add:float,int': ONE_VALUE,
+    'add:int,float': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'k_cat' },
+    'concat:any,string': { helper: 'k_cat' },
+    'concat:string,string': { helper: 'k_cat' },
+    'flat:array': { helper: 'k_flat' },
     'at:any,any': INLINE_GUARD,
     'at:array,int': INLINE_GUARD,
     'mod:any,any': { helper: 'k_mod' },
@@ -220,6 +272,15 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'join:array,string': { helper: 'k_join' },
   },
   python: {
+    'add:any,any': { helper: 'kAdd' },
+    'add:array,array': { helper: 'kCat' },
+    'add:float,float': ONE_VALUE,
+    'add:float,int': ONE_VALUE,
+    'add:int,float': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'kCat' },
+    'concat:string,string': { helper: 'kCat' },
+    'flat:array': { helper: 'kFlat' },
     'at:any,any': INLINE_GUARD,
     'at:array,int': { helper: 'kAt' },
     'mod:any,any': { helper: 'kMod' },
@@ -258,6 +319,13 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'join:array,string': { helper: 'kJoin' },
   },
   sql: {
+    'add:any,any': SQL_PLUS,
+    'add:array,array': { helper: 'elo_cat_list' },
+    'add:date,duration': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'elo_cat' },
+    'concat:string,string': { helper: 'elo_concat' },
+    'flat:array': SQL_FLAT,
     'at:array,int': SQL_NO_OBJECT_MODEL,
     'mod:any,any': SQL_TYPED_OPERANDS,
     'mod:float,float': { helper: 'elo_mod' },

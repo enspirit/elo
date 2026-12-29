@@ -29,7 +29,7 @@ CASE WHEN (jsonb_build_object('a', 10)->>'a')::numeric::double precision / 4 = 2
 CASE WHEN CAST((jsonb_build_object('a', 1, 'b', 2)->>'a')::numeric AS bigint) + (jsonb_build_object('a', 1, 'b', 2)->>'b')::numeric = 3 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
-CASE WHEN (jsonb_build_object('a', 'x', 'b', 'y')->>'a') || (jsonb_build_object('a', 'x', 'b', 'y')->>'b') = 'xy' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_cat((jsonb_build_object('a', 'x', 'b', 'y')->>'a'), (jsonb_build_object('a', 'x', 'b', 'y')->>'b')) = 'xy' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
 CASE WHEN (jsonb_build_object('a', 10)->>'a')::numeric > 9 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
@@ -63,5 +63,5 @@ CASE WHEN (SELECT (SELECT v_f FROM (SELECT (to_jsonb(v_o)->>'f')::numeric AS v_f
 CASE WHEN (SELECT (SELECT v_b FROM (SELECT (to_jsonb(v_o)->>'b')::boolean AS v_b) AS _let) FROM (SELECT jsonb_build_object('b', TRUE) AS v_o) AS _let) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT (SELECT v_d FROM (SELECT (to_jsonb(v_o)->>'d')::date AS v_d) AS _let) FROM (SELECT jsonb_build_object('d', DATE '2024-01-15') AS v_o) AS _let) = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
-CASE WHEN (SELECT (SELECT v_s || '-a' FROM (SELECT (to_jsonb(v_o)->>'s') AS v_s) AS _let) FROM (SELECT jsonb_build_object('s', 'x') AS v_o) AS _let) = 'x-a' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT (SELECT elo_cat(v_s, '-a') FROM (SELECT (to_jsonb(v_o)->>'s') AS v_s) AS _let) FROM (SELECT jsonb_build_object('s', 'x') AS v_o) AS _let) = 'x-a' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT (SELECT (SELECT v_s < v_t FROM (SELECT (to_jsonb(v_o)->>'t') AS v_t) AS _let) FROM (SELECT (to_jsonb(v_o)->>'s') AS v_s) AS _let) FROM (SELECT jsonb_build_object('s', 'a', 't', 'b') AS v_o) AS _let) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

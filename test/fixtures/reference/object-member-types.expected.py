@@ -29,7 +29,7 @@
 (lambda _: kAssert(kArg(kMember({"a": 1, "b": 2}, "a"), 'Int') + kArg(kMember({"a": 1, "b": 2}, "b"), 'Int') == 3))(None)
 
 
-(lambda _: kAssert(kArg(kMember({"a": "x", "b": "y"}, "a"), 'String') + kArg(kMember({"a": "x", "b": "y"}, "b"), 'String') == "xy"))(None)
+(lambda _: kAssert(kCat(kArg(kMember({"a": "x", "b": "y"}, "a"), 'String'), kArg(kMember({"a": "x", "b": "y"}, "b"), 'String')) == "xy"))(None)
 
 
 (lambda _: kAssert(kArg(kMember({"a": 10}, "a"), 'Int') > 9))(None)
@@ -63,5 +63,5 @@
 (lambda _: kAssert(kArg((v_o := {"b": True}, v_b := kMember(v_o, "b"), v_b)[-1], 'Bool') == True))(None)
 (lambda _: kAssert(kEq(kArg((v_o := {"d": _elo_dt(2024, 1, 15)}, v_d := kMember(v_o, "d"), v_d)[-1], 'DateTime'), _elo_dt(2024, 1, 15))))(None)
 
-(lambda _: kAssert((v_o := {"s": "x"}, v_s := kMember(v_o, "s"), kArg(v_s, 'String') + "-a")[-1] == "x-a"))(None)
+(lambda _: kAssert((v_o := {"s": "x"}, v_s := kMember(v_o, "s"), kCat(kArg(v_s, 'String'), "-a"))[-1] == "x-a"))(None)
 (lambda _: kAssert((v_o := {"s": "a", "t": "b"}, v_s := kMember(v_o, "s"), v_t := kMember(v_o, "t"), kLt(kArg(v_s, 'String'), kArg(v_t, 'String')))[-1] == True))(None)

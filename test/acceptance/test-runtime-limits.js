@@ -24,26 +24,36 @@ const prelude = (target, limits) =>
 
 const RUN = {
   js: (code) => ['node', ['-e', `try { console.log((${code})(null)) } catch (e) { console.log('refused: ' + e.message) }`]],
-  ruby: (code) => ['ruby', ['-e', `begin; puts((${code}).call(nil)); rescue => e; puts 'refused: ' + e.message; end`]],
+  ruby: (code) => ['ruby', ['-ractive_support/all', '-e', `begin; puts((${code}).call(nil)); rescue => e; puts 'refused: ' + e.message; end`]],
   python: (code, limits) => ['python3', ['-c',
     `${prelude('python', limits)}\ntry: print((${code})(None))\nexcept Exception as e: print('refused: ' + str(e))`]],
   sql: (code, limits) => ['psql', ['-At', '-h', process.env.PGHOST || 'localhost', '-U', process.env.PGUSER || 'elo',
     '-d', process.env.PGDATABASE || 'elo', '-c', `BEGIN; ${prelude('sql', limits)}; SELECT ${code}; ROLLBACK;`]],
 };
 
-// [what, program, the limit that refuses it, what it answers otherwise, what the refusal says]
+// [what, program, the limit that refuses it, what it answers otherwise, what the refusal says, the targets if not all]
 const CASES = [
   ['a string repeated', "length('ab' * 30)", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/],
   ['a string padded', "length(padStart('a', 60, '-'))", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/],
   ['a list joined', "length(join(['a', 'b'], '-' * 40 + '-' * 40))", 'maxStringLength=50', /^82$/m, /String length limit \(50\).*maxStringLength/],
   ['a search in a text', "contains('a' * 200, 'aa' * 10)", 'maxSearchCost=100', /^(true|True|t)$/m, /Text search limit \(100\).*maxSearchCost/],
   ['a text split', "length(split('a' * 200, 'b' * 20))", 'maxSearchCost=100', /^1$/m, /Text search limit \(100\).*maxSearchCost/],
+  // What one operation builds is checked before it is built, whatever builds it.
+  ['two strings added', "length('ab' * 20 + 'ab' * 20)", 'maxStringLength=50', /^80$/m, /String length limit \(50\).*maxStringLength/],
+  ['two strings added, of unknown type', "let f = fn( a, b ~> a + b ) in length(f('ab' * 20, 'ab' * 20))", 'maxStringLength=50', /^80$/m, /String length limit \(50\).*maxStringLength/, ['js', 'ruby', 'python']],
+  ['two strings concatenated', "length(concat('ab' * 20, 'ab' * 20))", 'maxStringLength=50', /^80$/m, /String length limit \(50\).*maxStringLength/],
+  ['one occurrence replaced', "length(replace('ab' * 20, 'b', 'c' * 30))", 'maxStringLength=50', /^69$/m, /String length limit \(50\).*maxStringLength/],
+  ['two lists added', "length([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29] + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29])", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/],
+  ['two lists added, of unknown type', "let f = fn( a, b ~> a + b ) in length(f([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]))", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/, ['js', 'ruby', 'python']],
+  ['a list of lists flattened', "length(flat([[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]]))", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/],
+  ['a list as a text', "length(String(['ab' * 20, 'ab' * 20]))", 'maxStringLength=50', /^88$/m, /String length limit \(50\).*maxStringLength/],
 ];
 
 let failures = 0;
 process.env.PGPASSWORD = process.env.PGPASSWORD || 'elo';
 for (const [target, command] of Object.entries(RUN)) {
-  for (const [name, source, limit, answer, refusal] of CASES) {
+  for (const [name, source, limit, answer, refusal, targets] of CASES) {
+    if (targets && !targets.includes(target)) continue;
     for (const [limits, wanted, what] of [[[], answer, 'accepted by default'], [[limit], refusal, `refused with ${limit}`]]) {
       const [cmd, args] = command(compile(target, source, limits), limits);
       const run = spawnSync(cmd, args, { encoding: 'utf8', timeout: 20000, maxBuffer: 64 * 1024 * 1024 });

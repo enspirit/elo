@@ -47,9 +47,9 @@
 (lambda _: kAssert(kEq((v_f := lambda v_s: kParseDuration(v_s), kApply(v_f, "PT2H"))[-1], EloDuration.from_iso("PT2H"))))(None)
 
 
-(lambda _: kAssert(kEq([1, 2] + [3, 4], [1, 2, 3, 4])))(None)
-(lambda _: kAssert(kEq(["a"] + ["b", "c"], ["a", "b", "c"])))(None)
-(lambda _: kAssert("ab" + "cd" == "abcd"))(None)
+(lambda _: kAssert(kEq(kCat([1, 2], [3, 4]), [1, 2, 3, 4])))(None)
+(lambda _: kAssert(kEq(kCat(["a"], ["b", "c"]), ["a", "b", "c"])))(None)
+(lambda _: kAssert(kCat("ab", "cd") == "abcd"))(None)
 (lambda _: kAssert(kEq(kAdd(EloDuration.from_iso("P1D"), _elo_dt(2024, 1, 15)), _elo_dt(2024, 1, 16))))(None)
 (lambda _: kAssert(kEq(kAdd(EloDuration.from_iso("PT1H"), _elo_dt(2024, 1, 15, 10, 0, 0)), _elo_dt(2024, 1, 15, 11, 0, 0))))(None)
 (lambda _: kAssert(kEq(kAdd(_elo_dt(2024, 1, 15), EloDuration.from_iso("P1D")), _elo_dt(2024, 1, 16))))(None)

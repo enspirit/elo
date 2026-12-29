@@ -9,7 +9,7 @@
 (lambda _: kAssert(True != False))(None)
 (lambda _: kAssert((1 == 1) == True))(None)
 (lambda _: kAssert("hello" == "hello"))(None)
-(lambda _: kAssert("hel" + "lo" == "hello"))(None)
+(lambda _: kAssert(kCat("hel", "lo") == "hello"))(None)
 (lambda _: kAssert("hello" != "world"))(None)
 (lambda _: kAssert(kEq(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 15))))(None)
 (lambda _: kAssert(kEq(kAdd(_elo_dt(2024, 1, 14), EloDuration.from_iso("P1D")), _elo_dt(2024, 1, 15))))(None)

@@ -141,8 +141,8 @@ export function createRubyBinding(): StdLib<Ruby> {
       rubyLib.register('add', [leftType, rightType], simpleBinaryOp('+'));
     }
   }
-  rubyLib.register('add', [Types.string, Types.string], simpleBinaryOp('+'));
-  rubyLib.register('add', [Types.array, Types.array], simpleBinaryOp('+'));
+  rubyLib.register('add', [Types.string, Types.string], helperCall('k_cat'));
+  rubyLib.register('add', [Types.array, Types.array], helperCall('k_cat'));
   rubyLib.register('add', [Types.duration, Types.duration], simpleBinaryOp('+'));
   // Subtraction is the one operator Ruby cannot do natively for every type:
   // Date/DateTime difference yields a Rational number of days, not a duration.
@@ -410,9 +410,8 @@ export function createRubyBinding(): StdLib<Ruby> {
       rb.method(wrapReceiver(args, ctx), 'end_with?', ctx.emit(args[1])));
     // A search in a text is bounded, in the helpers: see MAX_SEARCH_COST.
     rubyLib.register('contains', [t, Types.string], helperCall('k_contains'));
-    rubyLib.register('concat', [t, Types.string], (args, ctx) =>
-      rb.paren(rb.op(wrapReceiver(args, ctx), '+', ctx.emit(args[1]))));
     // `+` returns a new string; `.concat` would change the caller's own string.
+    rubyLib.register('concat', [t, Types.string], helperCall('k_cat'));
     rubyLib.register('indexOf', [t, Types.string], helperCall('k_index_of'));
   }
   // String functions with three args
@@ -660,8 +659,7 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   // List manipulation functions
   rubyLib.register('reverse', [Types.array], rubyMethod('reverse'));
   rubyLib.register('unique', [Types.array], helperCall('k_unique'));
-  rubyLib.register('flat', [Types.array], (args, ctx) =>
-    rb.method(receiverOf(args[0], ctx), 'flatten', rb.num(1)));
+  rubyLib.register('flat', [Types.array], helperCall('k_flat'));
 
   // Join list elements with separator
   for (const t of [Types.array, Types.any]) {

@@ -123,7 +123,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif', 'position', 'left', 'substr', 'cardinality',
     // The prelude's own
     'elo_bool', 'elo_date', 'elo_datetime', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
-    'elo_patch', 'elo_position', 'elo_search', 'elo_string',
+    'elo_patch', 'elo_position', 'elo_search', 'elo_string', 'elo_cat',
     // Not calls: syntax followed by a parenthesis
     'in', 'if',
   ]);

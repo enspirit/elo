@@ -294,13 +294,6 @@ export function elementOfAny(items: Python, index: Python): Python {
   );
 }
 
-/** A list with the lists it holds opened, one level. */
-export function flattened(items: Python): Python {
-  // The list is an argument, as everywhere here: Python refuses an assignment
-  // expression, which is what a `let` is, in the iterable of a comprehension.
-  return make(`(lambda a: [x for sub in a for x in (sub if isinstance(sub, list) else [sub])])(${proven(items, 'a comprehension')})`);
-}
-
 /** `({**a, **b})`. */
 export function merged(left: Python, right: Python): Python {
   return make(`({**${provenAt(left, '**', COMPARISON + 1)}, **${provenAt(right, '**', COMPARISON + 1)}})`);

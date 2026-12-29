@@ -292,6 +292,34 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- Two texts, or two lists, as one: what + and concat build. The size is known
+-- before anything of that size exists, as for every operation that builds.
+-- elo_cat is || (a NULL operand answers NULL), elo_concat is CONCAT (a NULL
+-- operand is the empty text).
+CREATE OR REPLACE FUNCTION elo_cat(a TEXT, b TEXT) RETURNS TEXT AS $$
+BEGIN
+  IF LENGTH(a)::BIGINT + LENGTH(b) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
+  RETURN a || b;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_concat(a TEXT, b TEXT) RETURNS TEXT AS $$
+BEGIN
+  RETURN elo_cat(COALESCE(a, ''), COALESCE(b, ''));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_cat_list(a ANYCOMPATIBLEARRAY, b ANYCOMPATIBLEARRAY) RETURNS ANYCOMPATIBLEARRAY AS $$
+BEGIN
+  IF CARDINALITY(a)::BIGINT + CARDINALITY(b) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
+  RETURN a || b;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 -- String selector: convert any value to Elo literal format
 CREATE OR REPLACE FUNCTION elo_string(v JSONB) RETURNS TEXT AS $$
 DECLARE
@@ -319,7 +347,7 @@ BEGIN
     first_elem := TRUE;
     FOR elem IN SELECT * FROM jsonb_array_elements(v) LOOP
       IF NOT first_elem THEN result := result || ', '; END IF;
-      result := result || elo_string(elem);
+      result := elo_cat(result, elo_string(elem));
       first_elem := FALSE;
     END LOOP;
     RETURN result || ']';
@@ -328,7 +356,7 @@ BEGIN
     first_elem := TRUE;
     FOR key, val IN SELECT * FROM jsonb_each(v) LOOP
       IF NOT first_elem THEN result := result || ', '; END IF;
-      result := result || key || ': ' || elo_string(val);
+      result := elo_cat(result, key || ': ' || elo_string(val));
       first_elem := FALSE;
     END LOOP;
     RETURN result || '}';
@@ -389,6 +417,9 @@ DECLARE
 BEGIN
   found := elo_position(s, a);
   IF found = 0 THEN RETURN s; END IF;
+  IF LENGTH(s)::BIGINT - LENGTH(a) + LENGTH(b) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
   RETURN LEFT(s, found - 1) || b || SUBSTR(s, found + LENGTH(a));
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;

@@ -19,7 +19,7 @@ CASE WHEN CAST(2 AS bigint) * CASE WHEN FALSE THEN 3 ELSE 4 END = 8 THEN TRUE EL
 CASE WHEN CAST(CASE WHEN FALSE THEN 3 ELSE 4 END AS bigint) * 2 = 8 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CAST(10 AS bigint) - CASE WHEN FALSE THEN 3 ELSE 4 END = 6 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN 12::double precision / CASE WHEN FALSE THEN 3 ELSE 4 END = 3 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN 'a' || CASE WHEN FALSE THEN 'b' ELSE 'c' END = 'ac' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_cat('a', CASE WHEN FALSE THEN 'b' ELSE 'c' END) = 'ac' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN -CASE WHEN FALSE THEN 3 ELSE 4 END = -4 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN NOT CASE WHEN FALSE THEN TRUE ELSE FALSE END THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CASE WHEN FALSE THEN 1 ELSE 2 END = 2 AND CASE WHEN TRUE THEN 1 ELSE 2 END = 1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

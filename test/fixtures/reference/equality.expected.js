@@ -9,7 +9,7 @@
 (function(_) { return (function() { if (!(true != false)) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(1 == 1 == true)) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!("hello" == "hello")) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!("hel" + "lo" == "hello")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { function kBounded(n) { if (n > 1000000) throw new Error("String length limit (1000000) exceeded; raise the limit maxStringLength of the compiler to allow larger strings"); } function kCat(l, r) { kBounded(l.length + r.length); return typeof l === 'string' ? l + r : l.concat(r); } return (function() { if (!(kCat("hel", "lo") == "hello")) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!("hello" != "world")) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(DateTime.fromISO("2024-01-15", { zone: "utc" }).toMillis() === DateTime.fromISO("2024-01-15", { zone: "utc" }).toMillis())) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(DateTime.fromISO("2024-01-14", { zone: "utc" }).plus(Duration.fromISO("P1D")).toMillis() === DateTime.fromISO("2024-01-15", { zone: "utc" }).toMillis())) throw new Error("Assertion failed"); return true; })(); })(null);

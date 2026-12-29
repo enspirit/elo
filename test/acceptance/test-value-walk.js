@@ -49,7 +49,7 @@ const CASES = [
   ['String of a small shared value', `let ${list('a', 3)} in String(a3)`, /^\[\[\[\[1\], \[1\]\], \[\[1\], \[1\]\]\], \[\[\[1\], \[1\]\], \[\[1\], \[1\]\]\]\]$/m],
   ['== of two small shared values', `let ${record('a', 8)}, ${record('b', 8)} in a8 == b8`, /^(true|True)$/m],
   ['deepMerge of two small shared values', `let ${record('a', 8)}, ${record('b', 8)} in deepMerge(a8, b8) == a8`, /^(true|True)$/m],
-  ['String of a value shared thirty times', `let ${list('a', 30)} in length(String(a30))`, REFUSED],
+  ['String of a value shared thirty times', `let ${list('a', 30)} in length(String(a30))`, /refused: .*(maxValueSize|maxStringLength)/],
   ['== of two lists shared thirty times', `let ${list('a', 30)}, ${list('b', 30)} in a30 == b30`, REFUSED],
   ['== of two records shared thirty times', `let ${record('a', 30)}, ${record('b', 30)} in a30 == b30`, REFUSED],
   ['!= of two records shared thirty times', `let ${record('a', 30)}, ${record('b', 30)} in a30 != b30`, REFUSED],
