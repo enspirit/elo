@@ -46,7 +46,7 @@ import {
 } from './ir';
 import { TypeExpr } from './ast';
 import { Bindings, NameScope, Names, Scope } from './scope';
-import { EloType, Types, branchType, TypeKind, TypeAnnotations, distinctKeys, fnOf, propertyType } from './types';
+import { EloType, Types, branchType, TypeKind, TypeAnnotations, distinctKeys, fnOf, propertyType, unionsOf } from './types';
 import { eloTypeDefs } from './typedefs';
 import {
   Known,
@@ -209,6 +209,7 @@ export function transform(
   // (a programmatic AST can carry anything where the parser would put a
   // string) is refused here, before anything reads it. See src/ast-validator.
   const limits = limitsOf(options.limits);
+  unionsOf(limits);
   assertAst(expr, { maxValues: limits.maxAstValues });
   assertNesting(expr, limits);
   refuseMissingSignature(expr, {

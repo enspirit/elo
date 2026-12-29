@@ -104,7 +104,7 @@ describe('The work inside a node is counted, and stays in proportion', () => {
 
   const stepsOf = (source: string): number => {
     // The wide unions are wider and larger than a type may be by default, on purpose.
-    const limits = { maxTypeSize: 1_000_000, maxUnionMembers: 1_000 };
+    const limits = { maxTypeSize: 1_000_000, maxUnionMembers: 1_000, maxInferredUnionMembers: 1_000 };
     const ast = parse(source, { limits });
     const before = spent();
     assert.doesNotThrow(() => compileToJavaScript(ast, { limits }));
