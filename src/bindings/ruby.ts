@@ -4,7 +4,7 @@
  * This module defines how Elo IR functions are emitted as Ruby code.
  */
 
-import { IRExpr, isNonZeroNumber } from '../ir';
+import { IRExpr, isNonZeroNumber, isNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, EmitContext, FunctionEmitter, nullary, needsGrouping } from '../stdlib';
 import * as rb from '../compilers/ruby-code';
@@ -161,7 +161,11 @@ export function createRubyBinding(): StdLib<Ruby> {
   rubyLib.register('mul', [Types.any, Types.any], helperCall('k_mul'));
   for (const leftType of [Types.int, Types.float]) {
     for (const rightType of [Types.int, Types.float]) {
-      rubyLib.register('mul', [leftType, rightType], simpleBinaryOp('*'));
+      // By a number written in the program, the bare operator: the product is
+      // that many bits longer. Two values multiply to twice their length, and
+      // a whole number has no end in Ruby, so the helper checks the size.
+      rubyLib.register('mul', [leftType, rightType], (args, ctx) =>
+        args.some(isNumber) ? simpleBinaryOp('*')(args, ctx) : helperCall('k_times')(args, ctx));
     }
   }
   // Ruby truncates Integer / Integer, where Elo's `/` is real division in

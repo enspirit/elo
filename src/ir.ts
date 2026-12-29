@@ -506,6 +506,11 @@ export function isNonZeroNumber(ir: IRExpr): boolean {
   return (ir.type === 'int_literal' || ir.type === 'float_literal') && ir.value !== 0;
 }
 
+/** A number written in the program. */
+export function isNumber(ir: IRExpr): boolean {
+  return ir.type === 'int_literal' || ir.type === 'float_literal';
+}
+
 /**
  * Infer the type of an IR expression
  */

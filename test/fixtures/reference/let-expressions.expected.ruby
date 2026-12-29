@@ -1,7 +1,7 @@
 ->(_) { (raise "Assertion failed" unless (v_x = 12; v_x) == 12; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_x = 12; v_y = 13; v_x + v_y) == 25; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_x = 5; v_y = 3; v_x + v_y) == 8; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (v_x = 2; v_y = 3; v_x * v_y) == 6; true) }.call(nil);
+->(_) { def k_times(l, r); raise "Multiplication result exceeds the size limit (1000000 bits); raise the limit maxStringLength of the compiler to allow larger results" if Integer === l && Integer === r && l.bit_length + r.bit_length > 1000000; l * r end; (raise "Assertion failed" unless (v_x = 2; v_y = 3; k_times(v_x, v_y)) == 6; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_a = 10; v_b = 20; v_a + v_b) == 30; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_a = 5; v_b = v_a * 2; v_b) == 10; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_x = 2; v_y = v_x + 1; v_z = v_y + 1; v_z) == 4; true) }.call(nil);

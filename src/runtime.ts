@@ -1158,11 +1158,18 @@ end`,
   p_raise('schema', nil, "expected Function, got #{f.nil? ? 'Null' : f.class}") unless Proc === f
   f.call(*args)
 end`,
+  // The product of two numbers. A whole number has no end in Ruby and two of
+  // them multiply to twice their length, so the size is checked first, as
+  // k_pow checks its own. Typed and dynamic: a type does not prove the value.
+  k_times: `def k_times(l, r)
+  raise "Multiplication result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results" if Integer === l && Integer === r && l.bit_length + r.bit_length > ${MAX_STRING_LENGTH}
+  l * r
+end`,
   k_mul: `def k_mul(l, r)
   l = k_num(l)
   r = k_num(r)
   k_no_operator('*', l, r) if Array === l || Array === r
-  return l * r if k_pair(l, r) == 'Float'
+  return k_times(l, r) if k_pair(l, r) == 'Float'
   return k_str_mul(l, r) if String === l && Integer === r
   return k_str_mul(r, l) if String === r && Integer === l
   return l * r if k_duration(l) && Numeric === r
@@ -2044,11 +2051,15 @@ def _elo_end_of_year(dt):
   kSubstring: `def kSubstring(s, a, n):
     start = max(0, a)
     return s[start:max(start, a + n)]`,
+  // The product of two numbers: see k_times in Ruby.
+  kTimes: `def kTimes(l, r):
+    if isinstance(l, int) and isinstance(r, int) and l.bit_length() + r.bit_length() > ${MAX_STRING_LENGTH}: raise ValueError("Multiplication result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results")
+    return l * r`,
   kMul: `def kMul(l, r):
     l = kNum(l)
     r = kNum(r)
     if isinstance(l, list) or isinstance(r, list): kNoOperator('*', l, r)
-    if kPair(l, r) == 'Float': return l * r
+    if kPair(l, r) == 'Float': return kTimes(l, r)
     a = kTypeOf(l)
     b = kTypeOf(r)
     if a == 'String' and b == 'Int': return kStrMul(l, r)

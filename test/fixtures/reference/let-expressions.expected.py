@@ -1,7 +1,7 @@
 (lambda _: kAssert((v_x := 12, v_x)[-1] == 12))(None)
 (lambda _: kAssert((v_x := 12, v_y := 13, v_x + v_y)[-1] == 25))(None)
 (lambda _: kAssert((v_x := 5, v_y := 3, v_x + v_y)[-1] == 8))(None)
-(lambda _: kAssert((v_x := 2, v_y := 3, v_x * v_y)[-1] == 6))(None)
+(lambda _: kAssert((v_x := 2, v_y := 3, kTimes(v_x, v_y))[-1] == 6))(None)
 (lambda _: kAssert((v_a := 10, v_b := 20, v_a + v_b)[-1] == 30))(None)
 (lambda _: kAssert((v_a := 5, v_b := v_a * 2, v_b)[-1] == 10))(None)
 (lambda _: kAssert((v_x := 2, v_y := v_x + 1, v_z := v_y + 1, v_z)[-1] == 4))(None)

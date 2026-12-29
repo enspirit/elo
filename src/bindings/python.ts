@@ -4,7 +4,7 @@
  * This module defines how Elo IR functions are emitted as Python code.
  */
 
-import { IRExpr, isNonZeroNumber } from '../ir';
+import { IRExpr, isNonZeroNumber, isNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, needsGrouping, FunctionEmitter, EmitContext } from '../stdlib';
 import * as py from '../compilers/python-code';
@@ -76,7 +76,10 @@ export function createPythonBinding(): StdLib<Python> {
     for (const rightType of [Types.int, Types.float]) {
       pyLib.register('add', [leftType, rightType], simpleBinaryOp('+'));
       pyLib.register('sub', [leftType, rightType], simpleBinaryOp('-'));
-      pyLib.register('mul', [leftType, rightType], simpleBinaryOp('*'));
+      // By a number written in the program, the bare operator; otherwise the
+      // helper, which checks the size: a whole number has no end in Python.
+      pyLib.register('mul', [leftType, rightType], (args, ctx) =>
+        args.some(isNumber) ? simpleBinaryOp('*')(args, ctx) : helperCall('kTimes')(args, ctx));
       // By a number written in the program and not zero, the bare operator;
       // otherwise the helper, which refuses zero as an Elo failure.
       pyLib.register('div', [leftType, rightType], (args, ctx) =>

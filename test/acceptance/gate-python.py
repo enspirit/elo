@@ -71,6 +71,9 @@ ALLOWED_NAMES = {
     # kResult: what the program answers, walked and counted before the host
     # has it. It reads its argument and gives it back.
     'kResult',
+    # kTimes: the product of two numbers, with the size of a whole result
+    # checked before it is computed. It was a bare `*`.
+    'kTimes',
     # kUnion: the hull of two intervals, with each operand written once; it only
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',

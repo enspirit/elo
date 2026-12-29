@@ -648,3 +648,13 @@ describe('the answer of a program is data of a bounded length', () => {
     assert.match(getPrelude('python', { limits: { maxAnswerLength: 77 } }), /Answer length limit \(77\)/);
   });
 });
+
+describe('two whole numbers multiply through the helper on Ruby and Python', () => {
+  it('unless one is a number written in the program', () => {
+    for (const [source, helper] of [['let a = 3 ^ 4 in a * a', true], ['let a = 3 ^ 4 in a * 2', false], ['let a = 1.5 + 1 in a * a', true]] as const) {
+      assert.strictEqual(/k_times\(v_a, v_a\)/.test(compileToRuby(parse(source))), helper, source);
+      assert.strictEqual(/kTimes\(v_a, v_a\)/.test(compileToPython(parse(source))), helper, source);
+    }
+    assert.match(compileToRuby(parse('let a = 3 ^ 4 in a * a'), { limits: { maxStringLength: 123 } }), /size limit \(123 bits\)/);
+  });
+});

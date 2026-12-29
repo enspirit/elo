@@ -4,7 +4,7 @@
 ->(_) { (raise "Assertion failed" unless (false || true).nil? == false; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless !(true && false).nil?; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (!true == true) == false; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless ((5 + 5) * (10 - 3)).to_f.fdiv(2) == 35.0; true) }.call(nil);
+->(_) { def k_times(l, r); raise "Multiplication result exceeds the size limit (1000000 bits); raise the limit maxStringLength of the compiler to allow larger results" if Integer === l && Integer === r && l.bit_length + r.bit_length > 1000000; l * r end; (raise "Assertion failed" unless (k_times(5 + 5, 10 - 3)).to_f.fdiv(2) == 35.0; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless Date.parse("2026-01-31") + (ActiveSupport::Duration.parse("P1M") + ActiveSupport::Duration.parse("P1M")) == Date.parse("2026-03-31"); true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 10 - (4 - 3) == 9; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 2 * (3 + 4) == 14; true) }.call(nil);
