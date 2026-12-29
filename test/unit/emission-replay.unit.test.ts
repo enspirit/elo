@@ -312,6 +312,7 @@ const RUBY: Target = {
     ['The exponent of `round` had no bound (GHSA-65cf, 1.2.5)', 'the prelude helper, checked by bounded-primitives.unit.test.ts'],
     ['Applying a value that is not a function raised NoMethodError (1.3.0)', 'the prelude helper k_apply, checked by the failure harness'],
     ['An operand lost its parentheses: `7 % (2 * 3)` was written `7 % 2 * 3` (attack round on 1.3.0)', 'the level each constructor gives its result and asks of its operands, enumerated by test-grouping.sh'],
+    ['A key written twice was typed from its first value and held its last, so a bare operator ran on a string (attack round on 1.3.0)', 'objectOf, which refuses a name twice in an object or a type: transform.unit.test.ts'],
   ],
 };
 
@@ -399,6 +400,7 @@ const PYTHON: Target = {
     ['The exponent of `round` had no bound (GHSA-65cf, 1.2.5)', 'the prelude helper, checked by bounded-primitives.unit.test.ts'],
     ['Applying a value that is not a function raised TypeError (1.3.0)', 'the prelude helper kApply, checked by the failure harness'],
     ['An operand lost its parentheses: `isNull(a || b)` was written `a or b is None`, and `7 % (2 * 3)` as `7 % 2 * 3` (attack round on 1.3.0)', 'the level each constructor gives its result and asks of its operands, enumerated by test-grouping.sh'],
+    ['A key written twice was typed from its first value and held its last, so a bare operator ran on a string (attack round on 1.3.0)', 'objectOf, which refuses a name twice in an object or a type: transform.unit.test.ts'],
   ],
 };
 
@@ -460,7 +462,7 @@ describe('What the replays add up to', () => {
     const count = (t: Target) => [t.replays.length, t.notThisStrategy.length];
     assert.deepStrictEqual(
       { javascript: count(JAVASCRIPT), ruby: count(RUBY), python: count(PYTHON), compiler: COMPILER_ITSELF.length },
-      { javascript: [14, 8], ruby: [15, 6], python: [10, 4], compiler: 4 }
+      { javascript: [14, 8], ruby: [15, 7], python: [10, 5], compiler: 4 }
     );
   });
 

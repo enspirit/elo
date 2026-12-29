@@ -24,8 +24,12 @@ import {
   arrayType,
   unionType,
   nullLiteral,
+  objectLiteral,
 } from '../../src/ast';
-import { Types } from '../../src/types';
+import { Types, objectOf } from '../../src/types';
+import { compileToRuby } from '../../src/compilers/ruby';
+import { compileToPython } from '../../src/compilers/python';
+import { compileToSQL } from '../../src/compilers/sql';
 
 describe('transform - literals', () => {
   it('transforms integer literal', () => {
@@ -1348,5 +1352,66 @@ describe('transform - calling a function stored in data', () => {
       () => compileToJavaScript(parse('let f = 1 in f(1)')),
       /Unknown function f/
     );
+  });
+});
+
+describe('transform - a name is written once in an object (security)', () => {
+  // The type of `{a: 1, a: 'ab'}.a` was read off the first `a` and its value
+  // off the last. A type that the value contradicts is what a bare operator is
+  // written on, so the pair is refused rather than given an order.
+  const TARGETS: Array<[string, (ast: ReturnType<typeof parse>) => string]> = [
+    ['javascript', (ast) => compileToJavaScript(ast)],
+    ['ruby', (ast) => compileToRuby(ast)],
+    ['python', (ast) => compileToPython(ast)],
+    ['sql', (ast) => compileToSQL(ast)],
+  ];
+
+  for (const [target, compile] of TARGETS) {
+    it(`${target}: an object literal that writes a key twice does not compile`, () => {
+      assert.throws(() => compile(parse("{a: 1, a: 'ab'}.a * 4")), /'a' is written twice/);
+      assert.throws(() => compile(parse("{a: 1, b: 2, a: 1}")), /'a' is written twice/);
+      assert.throws(() => compile(parse("let x = {a: {b: 1, b: 'x'}} in x.a.b")), /'b' is written twice/);
+    });
+
+    it(`${target}: nor one built by hand`, () => {
+      const twice = objectLiteral([
+        { key: 'a', value: literal(1) },
+        { key: 'a', value: stringLiteral('ab') },
+      ]);
+      assert.throws(() => compile(binary('*', memberAccess(twice, 'a'), literal(4))), /'a' is written twice/);
+      assert.throws(() => compile(twice), /'a' is written twice/);
+    });
+
+    it(`${target}: the same key in two objects is two keys`, () => {
+      assert.doesNotThrow(() => compile(parse("[{a: 1}, {a: 'ab'}]")));
+      assert.doesNotThrow(() => compile(parse("{a: {a: 1}}")));
+    });
+  }
+
+  for (const [target, compile] of TARGETS.slice(0, 3)) {
+    it(`${target}: a type that declares an attribute twice does not compile`, () => {
+      assert.throws(
+        () => compile(parse("let T = {a: Int, a: String} in ({a: '12'} |> T).a * 4")),
+        /'a' is written twice/
+      );
+      assert.throws(() => compile(parse("let T = {a: Int, a: Int} in {a: 1} |> T")), /'a' is written twice/);
+    });
+  }
+
+  it('an object type cannot hold a name twice, whoever builds it', () => {
+    assert.throws(
+      () => objectOf([
+        { key: 'a', type: Types.int, optional: false },
+        { key: 'a', type: Types.string, optional: false },
+      ]),
+      /'a' is written twice/
+    );
+  });
+
+  it('an attribute a type does not name may be absent, so its read is nullable', () => {
+    const read = inferType(transform(parse("let T = {a: Int, ...: Int} in ({a: 1} |> T).b")));
+    assert.notStrictEqual(read.kind, 'int');
+    const declared = inferType(transform(parse("let T = {a: Int, ...: Int} in ({a: 1} |> T).a")));
+    assert.strictEqual(declared.kind, 'int');
   });
 });

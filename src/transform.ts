@@ -45,7 +45,7 @@ import {
 } from './ir';
 import { TypeExpr } from './ast';
 import { Bindings, NameScope, Names, Scope } from './scope';
-import { EloType, Types, branchType, TypeKind, TypeAnnotations, fnOf, propertyType } from './types';
+import { EloType, Types, branchType, TypeKind, TypeAnnotations, distinctKeys, fnOf, propertyType } from './types';
 import { eloTypeDefs } from './typedefs';
 import { refuseMissingSignature } from './typecheck';
 import { parseExtractTemplate } from './extract';
@@ -456,6 +456,7 @@ function transformNode(
       return transformLambda(expr.params, expr.body, env, defining, nextDepth, ctx);
 
     case 'object':
+      distinctKeys(expr.properties.map((prop) => prop.key));
       return irObject(
         expr.properties.map((prop) => ({
           key: prop.key,
@@ -620,6 +621,7 @@ function transformTypeExprWithContext(
     }
 
     case 'type_schema': {
+      distinctKeys(typeExpr.properties.map((prop) => prop.key));
       const props = typeExpr.properties.map(prop => ({
         key: prop.key,
         typeExpr: transformTypeExprWithContext(prop.typeExpr, env, defining, nextDepth, ctx),

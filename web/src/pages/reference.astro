@@ -318,6 +318,7 @@ import Footer from '../components/Footer.astro';
           <pre class="language-elo">let t = &#123;x: 10, y: 20&#125; in t.x + t.y</pre>
           <p class="example-desc">Bind a tuple to a variable and access its attributes.</p>
         </div>
+        <p>An attribute is named once: <code>&#123;x: 1, x: 2&#125;</code> does not compile.</p>
         <p class="note"><strong>Note:</strong> Tuples look like JavaScript objects but Elo uses relational terminology. In SQL, they compile to PostgreSQL JSONB using <code>jsonb_build_object()</code>.</p>
       </section>
 

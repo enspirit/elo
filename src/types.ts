@@ -130,8 +130,26 @@ export const Types = {
 // Building a type
 // ---------------------------------------------------------------------------
 
-/** An `object` of known shape. */
+/**
+ * Refuses a name written twice among the keys of one object, literal or type.
+ *
+ * Every target keeps the last value of a repeated key, and a reader of the
+ * list sees the first: whichever the type follows, something else disagrees.
+ * An object has each name once, so the pair is not given an order.
+ */
+export function distinctKeys(keys: Iterable<string>): void {
+  const seen = new Set<string>();
+  for (const key of keys) {
+    if (seen.has(key)) {
+      throw new Error(`'${key}' is written twice in the same object: a name can be given once.`);
+    }
+    seen.add(key);
+  }
+}
+
+/** An `object` of known shape. It cannot hold a name twice. */
 export function objectOf(props: readonly SchemaProp[], extras: Extras = 'closed'): EloType {
+  distinctKeys(props.map((prop) => prop.key));
   return { kind: 'object', props, extras };
 }
 
@@ -382,8 +400,8 @@ export function stripNull(t: EloType): EloType {
 const propertyIndex = new WeakMap<readonly SchemaProp[], ReadonlyMap<string, SchemaProp>>();
 
 /**
- * The attribute a shape declares under a name. The first one wins, as it does
- * for a reader of the list. Indexed: N reads of a shape of N attributes scan it
+ * The attribute a shape declares under a name, of which `objectOf` has made
+ * sure there is one. Indexed: N reads of a shape of N attributes scan it
  * N times otherwise.
  */
 function declaredProperty(type: EloType, property: string): SchemaProp | undefined {
@@ -415,10 +433,10 @@ export function propertyType(type: EloType, property: string): EloType {
   // `:?` is the author's own statement that the attribute may be absent, so an
   // optional one reads as `T|Null` and using it as a T is reported.
   if (prop) return prop.optional ? nullable(prop.type) : prop.type;
-  // `{ …, ...: Int }` says what an undeclared attribute holds. Not nullable:
-  // `...: Int` is a statement about the extras that *are* there, and an author
-  // who writes it is saying they will be.
-  if (type.extras !== undefined && typeof type.extras !== 'string') return type.extras;
+  // `{ …, ...: Int }` says what an undeclared attribute holds when it is
+  // there, and nothing says that it is: the read is `Int|Null`. A type is a
+  // promise about the value, and a bare operator is written on that promise.
+  if (type.extras !== undefined && typeof type.extras !== 'string') return nullable(type.extras);
   return Types.any;
 }
 

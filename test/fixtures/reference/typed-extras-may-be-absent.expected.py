@@ -1,0 +1,7 @@
+(lambda _: kAssert(kEq((_p_v_T := pSchema([("a", pInt, False)], "typed", pInt), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kMul(((_alt0) if (_alt0 := kMember(kApply(v_T, {"a": 1, "b": "2"}), "b")) is not None else (0)), 4))[-1], 8)))(None)
+(lambda _: kAssert((_p_v_T := pSchema([("a", pInt, False)], "typed", pInt), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kMember(kApply(v_T, {"a": 1, "b": "2"}), "a") * 4)[-1] == 4))(None)
+(lambda _: kAssert(((_p_v_T := pSchema([("a", pInt, False)], "typed", pInt), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kMember(kApply(v_T, {"a": 1}), "b"))[-1] is None)))(None)
+(lambda _: kAssert(kEq((_p_v_T := pSchema([("a", pInt, False)], "typed", pInt), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kMul(((_alt0) if (_alt0 := kMember(kApply(v_T, {"a": 1}), "b")) is not None else (5)), 4))[-1], 20)))(None)
+(lambda _: kAssert(kEq((_p_v_T := pSchema([("a", pInt, False)], "typed", pString), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kArg(((_alt0) if (_alt0 := kMember(kApply(v_T, {"a": 1, "b": "x"}), "b")) is not None else ("")), 'String').upper())[-1], "X")))(None)
+(lambda _: kAssert(kEq((_p_v_T := pSchema([("a", pInt, False)], "typed", pString), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kArg(((_alt0) if (_alt0 := kMember(kApply(v_T, {"a": 1}), "b")) is not None else ("none")), 'String').upper())[-1], "NONE")))(None)
+(lambda _: kAssert(kEq((_p_v_T := pSchema([], "typed", pInt), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kMember(kApply(v_T, {"b": "2"}), "b"))[-1], 2)))(None)

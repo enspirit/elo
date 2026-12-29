@@ -10,6 +10,18 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **An object names each attribute once.** `{a: 1, a: 2}` and
+  `{a: Int, a: String}` no longer compile, from source or from an AST built by
+  hand. Every target kept the last value while the type was read off the first.
+
+- **An attribute a type does not name may be absent.** With
+  `T = {a: Int, ...: Int}`, reading `x.b` off a value of type `T` is now
+  `Int|Null` and no longer `Int`: the checker reports `x.b + 1`
+  (`nullable-misuse`) and accepts `(x.b | 0) + 1`, as it does for an optional
+  attribute. At run time the read of an absent one was already null; what
+  changes is that an operation on it is now an Elo failure on every target,
+  where JavaScript answered `0` and Ruby and Python raised their own error.
+
 - **An operation on a value of unknown type checks its kind.** Where the
   compiler does not know an operand's type (a lambda parameter, a field of the
   input), JavaScript, Ruby and Python used to hand the value to the target's
@@ -55,6 +67,12 @@ enumerate what the reports kept finding by hand.
   that is not a code point.
 
 ### Security
+
+- **A type the value contradicts.** The type of `{a: 1, a: 'ab'}.a` was `Int`
+  and its value a string, so Ruby and Python applied their own `*` and `%` to
+  a string: a repetition without Elo's bound, and `sprintf`. An object type
+  can no longer hold a name twice (`objectOf`), which is where the type and
+  the value parted. Found by an independent attack round on this branch.
 
 - **The SQL compiler no longer writes SQL as text.** Its emitters build values
   with the constructors of `src/compilers/sql-code.ts`, which is now the whole

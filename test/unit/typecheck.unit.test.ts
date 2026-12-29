@@ -659,8 +659,17 @@ describe('Typecheck - declared schemas', () => {
   });
 
   it('accepts an undeclared field when extras are typed', () => {
-    // `...: Int` allows extras and says what they are.
-    assert.deepStrictEqual(check('let X = { foo: Int, ...: Int }, k = _ |> X in k.bar + 1'), []);
+    // `...: Int` allows extras and says what they are when they are there.
+    assert.deepStrictEqual(check('let X = { foo: Int, ...: Int }, k = _ |> X in (k.bar | 0) + 1'), []);
+    assert.deepStrictEqual(check('let X = { foo: Int, ...: Int }, k = _ |> X in isNull(k.bar)'), []);
+  });
+
+  it('treats an undeclared field as possibly absent', () => {
+    // Nothing says `bar` is there, and a read of what is not there is null.
+    assert.deepStrictEqual(
+      codes('let X = { foo: Int, ...: Int }, k = _ |> X in k.bar + 1'),
+      ['nullable-misuse']
+    );
   });
 
   it('types extras at the declared extras type', () => {
