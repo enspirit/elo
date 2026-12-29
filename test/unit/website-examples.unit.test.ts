@@ -45,16 +45,13 @@ function getBlogFiles(): string[] {
   return fs.readdirSync(blogDir).filter(f => f.endsWith('.md'));
 }
 
-// Decode HTML entities
+// Decode HTML entities, in one pass: decoded one after the other, `&amp;lt;`
+// would become `&lt;` and then `<`.
+const ENTITIES: Record<string, string> = {
+  '&#123;': '{', '&#125;': '}', '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"', '&#39;': "'",
+};
 function decodeHtml(html: string): string {
-  return html
-    .replace(/&#123;/g, '{')
-    .replace(/&#125;/g, '}')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+  return html.replace(/&(?:#123|#125|lt|gt|amp|quot|#39);/g, entity => ENTITIES[entity]);
 }
 
 // Strip Astro template wrapper {`...`}

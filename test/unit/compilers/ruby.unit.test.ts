@@ -119,7 +119,7 @@ describe('Ruby Compiler - Subtype Constraint Label Escaping', () => {
     for (const label of ['#@x', '#@@x', '#$x']) {
       const ast = parse(`let T = Int(i | '${label}': i > 0) in T(-1)`);
       const arg = extractConstraintErrorArg(compileToRuby(ast));
-      const pattern = new RegExp(`(^|[^\\\\])${label.replace(/\$/g, '\\$')}`);
+      const pattern = new RegExp(`(^|[^\\\\])${label.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`);
       assert.ok(!pattern.test(arg), `un-escaped ${label} in label arg: ${arg}`);
     }
   });
