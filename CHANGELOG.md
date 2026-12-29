@@ -35,6 +35,14 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **The reference sandboxes hold what they promise.** The answer crosses to
+  the host as JSON of at most 10,000,000 characters on Node, the browser,
+  Ruby and Python, and Ruby no longer rebuilds with `Marshal` whatever object
+  the child sent. The Node worker refuses to run when a `--max-old-space-size`
+  of the host has replaced its heap cap. The Ruby child no longer runs the
+  host's `at_exit` handlers. A program sees none of the host's environment
+  variables, and Python imports nothing from the current directory. The
+  smoke tests of the sandboxes run with the acceptance tests.
 - **The answer of a program is data of a bounded length**, on JavaScript,
   Ruby and Python. The characters of its strings and keys are counted where
   they stand, against the new option `maxAnswerLength` (10,000,000): the

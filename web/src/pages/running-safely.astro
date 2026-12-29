@@ -61,6 +61,11 @@ import Footer from '../components/Footer.astro';
           memory, it runs on the main event loop (one bad expression stalls the whole process), and <code>vm</code>
           is explicitly not an isolation boundary. Prefer a worker for untrusted expressions.
         </p>
+        <p>
+          Do not start the host with <code>--max-old-space-size</code>, on its command line or in
+          <code>NODE_OPTIONS</code>: it silently replaces the heap cap of every worker. The reference worker checks
+          that its cap is in force, and refuses to run without it.
+        </p>
         <p>Reference: <code>contrib/sandboxes/node/</code>.</p>
       </section>
 
@@ -142,6 +147,11 @@ import Footer from '../components/Footer.astro';
 
       <section class="about-section">
         <h2>What the sandbox is, and isn't, for</h2>
+        <p>
+          Treat the answer as you treat parsed JSON. A record may have a field named <code>__proto__</code>,
+          which is data to Elo and to <code>JSON.parse</code>, and which <code>Object.assign(&#123;&#125;, answer)</code>
+          reads as a prototype. The reference sandboxes hand you the answer as JSON text for that reason.
+        </p>
         <p>
           The resource sandbox bounds <em>cost</em> — time and memory. It is not where Elo's <em>capability</em>
           guarantees live: those are by construction in the emitted code. If you ever find emitted code reaching a

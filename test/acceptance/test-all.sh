@@ -99,6 +99,13 @@ fi
 
 echo ""
 
+echo "Sandbox Tests:"
+if ! "$SCRIPTS_DIR/test-sandboxes.sh"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
 # The shape of the emitted Ruby, not its answer. A fixture assertion says the
 # program computed the right thing; this says it is written in the sub-grammar
 # of Ruby that Elo is allowed to emit — no backticks, no host variables, no

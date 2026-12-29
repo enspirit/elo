@@ -12,6 +12,7 @@ construction.
 These are starting points; tune the limits and run as a low-privilege user.
 """
 import json
+import os
 import resource
 import subprocess
 import sys
@@ -20,11 +21,13 @@ _CHILD = r"""
 import sys, json
 {prelude}
 _fn = {src}
-print(json.dumps(_fn(json.load(sys.stdin))))
+_answer = json.dumps(_fn(json.load(sys.stdin)))
+if len(_answer) > {max_answer}: sys.exit("the answer is longer than {max_answer} characters")
+print(_answer)
 """
 
 
-def run_elo(src, data, *, cpu_s=1, mem_mb=512, wall_s=2, prelude=""):
+def run_elo(src, data, *, cpu_s=1, mem_mb=512, wall_s=2, prelude="", max_answer=10_000_000):
     """Evaluate a compiled Elo lambda `src` against `data`.
 
     cpu_s  : hard CPU-seconds ceiling (RLIMIT_CPU).
@@ -32,9 +35,11 @@ def run_elo(src, data, *, cpu_s=1, mem_mb=512, wall_s=2, prelude=""):
              interpreter itself — keep it generous (hundreds of MB), it bounds
              runaway growth, not the interpreter's baseline.
     wall_s : wall-clock timeout; the child is killed when it elapses.
+    max_answer: how many characters the answer may be as JSON. The caller reads all
+             of it, outside the limits above.
     prelude: extra lines injected before the lambda (e.g. Elo's --prelude).
     """
-    code = _CHILD.format(prelude=prelude, src=src)
+    code = _CHILD.format(prelude=prelude, src=src, max_answer=int(max_answer))
 
     def _limits():
         # Best-effort: RLIMIT_AS is a Linux lever; macOS rejects it. The
@@ -50,7 +55,11 @@ def run_elo(src, data, *, cpu_s=1, mem_mb=512, wall_s=2, prelude=""):
 
     try:
         proc = subprocess.run(
-            [sys.executable, "-c", code],
+            # -I: no module is taken from the current directory or PYTHONPATH.
+            [sys.executable, "-I", "-c", code],
+            # The host's environment holds its secrets, and no program needs it.
+            # The time zone stays, or TODAY would be another day than the host's.
+            env={k: os.environ[k] for k in ("LD_LIBRARY_PATH", "TZ") if k in os.environ},
             input=json.dumps(data),
             capture_output=True,
             text=True,
@@ -82,4 +91,14 @@ if __name__ == "__main__":
         raise SystemExit("python sandbox FAILED: runaway not contained")
     except RuntimeError:
         pass
+    # A small answer that is large once written out is refused.
+    try:
+        run_elo("(lambda _: ['a' * 10**6] * 100)", 0)
+        raise SystemExit("python sandbox FAILED: large answer not refused")
+    except RuntimeError as e:
+        if "answer is longer" not in str(e):
+            raise SystemExit("python sandbox FAILED: large answer: %s" % str(e)[-200:])
+    # The secrets of the host's environment are not the program's.
+    os.environ["ELO_SANDBOX_SECRET"] = "x"
+    _check(run_elo("(lambda _: __import__('os').environ.get('ELO_SANDBOX_SECRET'))", 0), None)
     print("python sandbox: OK")
