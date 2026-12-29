@@ -1093,3 +1093,14 @@ describe('CLI - the limits of the compiler', () => {
     }
   });
 });
+
+describe('CLI - no limit is read from the environment', () => {
+  it('ELO_MAX_STRING_LENGTH changes nothing: --limit is how a limit is given', () => {
+    for (const bin of [ELOC, ELO]) {
+      const prelude = bin === ELOC ? '--prelude-only -t sql' : `-e "length('ab' * 30)"`;
+      const output = execSync(`${bin} ${prelude}`, { encoding: 'utf-8', env: { ...process.env, ELO_MAX_STRING_LENGTH: '50' } });
+      if (bin === ELOC) assert.doesNotMatch(output, /limit \(50\)/);
+      else assert.strictEqual(output.trim(), '60');
+    }
+  });
+});

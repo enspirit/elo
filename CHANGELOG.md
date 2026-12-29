@@ -20,15 +20,15 @@ enumerate what the reports kept finding by hand.
   under a timeout of one.
 - **SQL: `replaceAll` and `join` have the size limit of the other targets**,
   `maxStringLength`. A short program could build a text of 900 MB.
-- **The limits of the compiled code are options of the compile, and the
-  library no longer reads `ELO_MAX_STRING_LENGTH`.** `maxStringLength` and
-  `maxSearchCost` are given as the other limits are, and written into what runs: the helpers JavaScript and
-  Ruby embed, and the Python and SQL preludes, which `getPrelude(target,
-  { limits })` and `eloc --prelude-only --limit …` make with them. `eloc` and
-  `elo` still read the variable, as the starting value of `maxStringLength`
-  with `maxSearchCost` a hundred times it; a host that set it for the library
-  passes `limits` instead. A refusal names the limit, where it named the
-  variable.
+- **The limits of the compiled code are options of the compile, and
+  `ELO_MAX_STRING_LENGTH` is gone.** `maxStringLength` and `maxSearchCost` are
+  given as the other limits are, and written into what runs: the helpers
+  JavaScript and Ruby embed, and the Python and SQL preludes, which
+  `getPrelude(target, { limits })` and `eloc --prelude-only --limit …` make
+  with them. Nothing reads the environment variable any more, neither the
+  library nor `eloc` and `elo`: a host that set it passes
+  `limits: { maxStringLength }`, or `--limit maxStringLength=…`. A refusal
+  names the limit, where it named the variable.
 - **The default of both is ten times lower: a string of more than 1,000,000
   characters is refused when the code runs, where the limit was 10,000,000.**
   It is what one operation may build: a string repeated or padded, what

@@ -127,15 +127,3 @@ export function limitFromText(text: string, before: Partial<Limits> = {}): Parti
   limitsOf(limits);
   return limits;
 }
-
-/**
- * The limits a command line starts from, given `ELO_MAX_STRING_LENGTH` as the
- * environment has it. The variable was how the string limit was set before it
- * was an option, with the search limit a hundred times it; a command line
- * still reads it, and `--limit` wins. The library reads no environment.
- */
-export function limitsFromEnvironment(maxStringLength: string | undefined): Partial<Limits> {
-  if (maxStringLength === undefined || !/^[0-9]{1,13}$/.test(maxStringLength) || Number(maxStringLength) < 1) return {};
-  const length = Number(maxStringLength);
-  return { maxStringLength: length, maxSearchCost: length * 100 };
-}

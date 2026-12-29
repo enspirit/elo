@@ -11,7 +11,6 @@ import { typecheck } from '../../src/typecheck';
 import { loadProgram, ModuleLoader } from '../../src/modules';
 import { Work } from '../../src/work';
 import { getPrelude } from '../../src/preludes';
-import { limitsFromEnvironment } from '../../src/limits';
 
 /**
  * Every bound of the compiler is an option of the compile, with a default
@@ -401,12 +400,5 @@ describe('Limits - maxStringLength and maxSearchCost, of the compiled code', () 
     }
     const everyHelper = compileToJavaScript(parse(`contains(_.a, 'x') and length('ab' * _.n) > 0 and padStart(_.a, 3, '-') == join(_.l, '-')`));
     assert.doesNotMatch(everyHelper, /ELO_MAX_STRING_LENGTH/);
-  });
-
-  it('a command line still reads the variable, with the search limit a hundred times it', () => {
-    assert.deepStrictEqual(limitsFromEnvironment('5000'), { maxStringLength: 5000, maxSearchCost: 500_000 });
-    for (const value of [undefined, '', '0', '-5', 'many', '1e6', '5.5']) {
-      assert.deepStrictEqual(limitsFromEnvironment(value), {}, String(value));
-    }
   });
 });

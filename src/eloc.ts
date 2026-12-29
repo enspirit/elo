@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText, limitsFromEnvironment } from './limits';
+import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText } from './limits';
 import { readFileSync, writeFileSync } from 'fs';
 import { parse, parseTypeExpr, TRAILING_INPUT } from './parser';
 import { loadProgram, scopeProgram, hasNoExpression, readProgram } from './modules';
@@ -64,7 +64,6 @@ interface Options {
 
 function parseArgs(args: string[]): Options {
   const options: Options = {
-    limits: limitsFromEnvironment(process.env.ELO_MAX_STRING_LENGTH),
     target: 'js'        // default target
   };
 

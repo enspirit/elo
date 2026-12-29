@@ -819,7 +819,7 @@ describe('Security - deepMerge __proto__ is a data key (JS)', () => {
  *
  * Disproportionate allocation (Medium/High per the security page). Ruby and
  * Python spell `*`, `%` and `^` with native operators whose *string / bignum*
- * overloads both diverge from JavaScript and skip the ELO_MAX_STRING_LENGTH
+ * overloads both diverge from JavaScript and skip the maxStringLength
  * guards the typed string path enforces:
  *
  *   - `x * n` with x a String repeats it, unbounded, on the dynamic
@@ -1043,7 +1043,7 @@ describe('Security - guard type AST-API injection (Ruby)', () => {
 /**
  * [Medium] SQL string repeat / padding not bounded.
  *
- * `s * n`, `padStart`, `padEnd` are capped by ELO_MAX_STRING_LENGTH on JS,
+ * `s * n`, `padStart`, `padEnd` are capped by maxStringLength on JS,
  * Ruby and Python (kRepeat / kPad), and the security page says so. The SQL
  * target emitted bare REPEAT / LPAD / RPAD, so a short expression could build
  * an arbitrarily large string on the database backend — the same unbounded
@@ -1066,7 +1066,7 @@ describe('Security - SQL string repeat/pad allocation bound', () => {
     assert.doesNotMatch(rpad, /\bRPAD\(/);
   });
 
-  it('the prelude bounds repeat/pad by ELO_MAX_STRING_LENGTH', () => {
+  it('the prelude bounds repeat/pad by maxStringLength', () => {
     assert.match(sqlPrelude, /FUNCTION elo_repeat/);
     assert.match(sqlPrelude, /FUNCTION elo_lpad/);
     assert.match(sqlPrelude, /FUNCTION elo_rpad/);

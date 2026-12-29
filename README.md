@@ -638,10 +638,9 @@ The last two are met by the compiled code, so they are written into it: into
 the helpers JavaScript and Ruby embed, and into the Python and SQL preludes.
 Make the prelude with the limits you compile with
 (`getPrelude('sql', { limits })`, or
-`eloc --prelude-only -t sql --limit maxStringLength=5000000`). The library
-reads no environment variable; `eloc` and `elo` still read
-`ELO_MAX_STRING_LENGTH` as the starting value of `maxStringLength`, with
-`maxSearchCost` a hundred times it, and `--limit` wins.
+`eloc --prelude-only -t sql --limit maxStringLength=5000000`). No environment
+variable is read: `ELO_MAX_STRING_LENGTH` is gone, and `--limit
+maxStringLength=…` is how a command line says it.
 
 A name that is not a limit, or a value that is not a whole number of at least
 one, is refused: a limit misspelled would be a limit not applied. Give the same
