@@ -42,115 +42,38 @@ import { isStaticallyNumericIndex } from '../support/emitted-js-grammar';
  * list of 34. SQL has no object model at all.
  */
 
-/** Why a computed access inside a helper is safe. */
-type Access =
-  | { guard: 'defineProperty' | 'proto-check' | 'hasOwnProperty' | 'type-check' | 'literal-key'; why: string }
-  | { numeric: string }
-  | { ownKeys: string };
-
-const NUMERIC_LOOP: Access = {
-  numeric:
-    'Every index is numeric by construction — a loop counter or a literal — so it '
-    + 'cannot name a meta-property. Checked below rather than asserted.',
-};
-
-const OWN_KEYS: Access = {
-  ownKeys:
-    'The key comes from Object.keys(v), which lists own enumerable properties only. '
-    + "A key named __proto__ is therefore an own data property — that is what the "
-    + 'object-literal emitter and pSet arrange — so reading it back yields the data '
-    + 'rather than the prototype. If the object did *not* have it as an own '
-    + 'property, Object.keys would not have offered the name.',
-};
-
 /**
- * Every helper that performs a computed member access, and why it is safe.
+ * The kernel: the only helpers that may read or write a member by a key that
+ * is not a number written in their source. Each does one thing, and the claim
+ * is checked against its source.
  *
- * A list someone edits on purpose. Adding a helper that indexes by a runtime
- * key means deciding what stops that key being `__proto__`.
+ * Until task 0267 this was a table of fourteen helpers, each classified with
+ * the reason its own access was safe, and four of them carried a private copy
+ * of the same `defineProperty` write. A reason is something a reviewer reads;
+ * the six issues above were all a helper whose reason was wrong. Now every
+ * other helper has no access to give a reason for: it calls these.
  */
-const HELPER_ACCESS: Record<string, Access> = {
-  kAt: {
-    guard: 'type-check',
-    why:
-      'Refuses a non-array and a non-integer index before reading, so the index '
-      + 'cannot be a string. This is the sandbox guard the typed and dynamic at() '
-      + 'emitters both route through.',
-  },
+const KERNEL: Record<string, { why: string; evidence: RegExp }> = {
   kMember: {
-    guard: 'hasOwnProperty',
-    why:
-      'The guarded reader itself: reads an own property or answers null, so no '
-      + 'name reaches the prototype. Every other helper that needs a keyed read '
-      + 'should call this rather than index directly.',
-  },
-  kFetch: {
-    guard: 'proto-check',
-    why:
-      'Coerces the segment to a string *before* testing it against the denylist — '
-      + 'the 1.2.0 fix, since a non-string key slipped past a === check and landed '
-      + 'on the coerced name — and then reads through kMember.',
-  },
-  kFetchObject: {
-    guard: 'defineProperty',
-    why:
-      'Writes a __proto__ key with defineProperty so it stays a data property, and '
-      + 'reads the path map by a key it took from Object.keys.',
-  },
-  kPatch: {
-    guard: 'proto-check',
-    why:
-      'Denylists the meta-property names for both the read and the write, after '
-      + 'coercing a non-string segment. Its numeric indices are path positions.',
-  },
-  kDeepMerge: {
-    guard: 'defineProperty',
-    why:
-      'The 1.2.4 fix: a bare result[key] = … ran the prototype setter for a '
-      + '__proto__ key, so the write goes through defineProperty and the reads '
-      + 'through kMember.',
+    why: 'The keyed read: an own property of a record, or null. No name reaches the prototype.',
+    evidence: /Object\.prototype\.hasOwnProperty\.call\(o, k\) \? o\[k\] : null/,
   },
   pSet: {
-    guard: 'defineProperty',
-    why:
-      'Exists only to make this safe once: stores a __proto__ key as data and '
-      + 'anything else by assignment. Introduced with the pSchema fix (1.2.4). The '
-      + 'other three sites predate it and still carry their own copy — '
-      + 'consolidating them onto this is open work.',
+    why: 'The keyed write: `__proto__` is stored as data by defineProperty, anything else by assignment.',
+    evidence: /if \(k === '__proto__'\) \{ Object\.defineProperty\(o, k,/,
   },
-  pSchema: {
-    guard: 'hasOwnProperty',
-    why:
-      'Reads the input through kMember and writes the result through pSet; the '
-      + 'remaining computed read is pr[0], a numeric index into a property triple.',
+  kAt: {
+    why: 'The indexed read: an element of a real array at an integer in range, or null.',
+    evidence: /if \(!Array\.isArray\(a\)\) return null;\s*if \(typeof i !== 'number' \|\| !Number\.isInteger\(i\) \|\| i < 0 \|\| i >= a\.length\) return null;/,
   },
   kFlagged: {
-    guard: 'literal-key',
-    why: 'Called by three helpers, each with the name of a luxon flag written in its source.',
+    why: 'Reads a luxon flag by a name its three callers write in their source (checked below).',
+    evidence: /^function kFlagged\(v, flag\) \{ return v !== null && typeof v === 'object' && v\[flag\] === true; \}$/,
   },
   kInherits: {
-    guard: 'literal-key',
-    why:
-      'Called by the same three helpers, each with a method name written in its '
-      + 'source. It reads the prototype on purpose, and answers only whether a '
-      + 'method is there.',
+    why: 'Answers whether a method is inherited, by a name its callers write in their source (checked below).',
+    evidence: /^function kInherits\(v, method\) \{ return typeof v\[method\] === 'function' && !Object\.prototype\.hasOwnProperty\.call\(v, method\); \}$/,
   },
-  kEq: {
-    guard: 'type-check',
-    why: 'r[i] is read inside l.every((x, i) => …) once both sides passed Array.isArray.',
-  },
-  kSortBy: NUMERIC_LOOP,
-  pArray: NUMERIC_LOOP,
-  pUnwrap: NUMERIC_LOOP,
-};
-
-/** The guard mechanisms, as they appear in helper source. */
-const GUARD_EVIDENCE: Record<string, RegExp> = {
-  defineProperty: /Object\.defineProperty/,
-  'proto-check': /__proto__|FORBIDDEN/,
-  hasOwnProperty: /hasOwnProperty/,
-  'literal-key': /^function \w+\(v, (flag|method)\)/,
-  'type-check': /Number\.isInteger|Array\.isArray/,
 };
 
 interface Access2 {
@@ -195,80 +118,36 @@ describe('The exempt helper region is enumerated, not unexamined', () => {
     assert.ok(WITH_ACCESS.length > 5);
   });
 
-  it('every helper doing a computed access is classified', () => {
-    const unclassified = WITH_ACCESS.map(h => h.name).filter(n => !(n in HELPER_ACCESS)).sort();
-    assert.deepStrictEqual(
-      unclassified,
-      [],
-      `${unclassified.length} helper(s) index by a computed key with no entry in `
-      + 'HELPER_ACCESS. The grammar gates exempt this region, so nothing else will ask: '
-      + "say what stops the key being '__proto__'. Six of the security issues fixed "
-      + `since 1.0 were in here.\n\n${unclassified.map(n => `  ${n}`).join('\n')}`
-    );
+  it('the kernel is what it says', () => {
+    for (const [name, { evidence }] of Object.entries(KERNEL)) {
+      assert.match(JS_HELPERS[name], evidence, `${name} no longer reads as the kernel helper it is listed as`);
+    }
   });
 
-  it('no stale classification', () => {
-    const names = new Set(WITH_ACCESS.map(h => h.name));
-    const stale = Object.keys(HELPER_ACCESS).filter(n => !names.has(n)).sort();
-    assert.deepStrictEqual(
-      stale, [],
-      `HELPER_ACCESS classifies ${stale.length} helper(s) that no longer index by a `
-      + `computed key.\n\n${stale.map(n => `  ${n}`).join('\n')}`
-    );
-  });
-
-  for (const helper of WITH_ACCESS) {
-    const claim = HELPER_ACCESS[helper.name];
-    if (!claim) continue;
-
-    if ('numeric' in claim) {
-      it(`${helper.name}: every index really is numeric by construction`, () => {
-        // Reuses the grammar gate's predicate, so "numeric by construction"
-        // means the same thing inside a helper as outside one.
-        const suspect = [...helper.reads, ...helper.writes]
-          .filter(node => !isStaticallyNumericIndex(node.argumentExpression)
-            && !isLoopCounter(node.argumentExpression, helper.source))
-          .map(node => node.getText());
-        assert.deepStrictEqual(
-          suspect, [],
-          `${helper.name} is classified as indexing numerically, but these indices are `
-          + `not numeric by construction:\n\n${suspect.map(s => `  ${s}`).join('\n')}`
-        );
-      });
-    }
-
-    if ('ownKeys' in claim) {
-      it(`${helper.name}: really does take its keys from Object.keys`, () => {
-        assert.match(
-          helper.source, /Object\.keys\s*\(/,
-          `${helper.name} is classified as iterating own keys but never calls Object.keys`
-        );
-      });
-    }
-
-    if ('guard' in claim) {
-      it(`${helper.name}: really carries a ${claim.guard} guard`, () => {
-        assert.match(
-          helper.source, GUARD_EVIDENCE[claim.guard],
-          `${helper.name} claims a ${claim.guard} guard, which is not in its source`
-        );
-      });
-    }
-
-    it(`${helper.name}: a computed write keeps __proto__ a data key`, () => {
-      // The one invariant worth asserting over every write in the region,
-      // whatever its classification: this is the kDeepMerge and pSchema bug.
-      for (const write of helper.writes) {
-        if (isStaticallyNumericIndex(write.argumentExpression)) continue;
-        assert.ok(
-          /Object\.defineProperty/.test(helper.source) || /__proto__|FORBIDDEN/.test(helper.source),
-          `${helper.name} writes ${write.getText()} with a runtime key and neither uses `
-          + 'Object.defineProperty nor checks for __proto__. A __proto__ key would run '
-          + 'the prototype setter instead of storing data.'
-        );
+  it('outside the kernel, no helper reads or writes by a runtime key', () => {
+    const offenders: string[] = [];
+    for (const helper of WITH_ACCESS) {
+      if (helper.name in KERNEL) continue;
+      for (const node of [...helper.reads, ...helper.writes]) {
+        const index = node.argumentExpression;
+        if (isStaticallyNumericIndex(index) || isLoopCounter(index, helper.source)) continue;
+        offenders.push(`${helper.name}: ${node.getText()}`);
       }
-    });
-  }
+    }
+    assert.deepStrictEqual(
+      offenders, [],
+      'A helper indexes by a key that is not a number written in its source. Read a field with '
+      + 'kMember, write one with pSet, read an element with kAt: they are the only places where '
+      + "what stops the key being '__proto__' has to be right.\n\n" + offenders.map(o => `  ${o}`).join('\n')
+    );
+  });
+
+  it('outside the kernel, no helper writes a property with defineProperty either', () => {
+    const own = Object.entries(JS_HELPERS)
+      .filter(([name, source]) => !(name in KERNEL) && /Object\.defineProperty/.test(source))
+      .map(([name]) => name);
+    assert.deepStrictEqual(own, [], 'pSet is the one keyed write');
+  });
 });
 
 /**

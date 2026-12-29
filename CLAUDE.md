@@ -175,10 +175,13 @@ make a test pass without saying why in the same commit.
 **The gates exempt the prelude helpers**, because helpers are where the
 guarded reads and the `defineProperty` writes live. That exemption is the
 harness's biggest blind spot — six of the security issues fixed since 1.0 are
-inside one — so `test/unit/helper-region.unit.test.ts` enumerates it instead:
-every helper that indexes by a computed key must be classified with what stops
-that key being `__proto__`, and the claim is checked against the source. Add a
-helper that indexes by a runtime key and it fails until you say why it is safe.
+inside one — so `test/unit/helper-region.unit.test.ts` holds the JavaScript
+helpers to one rule: **only the kernel reads or writes by a runtime key** —
+`kMember` (a field), `pSet` (a keyed write), `kAt` (an element), and
+`kFlagged` / `kInherits`, called with a name written in source. Every other
+helper indexes by a number written in its source or a loop counter, and calls
+the kernel for the rest. Do not give a new helper its own `o[k]` with a reason
+why it is safe: a reason is what was wrong six times.
 
 **What the reports kept finding by hand is enumerated**, so that a variation
 fails the build before it is a report:

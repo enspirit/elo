@@ -244,7 +244,7 @@ export const JS_HELPERS: Record<string, string> = {
   if (l === null || l === undefined) return r === null || r === undefined;
   if (l === r) return true;
   if (typeof l !== 'object' || typeof r !== 'object' || r === null) return false;
-  if (Array.isArray(l) || Array.isArray(r)) return Array.isArray(l) && Array.isArray(r) && l.length === r.length && l.every((x, i) => kEq(x, r[i]));
+  if (Array.isArray(l) || Array.isArray(r)) return Array.isArray(l) && Array.isArray(r) && l.length === r.length && l.every((x, i) => kEq(x, kAt(r, i)));
   const kind = kTypeOf(l);
   if (kind !== kTypeOf(r)) return false;
   if (kind === 'Interval') return l.equals(r);
@@ -296,8 +296,7 @@ export const JS_HELPERS: Record<string, string> = {
   for (const segment of path) {
     if (current === null || current === undefined) return null;
     if (typeof segment === 'number') {
-      if (!Array.isArray(current)) return null;
-      current = current[segment];
+      current = kAt(current, segment);
     } else {
       if (typeof current !== 'object' || current === null) return null;
       /* The segment coerces to a string on the read, so a non-string key (an array, or an object with a toString) must be coerced before the denylist too, or it slips past a === check and lands on the coerced name. kMember then reads an own property only, so a name the denylist does not list still cannot reach the prototype. */
@@ -311,10 +310,8 @@ export const JS_HELPERS: Record<string, string> = {
   kFetchObject: `function kFetchObject(data, paths) {
   const result = {};
   for (const key of Object.keys(paths)) {
-    /* Assigning result['__proto__'] directly runs the prototype setter, so a path object with a '__proto__' key would repoint the result's prototype instead of storing a value. defineProperty makes it an own data property either way. */
-    const value = kFetch(data, paths[key]);
-    if (key === '__proto__') { Object.defineProperty(result, key, { value: value, writable: true, enumerable: true, configurable: true }); }
-    else { result[key] = value; }
+    /* pSet, not result[key] = …: a path object with a '__proto__' key would repoint the result's prototype instead of storing a value. */
+    pSet(result, key, kFetch(data, kMember(paths, key)));
   }
   return result;
 }`,
@@ -346,17 +343,16 @@ export const JS_HELPERS: Record<string, string> = {
     if (key >= ${MAX_STRING_LENGTH}) throw new Error("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays");
     const arr = Array.isArray(data) ? [...data] : [];
     while (arr.length <= key) arr.push(null);
-    const existing = arr[key];
-    arr[key] = kPatch(existing === null || existing === undefined ? nextDefault : existing, rest, value);
+    const existing = kAt(arr, key);
+    /* The array is at least key + 1 long, so this replaces one element. */
+    arr.splice(key, 1, kPatch(existing === null ? nextDefault : existing, rest, value));
     return arr;
   } else {
     if (Array.isArray(data)) throw new Error('cannot patch object key on array');
     const obj = kTypeOf(data) === 'Tuple' ? {...data} : {};
     const existing = kMember(obj, key);
     const patched = kPatch(existing === null || existing === undefined ? nextDefault : existing, rest, value);
-    /* Assigning obj['__proto__'] runs the prototype setter; defineProperty keeps it a data property. */
-    if (key === '__proto__') { Object.defineProperty(obj, key, { value: patched, writable: true, enumerable: true, configurable: true }); }
-    else { obj[key] = patched; }
+    pSet(obj, key, patched);
     return obj;
   }
 }`,
@@ -368,9 +364,8 @@ export const JS_HELPERS: Record<string, string> = {
   const result = {...a};
   for (const key of Object.keys(b)) {
     const merged = kDeepMerge(kMember(a, key), kMember(b, key));
-    /* Assigning result['__proto__'] runs the prototype setter; defineProperty keeps __proto__ a data key, as kFetchObject and kPatch do. Reads go through kMember so a __proto__ key reads its own data, not the prototype chain. */
-    if (key === '__proto__') { Object.defineProperty(result, key, { value: merged, writable: true, enumerable: true, configurable: true }); }
-    else { result[key] = merged; }
+    /* Reads through kMember and the write through pSet, so a __proto__ key is data both ways. */
+    pSet(result, key, merged);
   }
   return result;
 }`,

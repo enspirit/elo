@@ -87,6 +87,11 @@ enumerate what the reports kept finding by hand.
   JavaScript, Ruby and Python constructors refuse to apply an operator, a
   method, a property or a native function to it. No emission changes: the
   bindings already called their helpers, and now cannot stop doing so.
+- **The JavaScript helpers read and write by key in three places only.**
+  Six past issues were a prelude helper with its own keyed read or write.
+  `fetch`, `patch`, `deepMerge` and record equality now go through `kMember`,
+  `pSet` and `kAt`, and the build refuses a helper that indexes by a runtime
+  key anywhere else. Results are unchanged.
 - **Past reports are replayed.** `emission-replay.unit.test.ts` holds the
   vulnerable line of 39 reports on the JavaScript, Ruby and Python emissions
   and checks that each no longer builds, and that its careless rewrite is

@@ -180,9 +180,9 @@ const JAVASCRIPT: Target = {
     },
   ],
   notThisStrategy: [
-    ['The denylist of kFetch compared a key before it was coerced (1.2.0)', 'the prelude helper, enumerated by helper-region.unit.test.ts'],
-    ['A read through the prototype chain inside fetch and patch (1.1.0, 1.2.1)', 'the prelude helper kMember, enumerated by helper-region.unit.test.ts'],
-    ['`__proto__` was not a data key in deepMerge and in pSchema (1.2.4)', 'the prelude helpers, enumerated by helper-region.unit.test.ts'],
+    ['The denylist of kFetch compared a key before it was coerced (1.2.0)', 'the kernel of helper-region.unit.test.ts: kMember, pSet and kAt are the only keyed accesses of the prelude'],
+    ['A read through the prototype chain inside fetch and patch (1.1.0, 1.2.1)', 'the kernel of helper-region.unit.test.ts: kMember, pSet and kAt are the only keyed accesses of the prelude'],
+    ['`__proto__` was not a data key in deepMerge and in pSchema (1.2.4)', 'the kernel of helper-region.unit.test.ts: kMember, pSet and kAt are the only keyed accesses of the prelude'],
     ['Record equality found inherited key names (1.3.0)', 'the prelude helper kEq; acceptance fixture security/proto-key'],
     ['Ordering a missing field counted it as 0 (1.3.0)', 'since task 0266 the constructor itself: a native operation on an operand of unknown kind is refused (unknown-kind.unit.test.ts)'],
     ['`length` of a library object returned a method (1.3.0)', 'since task 0266 the constructor itself: a native operation on an operand of unknown kind is refused (unknown-kind.unit.test.ts)'],
