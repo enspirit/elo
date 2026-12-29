@@ -56,7 +56,7 @@ import {
   unknownFunction,
 } from './known';
 import { ownEntry } from './lookup';
-import { Work } from './work';
+import { Work, spend } from './work';
 import { Limits, limitsOf, raise } from './limits';
 
 import { assertAst } from './ast-validator';
@@ -350,6 +350,8 @@ class Checker {
   private reported = new Map<DiagnosticCode, number>();
   private readonly work: Work;
   private readonly limits: Limits;
+  private readonly unionFields = new WeakMap<EloType, Map<string, EloType>>();
+  private reportsMade = 0;
 
   constructor(options: TypecheckOptions) {
     this.allowUndefinedVariables = options.allowUndefinedVariables ?? false;
@@ -367,6 +369,10 @@ class Checker {
     releaseTypeTable();
     const env = new Scope<EloType>();
     if (this.inputType) {
+      // Given by the host, and not through the parser: checked to be a type,
+      // and counted, as the expression is. A type built by hand may share its
+      // parts, and is read as the tree it stands for.
+      assertAst(this.inputType, { root: 'typeExpr', maxValues: this.limits.maxAstValues });
       env.set('_', this.typeExprToCheckType(this.inputType, env, new Map(), 0));
     }
     const type = this.check(expr, env, new Map(), 0);
@@ -762,7 +768,20 @@ class Checker {
   private fieldOf(object: EloType, property: string, loc?: SourceLocation): EloType {
     // A union is readable only if every member can be read.
     if (object.members !== undefined) {
-      return join(object.members.map((member) => this.fieldOf(member, property, loc)));
+      // One answer per union and field: a read costs every member, and a program
+      // reads the same field as often as it is long. A read that reports is not
+      // kept, so that each place is reported.
+      const kept = this.unionFields.get(object)?.get(property);
+      if (kept !== undefined) return kept;
+      const before = this.reportsMade;
+      spend(object.members.length);
+      const read = join(object.members.map((member) => this.fieldOf(member, property, loc)));
+      if (this.reportsMade === before) {
+        let row = this.unionFields.get(object);
+        if (row === undefined) this.unionFields.set(object, (row = new Map()));
+        row.set(property, read);
+      }
+      return read;
     }
 
     if (isUnknown(object)) {
@@ -1050,6 +1069,7 @@ class Checker {
     // union once per member each time: the list was uses times members, each
     // with its text. Nobody reads past the first thousand of a kind, and a
     // compile reads the first.
+    this.reportsMade++;
     const reported = (this.reported.get(code) ?? 0) + 1;
     this.reported.set(code, reported);
     if (reported > MAX_REPORTED_PER_CODE) return;

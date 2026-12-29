@@ -197,6 +197,14 @@ enumerate what the reports kept finding by hand.
   no limit. A host that compiles larger programs raises the limit it meets.
   An imported type is now measured when it is imported, so a module is no
   longer refused for a large type nobody imports.
+- **A type of the program is limited as an imported one is** (`maxTypeSize`,
+  10,000 types once the types it names are written out). A value is checked
+  against each member of a union in turn, so `T1 = {a: T0}|{a: T0}`, repeated
+  for 22 levels in 543 characters, took five seconds to refuse one small value
+  when the compiled code ran, and twice that per level more. Such a type is
+  refused when compiling, on JavaScript, Ruby and Python.
+- A type written in a message of the checker stops at 50 names, and a field
+  name at 60 characters.
 - **`avg` and a conditional with branches of different types are of unknown
   type** to the checker and to `--optimize`, which emitted an unchecked
   operation from the type of the first branch, or from Float for an empty
@@ -206,6 +214,19 @@ enumerate what the reports kept finding by hand.
   that is not a code point.
 
 ### Security
+
+- **The work inside one part of a program is counted.** Four shapes made the
+  compiler spend, on one read of a field or one `if`, as much as a type or a
+  record is wide, once per use: 12,556 characters took six seconds (second
+  complexity analysis of PR 41). A read of a field of a union is answered once
+  per union and field, the same types are joined once, a record of functions
+  that an `if` leaves whole is not copied, a type is described up to its limit
+  and no further, and a type a module already wrote out is not copied by the
+  module that imports it. Such loops now count their steps, and a stage whose
+  steps pass a multiple of its parts is refused (`maxWorkPerNode`), as one
+  that reads its parts too often is.
+- **`inputType` given as an AST is checked to be a type**, and counted
+  (`maxAstValues`): a type built by hand that shares its parts took seconds.
 
 - **`Float` of a long text costs what its length says.** On JavaScript and
   Python, 100 KB of digits followed by a letter took 12 seconds to refuse.

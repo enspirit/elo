@@ -11,4 +11,5 @@ export const LARGE: Partial<Limits> = {
   maxOutputLength: 10_000_000,
   maxModules: 200,
   maxImportDepth: 32,
+  maxTypeSize: 1_000_000_000_000,
 };

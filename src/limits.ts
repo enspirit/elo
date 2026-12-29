@@ -38,9 +38,11 @@ export interface Limits {
   /** How deep a chain of imports may go. */
   maxImportDepth: number;
   /**
-   * How many types an imported type may be once the types it names are
-   * written out in it. A definition that names the one before it twice
-   * doubles per definition.
+   * How many types a named type may be once the types it names are written
+   * out in it, defined in the program or imported. A definition that names
+   * the one before it twice doubles per definition, and a value is checked
+   * against a type as the type is written out: this is also what one value
+   * may cost to check when the compiled code runs.
    */
   maxTypeSize: number;
   /**

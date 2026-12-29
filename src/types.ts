@@ -37,6 +37,7 @@
  * `project()` to call and no way to forget to call it.
  */
 
+import { spend } from './work';
 import type { Expr } from './ast';
 
 /**
@@ -176,15 +177,32 @@ const MAX_UNION_MEMBERS = 256;
  * The result's `kind` is the members' agreed kind, or `any` when they disagree
  * — which is the invariant this module is built on.
  */
-export function join(types: readonly EloType[]): EloType {
-  if (types.length === 0) return Types.any;
-  if (types.some(isUnknown)) return Types.any;
+export function join(given: readonly EloType[]): EloType {
+  if (given.length === 0) return Types.any;
+  if (given.some(isUnknown)) return Types.any;
+  // The same type given twice is given once: a list of a thousand reads of
+  // one field is a thousand times the same union, not a thousand unions.
+  const types = given.length === 1 ? given : [...new Set(given)];
   if (types.length === 1) return types[0];
+  // And the same two are joined once: a choice between two values is written
+  // as often as the program likes.
+  if (types.length !== 2) return joinDistinct(types);
+  let row = JOINED.get(types[0]);
+  if (row === undefined) JOINED.set(types[0], (row = new WeakMap()));
+  let joined = row.get(types[1]);
+  if (joined === undefined) row.set(types[1], (joined = joinDistinct(types)));
+  return joined;
+}
+
+const JOINED = new WeakMap<EloType, WeakMap<EloType, EloType>>();
+
+function joinDistinct(types: readonly EloType[]): EloType {
 
   // A union is flat: a member that is itself a union contributes its members.
   // So a chain of `T | Null` definitions never nests, and whether null is among
   // the members is answered by looking at them.
   const flat = types.flatMap((type) => type.members ?? [type]);
+  spend(flat.length);
 
   // Deduplicate by interned id: two types share an id exactly when
   // structurallyEquals calls them equal, and each shared subtree is numbered once.
@@ -204,7 +222,9 @@ export function join(types: readonly EloType[]): EloType {
   if (unique.length > MAX_UNION_MEMBERS) return Types.any;
 
   const kinds = new Set(unique.map((t) => t.kind));
-  return { kind: kinds.size === 1 ? unique[0].kind : 'any', members: unique };
+  // The same union written twice is one type, so that what is kept per type
+  // (its fields, its text) is kept for a union made again at each use.
+  return interner.same({ kind: kinds.size === 1 ? unique[0].kind : 'any', members: unique });
 }
 
 /**
@@ -291,6 +311,15 @@ class TypeInterner {
     }
     return this.memo.get(root)!;
   }
+
+  /** The first type of this structure the table was given. */
+  same(t: EloType): EloType {
+    const id = this.idOf(t);
+    const first = this.firsts.get(id);
+    if (first === undefined) this.firsts.set(id, t);
+    return first ?? t;
+  }
+  private readonly firsts = new Map<number, EloType>();
 
   private memoize(t: EloType): void {
     const signature = this.signature(t);
@@ -429,6 +458,14 @@ export function declaresProperty(type: EloType, property: string): boolean {
   return declaredProperty(type, property) !== undefined;
 }
 
+/** `T|Null` of an optional attribute, made once: every read of it made it again. */
+const OPTIONAL_TYPES = new WeakMap<SchemaProp, EloType>();
+function optionalType(prop: SchemaProp): EloType {
+  let type = OPTIONAL_TYPES.get(prop);
+  if (type === undefined) OPTIONAL_TYPES.set(prop, (type = nullable(prop.type)));
+  return type;
+}
+
 /**
  * The type reading `property` off `type` produces, where that is known.
  *
@@ -440,7 +477,7 @@ export function propertyType(type: EloType, property: string): EloType {
   const prop = declaredProperty(type, property);
   // `:?` is the author's own statement that the attribute may be absent, so an
   // optional one reads as `T|Null` and using it as a T is reported.
-  if (prop) return prop.optional ? nullable(prop.type) : prop.type;
+  if (prop) return prop.optional ? optionalType(prop) : prop.type;
   // `{ …, ...: Int }` says what an undeclared attribute holds when it is
   // there, and nothing says that it is: the read is `Int|Null`. A type is a
   // promise about the value, and a bare operator is written on that promise.
@@ -478,18 +515,30 @@ const descriptions = new WeakMap<EloType, string>();
  * so the walk stops here and writes '…' for the rest: the text, and the depth of
  * the recursion, are bounded by this number whatever the type.
  */
-const MAX_DESCRIBED_NAMES = 500;
+const MAX_DESCRIBED_NAMES = 50;
+const MAX_DESCRIBED_KEY = 60;
+const shortKey = (key: string): string => (key.length <= MAX_DESCRIBED_KEY ? key : `${key.slice(0, MAX_DESCRIBED_KEY)}…`);
 
 /** `describeType`, spending one unit of `budget` per name written. */
 function describeWithin(t: EloType, budget: { left: number }): string {
   if (budget.left <= 0) return '…';
   budget.left--;
+  spend();
   const describe = (u: EloType) => describeWithin(u, budget);
   if (t.members !== undefined) return t.members.map(describe).join('|');
   switch (t.kind) {
     case 'object': {
       if (t.props === undefined) return 'Object';
-      const props = t.props.map((p) => `${p.key}${p.optional ? ' :?' : ':'} ${describe(p.type)}`);
+      // Stops with the budget: an attribute costs its name even when its type is
+      // no longer written.
+      const props: string[] = [];
+      for (const p of t.props) {
+        if (budget.left <= 0) {
+          props.push('…');
+          break;
+        }
+        props.push(`${shortKey(p.key)}${p.optional ? ' :?' : ':'} ${describe(p.type)}`);
+      }
       if (t.extras === 'ignored') props.push('...');
       else if (t.extras !== undefined && t.extras !== 'closed') props.push(`...: ${describe(t.extras)}`);
       return `{ ${props.join(', ')} }`;

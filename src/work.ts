@@ -10,6 +10,12 @@
  * nodes it visited, and is refused when the first passes a multiple of the
  * second. A shape nobody has thought of is then an Elo error and not a host
  * that hangs.
+ *
+ * Not all of the work is a visit. One visit of a node may join the members of
+ * a union, compare the fields of two records, or write a type as text, and a
+ * program chooses how wide those are. Each such loop spends a step per item
+ * (`spend`), and a stage is refused as well when its steps pass a multiple of
+ * its nodes: the work inside a node is counted like the work on nodes.
  */
 import { DEFAULT_LIMITS, raise } from './limits';
 
@@ -17,6 +23,8 @@ export class Work {
   private visits = 0;
   private readonly seen = new WeakSet<object>();
   private distinct = 0;
+
+  private readonly stepsBefore = steps;
 
   constructor(private readonly stage: string, private readonly perNode: number = DEFAULT_LIMITS.maxWorkPerNode) {}
 
@@ -34,8 +42,41 @@ export class Work {
         `more than once is refused. This is ${raise('maxWorkPerNode')}.`
       );
     }
+    const spent = steps - this.stepsBefore;
+    if (spent > STEP_ALLOWANCE + STEPS_PER_VISIT * this.perNode * this.distinct) {
+      throw new Error(
+        `This program takes too much work to compile: ${this.stage} took ${spent} steps on the ` +
+        `types and records of its ${this.distinct} parts. This is ${raise('maxWorkPerNode')}.`
+      );
+    }
   }
 }
 
 /** Visits a stage may make whatever its size, so that a small program is not measured. */
 export const WORK_ALLOWANCE = 1000;
+
+/**
+ * Steps a stage may spend inside its nodes, per visit it is allowed. A union
+ * keeps 256 members at most, so a node that joins one, reads a field of each
+ * member and describes it once is well within this; a node that does it once
+ * per member is not.
+ */
+export const STEPS_PER_VISIT = 100;
+
+/**
+ * Steps a stage may spend whatever its size: a type is not a node, and two
+ * unions of 256 members, one in the other, are that many steps to define.
+ */
+export const STEP_ALLOWANCE = 1_000_000;
+
+let steps = 0;
+
+/** Counts work done inside a node: one step per item of a loop the program sizes. */
+export function spend(count: number = 1): void {
+  steps += count;
+}
+
+/** The steps spent so far, by every compile of this process: for a test to measure one. */
+export function spent(): number {
+  return steps;
+}

@@ -185,6 +185,9 @@ interface TransformContext {
    * resolve a definition that builds on an earlier one.
    */
   typeShapes: Map<string, EloType>;
+  /** How many types each type of the program is, written out: see `typeSize`. */
+  typeSizes: Map<string, number>;
+  limits: Limits;
 }
 
 /**
@@ -224,6 +227,8 @@ export function transform(
     typeNames: new Set(),
     nextSuffix: new Map(),
     typeShapes: new Map(),
+    typeSizes: new Map(),
+    limits,
     work: new Work('the transform', limits.maxWorkPerNode),
   };
   return transformWithDepth(expr, env, defining, 0, ctx);
@@ -556,6 +561,18 @@ function transformNode(
         // The shape is what the author wrote, and the walk above has it in
         // hand. Recording it is what makes `_ |> T` more than `any`, and
         // every read off it more than `any` in turn.
+        // A value is checked against each member of a union in turn, and against
+        // a name by checking what it names: what a value costs to check is the
+        // type written out, which doubles per definition that names the one
+        // before it twice. Sized here, where one name is to blame.
+        const size = typeSize(irTypeExpr, ctx.typeSizes);
+        if (size > ctx.limits.maxTypeSize) {
+          throw new Error(
+            `The type '${definition.name}' is more than ${ctx.limits.maxTypeSize} types once the ` +
+            `types it names are written out in it. This is ${raise('maxTypeSize')}.`
+          );
+        }
+        ctx.typeSizes.set(emitted, size);
         const shape = typeExprType(irTypeExpr, (name) => ctx.typeShapes.get(name));
         ctx.typeShapes.set(emitted, shape);
         // The type name is a parser function returning that shape.
@@ -1043,3 +1060,27 @@ const unaryOpNameMap: Record<string, string> = {
   '+': 'pos',
   '!': 'not',
 };
+
+/**
+ * How many types `typeExpr` is once the names in it are written out, given
+ * the sizes of the types defined before it. One step per type written in the
+ * program: a name costs what was counted for it, and is not walked again.
+ */
+function typeSize(typeExpr: IRTypeExpr, sizes: Map<string, number>): number {
+  switch (typeExpr.kind) {
+    case 'type_ref':
+      return sizes.get(typeExpr.name) ?? 1;
+    case 'array_type':
+      return 1 + typeSize(typeExpr.elementType, sizes);
+    case 'union_type':
+      return typeExpr.types.reduce((size, type) => size + typeSize(type, sizes), 1);
+    case 'subtype_constraint':
+      return 1 + typeSize(typeExpr.baseType, sizes);
+    case 'type_schema': {
+      let size = 1;
+      for (const property of typeExpr.properties) size += typeSize(property.typeExpr, sizes);
+      if (typeExpr.extras !== undefined && typeof typeExpr.extras === 'object') size += typeSize(typeExpr.extras, sizes);
+      return size;
+    }
+  }
+}

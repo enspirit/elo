@@ -180,6 +180,28 @@ describe('Limits - maxAstValues', () => {
   });
 });
 
+describe('Limits - maxAstValues, for the type of the input', () => {
+  // A type a host builds by hand may share its parts, which a parsed one
+  // cannot: 22 levels of a record naming the level below twice is a tree of
+  // four million types in 22 objects, and the checker read it as the tree.
+  const shared = (levels: number) => {
+    let type: unknown = { kind: 'type_ref', name: 'Int' };
+    for (let i = 0; i < levels; i++) {
+      type = { kind: 'type_schema', properties: [{ key: 'a', typeExpr: type }, { key: 'b', typeExpr: type }] };
+    }
+    return type as ReturnType<typeof parseTypeExpr>;
+  };
+
+  it('is checked to be a type, within the limit', () => {
+    const started = Date.now();
+    assert.throws(() => typecheck(parse('_'), { inputType: shared(22) }), /maxAstValues/);
+    assert.ok(Date.now() - started < 2000, `took ${Date.now() - started} ms`);
+    assert.throws(() => typecheck(parse('_'), { inputType: { kind: 'nope' } as never }), /Invalid AST/);
+    assert.deepStrictEqual(typecheck(parse('_.a.b'), { inputType: shared(5) }), []);
+    assert.deepStrictEqual(typecheck(parse('_.a'), { inputType: parseTypeExpr('{ a: Int }') }), []);
+  });
+});
+
 describe('Limits - maxOutputLength', () => {
   it('lowered refuses sooner on every target, and names the limit', () => {
     const ast = parse(`upper('abc') + lower('DEF')`);
@@ -269,6 +291,31 @@ describe('Limits - maxTypeSize', () => {
     loadProgram(small, { loader: loader(sources) });
     assert.throws(() => loadProgram(small, { loader: loader(sources), limits: { maxTypeSize: 10 } }), /more than 10 types/);
     loadProgram(big, { loader: loader(sources), limits: { maxTypeSize: 1_000_000 } });
+  });
+
+  // A value is checked against a union one member after the other, so a type
+  // that names the one before it in two members is checked twice per level: 543
+  // characters took five seconds to refuse one small value, when they ran. What
+  // a value may cost to check is what its type is, written out.
+  const twice = (levels: number) => {
+    let source = 'let T0 = Int';
+    for (let i = 1; i <= levels; i++) source += `, T${i} = {a: T${i - 1}}|{a: T${i - 1}}`;
+    return `${source} in _ |> T${levels}`;
+  };
+
+  it('is the limit of a type of the program too, on every target that has types', () => {
+    for (const [target, compileTo] of Object.entries(TARGETS)) {
+      if (target === 'sql') continue;
+      compileTo(parse(twice(8)));
+      assert.throws(() => compileTo(parse(twice(22))), /'T1\d'.*more than 10000 types.*maxTypeSize/s, target);
+      compileTo(parse(twice(22)), { limits: { maxTypeSize: 100_000_000 } });
+    }
+  });
+
+  it('counts a type once per mention, whatever it is named', () => {
+    const wide = (n: number) => `let U = ${Array.from({ length: n }, (_, i) => `{a${i}: Int}`).join('|')}, T = [{ x: U, y: U }] in _ |> T`;
+    compileToJavaScript(parse(wide(100)));
+    assert.throws(() => compileToJavaScript(parse(wide(100)), { limits: { maxTypeSize: 300 } }), /'T'.*more than 300 types/s);
   });
 
   it('is about the type that is imported, not about its module', () => {

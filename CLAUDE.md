@@ -178,7 +178,9 @@ may ask for an operand twice and pay once; the checker, the transform and the
 emission count their visits against the distinct nodes they visited (`Work`,
 `src/work.ts`) and refuse past a multiple. So: do not make a new node each
 time one is asked for (cache it per node, as `asRaised` does), or the count
-sees a node it never saw; and a table kept per value (`SHARED` in `known.ts`,
+sees a node it never saw; a loop inside one visit whose length the program
+chooses (the members of a union, the fields of a record, the names of a type)
+calls `spend` (`src/work.ts`) per item, and is held to the nodes as visits are; and a table kept per value (`SHARED` in `known.ts`,
 `exportedTypes` in `modules.ts`) is how a pass over many uses of one thing
 stays linear. `walk-once.unit.test.ts` holds the shapes.
 

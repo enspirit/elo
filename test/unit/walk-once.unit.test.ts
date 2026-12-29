@@ -4,7 +4,8 @@ import assert from 'node:assert';
 import { parse } from '../../src/parser';
 import { compileToSQL } from '../../src/compilers/sql';
 import { loadProgram } from '../../src/modules';
-import { Work } from '../../src/work';
+import { Work, spend, spent } from '../../src/work';
+import { compileToJavaScript } from '../../src/compilers/javascript';
 
 /**
  * Shapes that only a combination of constructs makes: each walked a node twice
@@ -73,5 +74,76 @@ describe('A node is walked once, whatever stands around it', () => {
   it('a large program is not refused for its size', () => {
     const source = `[${Array.from({ length: 20000 }, (_, i) => `${i} + 1`).join(', ')}]`;
     assert.doesNotThrow(() => compileToSQL(parse(source, { limits: LARGE }), { limits: LARGE }));
+  });
+});
+
+/**
+ * The work inside a node. A visit may join the members of a union, compare
+ * the fields of two records or write a type as text, and each of the shapes
+ * below made one visit cost as much as the program is wide, once per use:
+ * a few thousand characters took seconds, with every node visited once. Such
+ * a loop spends a step per item, and the steps are held to the nodes as the
+ * visits are (second complexity analysis of PR 41).
+ */
+describe('The work inside a node is counted, and stays in proportion', () => {
+  const many = (n: number, f: (i: number) => string, sep = ', ') => Array.from({ length: n }, (_, i) => f(i)).join(sep);
+  const union = (n: number, f: (i: number) => string) => many(n, f, '|');
+  const wide = `let U = ${union(250, i => `{a${i}: Int}`)}, T = ${union(250, i => `{x:? U, b${i}: Int}`)}`;
+
+  /** A program of `uses` uses of what it declares once. */
+  const USES: Record<string, (uses: number) => string> = {
+    'a field read on a wide union of records':
+      uses => `${wide}, o = T(_) in [${many(uses, () => 'o.x')}]`,
+    'the same, on a union made again at each use':
+      uses => `${wide}, o = T(_), p = T(_) in [${many(uses, () => '(if _ then o else p).x')}]`,
+    'records of functions through a chain of if':
+      uses => `let g = fn( x ~> x ), o = {${many(1500, i => `f${i}: g`)}}, s0 = {${many(1500, i => `f${i}: g`)}}, ${many(uses, i => `s${i + 1} = if _ then o else s${i}`)} in 1`,
+    'a large type described at each use':
+      uses => `let T = {${many(1000, i => `f${i}: Int`)}}, o = T(_) in [${many(uses, () => 'if [o] then 1 else 1')}]`,
+  };
+
+  const stepsOf = (source: string): number => {
+    const ast = parse(source);
+    const before = spent();
+    // The wide unions are larger than a type may be by default, on purpose.
+    assert.doesNotThrow(() => compileToJavaScript(ast, { limits: { maxTypeSize: 1_000_000 } }));
+    return spent() - before;
+  };
+
+  for (const [name, shape] of Object.entries(USES)) {
+    it(`${name}: a use costs what it is, not what it uses`, () => {
+      // What is declared costs its width once, whatever the uses: two unions of
+      // 250 members, one in the other, are that many steps to define.
+      const perUse = (stepsOf(shape(500)) - stepsOf(shape(1))) / 499;
+      assert.ok(perUse < 100, `${Math.round(perUse)} steps per use`);
+    });
+  }
+
+  it('a type one module wrote out is not copied by the module that imports it', () => {
+    const doubled = many(12, i => `T${i + 1} = {a: T${i}, b: T${i}}`, '\n');
+    const files: Record<string, string> = {
+      m1: `T0 = Int\n${doubled}\n${many(200, i => `U${i} = T12`, '\n')}`,
+      m2: `import { ${many(200, i => `U${i}`)} } from 'm1'\nV = Int`,
+    };
+    const before = spent();
+    loadProgram(`import { V } from 'm2'\n1`, { loader: id => ({ id, source: files[id] }) });
+    const steps = spent() - before;
+    assert.ok(steps < 20_000, `${steps} types copied`);
+  });
+
+  it('steps past a multiple of the nodes are refused, as visits are', () => {
+    const work = new Work('a stage');
+    const node = {};
+    work.visit(node);
+    spend(1_000_000);
+    work.visit(node);
+    spend(200_000);
+    assert.throws(() => work.visit(node), /too much work to compile: a stage took \d+ steps.*maxWorkPerNode/s);
+  });
+
+  it('a stage is not charged for the steps of the one before it', () => {
+    spend(10_000_000);
+    const work = new Work('a stage');
+    assert.doesNotThrow(() => work.visit({}));
   });
 });

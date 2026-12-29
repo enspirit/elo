@@ -1,3 +1,4 @@
+import { spend } from './work';
 import { Expr } from './ast';
 import { IRExpr } from './ir';
 import { eloTypeDefs } from './typedefs';
@@ -88,13 +89,20 @@ function sharedBy(a: Known, b: Known): Known | undefined {
   // The smaller side is the one read: an object is as large as it was written,
   // so the work is bounded by what the program wrote on that side.
   const [few, many] = a.fields.size <= b.fields.size ? [a.fields, b.fields] : [b.fields, a.fields];
+  // What every field of one side shares is that side: a chain of choices then
+  // compares the same pair again, instead of a new copy of it at each link.
   const fields = new Map<string, Known>();
+  const smaller = a.fields.size <= b.fields.size ? a : b;
+  let same = true;
+  spend(few.size);
   for (const [key, value] of few) {
     const other = many.get(key);
     if (other !== undefined && value.fn && other.fn && value.arity === other.arity) {
-      fields.set(key, { fn: true, arity: value.arity });
-    }
+      if (value.result !== undefined) same = false;
+      fields.set(key, value.result === undefined ? value : { fn: true, arity: value.arity });
+    } else same = false;
   }
+  if (same) return smaller;
   return fields.size > 0 ? { fn: false, fields } : undefined;
 }
 

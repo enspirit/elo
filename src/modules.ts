@@ -25,6 +25,7 @@
  */
 
 import { assertAst } from './ast-validator';
+import { spend } from './work';
 import { Limits, limitsOf, raise } from './limits';
 import {
   assertDistinctNames,
@@ -416,7 +417,17 @@ function expandedSize(typeExpr: TypeExpr): number {
 }
 
 /** `typeExpr` with each name of `scope` replaced by what it is there, which is expanded already. */
+const EXPANDED = new WeakSet<TypeExpr>();
 function expandTypeRefs(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
+  // An imported type is written out already, by the module it comes from.
+  if (EXPANDED.has(typeExpr)) return typeExpr;
+  const whole = expandParts(typeExpr, scope);
+  EXPANDED.add(whole);
+  return whole;
+}
+
+function expandParts(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
+  spend();
   switch (typeExpr.kind) {
     case 'type_ref':
       // A name the module did not define is a built-in, and stays a reference.

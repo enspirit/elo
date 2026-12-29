@@ -1409,7 +1409,7 @@ describe('Security - a shared type graph is walked once, not as a tree', () => {
 
   it(`compiles ${levels} definitions that share their predecessor within the budget`, () => {
     const started = Date.now();
-    compileToJavaScript(parse(source));
+    compileToJavaScript(parse(source), { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });

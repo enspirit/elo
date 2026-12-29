@@ -629,7 +629,7 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxOutputLength` | 1,000,000 | Characters of code one expression compiles to |
 | `maxModules` | 50 | Distinct modules a program imports, directly or not |
 | `maxImportDepth` | 16 | How deep a chain of imports goes |
-| `maxTypeSize` | 10,000 | Types an imported type is, once the types it names are written out in it |
+| `maxTypeSize` | 10,000 | Types a named type is, once the types it names are written out in it: what one value may cost to check against it |
 | `maxWorkPerNode` | 16 | Times a stage of the compiler may read each part of the program, on average |
 
 A name that is not a limit, or a value that is not a whole number of at least
