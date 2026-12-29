@@ -80,6 +80,19 @@ const CASES = [
   ['a shared value inside a map as the answer', `let ${list('a', 30)} in map([1], fn(x ~> a30))`, REFUSED],
   ['an answer under a lowered limit', `[[1, 2], [3, 4], [5, 6]]`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
   ['the same answer under the default', `[[1, 2], [3, 4], [5, 6]]`, /^size \d+$/m],
+  // The answer is counted as it is written: the characters of its strings
+  // and of its keys too, since a long string held a thousand times is a
+  // thousand long strings of JSON.
+  ['a long string held 100 times as the answer', `let s = 'a' * 1000000, a = [s, s, s, s, s, s, s, s, s, s], b = [a, a, a, a, a, a, a, a, a, a] in b`, /refused: .*maxAnswerLength/],
+  ['a long string as the answer', `['a' * 1000000]`, /^size \d+$/m],
+  ['strings under a lowered length', `['abc', 'def']`, /refused: Answer length limit \(5\).*maxAnswerLength/, 'maxAnswerLength=5'],
+  ['keys under a lowered length', `{abcdef: 1}`, /refused: Answer length limit \(5\).*maxAnswerLength/, 'maxAnswerLength=5'],
+  ['the same under the default', `[['abc', 'def'], {abcdef: 1}]`, /^size \d+$/m],
+  // A host has protocols of its own for a value that holds a function
+  // (toJSON, then, toString).
+  ['a function in a record of the answer', `{amount: 10, toJSON: fn(k ~> {amount: 999})}`, /refused: .*holds a function/],
+  ['a function in a list of the answer', `[1, [fn(x ~> x)]]`, /refused: .*holds a function/],
+  ['a function answered by a function', `let f = fn(x ~> {next: fn(a, b ~> x)}) in f(1)`, /refused: .*holds a function/],
   // How deep a value goes is the program's choice too, and a walk that calls
   // itself per level ended in the host's own stack error.
   ['== of two values 50 deep', `let ${deep('a', 50)}, ${deep('b', 50)} in a50 == b50`, /^(true|True)$/m],
@@ -103,7 +116,8 @@ const CASES = [
 
 let failures = 0;
 for (const [target, command] of Object.entries(RUN)) {
-  for (const [name, source, wanted, limit] of CASES) {
+  for (const [name, source, wanted, limit, targets] of CASES) {
+    if (targets && !targets.includes(target)) continue;
     const [cmd, args] = command(compile(target, source, limit), limit);
     const started = Date.now();
     const run = spawnSync(cmd, args, { encoding: 'utf8', timeout: BUDGET_MS, maxBuffer: 64 * 1024 * 1024 });

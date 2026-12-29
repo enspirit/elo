@@ -192,7 +192,7 @@ function, a call, a guard or a type is written inside itself and how wide a unio
 (`src/nesting.ts`, low on purpose), how wide a union the compiler forms
 (`maxInferredUnionMembers`, which `join` in `src/types.ts` refuses past), and the three the
 compiled code meets when it runs (`maxStringLength`, `maxSearchCost`,
-`maxValueSize`, `maxValueDepth`), which
+`maxValueSize`, `maxValueDepth`, `maxAnswerLength`), which
 are written into the helpers and preludes of the compile (`helpersFor`,
 `getPrelude(target, { limits })`). A helper that walks a value to its leaves
 takes the walk's count as its last operand and calls `kWalk` / `k_walk` per

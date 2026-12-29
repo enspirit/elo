@@ -35,6 +35,15 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
+- **The answer of a program is data of a bounded length**, on JavaScript,
+  Ruby and Python. The characters of its strings and keys are counted where
+  they stand, against the new option `maxAnswerLength` (10,000,000): the
+  count of values did not see one long string held ten thousand times, which
+  a host wrote out as gigabytes. A function inside a record or a list of the
+  answer is refused: a host has protocols of its own for one (`toJSON`,
+  `then`, `toString`), and `{amount: 10, toJSON: fn(k ~> {amount: 999})}`
+  read as 10 and was saved as 999. An answer that is itself a function is
+  unchanged.
 - **A value walked goes no deeper than 100 levels**, the option
   `maxValueDepth`, on JavaScript, Ruby and Python. `let b = [a], c = [b], …`
   makes a level per name, and `==`, `String`, `deepMerge`, `contains` and

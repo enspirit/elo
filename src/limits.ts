@@ -88,6 +88,13 @@ export interface Limits {
    */
   maxValueDepth: number;
   /**
+   * How many characters the strings and the keys of the answer of a program
+   * may have together, each counted once per place it stands: a host writes
+   * the answer out, and one long string held a thousand times is a thousand
+   * long strings of JSON. Written into the helpers.
+   */
+  maxAnswerLength: number;
+  /**
    * The seven below are about the shape of a program as a person writes it,
    * and are low on purpose (`src/nesting.ts`): how many `let` may be written
    * inside one another. The names of one `let` are not counted.
@@ -127,6 +134,7 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxSearchCost: 100_000_000,
   maxValueSize: 1_000_000,
   maxValueDepth: 100,
+  maxAnswerLength: 10_000_000,
   maxLetDepth: 8,
   maxLiteralDepth: 8,
   maxLambdaDepth: 4,

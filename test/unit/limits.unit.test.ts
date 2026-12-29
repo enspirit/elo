@@ -45,6 +45,7 @@ describe('Limits - the defaults', () => {
       maxSearchCost: 100_000_000,
       maxValueSize: 1_000_000,
       maxValueDepth: 100,
+      maxAnswerLength: 10_000_000,
       maxLetDepth: 8,
       maxLiteralDepth: 8,
       maxLambdaDepth: 4,
@@ -617,5 +618,33 @@ describe('a value goes no deeper than maxValueDepth where it is walked', () => {
   it('is written into the prelude of Python and the helpers of Ruby', () => {
     assert.match(compileToRuby(parse('[1] == [1]'), { limits: { maxValueDepth: 7 } }), /Value depth limit \(7\)/);
     assert.match(getPrelude('python', { limits: { maxValueDepth: 7 } }), /Value depth limit \(7\)/);
+  });
+});
+
+describe('the answer of a program is data of a bounded length', () => {
+  const run = (source: string, limits?: Partial<Limits>) => compile<(input: unknown) => unknown>(source, { limits })(null);
+
+  it('counts the characters of its strings and keys: the default refuses, lowered sooner, raised accepts', () => {
+    const held = "let s = 'a' * 1000000, a = [s, s, s, s, s, s, s, s, s, s], b = [a, a] in b";
+    assert.throws(() => run(held), /Answer length limit \(10000000\).*maxAnswerLength/);
+    assert.ok(run(held, { maxAnswerLength: 30_000_000 }));
+    assert.ok(run("['a' * 1000000]"));
+    assert.throws(() => run("['abc', 'def']", { maxAnswerLength: 5 }), /Answer length limit \(5\).*maxAnswerLength/);
+    assert.throws(() => run('{abcdef: 1}', { maxAnswerLength: 5 }), /maxAnswerLength/);
+    assert.deepStrictEqual(run("['abc', 'de']", { maxAnswerLength: 5 }), ['abc', 'de']);
+  });
+
+  it('refuses a function inside a record or a list, and keeps an answer that is a function', () => {
+    assert.throws(() => run('{amount: 10, toJSON: fn(k ~> {amount: 999})}'), /holds a function/);
+    assert.throws(() => run('[[fn(x ~> x)]]'), /holds a function/);
+    assert.throws(() => run('let f = fn(x ~> {g: fn(y ~> x)}) in f(1)'), /holds a function/);
+    assert.strictEqual(typeof run('fn(x ~> x * 2)'), 'function');
+    assert.strictEqual(typeof run('let f = fn(x ~> fn(y ~> x)) in f(1)'), 'function');
+    assert.strictEqual(run('let r = {f: fn(x ~> x * 2)} in r.f(4)'), 8);
+  });
+
+  it('is written into the helpers of Ruby and the prelude of Python', () => {
+    assert.match(compileToRuby(parse('[1]'), { limits: { maxAnswerLength: 77 } }), /Answer length limit \(77\)/);
+    assert.match(getPrelude('python', { limits: { maxAnswerLength: 77 } }), /Answer length limit \(77\)/);
   });
 });

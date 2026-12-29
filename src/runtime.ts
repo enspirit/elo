@@ -41,14 +41,15 @@ export interface Helpers {
 const HELPERS = new Map<string, Helpers>();
 
 /** The helpers with the limits of a compile written in them. Made once per pair of limits. */
-export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize' | 'maxValueDepth'> = DEFAULT_LIMITS): Helpers {
-  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}/${limits.maxValueDepth}`;
+export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize' | 'maxValueDepth' | 'maxAnswerLength'> = DEFAULT_LIMITS): Helpers {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}/${limits.maxValueDepth}/${limits.maxAnswerLength}`;
   let helpers = HELPERS.get(key);
   if (helpers === undefined) {
     const refused = `Text search limit (${limits.maxSearchCost}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones`;
     const walked = `Value size limit (${limits.maxValueSize}) exceeded: one operation reads no more values than that, and a value built from shared parts counts as it is written out; raise the limit maxValueSize of the compiler to allow larger values`;
     const deep = `Value depth limit (${limits.maxValueDepth}) exceeded: no more values than that may stand one inside another in a value an operation walks or the program answers; raise the limit maxValueDepth of the compiler to allow deeper values`;
-    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked, limits.maxValueDepth, deep] as const;
+    const long = `Answer length limit (${limits.maxAnswerLength}) exceeded: the strings and the keys of the answer of a program have no more characters than that together, each counted where it stands; raise the limit maxAnswerLength of the compiler to allow a longer answer`;
+    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked, limits.maxValueDepth, deep, limits.maxAnswerLength, long] as const;
     helpers = { js: jsHelpers(...given), ruby: rubyHelpers(...given), python: pyHelpers(...given) };
     HELPERS.set(key, helpers);
   }
@@ -82,7 +83,7 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
-const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string): Record<string, string> => ({
+const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
   kSegment: `function kSegment(seg) {
   if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
 }`,
@@ -305,12 +306,20 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      because how deep a value goes is the program's choice too. */
   kResult: `function kResult(v) {
   const w = [0, 0], todo = [v], depths = [1];
+  let text = 0;
   kWalk(w);
   while (todo.length > 0) {
     const x = todo.pop(), d = depths.pop();
     if (d > ${MAX_VALUE_DEPTH}) throw new Error("${DEPTH_REFUSED}");
-    if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { kWalk(w); todo.push(kAt(x, i)); depths.push(d + 1); } }
-    else if (kTypeOf(x) === 'Tuple') { for (const k of Object.keys(x)) { kWalk(w); todo.push(kMember(x, k)); depths.push(d + 1); } }
+    if (typeof x === 'string') text += x.length;
+    else if (typeof x === 'function' && d > 1) throw new Error("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused");
+    else if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { kWalk(w); todo.push(kAt(x, i)); depths.push(d + 1); } }
+    else if (kTypeOf(x) === 'Tuple') {
+      for (const k of Object.keys(x)) {
+        kWalk(w); text += k.length; todo.push(kMember(x, k)); depths.push(d + 1);
+      }
+    }
+    if (text > ${MAX_ANSWER_LENGTH}) throw new Error("${ANSWER_REFUSED}");
   }
   return v;
 }`,
@@ -752,7 +761,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
  */
-const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string): Record<string, string> => ({
+const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
   // String#split drops trailing empty parts, and reads ' ' as "any whitespace".
   k_split: `def k_split(s, sep)
   k_search(s, sep)
@@ -916,13 +925,22 @@ end`,
   k_result: `def k_result(v)
   w = [0, 0]
   todo = [[v, 1]]
+  text = 0
   k_walk(w)
   until todo.empty?
     x, d = todo.pop
     raise "${DEPTH_REFUSED}" if d > ${MAX_VALUE_DEPTH}
-    if x.is_a?(Array) then x.each { |e| k_walk(w); todo.push([e, d + 1]) }
-    elsif x.is_a?(Hash) then x.each_value { |e| k_walk(w); todo.push([e, d + 1]) }
+    if x.is_a?(String) then text += x.length
+    elsif x.is_a?(Proc) && d > 1 then raise "The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused"
+    elsif x.is_a?(Array) then x.each { |e| k_walk(w); todo.push([e, d + 1]) }
+    elsif x.is_a?(Hash)
+      x.each do |k, e|
+        k_walk(w)
+        text += k.to_s.length
+        todo.push([e, d + 1])
+      end
     end
+    raise "${ANSWER_REFUSED}" if text > ${MAX_ANSWER_LENGTH}
   end
   v
 end`,
@@ -1493,7 +1511,7 @@ end`,
  * These are embedded in compiled Python output when needed.
  * Special entries starting with _ are import statements, not functions.
  */
-const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string): Record<string, string> => ({
+const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(v)
@@ -1786,15 +1804,22 @@ def _elo_end_of_year(dt):
   kResult: `def kResult(v):
     w = kWalk(None)
     todo = [(v, 1)]
+    text = 0
     while todo:
         x, d = todo.pop()
         if d > ${MAX_VALUE_DEPTH}: raise ValueError("${DEPTH_REFUSED}")
-        if isinstance(x, list): items = x
-        elif isinstance(x, dict): items = x.values()
-        else: continue
-        for e in items:
-            kWalk(w)
-            todo.append((e, d + 1))
+        if isinstance(x, str): text += len(x)
+        elif isinstance(x, _types.FunctionType) and d > 1: raise ValueError("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused")
+        elif isinstance(x, list):
+            for e in x:
+                kWalk(w)
+                todo.append((e, d + 1))
+        elif isinstance(x, dict):
+            for k in x:
+                kWalk(w)
+                text += len(str(k))
+                todo.append((x[k], d + 1))
+        if text > ${MAX_ANSWER_LENGTH}: raise ValueError("${ANSWER_REFUSED}")
     return v`,
   kUnique: `def kUnique(a):
     seen = {}
