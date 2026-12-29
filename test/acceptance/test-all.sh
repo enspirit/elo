@@ -70,6 +70,14 @@ fi
 
 echo ""
 
+# Every operator inside every operator: the parentheses the constructors write.
+echo "Grouping Tests:"
+if ! "$SCRIPTS_DIR/test-grouping.sh"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
 # Resource bounds that must be observed running, not read. A bound that the
 # emitted code does not reach is only visible by executing it under a budget.
 echo "Resource Bound Tests:"

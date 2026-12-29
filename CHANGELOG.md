@@ -111,6 +111,15 @@ enumerate what the reports kept finding by hand.
 
 ### Fixed
 
+- **An operand that is itself an operation keeps its parentheses on every
+  target.** `isNull(a || b)` was written `a or b is None` in Python and
+  `a OR b IS NULL` in SQL, and `x % (y * z)` was written `x % y * z` in Ruby,
+  Python and SQL: the program answered something else there than in JavaScript.
+  A constructor now gives its result the level at which it binds and adds the
+  parentheses of its operands itself, so that an emitter can no longer forget
+  them. `test/acceptance/test-grouping.sh` enumerates every operator inside
+  every operator on the four targets.
+
 - **Compile cost follows the size of the program.** Scopes were copied at
   every binding, field lookups scanned every field, and an emitter that asked
   twice for an operand walked it twice, so that a few hundred characters could

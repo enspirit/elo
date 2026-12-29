@@ -24,14 +24,14 @@
  * not make.
  */
 
-import { Code, codeKit, digitsOf } from './code';
+import { ATOM, Code, codeKit, digitsOf } from './code';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName, sqlColumnName } from './_validate';
 
 /** An SQL expression this file wrote. */
 export type Sql = Code<'sql'>;
 
 const kit = codeKit('sql', 'SQL');
-const { make, list, listed } = kit;
+const { make, list, listed, at } = kit;
 const t = kit.text;
 
 /** What follows FROM in a subquery this file wrote. Not an expression. */
@@ -83,7 +83,7 @@ const FUNCTIONS = [
 export type SqlFunction = typeof FUNCTIONS[number];
 
 /** Every binary operator an emission may use. */
-const OPERATORS = [
+export const OPERATORS = [
   '+', '-', '*', '/', '%',
   '<', '>', '<=', '>=', '=', '<>',
   'AND', 'OR',
@@ -91,6 +91,32 @@ const OPERATORS = [
   '#>', '->>', '#>>',
 ] as const;
 export type SqlOperator = typeof OPERATORS[number];
+
+/**
+ * How tightly each form binds, as PostgreSQL reads it. A constructor gives its
+ * result its level and asks for its operands at it, so the parentheses of an
+ * operand are written here and not by whoever calls.
+ */
+const OR = 1;
+const AND = 2;
+const NOT = 3;
+const IS = 4;
+/** Not associative: `a = b = c` and `a < b = c` are syntax errors. */
+const COMPARISON = 5;
+const LIKE = 6;
+/** Every operator PostgreSQL has no rule of its own for: `||`, `->>`, `#>`, `&`. */
+const OTHER = 7;
+const ADDITIVE = 8;
+const MULTIPLICATIVE = 9;
+const UNARY = 11;
+const CAST = 13;
+const LEVELS: Record<SqlOperator, number> = {
+  '*': MULTIPLICATIVE, '/': MULTIPLICATIVE, '%': MULTIPLICATIVE, '+': ADDITIVE, '-': ADDITIVE,
+  '<': COMPARISON, '>': COMPARISON, '<=': COMPARISON, '>=': COMPARISON, '=': COMPARISON, '<>': COMPARISON,
+  'AND': AND, 'OR': OR,
+  '||': OTHER, '#': OTHER, '&': OTHER, '|': OTHER, '<<': OTHER, '>>': OTHER, '&&': OTHER,
+  '#>': OTHER, '->>': OTHER, '#>>': OTHER,
+};
 
 /** Every type an emission may cast to, spelled as it is written. */
 const TYPES = [
@@ -207,7 +233,7 @@ export function listName(name: ListName): Sql {
 // ---------------------------------------------------------------------------
 
 export function paren(x: Sql): Sql {
-  return make(`(${t(x)})`);
+  return kit.paren(x);
 }
 
 export function call(name: SqlFunction, ...args: Sql[]): Sql {
@@ -216,12 +242,16 @@ export function call(name: SqlFunction, ...args: Sql[]): Sql {
 
 /** `left op right`. */
 export function op(left: Sql, operator: SqlOperator, right: Sql): Sql {
-  return make(`${t(left)} ${listed(OPERATORS, operator, 'an operator')} ${t(right)}`);
+  listed(OPERATORS, operator, 'an operator');
+  const level = LEVELS[operator];
+  // Left-associative: an operand of the same level needs parentheses on the right only.
+  const leftMin = level === COMPARISON ? level + 1 : level;
+  return make(`${at(left, leftMin)} ${operator} ${at(right, level + 1)}`, level);
 }
 
 /** `left->>right`, written without spaces. */
 export function jsonText(left: Sql, right: Sql): Sql {
-  return make(`${t(left)}->>${t(right)}`);
+  return make(`${at(left, OTHER)}->>${at(right, OTHER + 1)}`, OTHER);
 }
 
 /**
@@ -231,26 +261,27 @@ export function jsonText(left: Sql, right: Sql): Sql {
  * starts with the same sign: `- -1` written as `--1` is a comment in SQL.
  */
 export function sign(which: '-' | '+', operand: Sql, needsParens: boolean): Sql {
-  const text = t(operand);
+  const text = at(operand, UNARY);
   listed(SIGNS, which, 'a sign');
-  return make(needsParens === true || text.startsWith(which) ? `${which}(${text})` : `${which}${text}`);
+  const again = operand.level >= UNARY && (needsParens === true || text.startsWith(which));
+  return make(again ? `${which}(${text})` : `${which}${text}`, UNARY);
 }
 
 export function not(operand: Sql): Sql {
-  return make(`NOT ${t(operand)}`);
+  return make(`NOT ${at(operand, NOT)}`, NOT);
 }
 
 export function isNull(operand: Sql): Sql {
-  return make(`${t(operand)} IS NULL`);
+  return make(`${at(operand, IS + 1)} IS NULL`, IS);
 }
 
 export function isNotNull(operand: Sql): Sql {
-  return make(`${t(operand)} IS NOT NULL`);
+  return make(`${at(operand, IS + 1)} IS NOT NULL`, IS);
 }
 
 /** `x::type`. */
 export function cast(x: Sql, type: PgCastType): Sql {
-  return make(`${t(x)}::${castType(type)}`);
+  return make(`${at(x, CAST)}::${castType(type)}`, CAST);
 }
 
 /** `CAST(x AS type)`. */
@@ -265,17 +296,17 @@ export function array(elements: readonly Sql[]): Sql {
 
 /** `x[i]`. */
 export function subscript(x: Sql, index: Sql): Sql {
-  return make(`${t(x)}[${t(index)}]`);
+  return make(`${at(x, ATOM)}[${t(index)}]`);
 }
 
 /** `x = ANY(list)`. */
 export function equalsAny(x: Sql, items: Sql): Sql {
-  return make(`${t(x)} = ANY(${t(items)})`);
+  return make(`${at(x, COMPARISON + 1)} = ANY(${t(items)})`, COMPARISON);
 }
 
 /** `x LIKE 'pattern'`. The pattern is the compiler's, and a constant. */
 export function like(x: Sql, pattern: SqlPattern): Sql {
-  return make(`${t(x)} LIKE ${stringConstant(listed(PATTERNS, pattern, 'a pattern'))}`);
+  return make(`${at(x, LIKE + 1)} LIKE ${stringConstant(listed(PATTERNS, pattern, 'a pattern'))}`, LIKE);
 }
 
 /** `CASE WHEN c THEN v … ELSE e END`. */

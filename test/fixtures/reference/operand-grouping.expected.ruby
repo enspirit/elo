@@ -1,0 +1,12 @@
+->(_) { (raise "Assertion failed" unless 7 % (2 * 3) == 1; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 7 % (2 + 3) == 2; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (true || false).nil? == false; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (false || true).nil? == false; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless !(true && false).nil?; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (!true == true) == false; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless ((5 + 5) * (10 - 3)).to_f.fdiv(2) == 35.0; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless Date.parse("2026-01-31") + (ActiveSupport::Duration.parse("P1M") + ActiveSupport::Duration.parse("P1M")) == Date.parse("2026-03-31"); true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 10 - (4 - 3) == 9; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 2 * (3 + 4) == 14; true) }.call(nil);
+->(_) { def k_arg(v, *kinds); k = k_type_of(v); return v if kinds.include?(k); return v.to_i if k == 'Float' && kinds.include?('Int') && v.finite? && v == v.floor; k_refuse(kinds.join(' or '), v) end; def k_duration(v); defined?(ActiveSupport::Duration) ? ActiveSupport::Duration.===(v) : false end; def k_neg(v); -(k_duration(v) ? v : k_arg(v, 'Int', 'Float')) end; def k_refuse(expected, v); p_raise('schema', nil, "expected #{expected}, got #{k_type_of(v)}") end; def k_type_of(v); return 'Duration' if k_duration(v); return 'DateTime' if Time === v || (defined?(Date) ? Date.===(v) : false); case v; when nil then 'Null'; when Integer then 'Int'; when Float, Numeric then 'Float'; when true, false then 'Bool'; when String then 'String'; when Proc then 'Function'; when Array then 'List'; when Range then 'Interval'; when Hash then 'Tuple'; else 'Unknown' end; end; def p_err(m, k, pa, l); e = StandardError.new(m); e.define_singleton_method(:kind) { k }; e.define_singleton_method(:path) { pa }; e.define_singleton_method(:label) { l }; e end; def p_raise(k, l, m); raise p_err(m, k, nil, l) end; (raise "Assertion failed" unless k_neg(2 + 3) == k_neg(5); true) }.call(nil);
+->(_) { (raise "Assertion failed" unless 1 < 2 == 2 < 3; true) }.call(nil);

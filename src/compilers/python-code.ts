@@ -20,7 +20,7 @@
  *   the program.
  */
 
-import { Code, codeKit, digitsOf } from './code';
+import { ATOM, Code, codeKit, digitsOf } from './code';
 import { PY_HELPERS } from '../runtime';
 import { ownEntry } from '../lookup';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
@@ -29,7 +29,7 @@ import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './
 export type Python = Code<'python'>;
 
 const kit = codeKit('python', 'Python');
-const { make, list, listed, proven } = kit;
+const { make, list, listed, proven, at, provenAt } = kit;
 /** Every operand of a native call must be of a known kind. */
 const provenList = (items: readonly Python[], what: string): string => items.map(x => proven(x, what)).join(', ');
 const t = kit.text;
@@ -64,7 +64,7 @@ const PROPERTIES = ['year', 'month', 'day', 'hour', 'minute', 'start', 'end'] as
 export type PythonProperty = typeof PROPERTIES[number];
 
 /** Every binary operator an emission may use. */
-const OPERATORS = ['+', '-', '*', '/', '%', '<', '>', '<=', '>=', '==', '!=', 'and', 'or'] as const;
+export const OPERATORS = ['+', '-', '*', '/', '%', '<', '>', '<=', '>=', '==', '!=', 'and', 'or'] as const;
 export type PythonOperator = typeof OPERATORS[number];
 
 /**
@@ -73,6 +73,22 @@ export type PythonOperator = typeof OPERATORS[number];
  * operands must be of a known kind.
  */
 const ANY_VALUE_OPERATORS: readonly PythonOperator[] = ['and', 'or'];
+
+/**
+ * How tightly each operator binds, as Python reads it. `op` gives its result
+ * this level and asks for its operands at it, so the parentheses of an operand
+ * are written here and not by whoever calls.
+ */
+const LEVELS: Record<PythonOperator, number> = {
+  '*': 9, '/': 9, '%': 9, '+': 8, '-': 8,
+  '<': 4, '>': 4, '<=': 4, '>=': 4, '==': 4, '!=': 4,
+  'and': 2, 'or': 1,
+};
+/** `a < b < c` is a chain, `a < b and b < c`: a comparison takes no comparison on either side. */
+const COMPARISON = 4;
+const NOT = 3;
+const NEGATIVE = 10;
+const LAMBDA = 0;
 
 const KEYWORDS = ['None', 'True', 'False'] as const;
 export type PythonKeyword = typeof KEYWORDS[number];
@@ -95,7 +111,8 @@ function helperName(value: string): string {
 
 /** A number, from its digits. */
 export function num(digits: string | number): Python {
-  return make(digitsOf(digits, 'Python'));
+  const text = digitsOf(digits, 'Python');
+  return make(text, text.startsWith('-') ? NEGATIVE : ATOM);
 }
 
 export function keyword(value: PythonKeyword): Python {
@@ -170,44 +187,48 @@ export function call(value: PythonFunction, ...args: Python[]): Python {
 
 /** `x.method(a, b)`. */
 export function method(receiver: Python, value: PythonMethod, ...args: Python[]): Python {
-  return make(`${proven(receiver, `.${value}`)}.${listed(METHODS, value, 'a method')}(${provenList(args, `.${value}`)})`);
+  return make(`${provenAt(receiver, `.${value}`, ATOM)}.${listed(METHODS, value, 'a method')}(${provenList(args, `.${value}`)})`);
 }
 
 /** `x.year`. */
 export function property(receiver: Python, value: PythonProperty): Python {
-  return make(`${proven(receiver, `.${value}`)}.${listed(PROPERTIES, value, 'a property')}`);
+  return make(`${provenAt(receiver, `.${value}`, ATOM)}.${listed(PROPERTIES, value, 'a property')}`);
 }
 
 /** `left op right`. */
 export function op(left: Python, operator: PythonOperator, right: Python): Python {
   listed(OPERATORS, operator, 'an operator');
-  const read = ANY_VALUE_OPERATORS.includes(operator) ? t : (x: Python) => proven(x, operator);
-  return make(`${read(left)} ${operator} ${read(right)}`);
+  const level = LEVELS[operator];
+  const read = (x: Python, min: number): string =>
+    ANY_VALUE_OPERATORS.includes(operator) ? at(x, min) : provenAt(x, operator, min);
+  // Left-associative: an operand of the same level needs parentheses on the right only.
+  const leftMin = level === COMPARISON ? level + 1 : level;
+  return make(`${read(left, leftMin)} ${operator} ${read(right, level + 1)}`, level);
 }
 
 /** `-x`. */
 export function negative(operand: Python): Python {
-  return make(`-${proven(operand, '-')}`);
+  return make(`-${provenAt(operand, '-', NEGATIVE)}`, NEGATIVE);
 }
 
 /** `not x`. */
 export function not(operand: Python): Python {
-  return make(`not ${t(operand)}`);
+  return make(`not ${at(operand, NOT)}`, NOT);
 }
 
 /** `(x is None)`. */
 export function isNone(operand: Python): Python {
-  return make(`(${t(operand)} is None)`);
+  return make(`(${at(operand, COMPARISON + 1)} is None)`);
 }
 
 /** `(x is not None)`. */
 export function isNotNone(operand: Python): Python {
-  return make(`(${t(operand)} is not None)`);
+  return make(`(${at(operand, COMPARISON + 1)} is not None)`);
 }
 
 /** `(part in whole)`. */
 export function isIn(part: Python, whole: Python): Python {
-  return make(`(${proven(part, 'in')} in ${proven(whole, 'in')})`);
+  return make(`(${provenAt(part, 'in', COMPARISON + 1)} in ${provenAt(whole, 'in', COMPARISON + 1)})`);
 }
 
 /** `((a) if (c) else (b))`. */
@@ -242,12 +263,12 @@ export function pathArray(segments: ReadonlyArray<string | number>): Python {
 
 /** `lambda a, b: body`. */
 export function lambda(params: readonly string[], body: Python, context: string): Python {
-  return make(`lambda ${params.map(p => bindingName(p, context)).join(', ')}: ${t(body)}`);
+  return make(`lambda ${params.map(p => bindingName(p, context)).join(', ')}: ${t(body)}`, LAMBDA);
 }
 
 /** `lambda: body`. */
 export function thunk(body: Python): Python {
-  return make(`lambda: ${t(body)}`);
+  return make(`lambda: ${t(body)}`, LAMBDA);
 }
 
 // ---------------------------------------------------------------------------
@@ -261,12 +282,12 @@ export function reduceOf(items: Python, fn: Python, initial: Python): Python {
 
 /** `x[::-1]`. */
 export function reversedOf(sequence: Python): Python {
-  return make(`${proven(sequence, 'a slice')}[::-1]`);
+  return make(`${provenAt(sequence, 'a slice', ATOM)}[::-1]`);
 }
 
 /** `x[a:b]`. */
 export function slice(sequence: Python, from: Python, to: Python): Python {
-  return make(`${proven(sequence, 'a slice')}[${proven(from, 'a slice')}:${proven(to, 'a slice')}]`);
+  return make(`${provenAt(sequence, 'a slice', ATOM)}[${provenAt(from, 'a slice', LAMBDA + 1)}:${provenAt(to, 'a slice', LAMBDA + 1)}]`);
 }
 
 /** An element of a value that may not be a list, or None. */
@@ -284,17 +305,17 @@ export function uniqueOf(items: Python): Python {
 
 /** A list with the lists it holds opened, one level. */
 export function flattened(items: Python): Python {
-  return make(`[x for sub in ${proven(items, 'a comprehension')} for x in (sub if isinstance(sub, list) else [sub])]`);
+  return make(`[x for sub in ${provenAt(items, 'a comprehension', LAMBDA + 1)} for x in (sub if isinstance(sub, list) else [sub])]`);
 }
 
 /** `({**a, **b})`. */
 export function merged(left: Python, right: Python): Python {
-  return make(`({**${proven(left, '**')}, **${proven(right, '**')}})`);
+  return make(`({**${provenAt(left, '**', COMPARISON + 1)}, **${provenAt(right, '**', COMPARISON + 1)}})`);
 }
 
 /** `lambda x: kFetch(x, path)`: what `sortBy` orders by, given a path. */
 export function fetcher(path: Python): Python {
-  return make(`lambda x: ${helperName('kFetch')}(x, ${t(path)})`);
+  return make(`lambda x: ${helperName('kFetch')}(x, ${t(path)})`, LAMBDA);
 }
 
 /** Today, at midnight. */
@@ -310,7 +331,7 @@ export function now(): Python {
 /** The first alternative that is not None, the last one otherwise. */
 export function firstPresent(alternatives: readonly Python[]): Python {
   if (alternatives.length === 0) throw new Error('An alternative needs at least one branch');
-  if (alternatives.length === 1) return make(t(alternatives[0]));
+  if (alternatives.length === 1) return make(t(alternatives[0]), alternatives[0].level);
   let result = t(alternatives[alternatives.length - 1]);
   for (let i = alternatives.length - 2; i >= 0; i--) {
     result = `(_alt${i}) if (_alt${i} := ${t(alternatives[i])}) is not None else (${result})`;

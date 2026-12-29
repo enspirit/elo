@@ -12,7 +12,7 @@ CASE WHEN 10::double precision / 4 = 2.5::double precision THEN TRUE ELSE (SELEC
 CASE WHEN 1::double precision / 3 > 0.33::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN 3::double precision / 2 * 2 = 3 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN 100::double precision / 8 = 12.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN -7::double precision / 2 = -3.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN (-7)::double precision / 2 = -3.5::double precision THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 CASE WHEN 0::double precision / 5 = 0 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 

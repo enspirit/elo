@@ -21,7 +21,7 @@
  * * every statement is one of a few fixed shapes.
  */
 
-import { Code, codeKit, digitsOf } from './code';
+import { ATOM, Code, codeKit, digitsOf } from './code';
 import { RUBY_HELPERS } from '../runtime';
 import { ownEntry } from '../lookup';
 import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
@@ -30,7 +30,7 @@ import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './
 export type Ruby = Code<'ruby'>;
 
 const kit = codeKit('ruby', 'Ruby');
-const { make, list, listed, proven } = kit;
+const { make, list, listed, proven, at, provenAt } = kit;
 /** Every operand of a native call must be of a known kind. */
 const provenList = (items: readonly Ruby[], what: string): string => items.map(x => proven(x, what)).join(', ');
 const t = kit.text;
@@ -68,7 +68,7 @@ const METHODS = [
 export type RubyMethod = typeof METHODS[number];
 
 /** Every binary operator an emission may use. */
-const OPERATORS = ['+', '-', '*', '/', '%', '<', '>', '<=', '>=', '==', '!=', '&&', '||'] as const;
+export const OPERATORS = ['+', '-', '*', '/', '%', '<', '>', '<=', '>=', '==', '!=', '&&', '||'] as const;
 export type RubyOperator = typeof OPERATORS[number];
 
 /**
@@ -78,6 +78,26 @@ export type RubyOperator = typeof OPERATORS[number];
  */
 const ANY_VALUE_OPERATORS: readonly RubyOperator[] = ['&&', '||'];
 const ANY_VALUE_METHODS: readonly RubyMethod[] = ['nil?'];
+
+/**
+ * How tightly each operator binds, as Ruby reads it. `op` gives its result
+ * this level and asks for its operands at it, so the parentheses of an operand
+ * are written here and not by whoever calls.
+ */
+const LEVELS: Record<RubyOperator, number> = {
+  '*': 12, '/': 12, '%': 12, '+': 11, '-': 11,
+  '<': 8, '>': 8, '<=': 8, '>=': 8,
+  '==': 7, '!=': 7,
+  '&&': 6, '||': 5,
+};
+/** `a == b == c` is a syntax error: an equality takes no equality on either side. */
+const NON_ASSOCIATIVE: readonly RubyOperator[] = ['==', '!='];
+const NOT = 15;
+/**
+ * A negative number is one token: `-1.abs` is `(-1).abs`, where `!x.abs` is
+ * `!(x.abs)`. It would not be under `**`, which is not an operator Elo writes.
+ */
+const NEGATIVE = ATOM - 1;
 
 const KEYWORDS = ['nil', 'true', 'false'] as const;
 export type RubyKeyword = typeof KEYWORDS[number];
@@ -100,7 +120,8 @@ function helperName(value: string): string {
 
 /** A number, from its digits. */
 export function num(digits: string | number): Ruby {
-  return make(digitsOf(digits, 'Ruby'));
+  const text = digitsOf(digits, 'Ruby');
+  return make(text, text.startsWith('-') ? NEGATIVE : ATOM);
 }
 
 export function keyword(value: RubyKeyword): Ruby {
@@ -188,7 +209,8 @@ export function globalCall(value: RubyGlobalFunction, ...args: Ruby[]): Ruby {
 export function method(receiver: Ruby, value: RubyMethod, ...args: Ruby[]): Ruby {
   listed(METHODS, value, 'a method');
   const read = ANY_VALUE_METHODS.includes(value) ? t : (x: Ruby) => proven(x, `.${value}`);
-  const called = `${read(receiver)}.${value}`;
+  // A negative number is its own receiver in Ruby: `-1.abs` is `(-1).abs`.
+  const called = `${receiver.level < NEGATIVE ? `(${read(receiver)})` : read(receiver)}.${value}`;
   return make(args.length === 0 ? called : `${called}(${args.map(read).join(', ')})`);
 }
 
@@ -199,23 +221,27 @@ export function method(receiver: Ruby, value: RubyMethod, ...args: Ruby[]): Ruby
  */
 export function methodWithBlock(receiver: Ruby, value: RubyMethod, block: Ruby, ...args: Ruby[]): Ruby {
   const before = args.length === 0 ? '' : `${list(args)}, `;
-  return make(`${proven(receiver, `.${value}`)}.${listed(METHODS, value, 'a method')}(${before}&${helperName('k_proc')}(${t(block)}))`);
+  return make(`${provenAt(receiver, `.${value}`, NEGATIVE)}.${listed(METHODS, value, 'a method')}(${before}&${helperName('k_proc')}(${t(block)}))`);
 }
 
 /** `left op right`. */
 export function op(left: Ruby, operator: RubyOperator, right: Ruby): Ruby {
   listed(OPERATORS, operator, 'an operator');
-  const read = ANY_VALUE_OPERATORS.includes(operator) ? t : (x: Ruby) => proven(x, operator);
-  return make(`${read(left)} ${operator} ${read(right)}`);
+  const level = LEVELS[operator];
+  const read = (x: Ruby, min: number): string =>
+    ANY_VALUE_OPERATORS.includes(operator) ? at(x, min) : provenAt(x, operator, min);
+  // Left-associative: an operand of the same level needs parentheses on the right only.
+  const leftMin = NON_ASSOCIATIVE.includes(operator) ? level + 1 : level;
+  return make(`${read(left, leftMin)} ${operator} ${read(right, level + 1)}`, level);
 }
 
 export function not(operand: Ruby): Ruby {
-  return make(`!${t(operand)}`);
+  return make(`!${at(operand, NOT)}`, NOT);
 }
 
 /** `(a..b)`. */
 export function range(from: Ruby, to: Ruby): Ruby {
-  return make(`(${proven(from, 'a range')}..${proven(to, 'a range')})`);
+  return make(`(${provenAt(from, 'a range', LEVELS['||'])}..${provenAt(to, 'a range', LEVELS['||'])})`);
 }
 
 /** `((c) ? (a) : (b))`. */
@@ -311,7 +337,7 @@ export function assertionOfFailure(fn: Ruby): Ruby {
 
 /** A failure, with its message. */
 export function failure(message: Ruby): Ruby {
-  return make(`raise ${t(message)}`);
+  return make(`raise ${t(message)}`, 0);
 }
 
 /** `(a = 1; b = 2; body)`: a chain of `let`. */

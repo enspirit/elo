@@ -88,4 +88,19 @@ describe('A hand-built AST gets the same JavaScript as a parsed one', () => {
     assert.ok(text.includes('s.match("\\\\/.source, globalThis.pwned = 1, /a")'), text);
     assert.ok(!/\.match\(\//.test(text), text);
   });
+
+  it('the parentheses of an operand, from how tightly it binds', () => {
+    const [a, b, c] = [code.num(7), code.num(2), code.num(3)];
+    assert.strictEqual(code.toText(code.op(a, '/', code.op(b, '*', c))), '7 / (2 * 3)');
+    assert.strictEqual(code.toText(code.op(code.op(a, '/', b), '*', c)), '7 / 2 * 3');
+    assert.strictEqual(code.toText(code.op(a, '-', code.op(b, '-', c))), '7 - (2 - 3)');
+    assert.strictEqual(code.toText(code.op(code.op(a, '+', b), '*', c)), '(7 + 2) * 3');
+    // `a || b ?? c` does not parse in JavaScript.
+    const or = code.op(code.keyword('true'), '||', code.keyword('false'));
+    assert.strictEqual(code.toText(code.op(or, '??', a)), '(true || false) ?? 7');
+    assert.strictEqual(code.toText(code.op(a, '??', or)), '7 ?? (true || false)');
+    assert.strictEqual(code.toText(code.not(code.op(a, '===', b))), '!(7 === 2)');
+    assert.strictEqual(code.toText(code.sign('-', code.num(-1), false)), '-(-1)');
+    assert.strictEqual(code.toText(code.method(code.op(code.str('a'), '+', code.str('b')), 'toUpperCase')), '("a" + "b").toUpperCase()');
+  });
 });

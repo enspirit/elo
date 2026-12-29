@@ -148,7 +148,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'min:any,int': 'dynamic',
     'min:float,any': 'dynamic',
     'min:int,any': 'dynamic',
-    'or:any,any': 'dynamic',
     // cross-type
     // widening
     'Interval:interval': 'widening',

@@ -24,7 +24,7 @@
  * `Js` is checked where it is used, when Elo is built and when it runs.
  */
 
-import { Code, codeKit, digitsOf } from './code';
+import { ATOM, Code, codeKit, digitsOf } from './code';
 import { JS_HELPERS } from '../runtime';
 import { ownEntry } from '../lookup';
 import { assertNumericLiteral, assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
@@ -33,7 +33,7 @@ import { assertNumericLiteral, assertSafeDatapathSegment, assertSafeIdentifier, 
 export type Js = Code<'js'>;
 
 const kit = codeKit('js', 'JavaScript');
-const { make, list, listed, proven } = kit;
+const { make, list, listed, proven, at, provenAt } = kit;
 /** Every operand of a native call must be of a known kind. */
 const provenList = (items: readonly Js[], what: string): string => items.map(x => proven(x, what)).join(', ');
 const t = kit.text;
@@ -67,7 +67,7 @@ const PROPERTIES = ['length', 'year', 'month', 'day', 'hour', 'minute', 'start',
 export type JsProperty = typeof PROPERTIES[number];
 
 /** Every binary operator an emission may use. */
-const OPERATORS = ['+', '-', '*', '/', '<', '>', '<=', '>=', '==', '!=', '===', '!==', '&&', '||', '??'] as const;
+export const OPERATORS = ['+', '-', '*', '/', '<', '>', '<=', '>=', '==', '!=', '===', '!==', '&&', '||', '??'] as const;
 export type JsOperator = typeof OPERATORS[number];
 
 /**
@@ -76,6 +76,20 @@ export type JsOperator = typeof OPERATORS[number];
  * operator coerces, so its operands must be of a known kind.
  */
 const ANY_VALUE_OPERATORS: readonly JsOperator[] = ['===', '!==', '&&', '||', '??'];
+
+/**
+ * How tightly each operator binds, as JavaScript reads it. `op` gives its
+ * result this level and asks for its operands at it, so the parentheses of an
+ * operand are written here and not by whoever calls.
+ */
+const LEVELS: Record<JsOperator, number> = {
+  '*': 12, '/': 12, '+': 11, '-': 11,
+  '<': 9, '>': 9, '<=': 9, '>=': 9,
+  '==': 8, '!=': 8, '===': 8, '!==': 8,
+  '&&': 4, '||': 3, '??': 2,
+};
+const UNARY = 14;
+const ARROW = 1;
 
 const KEYWORDS = ['null', 'true', 'false'] as const;
 export type JsKeyword = typeof KEYWORDS[number];
@@ -100,7 +114,8 @@ function helperName(name: string): string {
 
 /** A number, from its digits. */
 export function num(digits: string | number): Js {
-  return make(digitsOf(digits, 'JavaScript'));
+  const text = digitsOf(digits, 'JavaScript');
+  return make(text, text.startsWith('-') ? UNARY : ATOM);
 }
 
 export function keyword(word: JsKeyword): Js {
@@ -180,24 +195,31 @@ export function globalCall(value: JsGlobalFunction, ...args: Js[]): Js {
 
 /** `x.method(a, b)`. */
 export function method(receiver: Js, value: JsMethod, ...args: Js[]): Js {
-  return make(`${proven(receiver, `.${value}`)}.${listed(METHODS, value, 'a method')}(${provenList(args, `.${value}`)})`);
+  return make(`${provenAt(receiver, `.${value}`, ATOM)}.${listed(METHODS, value, 'a method')}(${provenList(args, `.${value}`)})`);
 }
 
 /** `x.length`. */
 export function property(receiver: Js, value: JsProperty): Js {
-  return make(`${proven(receiver, `.${value}`)}.${listed(PROPERTIES, value, 'a property')}`);
+  return make(`${provenAt(receiver, `.${value}`, ATOM)}.${listed(PROPERTIES, value, 'a property')}`);
 }
 
 /** `x[0]`: an element at a number written in the program. */
 export function element(receiver: Js, index: number): Js {
-  return make(`${proven(receiver, 'an index')}[${assertNumericLiteral(index).toString()}]`);
+  return make(`${provenAt(receiver, 'an index', ATOM)}[${assertNumericLiteral(index).toString()}]`);
 }
 
 /** `left op right`. */
 export function op(left: Js, operator: JsOperator, right: Js): Js {
   listed(OPERATORS, operator, 'an operator');
-  const read = ANY_VALUE_OPERATORS.includes(operator) ? t : (x: Js) => proven(x, operator);
-  return make(`${read(left)} ${operator} ${read(right)}`);
+  const level = LEVELS[operator];
+  const read = (x: Js, min: number): string => {
+    // `??` does not mix with `&&` and `||` without parentheses, on either side.
+    const mixed = (operator === '??') !== (x.level === LEVELS['??']) && x.level <= LEVELS['&&'];
+    const needed = mixed ? ATOM : min;
+    return ANY_VALUE_OPERATORS.includes(operator) ? at(x, needed) : provenAt(x, operator, needed);
+  };
+  // Left-associative: an operand of the same level needs parentheses on the right only.
+  return make(`${read(left, level)} ${operator} ${read(right, level + 1)}`, level);
 }
 
 /**
@@ -207,13 +229,14 @@ export function op(left: Js, operator: JsOperator, right: Js): Js {
  * starts with the same sign: `- -1` written as `--1` is a decrement.
  */
 export function sign(which: '-' | '+', operand: Js, needsParens: boolean): Js {
-  const text = proven(operand, which);
+  const text = provenAt(operand, which, UNARY);
   listed(SIGNS, which, 'a sign');
-  return make(needsParens === true || text.startsWith(which) ? `${which}(${text})` : `${which}${text}`);
+  const again = operand.level >= UNARY && (needsParens === true || text.startsWith(which));
+  return make(again ? `${which}(${text})` : `${which}${text}`, UNARY);
 }
 
 export function not(operand: Js): Js {
-  return make(`!${t(operand)}`);
+  return make(`!${at(operand, UNARY)}`, UNARY);
 }
 
 /** `((c) ? (a) : (b))`. */
@@ -253,7 +276,7 @@ export function pathArray(segments: ReadonlyArray<string | number>): Js {
 
 /** `(a, b) => body`. */
 export function arrow(params: readonly string[], body: Js, context: string): Js {
-  return make(`(${params.map(p => bindingName(p, context)).join(', ')}) => ${t(body)}`);
+  return make(`(${params.map(p => bindingName(p, context)).join(', ')}) => ${at(body, ARROW)}`, ARROW);
 }
 
 // ---------------------------------------------------------------------------
@@ -262,12 +285,12 @@ export function arrow(params: readonly string[], body: Js, context: string): Js 
 
 /** `d.mapUnits(u => u * n)`: a duration, each unit scaled. */
 export function scaleUnits(duration: Js, factor: Js): Js {
-  return make(`${proven(duration, '.mapUnits')}.mapUnits(u => u * ${proven(factor, '*')})`);
+  return make(`${provenAt(duration, '.mapUnits', ATOM)}.mapUnits(u => u * ${provenAt(factor, '*', LEVELS['*'] + 1)})`);
 }
 
 /** `xs.reduce(fn, initial)`. The initial value is handed to `fn` as it is: it may be of any kind. */
 export function reduceOf(items: Js, fn: Js, initial: Js): Js {
-  return make(`${proven(items, '.reduce')}.reduce(${t(fn)}, ${t(initial)})`);
+  return make(`${provenAt(items, '.reduce', ATOM)}.reduce(${t(fn)}, ${t(initial)})`);
 }
 
 /** The last element of a list, or null. */
@@ -282,12 +305,12 @@ export function foundIndex(index: Js): Js {
 
 /** A list without its repetitions, by Elo's equality. */
 export function uniqueOf(items: Js): Js {
-  return make(`${proven(items, '.reduce')}.reduce((acc, x) => acc.some(y => ${helperName('kEq')}(x, y)) ? acc : [...acc, x], [])`);
+  return make(`${provenAt(items, '.reduce', ATOM)}.reduce((acc, x) => acc.some(y => ${helperName('kEq')}(x, y)) ? acc : [...acc, x], [])`);
 }
 
 /** `x => kFetch(x, path)`: what `sortBy` orders by, given a path. */
 export function fetcher(path: Js): Js {
-  return make(`x => ${helperName('kFetch')}(x, ${t(path)})`);
+  return make(`x => ${helperName('kFetch')}(x, ${t(path)})`, ARROW);
 }
 
 /**

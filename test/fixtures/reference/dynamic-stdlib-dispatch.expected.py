@@ -60,5 +60,5 @@
 (lambda _: kAssert(kEq(list(map(kFn(lambda v_x: kMul(v_x, 2)), [1, 2])), [2, 4])))(None)
 (lambda _: kAssert(kEq(functools.reduce(kFn(lambda v_a, v_x: kAdd(v_a, v_x)), [1, 2], 0), 3)))(None)
 (lambda _: kAssert(kJoin(["a", "b"], "-") == "a-b"))(None)
-(lambda _: kAssert(not False == True))(None)
+(lambda _: kAssert((not False) == True))(None)
 (lambda _: kAssert(kRoundTo(1.25, 1) == 1.3))(None)

@@ -190,6 +190,12 @@ fails the build before it is a report:
   of value, on JavaScript, Ruby and Python: a value or an Elo failure, never a
   host error; the same on the three; of the declared type. `OPEN` in
   `matrix/compare.js` is a to-do list that fails when an entry is stale.
+* `test/acceptance/test-grouping.sh` — every operator inside every operator,
+  on each side, on the four targets, against its fully parenthesised form. A
+  constructor gives its result a level and reads its operands with `at` or
+  `provenAt`: the parentheses of an operand are never the caller's to write,
+  a new operator is enumerated from the target's list, and a new unary form
+  goes in `grouping/generate.js`.
 * `test/acceptance/sql-refusals.elo` — what PostgreSQL must refuse.
   `assertFails` is `TRUE` on SQL, so a fixture cannot assert a refusal there:
   write it in this file.

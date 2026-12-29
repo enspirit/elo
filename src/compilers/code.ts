@@ -21,6 +21,9 @@
  * * fixed shapes for what is neither.
  */
 
+/** The level of code that needs no parentheses anywhere. */
+export const ATOM = 1000;
+
 // Not exported: holding it is what lets the kit build a Code.
 const KEY = Symbol('code');
 
@@ -38,7 +41,15 @@ export class Code<Target extends string> {
      * constructor that would apply the target's own operator, method or
      * property to it refuses.
      */
-    readonly unproven: boolean = false
+    readonly unproven: boolean = false,
+    /**
+     * How tightly the outermost form binds: `ATOM` for a literal, a call or
+     * anything between parentheses, and the precedence of its operator
+     * otherwise, in the target's own table. A constructor that writes this
+     * code as an operand asks for a level, and gets parentheses when this one
+     * is lower: grouping is not left to whoever calls the constructor.
+     */
+    readonly level: number = ATOM
   ) {
     if (key !== KEY) throw new Error(`Code is built with the constructors of its target, not from text`);
   }
@@ -54,8 +65,15 @@ export class Code<Target extends string> {
 }
 
 export interface CodeKit<Target extends string> {
-  /** Text as code. The one place it happens; never exported by a target. */
-  make(text: string): Code<Target>;
+  /**
+   * Text as code. The one place it happens; never exported by a target.
+   * `level` is how tightly its outermost form binds, `ATOM` when left out.
+   */
+  make(text: string, level?: number): Code<Target>;
+  /** The text of an operand that must bind at least as tightly as `min`: parenthesised when it does not. */
+  at(code: Code<Target>, min: number): string;
+  /** `proven` and `at` together. */
+  provenAt(code: Code<Target>, what: string, min: number): string;
   /** The text of a piece of this target's code, and a refusal of anything else. */
   text(code: Code<Target>): string;
   /** `a, b, c`. */
@@ -91,21 +109,28 @@ export function codeKit<Target extends string>(target: Target, language: string)
     }
     return Code.textOf(code, KEY);
   };
+  const proven = (code: Code<Target>, what: string): string => {
+    const written = text(code);
+    if (code.unproven) {
+      throw new Error(
+        `${language}: ${what} on a value whose kind is not known. The target's own operation accepts more than ` +
+        `Elo's does: check the operand (give the function its signatures in typedefs.ts) or call a helper that does.`
+      );
+    }
+    return written;
+  };
+  const grouped = (code: Code<Target>, written: string, min: number): string => {
+    if (typeof min !== 'number' || Number.isNaN(min)) throw new Error(`${language}: an operand is asked for at a level`);
+    return code.level < min ? `(${written})` : written;
+  };
   return {
-    make: value => new Code(target, value, KEY),
+    make: (value, level = ATOM) => new Code(target, value, KEY, false, level),
     text,
-    proven: (code, what) => {
-      const written = text(code);
-      if (code.unproven) {
-        throw new Error(
-          `${language}: ${what} on a value whose kind is not known. The target's own operation accepts more than ` +
-          `Elo's does: check the operand (give the function its signatures in typedefs.ts) or call a helper that does.`
-        );
-      }
-      return written;
-    },
-    unproven: code => new Code(target, text(code), KEY, true),
-    paren: code => new Code(target, `(${text(code)})`, KEY, code.unproven),
+    at: (code, min) => grouped(code, text(code), min),
+    proven,
+    provenAt: (code, what, min) => grouped(code, proven(code, what), min),
+    unproven: code => new Code(target, text(code), KEY, true, code.level),
+    paren: code => new Code(target, `(${text(code)})`, KEY, code.unproven, ATOM),
     list: items => items.map(text).join(', '),
     listed: (names, name, what) => {
       if (typeof name !== 'string' || !names.includes(name)) {

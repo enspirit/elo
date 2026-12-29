@@ -42,4 +42,20 @@ describe('What the Python constructors write', () => {
   it('a guard only of the two kinds', () => {
     assert.throws(() => py.guardBlock(`x"); exit(); ("` as never, [], num(1)), /not a kind of guard/);
   });
+
+  it('the parentheses of an operand, from how tightly it binds', () => {
+    const [a, b, c] = [num(7), num(2), num(3)];
+    assert.strictEqual(toText(py.op(a, '%', py.op(b, '*', c))), '7 % (2 * 3)');
+    assert.strictEqual(toText(py.op(py.op(a, '%', b), '*', c)), '7 % 2 * 3');
+    assert.strictEqual(toText(py.op(a, '-', py.op(b, '-', c))), '7 - (2 - 3)');
+    assert.strictEqual(toText(py.op(py.op(a, '+', b), '*', c)), '(7 + 2) * 3');
+    // A comparison chains in Python: `a < b < c` is not `(a < b) < c`.
+    assert.strictEqual(toText(py.op(py.op(a, '<', b), '<', c)), '(7 < 2) < 3');
+    const or = py.op(py.keyword('True'), 'or', py.keyword('False'));
+    assert.strictEqual(toText(py.isNone(or)), '((True or False) is None)');
+    assert.strictEqual(toText(py.isNotNone(or)), '((True or False) is not None)');
+    assert.strictEqual(toText(py.op(py.not(py.keyword('False')), '==', py.keyword('True'))), '(not False) == True');
+    assert.strictEqual(toText(py.negative(py.op(a, '+', b))), '-(7 + 2)');
+    assert.strictEqual(toText(method(py.op(str('a'), '+', str('b')), 'upper')), '("a" + "b").upper()');
+  });
 });

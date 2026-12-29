@@ -311,6 +311,7 @@ const RUBY: Target = {
     ['`String` of a list wrote a quote wrong (1.3.0)', 'the prelude helper; acceptance fixture security/string-of-quotes'],
     ['The exponent of `round` had no bound (GHSA-65cf, 1.2.5)', 'the prelude helper, checked by bounded-primitives.unit.test.ts'],
     ['Applying a value that is not a function raised NoMethodError (1.3.0)', 'the prelude helper k_apply, checked by the failure harness'],
+    ['An operand lost its parentheses: `7 % (2 * 3)` was written `7 % 2 * 3` (attack round on 1.3.0)', 'the level each constructor gives its result and asks of its operands, enumerated by test-grouping.sh'],
   ],
 };
 
@@ -397,6 +398,7 @@ const PYTHON: Target = {
     ['`*` repeated a string on operands of unknown type, `%` was a format (1.1.0, 1.2.4)', 'since task 0266 the constructor itself: a native operation on an operand of unknown kind is refused (unknown-kind.unit.test.ts)'],
     ['The exponent of `round` had no bound (GHSA-65cf, 1.2.5)', 'the prelude helper, checked by bounded-primitives.unit.test.ts'],
     ['Applying a value that is not a function raised TypeError (1.3.0)', 'the prelude helper kApply, checked by the failure harness'],
+    ['An operand lost its parentheses: `isNull(a || b)` was written `a or b is None`, and `7 % (2 * 3)` as `7 % 2 * 3` (attack round on 1.3.0)', 'the level each constructor gives its result and asks of its operands, enumerated by test-grouping.sh'],
   ],
 };
 
@@ -458,7 +460,7 @@ describe('What the replays add up to', () => {
     const count = (t: Target) => [t.replays.length, t.notThisStrategy.length];
     assert.deepStrictEqual(
       { javascript: count(JAVASCRIPT), ruby: count(RUBY), python: count(PYTHON), compiler: COMPILER_ITSELF.length },
-      { javascript: [14, 8], ruby: [15, 5], python: [10, 3], compiler: 4 }
+      { javascript: [14, 8], ruby: [15, 6], python: [10, 4], compiler: 4 }
     );
   });
 

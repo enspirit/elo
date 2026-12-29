@@ -208,6 +208,7 @@ const NOT_THIS_STRATEGY: Array<[string, string]> = [
   ['Selectors read more than Elo\'s grammar: Int(\' 12 \'), Datetime with an offset', 'the prelude, checked by selector-grammar.elo and sql-refusals.elo'],
   ['A patch at a huge index allocated without bound', 'the prelude helper elo_patch, checked by bounded-primitives.unit.test.ts'],
   ['A json field read compared as text: \'10\' < \'9\'', 'acceptance fixtures: a wrong answer inside the grammar is still a wrong answer'],
+  ['An operand lost its parentheses: `isNull(a || b)` was written `a OR b IS NULL` (attack round on 1.3.0)', 'the level each constructor gives its result and asks of its operands, enumerated by test-grouping.sh'],
 ];
 
 /** Type-check each snippet as the body of an SQL emitter, and collect what TypeScript says. */

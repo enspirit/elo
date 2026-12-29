@@ -28,5 +28,5 @@ CASE WHEN ((SELECT ARRAY_AGG(v ORDER BY v) FROM UNNEST(ARRAY[3, 1, 2]) AS v))[0 
 CASE WHEN ((SELECT ARRAY_AGG(v ORDER BY v) FROM UNNEST(ARRAY[3, 1, 2]) AS v))[2 + 1] = 3 THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
 
 
-CASE WHEN (ARRAY[1, 2, 3])[100 + 1] IS NULL = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (ARRAY[1, 2, 3])[-1 + 1] IS NULL = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN ((ARRAY[1, 2, 3])[100 + 1] IS NULL) = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN ((ARRAY[1, 2, 3])[-1 + 1] IS NULL) = TRUE THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
