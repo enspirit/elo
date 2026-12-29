@@ -328,10 +328,10 @@ export function ordered(items: Sql, what: 'sort' | 'min' | 'max'): Sql {
  * The operand is parenthesised when it is a binary operation, and also when it
  * starts with the same sign: `- -1` written as `--1` is a comment in SQL.
  */
-export function sign(which: '-' | '+', operand: Sql, needsParens: boolean): Sql {
+export function sign(which: '-' | '+', operand: Sql): Sql {
   const text = at(operand, UNARY);
   listed(SIGNS, which, 'a sign');
-  const again = operand.level >= UNARY && (needsParens === true || text.startsWith(which));
+  const again = operand.level >= UNARY && text.startsWith(which);
   return make(again ? `${which}(${text})` : `${which}${text}`, UNARY);
 }
 

@@ -102,7 +102,6 @@ export interface EmitContext<T> {
    * the tree supplies it; a mock or a caller that does not may leave it out.
    */
   emitOnce?: (ir: IRExpr) => T;
-  emitWithParens: (ir: IRExpr, parentOp: string, side: 'left' | 'right') => T;
   /**
    * `emit` for a condition: made a Bool by Elo's rule (neither null nor
    * false) unless it is one by how it was built. What a target calls true is
@@ -254,34 +253,6 @@ export class StdLib<T> {
     }
     return [...seen];
   }
-}
-
-/**
- * Helper to create a binary operator emitter
- */
-export function binaryOp<T>(
-  op: string,
-  format: (left: T, right: T) => T
-): FunctionEmitter<T> {
-  return (args, ctx) => {
-    const left = ctx.emitWithParens(args[0], op, 'left');
-    const right = ctx.emitWithParens(args[1], op, 'right');
-    return format(left, right);
-  };
-}
-
-/**
- * Helper to create a unary operator emitter
- */
-export function unaryOp<T>(
-  format: (operand: T, needsParens: boolean) => T,
-  needsParensCheck: (arg: IRExpr) => boolean
-): FunctionEmitter<T> {
-  return (args, ctx) => {
-    const operand = ctx.emit(args[0]);
-    const needsParens = needsParensCheck(args[0]);
-    return format(operand, needsParens);
-  };
 }
 
 /**

@@ -27,7 +27,7 @@
 
 
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kGt(kAdd(v_x, v_y), 10), kApply(v_f, 6, 5))[-1], True)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: (kGt(v_x, v_y)) == True, kApply(v_f, 2, 1))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kGt(v_x, v_y) == True, kApply(v_f, 2, 1))[-1], True)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: not (kGt(v_x, v_y)), kApply(v_f, 1, 2))[-1], True)))(None)
 
 

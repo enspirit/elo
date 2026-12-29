@@ -4,8 +4,6 @@ import {
   StdLib,
   signatureKey,
   typeGeneralizations,
-  binaryOp,
-  unaryOp,
   nullary,
   EmitContext,
   NO_HELPERS,
@@ -95,7 +93,6 @@ describe('StdLib', () => {
     };
     return {
       emit,
-      emitWithParens: (ir, _op, _side) => emit(ir),
       requireHelper: NO_HELPERS,
     };
   }
@@ -298,95 +295,11 @@ describe('StdLib', () => {
   });
 });
 
-describe('binaryOp', () => {
-  it('should create custom binary operator', () => {
-    const emitter = binaryOp<string>('+', (left, right) => `ADD(${left}, ${right})`);
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      emitWithParens: (ir: IRExpr) => (ir as { value: number }).value.toString(),
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irInt(1), irInt(2)];
-
-    assert.strictEqual(emitter(args, ctx), 'ADD(1, 2)');
-  });
-
-  it('should use emitWithParens for both sides', () => {
-    let leftOp: string | undefined;
-    let leftSide: string | undefined;
-    let rightOp: string | undefined;
-    let rightSide: string | undefined;
-
-    const emitter = binaryOp<string>('+', (left, right) => `${left} + ${right}`);
-    const ctx = {
-      emit: () => 'direct',
-      emitWithParens: (ir: IRExpr, op: string, side: 'left' | 'right') => {
-        if (side === 'left') {
-          leftOp = op;
-          leftSide = side;
-        } else {
-          rightOp = op;
-          rightSide = side;
-        }
-        return (ir as { value: number }).value.toString();
-      },
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irInt(1), irInt(2)];
-
-    emitter(args, ctx);
-
-    assert.strictEqual(leftOp, '+');
-    assert.strictEqual(leftSide, 'left');
-    assert.strictEqual(rightOp, '+');
-    assert.strictEqual(rightSide, 'right');
-  });
-});
-
-describe('unaryOp', () => {
-  it('should create unary operator without parens', () => {
-    const emitter = unaryOp<string>(
-      (operand, needsParens) => needsParens ? `-(${operand})` : `-${operand}`,
-      () => false
-    );
-
-    const ctx = {
-      emit: (ir: IRExpr) => (ir as { name: string }).name,
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irVariable('x')];
-
-    assert.strictEqual(emitter(args, ctx), '-x');
-  });
-
-  it('should create unary operator with parens when needed', () => {
-    const emitter = unaryOp<string>(
-      (operand, needsParens) => needsParens ? `-(${operand})` : `-${operand}`,
-      () => true
-    );
-
-    const ctx = {
-      emit: () => '1 + 2',
-      emitWithParens: () => '',
-      requireHelper: NO_HELPERS,
-    };
-
-    const args: IRExpr[] = [irInt(0)];
-
-    assert.strictEqual(emitter(args, ctx), '-(1 + 2)');
-  });
-});
-
 describe('nullary', () => {
   it('should return constant value', () => {
     const emitter = nullary('CURRENT_DATE');
     const ctx = {
       emit: () => '',
-      emitWithParens: () => '',
       requireHelper: NO_HELPERS,
     };
 
@@ -399,13 +312,11 @@ describe('nullary', () => {
 
     const stringCtx: EmitContext<string> = {
       emit: () => '',
-      emitWithParens: () => '',
       requireHelper: NO_HELPERS,
     };
 
     const numberCtx: EmitContext<number> = {
       emit: () => 0,
-      emitWithParens: () => 0,
       requireHelper: NO_HELPERS,
     };
 

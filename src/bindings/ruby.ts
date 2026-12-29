@@ -13,7 +13,7 @@ import { Ruby, RubyMethod, RubyOperator } from '../compilers/ruby-code';
 /** `left op right`, each side parenthesised where the precedences ask. */
 function simpleBinaryOp(operator: RubyOperator): FunctionEmitter<Ruby> {
   return (args, ctx) =>
-    rb.op(ctx.emitWithParens(args[0], operator, 'left'), operator, ctx.emitWithParens(args[1], operator, 'right'));
+    rb.op(ctx.emit(args[0]), operator, ctx.emit(args[1]));
 }
 
 /** A call to a helper of the prelude, which the emission then needs. */
@@ -42,15 +42,6 @@ function rubyMethod(...methods: RubyMethod[]): FunctionEmitter<Ruby> {
 import { parseExtractTemplate } from '../extract';
 
 /**
- * Map IR function names to Ruby operators
- */
-export const RUBY_OP_MAP: Record<string, string> = {
-  'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'mod': '%', 'pow': '**',
-  'lt': '<', 'gt': '>', 'lte': '<=', 'gte': '>=',
-  'eq': '==', 'neq': '!=', 'and': '&&', 'or': '||',
-};
-
-/**
  * The receiver of a postfix method call, grouped when it is an operation.
  *
  * `-x.first` is `-(x.first)` in Ruby, so every method emitter goes through
@@ -77,14 +68,6 @@ function withBlock(method: RubyMethod, fn: number, ...before: number[]): Functio
     ctx.requireHelper('k_proc');
     return rb.methodWithBlock(receiverOf(args[0], ctx), method, ctx.emit(args[fn]), ...before.map(i => ctx.emit(args[i])));
   };
-}
-
-/**
- * Check if a call will be emitted as a native Ruby binary operator
- */
-export function isNativeBinaryOp(ir: IRExpr): boolean {
-  if (ir.type !== 'call') return false;
-  return RUBY_OP_MAP[ir.fn] !== undefined && ir.argTypes.length === 2;
 }
 
 /**
@@ -197,7 +180,7 @@ export function createRubyBinding(): StdLib<Ruby> {
         // k_div refuses zero, where `fdiv` answers Infinity.
         if (!isNonZeroNumber(args[1])) return helperCall('k_div')(args, ctx);
         const left = ctx.emit(args[0]);
-        const receiver = isNativeBinaryOp(args[0]) ? rb.paren(left) : left;
+        const receiver = left;
         return rb.method(receiver, 'fdiv', ctx.emit(args[1]));
       });
     }
@@ -240,8 +223,8 @@ export function createRubyBinding(): StdLib<Ruby> {
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
       return rb.op(ctx.emit(leftArg), '+', rb.num(1));
     }
-    const left = ctx.emitWithParens(args[0], '+', 'left');
-    const right = ctx.emitWithParens(args[1], '+', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return rb.op(left, '+', right);
   });
 
@@ -256,8 +239,8 @@ export function createRubyBinding(): StdLib<Ruby> {
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
       return rb.op(ctx.emit(leftArg), '-', rb.num(1));
     }
-    const left = ctx.emitWithParens(args[0], '-', 'left');
-    const right = ctx.emitWithParens(args[1], '-', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return rb.op(left, '-', right);
   });
 
@@ -265,25 +248,25 @@ export function createRubyBinding(): StdLib<Ruby> {
 
   // Date - Date returns a Duration (Rational in Ruby, convert to days)
   rubyLib.register('sub', [Types.date, Types.date], (args, ctx) => {
-    const left = ctx.emitWithParens(args[0], '-', 'left');
-    const right = ctx.emitWithParens(args[1], '-', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return rb.method(rb.method(rb.paren(rb.op(left, '-', right)), 'to_i'), 'days');
   });
   rubyLib.register('sub', [Types.datetime, Types.datetime], (args, ctx) => {
-    const left = ctx.emitWithParens(args[0], '-', 'left');
-    const right = ctx.emitWithParens(args[1], '-', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return rb.method(rb.method(rb.paren(rb.op(rb.paren(rb.op(left, '-', right)), '*', rb.num(86400))), 'to_i'), 'seconds');
   });
 
   // Duration + Date/DateTime needs operand swap (Ruby doesn't support Duration + Date)
   rubyLib.register('add', [Types.duration, Types.date], (args, ctx) => {
-    const left = ctx.emitWithParens(args[1], '+', 'left');
-    const right = ctx.emitWithParens(args[0], '+', 'right');
+    const left = ctx.emit(args[1]);
+    const right = ctx.emit(args[0]);
     return rb.op(left, '+', right);
   });
   rubyLib.register('add', [Types.duration, Types.datetime], (args, ctx) => {
-    const left = ctx.emitWithParens(args[1], '+', 'left');
-    const right = ctx.emitWithParens(args[0], '+', 'right');
+    const left = ctx.emit(args[1]);
+    const right = ctx.emit(args[0]);
     return rb.op(left, '+', right);
   });
 
@@ -328,7 +311,7 @@ export function createRubyBinding(): StdLib<Ruby> {
   });
   rubyLib.register('not', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return rb.not(isNativeBinaryOp(args[0]) ? rb.paren(operand) : operand);
+    return rb.not(operand);
   });
 
   // Assert function - type generalization handles bool and any

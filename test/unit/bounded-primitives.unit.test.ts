@@ -304,7 +304,6 @@ function emitSignature(lib: StdLib<string>, key: string): { code: string; helper
   const args = typeNames.map(stubArg);
   const ctx: EmitContext<string> = {
     emit: () => 'v',
-    emitWithParens: () => 'v',
     requireHelper: h => helpers.push(h),
   };
   return { code: impl(args, ctx), helpers };

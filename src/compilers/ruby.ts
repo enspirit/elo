@@ -1,9 +1,9 @@
 import { Expr } from '../ast';
-import { IRExpr, IRCall, usesInput } from '../ir';
+import { usesInput } from '../ir';
 import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
-import { createRubyBinding, isNativeBinaryOp, RUBY_OP_MAP } from '../bindings/ruby';
+import { createRubyBinding } from '../bindings/ruby';
 import { RUBY_HELPERS } from '../runtime';
 import { constraintMessage, Emitter, emit, resolveHelpers } from './_emit';
 import * as rb from './ruby-code';
@@ -41,45 +41,6 @@ export interface RubyCompileResult {
   code: string;
   /** Whether the code uses the input variable _ */
   usesInput: boolean;
-}
-
-/**
- * Ruby operator precedence (higher = binds tighter)
- */
-const RUBY_PRECEDENCE: Record<string, number> = {
-  '||': 0,
-  '&&': 1,
-  '==': 2, '!=': 2,
-  '<': 3, '>': 3, '<=': 3, '>=': 3,
-  '+': 4, '-': 4,
-  '*': 5, '/': 5, '%': 5,
-  '**': 6,
-};
-
-/**
- * Check if an IR expression needs parentheses when used as child of a binary op
- */
-function needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean {
-  if (!isNativeBinaryOp(child)) return false;
-
-  const call = child as IRCall;
-  const childOp = RUBY_OP_MAP[call.fn];
-  if (!childOp) return false;
-
-  const parentPrec = RUBY_PRECEDENCE[parentOp] || 0;
-  const childPrec = RUBY_PRECEDENCE[childOp] || 0;
-
-  if (childPrec < parentPrec) return true;
-  if (childPrec === parentPrec && side === 'right' && (parentOp === '-' || parentOp === '/')) {
-    return true;
-  }
-  // Non-associative operators in Ruby need parens when chained
-  const nonAssociative = ['==', '!=', '<', '>', '<=', '>='];
-  if (childPrec === parentPrec && nonAssociative.includes(parentOp) && nonAssociative.includes(childOp)) {
-    return true;
-  }
-
-  return false;
 }
 
 // Create the Ruby standard library binding
@@ -129,7 +90,6 @@ const rubyEmitter: Emitter<Ruby> = {
   operandHelper: 'k_arg',
   truthHelper: 'k_truthy',
   claimHelpers: { datetime: 'k_held_datetime' },
-  needsParens,
   code: {
     length: code => code.length,
     number: rb.num,
@@ -156,7 +116,7 @@ const rubyEmitter: Emitter<Ruby> = {
   variable: (name) => rb.name(name, 'variable name'),
 
   memberAccess: (object, property, ir) => {
-    const objectExpr = ir.object.type === 'call' && isNativeBinaryOp(ir.object) ? rb.paren(object) : object;
+    const objectExpr = object;
     // Only a Hash has fields. Anything else (nil, a number, an array) reads as
     // null, as it does on JavaScript, rather than raising NoMethodError.
     return rb.memberRead(objectExpr, property, 'member_access property');

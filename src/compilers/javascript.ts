@@ -1,9 +1,9 @@
 import { Expr } from '../ast';
-import { IRExpr, IRCall, usesInput } from '../ir';
+import { usesInput } from '../ir';
 import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
-import { createJavaScriptBinding, isNativeBinaryOp } from '../bindings/javascript';
+import { createJavaScriptBinding } from '../bindings/javascript';
 import * as js from './js-code';
 import { Js } from './js-code';
 import { JS_HELPERS } from '../runtime';
@@ -78,46 +78,6 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   return { code: text, usesInput: actuallyUsesInput };
 }
 
-/**
- * JavaScript operator precedence (higher = binds tighter)
- */
-const JS_PRECEDENCE: Record<string, number> = {
-  '||': 1,
-  '&&': 2,
-  '==': 3, '!=': 3,
-  '<': 4, '>': 4, '<=': 4, '>=': 4,
-  '+': 5, '-': 5,
-  '*': 6, '/': 6, '%': 6,
-};
-
-/**
- * Map IR function names to JS operators for precedence checking
- */
-const OP_MAP: Record<string, string> = {
-  'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'mod': '%',
-  'lt': '<', 'gt': '>', 'lte': '<=', 'gte': '>=',
-  'eq': '==', 'neq': '!=', 'and': '&&', 'or': '||',
-};
-
-/**
- * Check if an IR expression needs parentheses when used as child of a binary op
- */
-function needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean {
-  if (!isNativeBinaryOp(child)) return false;
-
-  const call = child as IRCall;
-  const childOp = OP_MAP[call.fn];
-  if (!childOp) return false;
-
-  const parentPrec = JS_PRECEDENCE[parentOp] || 0;
-  const childPrec = JS_PRECEDENCE[childOp] || 0;
-
-  if (childPrec < parentPrec) return true;
-  if (childPrec === parentPrec && side === 'right') return true;
-
-  return false;
-}
-
 // Create the JavaScript standard library binding
 const jsLib = createJavaScriptBinding();
 
@@ -131,7 +91,6 @@ const jsEmitter: Emitter<Js> = {
   lib: jsLib,
   operandHelper: 'kArg',
   truthHelper: 'kTruthy',
-  needsParens,
   code: {
     length: code => code.length,
     number: js.num,

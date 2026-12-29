@@ -111,12 +111,6 @@ export interface Emitter<T = string> {
   /** What the walk itself has to write, whatever the target. */
   code: CodeOps<T>;
 
-  /**
-   * Whether a child needs parentheses inside a native binary operator.
-   * Target-specific because the precedence tables are.
-   */
-  needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean;
-
   boolLiteral(value: boolean): T;
   /**
    * A Float literal, given as the digits every target spells the same way.
@@ -418,10 +412,6 @@ function emitNode<T>(
       const text = recurse(child);
       options.memo.set(child, { text, scope, scopeSize: scope.ownSize, requiredHelpers });
       return text;
-    },
-    emitWithParens: (child, parentOp, side) => {
-      const emitted = emitOperand(child);
-      return !unproven.has(child) && emitter.needsParens(child, parentOp, side) ? code.paren(emitted) : emitted;
     },
     requireHelper: (name) => requiredHelpers.add(name),
   };

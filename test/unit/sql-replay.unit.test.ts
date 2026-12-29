@@ -119,8 +119,8 @@ const REPLAYS: Replay[] = [
   {
     bug: 'A sign in front of a sign is a comment: `--1` (nonbangkok, 89940fa)',
     was: 'return `-${operand}`;',
-    rewritten: "return sql.sign('-', operand, false);",
-    run: () => sql.sign('-', sql.sign('-', one, false), false),
+    rewritten: "return sql.sign('-', operand);",
+    run: () => sql.sign('-', sql.sign('-', one)),
     harmless: /^-\(-1\)$/,
   },
   {

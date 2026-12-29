@@ -167,8 +167,8 @@ const JAVASCRIPT: Target = {
     {
       bug: 'A sign in front of a sign: `--1` is a decrement (1.3.0)',
       was: 'return `-${operand}`;',
-      rewritten: "return js.sign('-', operand, false);",
-      run: () => J(js.sign('-', js.sign('-', j1, false), false)),
+      rewritten: "return js.sign('-', operand);",
+      run: () => J(js.sign('-', js.sign('-', j1))),
       harmless: /^-\(-1\)$/,
     },
     {

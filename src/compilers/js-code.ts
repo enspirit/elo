@@ -230,10 +230,10 @@ export function op(left: Js, operator: JsOperator, right: Js): Js {
  * The operand is parenthesised when it is a binary operation, and also when it
  * starts with the same sign: `- -1` written as `--1` is a decrement.
  */
-export function sign(which: '-' | '+', operand: Js, needsParens: boolean): Js {
+export function sign(which: '-' | '+', operand: Js): Js {
   const text = provenAt(operand, which, UNARY);
   listed(SIGNS, which, 'a sign');
-  const again = operand.level >= UNARY && (needsParens === true || text.startsWith(which));
+  const again = operand.level >= UNARY && text.startsWith(which);
   return make(again ? `${which}(${text})` : `${which}${text}`, UNARY);
 }
 

@@ -1,10 +1,10 @@
 import { Expr } from '../ast';
 import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } from '../ir';
 import { transform } from '../transform';
-import { Types, TypeAnnotations } from '../types';
+import { TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { EmitContext } from '../stdlib';
-import { createSQLBinding, isNativeBinaryOp, SQL_OP_MAP, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
+import { createSQLBinding, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier } from './_validate';
 import {
   Sql, array, binding, call, caseWhen, cast, column, isNull, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
@@ -38,49 +38,6 @@ export interface SQLCompileResult {
   code: string;
   /** Whether the code uses the input parameter $1 */
   usesInput: boolean;
-}
-
-/**
- * SQL operator precedence (higher = binds tighter)
- */
-const SQL_PRECEDENCE: Record<string, number> = {
-  'OR': 0,
-  'AND': 1,
-  '=': 2, '<>': 2,
-  '<': 3, '>': 3, '<=': 3, '>=': 3,
-  '+': 4, '-': 4,
-  '*': 5, '/': 5, '%': 5,
-};
-
-/** The operators PostgreSQL refuses to associate. */
-const COMPARISONS = ['=', '<>', '<', '>', '<=', '>='];
-
-/**
- * Check if an IR expression needs parentheses when used as child of a binary op
- */
-function needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean {
-  if (!isNativeBinaryOp(child)) return false;
-
-  const call = child as IRCall;
-  const childOp = SQL_OP_MAP[call.fn];
-  if (!childOp) return false;
-
-  const parentPrec = SQL_PRECEDENCE[parentOp] || 0;
-  const childPrec = SQL_PRECEDENCE[childOp] || 0;
-
-  if (childPrec < parentPrec) return true;
-  if (childPrec === parentPrec && side === 'right' && (parentOp === '-' || parentOp === '/')) {
-    return true;
-  }
-  // PostgreSQL's comparison operators are non-associative: `1 = 1 = TRUE` is
-  // a syntax error on either side, and so is `1 < 2 = TRUE` even though `<`
-  // binds tighter. A comparison inside a comparison is therefore always
-  // parenthesised, whatever the precedences say.
-  if (COMPARISONS.includes(parentOp) && COMPARISONS.includes(childOp)) {
-    return true;
-  }
-
-  return false;
 }
 
 /**
@@ -228,7 +185,6 @@ function raise(ir: IRCall, ctx: EmitContext<Sql>): Sql {
 
 export const sqlEmitter: Emitter<Sql> = {
   lib: sqlLib,
-  needsParens,
   // The walk writes a number and a pair of parentheses itself. It has no
   // operand helper to call: PostgreSQL types every expression.
   code: { length: code => code.length, number: num, paren },
@@ -301,7 +257,7 @@ export const sqlEmitter: Emitter<Sql> = {
       // first only, so the input is read from its JSON form, as it is when
       // nothing is declared.
       const isInput = resolved.root.type === 'variable' && resolved.root.name === '_';
-      const rootExpr = isInput ? call('to_jsonb', root) : isNativeBinaryOp(resolved.root) ? paren(root) : root;
+      const rootExpr = isInput ? call('to_jsonb', root) : root;
       const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
       // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
       // *text* and reading `.name` off that is not a json operation at all.

@@ -23,7 +23,7 @@ import { parseExtractTemplate } from '../extract';
 /** `left op right`, each side parenthesised where the precedences ask. */
 function simpleBinaryOp(operator: JsOperator): FunctionEmitter<Js> {
   return (args, ctx) =>
-    js.op(ctx.emitWithParens(args[0], operator, 'left'), operator, ctx.emitWithParens(args[1], operator, 'right'));
+    js.op(ctx.emit(args[0]), operator, ctx.emit(args[1]));
 }
 
 /** A call to a helper of the prelude, which the emission then needs. */
@@ -62,34 +62,6 @@ function parserUnwrap(parserName: string): FunctionEmitter<Js> {
     const emittedArg = ctx.emit(args[0]);
     return js.helperCall('pUnwrap', js.helperCall(parserName, emittedArg, js.word('')));
   };
-}
-
-/**
- * Check if a call will be emitted as a native JS binary operator
- */
-export function isNativeBinaryOp(ir: IRExpr): boolean {
-  if (ir.type !== 'call') return false;
-  const { fn, argTypes } = ir;
-
-  // Arithmetic with numeric types
-  if (['add', 'sub', 'mul', 'div', 'mod'].includes(fn)) {
-    const [left, right] = argTypes;
-    if ((left.kind === 'int' || left.kind === 'float') &&
-        (right.kind === 'int' || right.kind === 'float')) {
-      return true;
-    }
-    // String concatenation
-    if (fn === 'add' && left.kind === 'string' && right.kind === 'string') {
-      return true;
-    }
-  }
-
-  // Comparison and logical operators
-  if (['lt', 'gt', 'lte', 'gte', 'eq', 'neq', 'and', 'or'].includes(fn)) {
-    return true;
-  }
-
-  return false;
 }
 
 /**
@@ -294,17 +266,17 @@ export function createJavaScriptBinding(): StdLib<Js> {
   for (const t of [Types.int, Types.float]) {
     jsLib.register('neg', [t], (args, ctx) => {
       const operand = ctx.emit(args[0]);
-      return js.sign('-', operand, isNativeBinaryOp(args[0]));
+      return js.sign('-', operand);
     });
     jsLib.register('pos', [t], (args, ctx) => {
       const operand = ctx.emit(args[0]);
-      return js.sign('+', operand, isNativeBinaryOp(args[0]));
+      return js.sign('+', operand);
     });
   }
 
   jsLib.register('not', [Types.bool], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return js.not(isNativeBinaryOp(args[0]) ? js.paren(operand) : operand);
+    return js.not(operand);
   });
 
   // Assert function - accept both bool and any (for dynamic expressions)
@@ -357,7 +329,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
   // Helper for method calls with arguments - wraps receiver in parens if needed
   const wrapReceiver = (args: IRExpr[], ctx: { emit: (e: IRExpr) => Js }) => {
     const operand = ctx.emit(args[0]);
-    return isNativeBinaryOp(args[0]) ? js.paren(operand) : operand;
+    return operand;
   };
 
   // `.includes` compares list elements by identity, so a record or a date was
@@ -420,8 +392,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
     const operand = ctx.emit(args[0]);
     // An integer literal needs the parentheses too: in `42.toUpperCase()`,
     // JavaScript reads the dot as a decimal point and fails to parse.
-    const ambiguous = isNativeBinaryOp(args[0]) || args[0].type === 'int_literal';
-    return ambiguous ? js.paren(operand) : operand;
+    return args[0].type === 'int_literal' ? js.paren(operand) : operand;
   };
   const methodCall = (method: JsMethod) => (args: IRExpr[], ctx: { emit: (e: IRExpr) => Js }) =>
     js.method(receiverOf(args, ctx), method);
@@ -573,7 +544,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
   });
   jsLib.register('not', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return js.not(isNativeBinaryOp(args[0]) ? js.paren(operand) : operand);
+    return js.not(operand);
   });
 
   // Type introspection

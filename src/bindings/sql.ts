@@ -17,23 +17,6 @@ import {
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
 /**
- * Map IR function names to SQL operators
- */
-export const SQL_OP_MAP: Record<string, SqlOperator> = {
-  'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'mod': '%',
-  'lt': '<', 'gt': '>', 'lte': '<=', 'gte': '>=',
-  'eq': '=', 'neq': '<>', 'and': 'AND', 'or': 'OR',
-};
-
-/**
- * Check if a call will be emitted as a native SQL binary operator
- */
-export function isNativeBinaryOp(ir: IRExpr): boolean {
-  if (ir.type !== 'call') return false;
-  return SQL_OP_MAP[ir.fn] !== undefined && ir.argTypes.length === 2;
-}
-
-/**
  * The PostgreSQL type an Elo type lands on, for the one thing that needs to
  * name it: an array's element type.
  */
@@ -336,7 +319,7 @@ function operandOf(
   // valid json, so the error is about the literal rather than the types.
   if (isJsonb(sibling) && !isJsonb(ir)) return toJsonb(ir, ctx);
 
-  const emitted = ctx.emitWithParens(ir, operator, side);
+  const emitted = ctx.emit(ir);
   if (!readsJsonField(ir)) return emitted;
   const demand = demandedPgType(sibling, operator);
   return demand ? cast(paren(emitted), demand) : emitted;
@@ -429,8 +412,8 @@ export function createSQLBinding(): StdLib<Sql> {
     const emptyLeft = isEmptyList(args[0]);
     const emptyRight = isEmptyList(args[1]);
     if (emptyLeft && emptyRight) return arrayArg(args[0], ctx);
-    if (emptyLeft) return ctx.emitWithParens(args[1], '||', 'right');
-    if (emptyRight) return ctx.emitWithParens(args[0], '||', 'left');
+    if (emptyLeft) return ctx.emit(args[1]);
+    if (emptyRight) return ctx.emit(args[0]);
     return sqlBinaryOp('||')(args, ctx);
   });
 
@@ -444,11 +427,11 @@ export function createSQLBinding(): StdLib<Sql> {
   const WIDENED = new Set(['add', 'sub', 'mul']);
   for (const [name, operator] of [['add', '+'], ['sub', '-'], ['mul', '*']] as const) {
     sqlLib.register(name, [Types.int, Types.int], (args, ctx) => {
-      const right = ctx.emitWithParens(args[1], operator, 'right');
+      const right = ctx.emit(args[1]);
       // An integer `+ - *` on the left is bigint already: no second cast.
       const l = args[0];
       if (l.type === 'call' && WIDENED.has(l.fn) && l.argTypes.every(t => t.kind === 'int')) {
-        return op(ctx.emitWithParens(l, operator, 'left'), operator, right);
+        return op(ctx.emit(l), operator, right);
       }
       return op(castAs(ctx.emit(l), 'bigint'), operator, right);
     });
@@ -469,8 +452,8 @@ export function createSQLBinding(): StdLib<Sql> {
   // is nothing to cast to: a cast that fixed Int / Int would break
   // Duration / Int, which goes through the same `Any` signature.
   sqlLib.register('div', [Types.int, Types.int], (args, ctx) => {
-    const left = ctx.emitWithParens(args[0], '/', 'left');
-    const right = ctx.emitWithParens(args[1], '/', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return op(cast(left, 'double precision'), '/', right);
   });
   sqlLib.register('div', [Types.any, Types.any], sqlBinaryOp('/'));
@@ -491,8 +474,8 @@ export function createSQLBinding(): StdLib<Sql> {
       call('elo_mod', ctx.emit(args[0]), ctx.emit(args[1])));
   }
   sqlLib.register('mod', [Types.any, Types.any], (args, ctx) => {
-    const left = ctx.emitWithParens(args[0], '%', 'left');
-    const right = ctx.emitWithParens(args[1], '%', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return op(paren(op(paren(op(left, '%', right)), '+', right)), '%', right);
   });
   // A decimal literal such as `0.5` is `numeric` in PostgreSQL, and
@@ -512,8 +495,8 @@ export function createSQLBinding(): StdLib<Sql> {
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
       return op(keyword('CURRENT_DATE'), '+', typedConstant('INTERVAL', '1 day'));
     }
-    const left = ctx.emitWithParens(args[0], '+', 'left');
-    const right = ctx.emitWithParens(args[1], '+', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return op(left, '+', right);
   });
 
@@ -527,20 +510,20 @@ export function createSQLBinding(): StdLib<Sql> {
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
       return op(keyword('CURRENT_DATE'), '-', typedConstant('INTERVAL', '1 day'));
     }
-    const left = ctx.emitWithParens(args[0], '-', 'left');
-    const right = ctx.emitWithParens(args[1], '-', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return op(left, '-', right);
   });
 
   // Date - Date returns an INTERVAL (PostgreSQL returns integer days, convert to interval)
   sqlLib.register('sub', [Types.date, Types.date], (args, ctx) => {
-    const left = ctx.emitWithParens(args[0], '-', 'left');
-    const right = ctx.emitWithParens(args[1], '-', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return op(paren(op(left, '-', right)), '*', typedConstant('INTERVAL', '1 day'));
   });
   sqlLib.register('sub', [Types.datetime, Types.datetime], (args, ctx) => {
-    const left = ctx.emitWithParens(args[0], '-', 'left');
-    const right = ctx.emitWithParens(args[1], '-', 'right');
+    const left = ctx.emit(args[0]);
+    const right = ctx.emit(args[1]);
     return op(left, '-', right);  // TIMESTAMP - TIMESTAMP already returns INTERVAL in PostgreSQL
   });
 
@@ -561,15 +544,15 @@ export function createSQLBinding(): StdLib<Sql> {
   // Unary operators - type generalization handles int, float, and any
   sqlLib.register('neg', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return sign('-', operand, isNativeBinaryOp(args[0]));
+    return sign('-', operand);
   });
   sqlLib.register('pos', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return sign('+', operand, isNativeBinaryOp(args[0]));
+    return sign('+', operand);
   });
   sqlLib.register('not', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return not(isNativeBinaryOp(args[0]) ? paren(operand) : operand);
+    return not(operand);
   });
 
   // Assert function - type generalization handles bool and any. A failed

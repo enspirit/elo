@@ -37,7 +37,7 @@
 (lambda _: kAssert(kTruthy((v_f := lambda v_x, v_y: kGt(v_x, v_y), kApply(v_f, _elo_dt(2024, 1, 2), _elo_dt(2024, 1, 1, 10, 0, 0)))[-1])))(None)
 (lambda _: kAssert(kGt(_elo_dt(2024, 1, 2), _elo_dt(2024, 1, 1, 10, 0, 0))))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kEq(v_x, v_y), kApply(v_f, 1, "1"))[-1], False)))(None)
-(lambda _: kAssert((kEq(1, "1")) == False))(None)
+(lambda _: kAssert(kEq(1, "1") == False))(None)
 (lambda _: kAssert(kTruthy((v_f := lambda v_x, v_y: kEq(v_x, v_y), kApply(v_f, 1, 1.0))[-1])))(None)
 (lambda _: kAssert(1 == 1.0))(None)
 (lambda _: kAssert(kTruthy((v_f := lambda v_x, v_y: not kEq(v_x, v_y), kApply(v_f, 1, 1.5))[-1])))(None)

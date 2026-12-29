@@ -1,5 +1,5 @@
 CASE WHEN DATE '2024-01-15' > DATE '2024-01-10' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN NOT (DATE '2024-01-15' < DATE '2024-01-10') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN NOT DATE '2024-01-15' < DATE '2024-01-10' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN DATE '2024-01-15' >= DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN DATE '2024-01-15' <= DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN TIMESTAMP '2024-01-15 10:30:00' > TIMESTAMP '2024-01-15 09:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

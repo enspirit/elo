@@ -13,7 +13,7 @@ import { Python, PythonFunction, PythonMethod, PythonOperator, PythonProperty } 
 /** `left op right`, each side parenthesised where the precedences ask. */
 function simpleBinaryOp(operator: PythonOperator): FunctionEmitter<Python> {
   return (args, ctx) =>
-    py.op(ctx.emitWithParens(args[0], operator, 'left'), operator, ctx.emitWithParens(args[1], operator, 'right'));
+    py.op(ctx.emit(args[0]), operator, ctx.emit(args[1]));
 }
 
 /** A call to a helper of the prelude, which the emission then needs. */
@@ -51,28 +51,6 @@ function receiverOf(ir: IRExpr, ctx: EmitContext<Python>): Python {
   return needsGrouping(ir) ? py.paren(emitted) : emitted;
 }
 import { parseExtractTemplate } from '../extract';
-
-/**
- * Map IR function names to Python operators
- */
-export const PYTHON_OP_MAP: Record<string, string> = {
-  'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'mod': '%', 'pow': '**',
-  'lt': '<', 'gt': '>', 'lte': '<=', 'gte': '>=',
-  'eq': '==', 'neq': '!=', 'and': 'and', 'or': 'or',
-};
-
-/**
- * Check if a call will be emitted as a native Python binary operator
- */
-export function isNativeBinaryOp(ir: IRExpr): boolean {
-  if (ir.type !== 'call') return false;
-  // Every operator of PYTHON_OP_MAP is registered with simpleBinaryOp, and
-  // when an operand type is not statically known StdLib falls back to that
-  // same implementation. Deciding on operand types instead would miss the
-  // dynamic case and drop its parentheses: `12 * (x + y)` would compile to
-  // `12 * x + y`. Ruby and SQL already decide on the operator alone.
-  return PYTHON_OP_MAP[ir.fn] !== undefined && ir.argTypes.length === 2;
-}
 
 /**
  * Helper for Python method call that wraps binary expressions in parens.
@@ -157,7 +135,7 @@ export function createPythonBinding(): StdLib<Python> {
   // A function per signature: the registry tells them apart by identity.
   const negative = (): FunctionEmitter<Python> => (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return py.negative(isNativeBinaryOp(args[0]) ? py.paren(operand) : operand);
+    return py.negative(operand);
   };
   pyLib.register('neg', [Types.int], negative());
   pyLib.register('neg', [Types.float], negative());

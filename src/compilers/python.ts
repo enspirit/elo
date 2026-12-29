@@ -1,9 +1,9 @@
 import { Expr } from '../ast';
-import { IRExpr, IRCall, usesInput } from '../ir';
+import { usesInput } from '../ir';
 import { transform } from '../transform';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
-import { createPythonBinding, isNativeBinaryOp, PYTHON_OP_MAP } from '../bindings/python';
+import { createPythonBinding } from '../bindings/python';
 import { constraintMessage, Emitter, emit } from './_emit';
 import * as py from './python-code';
 import { Python } from './python-code';
@@ -38,52 +38,6 @@ export interface PythonCompileResult {
   code: string;
   /** Whether the code uses the input variable _ */
   usesInput: boolean;
-}
-
-/**
- * Python operator precedence (higher = binds tighter)
- */
-const PY_PRECEDENCE: Record<string, number> = {
-  'or': 0,
-  'and': 1,
-  '==': 2, '!=': 2,
-  '<': 3, '>': 3, '<=': 3, '>=': 3,
-  '+': 4, '-': 4,
-  '*': 5, '/': 5, '%': 5,
-  '**': 6,
-};
-
-/** The operators Python chains, and PostgreSQL refuses to associate. */
-const COMPARISONS = ['==', '!=', '<', '>', '<=', '>='];
-
-/**
- * Check if an IR expression needs parentheses when used as child of a binary op
- */
-function needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean {
-  if (!isNativeBinaryOp(child)) return false;
-
-  const call = child as IRCall;
-  const childOp = PYTHON_OP_MAP[call.fn];
-  if (!childOp) return false;
-
-  const parentPrec = PY_PRECEDENCE[parentOp] || 0;
-  const childPrec = PY_PRECEDENCE[childOp] || 0;
-
-  if (childPrec < parentPrec) return true;
-  if (childPrec === parentPrec && side === 'right' && (parentOp === '-' || parentOp === '/')) {
-    return true;
-  }
-  // Python *chains* comparisons rather than nesting them: `1 < 2 == True` is
-  // `1 < 2 and 2 == True`, which is False where Elo means `(1 < 2) == true`.
-  // The table above gives the ordering operators a tighter precedence than
-  // equality, as C does, but Python has one comparison level and chains across
-  // all of it — so a comparison inside a comparison is always parenthesised,
-  // whatever their relative precedence here.
-  if (COMPARISONS.includes(parentOp) && COMPARISONS.includes(childOp)) {
-    return true;
-  }
-
-  return false;
 }
 
 // Create the Python standard library binding
@@ -126,7 +80,6 @@ const pyEmitter: Emitter<Python> = {
   lib: pyLib,
   operandHelper: 'kArg',
   truthHelper: 'kTruthy',
-  needsParens,
   code: {
     length: code => code.length,
     number: py.num,
