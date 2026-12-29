@@ -184,8 +184,8 @@ const JAVASCRIPT: Target = {
     ['A read through the prototype chain inside fetch and patch (1.1.0, 1.2.1)', 'the prelude helper kMember, enumerated by helper-region.unit.test.ts'],
     ['`__proto__` was not a data key in deepMerge and in pSchema (1.2.4)', 'the prelude helpers, enumerated by helper-region.unit.test.ts'],
     ['Record equality found inherited key names (1.3.0)', 'the prelude helper kEq; acceptance fixture security/proto-key'],
-    ['Ordering a missing field counted it as 0 (1.3.0)', 'the operand table of src/operands.ts and the matrix: a native operator on an unchecked kind'],
-    ['`length` of a library object returned a method (1.3.0)', 'the operand table and the matrix: a native property on an unchecked kind'],
+    ['Ordering a missing field counted it as 0 (1.3.0)', 'since task 0266 the constructor itself: a native operation on an operand of unknown kind is refused (unknown-kind.unit.test.ts)'],
+    ['`length` of a library object returned a method (1.3.0)', 'since task 0266 the constructor itself: a native operation on an operand of unknown kind is refused (unknown-kind.unit.test.ts)'],
     ['Applying a value that is not a function raised a host error (1.3.0)', 'the prelude helper kApply, checked by the failure harness'],
     ['Unbounded string repetition and padding (1.1.0, 1.2.3)', 'bounded-primitives.unit.test.ts: every path names the bounded helper'],
   ],
@@ -306,7 +306,7 @@ const RUBY: Target = {
     },
   ],
   notThisStrategy: [
-    ['`*` repeated a string or a list on operands of unknown type (1.1.0, 1.2.4, 1.3.0)', 'the operand table of src/operands.ts and the matrix: `*` is a listed operator, what it is applied to is not decided here'],
+    ['`*` repeated a string or a list on operands of unknown type (1.1.0, 1.2.4, 1.3.0)', 'since task 0266 the constructor itself: a native operation on an operand of unknown kind is refused (unknown-kind.unit.test.ts)'],
     ['`concat` changed the string of the caller (1.3.0)', 'acceptance fixture security/concat-no-mutation: a listed method with the wrong meaning'],
     ['`String` of a list wrote a quote wrong (1.3.0)', 'the prelude helper; acceptance fixture security/string-of-quotes'],
     ['The exponent of `round` had no bound (GHSA-65cf, 1.2.5)', 'the prelude helper, checked by bounded-primitives.unit.test.ts'],
@@ -394,7 +394,7 @@ const PYTHON: Target = {
     },
   ],
   notThisStrategy: [
-    ['`*` repeated a string on operands of unknown type, `%` was a format (1.1.0, 1.2.4)', 'the operand table of src/operands.ts and the matrix: a listed operator on an unchecked kind'],
+    ['`*` repeated a string on operands of unknown type, `%` was a format (1.1.0, 1.2.4)', 'since task 0266 the constructor itself: a native operation on an operand of unknown kind is refused (unknown-kind.unit.test.ts)'],
     ['The exponent of `round` had no bound (GHSA-65cf, 1.2.5)', 'the prelude helper, checked by bounded-primitives.unit.test.ts'],
     ['Applying a value that is not a function raised TypeError (1.3.0)', 'the prelude helper kApply, checked by the failure harness'],
   ],

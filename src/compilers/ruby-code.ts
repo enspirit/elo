@@ -30,7 +30,9 @@ import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './
 export type Ruby = Code<'ruby'>;
 
 const kit = codeKit('ruby', 'Ruby');
-const { make, list, listed } = kit;
+const { make, list, listed, proven } = kit;
+/** Every operand of a native call must be of a known kind. */
+const provenList = (items: readonly Ruby[], what: string): string => items.map(x => proven(x, what)).join(', ');
 const t = kit.text;
 
 // ---------------------------------------------------------------------------
@@ -68,6 +70,14 @@ export type RubyMethod = typeof METHODS[number];
 /** Every binary operator an emission may use. */
 const OPERATORS = ['+', '-', '*', '/', '%', '<', '>', '<=', '>=', '==', '!=', '&&', '||'] as const;
 export type RubyOperator = typeof OPERATORS[number];
+
+/**
+ * The operators and methods that mean the same on a value of any kind: they
+ * read truthiness or ask whether it is nil. Every other one is a method of
+ * the value's class, so its receiver and operands must be of a known kind.
+ */
+const ANY_VALUE_OPERATORS: readonly RubyOperator[] = ['&&', '||'];
+const ANY_VALUE_METHODS: readonly RubyMethod[] = ['nil?'];
 
 const KEYWORDS = ['nil', 'true', 'false'] as const;
 export type RubyKeyword = typeof KEYWORDS[number];
@@ -161,7 +171,7 @@ export function global(value: RubyGlobal): Ruby {
 // ---------------------------------------------------------------------------
 
 export function paren(x: Ruby): Ruby {
-  return make(`(${t(x)})`);
+  return kit.paren(x);
 }
 
 /** `k_name(a, b)`. */
@@ -171,13 +181,15 @@ export function helperCall(value: string, ...args: Ruby[]): Ruby {
 
 /** `Date.parse(a)`. */
 export function globalCall(value: RubyGlobalFunction, ...args: Ruby[]): Ruby {
-  return make(`${listed(GLOBAL_FUNCTIONS, value, 'a function')}(${list(args)})`);
+  return make(`${listed(GLOBAL_FUNCTIONS, value, 'a function')}(${provenList(args, value)})`);
 }
 
 /** `x.method`, or `x.method(a, b)`. */
 export function method(receiver: Ruby, value: RubyMethod, ...args: Ruby[]): Ruby {
-  const called = `${t(receiver)}.${listed(METHODS, value, 'a method')}`;
-  return make(args.length === 0 ? called : `${called}(${list(args)})`);
+  listed(METHODS, value, 'a method');
+  const read = ANY_VALUE_METHODS.includes(value) ? t : (x: Ruby) => proven(x, `.${value}`);
+  const called = `${read(receiver)}.${value}`;
+  return make(args.length === 0 ? called : `${called}(${args.map(read).join(', ')})`);
 }
 
 /**
@@ -187,12 +199,14 @@ export function method(receiver: Ruby, value: RubyMethod, ...args: Ruby[]): Ruby
  */
 export function methodWithBlock(receiver: Ruby, value: RubyMethod, block: Ruby, ...args: Ruby[]): Ruby {
   const before = args.length === 0 ? '' : `${list(args)}, `;
-  return make(`${t(receiver)}.${listed(METHODS, value, 'a method')}(${before}&${helperName('k_proc')}(${t(block)}))`);
+  return make(`${proven(receiver, `.${value}`)}.${listed(METHODS, value, 'a method')}(${before}&${helperName('k_proc')}(${t(block)}))`);
 }
 
 /** `left op right`. */
 export function op(left: Ruby, operator: RubyOperator, right: Ruby): Ruby {
-  return make(`${t(left)} ${listed(OPERATORS, operator, 'an operator')} ${t(right)}`);
+  listed(OPERATORS, operator, 'an operator');
+  const read = ANY_VALUE_OPERATORS.includes(operator) ? t : (x: Ruby) => proven(x, operator);
+  return make(`${read(left)} ${operator} ${read(right)}`);
 }
 
 export function not(operand: Ruby): Ruby {
@@ -201,7 +215,7 @@ export function not(operand: Ruby): Ruby {
 
 /** `(a..b)`. */
 export function range(from: Ruby, to: Ruby): Ruby {
-  return make(`(${t(from)}..${t(to)})`);
+  return make(`(${proven(from, 'a range')}..${proven(to, 'a range')})`);
 }
 
 /** `((c) ? (a) : (b))`. */
@@ -244,7 +258,7 @@ export function memberRead(object: Ruby, key: string, context: string): Ruby {
 
 /** An element of a list known to be one, or nil. */
 export function elementOfList(items: Ruby, index: Ruby): Ruby {
-  return make(`(->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call(${t(items)}, ${t(index)})`);
+  return make(`(->(a, i) { i >= 0 && i < a.length ? a[i] : nil }).call(${proven(items, 'an index')}, ${proven(index, 'an index')})`);
 }
 
 /** An element of a value that may not be a list, or nil. */
@@ -334,6 +348,11 @@ export function guardBlock(
 // ---------------------------------------------------------------------------
 // The way out
 // ---------------------------------------------------------------------------
+
+/** The same code, as a value whose kind is not known: see `proven` in `code.ts`. The walk says so. */
+export function unproven(x: Ruby): Ruby {
+  return kit.unproven(x);
+}
 
 /** The text of an expression, for a test or a tool that reads it. */
 export function toText(ruby: Ruby): string {

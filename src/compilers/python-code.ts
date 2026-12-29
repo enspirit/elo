@@ -29,7 +29,9 @@ import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './
 export type Python = Code<'python'>;
 
 const kit = codeKit('python', 'Python');
-const { make, list, listed } = kit;
+const { make, list, listed, proven } = kit;
+/** Every operand of a native call must be of a known kind. */
+const provenList = (items: readonly Python[], what: string): string => items.map(x => proven(x, what)).join(', ');
 const t = kit.text;
 
 // ---------------------------------------------------------------------------
@@ -41,7 +43,7 @@ const FUNCTIONS = [
   // builtins
   'abs', 'len', 'str', 'min', 'max', 'list', 'reversed', 'map', 'filter', 'any', 'all', 'next',
   // modules the prelude imports
-  'math.floor', 'math.ceil', 'functools.reduce',
+  'math.floor', 'math.ceil',
   // the prelude's own
   '_elo_dt', 'EloInterval', 'EloDuration.from_iso', 'EloDuration.from_timedelta',
   '_elo_start_of_day', '_elo_end_of_day', '_elo_start_of_week', '_elo_end_of_week',
@@ -64,6 +66,13 @@ export type PythonProperty = typeof PROPERTIES[number];
 /** Every binary operator an emission may use. */
 const OPERATORS = ['+', '-', '*', '/', '%', '<', '>', '<=', '>=', '==', '!=', 'and', 'or'] as const;
 export type PythonOperator = typeof OPERATORS[number];
+
+/**
+ * The operators that mean the same on a value of any kind: they read
+ * truthiness. Every other one is a method of the value's class, so its
+ * operands must be of a known kind.
+ */
+const ANY_VALUE_OPERATORS: readonly PythonOperator[] = ['and', 'or'];
 
 const KEYWORDS = ['None', 'True', 'False'] as const;
 export type PythonKeyword = typeof KEYWORDS[number];
@@ -146,7 +155,7 @@ export function helper(value: string): Python {
 // ---------------------------------------------------------------------------
 
 export function paren(x: Python): Python {
-  return make(`(${t(x)})`);
+  return kit.paren(x);
 }
 
 /** `kName(a, b)`. */
@@ -156,27 +165,29 @@ export function helperCall(value: string, ...args: Python[]): Python {
 
 /** `len(a)`, `math.floor(a)`. */
 export function call(value: PythonFunction, ...args: Python[]): Python {
-  return make(`${listed(FUNCTIONS, value, 'a function')}(${list(args)})`);
+  return make(`${listed(FUNCTIONS, value, 'a function')}(${provenList(args, value)})`);
 }
 
 /** `x.method(a, b)`. */
 export function method(receiver: Python, value: PythonMethod, ...args: Python[]): Python {
-  return make(`${t(receiver)}.${listed(METHODS, value, 'a method')}(${list(args)})`);
+  return make(`${proven(receiver, `.${value}`)}.${listed(METHODS, value, 'a method')}(${provenList(args, `.${value}`)})`);
 }
 
 /** `x.year`. */
 export function property(receiver: Python, value: PythonProperty): Python {
-  return make(`${t(receiver)}.${listed(PROPERTIES, value, 'a property')}`);
+  return make(`${proven(receiver, `.${value}`)}.${listed(PROPERTIES, value, 'a property')}`);
 }
 
 /** `left op right`. */
 export function op(left: Python, operator: PythonOperator, right: Python): Python {
-  return make(`${t(left)} ${listed(OPERATORS, operator, 'an operator')} ${t(right)}`);
+  listed(OPERATORS, operator, 'an operator');
+  const read = ANY_VALUE_OPERATORS.includes(operator) ? t : (x: Python) => proven(x, operator);
+  return make(`${read(left)} ${operator} ${read(right)}`);
 }
 
 /** `-x`. */
 export function negative(operand: Python): Python {
-  return make(`-${t(operand)}`);
+  return make(`-${proven(operand, '-')}`);
 }
 
 /** `not x`. */
@@ -196,7 +207,7 @@ export function isNotNone(operand: Python): Python {
 
 /** `(part in whole)`. */
 export function isIn(part: Python, whole: Python): Python {
-  return make(`(${t(part)} in ${t(whole)})`);
+  return make(`(${proven(part, 'in')} in ${proven(whole, 'in')})`);
 }
 
 /** `((a) if (c) else (b))`. */
@@ -243,14 +254,19 @@ export function thunk(body: Python): Python {
 // Fixed shapes
 // ---------------------------------------------------------------------------
 
+/** `functools.reduce(fn, xs, initial)`. The initial value is handed to `fn` as it is: it may be of any kind. */
+export function reduceOf(items: Python, fn: Python, initial: Python): Python {
+  return make(`functools.reduce(${t(fn)}, ${proven(items, 'functools.reduce')}, ${t(initial)})`);
+}
+
 /** `x[::-1]`. */
 export function reversedOf(sequence: Python): Python {
-  return make(`${t(sequence)}[::-1]`);
+  return make(`${proven(sequence, 'a slice')}[::-1]`);
 }
 
 /** `x[a:b]`. */
 export function slice(sequence: Python, from: Python, to: Python): Python {
-  return make(`${t(sequence)}[${t(from)}:${t(to)}]`);
+  return make(`${proven(sequence, 'a slice')}[${proven(from, 'a slice')}:${proven(to, 'a slice')}]`);
 }
 
 /** An element of a value that may not be a list, or None. */
@@ -263,17 +279,17 @@ export function elementOfAny(items: Python, index: Python): Python {
 
 /** The elements of a list, each once, by Elo's equality. */
 export function uniqueOf(items: Python): Python {
-  return make(`(lambda a: [x for i, x in enumerate(a) if not any(${helperName('kEq')}(x, a[j]) for j in range(i))])(${t(items)})`);
+  return make(`(lambda a: [x for i, x in enumerate(a) if not any(${helperName('kEq')}(x, a[j]) for j in range(i))])(${proven(items, 'a comprehension')})`);
 }
 
 /** A list with the lists it holds opened, one level. */
 export function flattened(items: Python): Python {
-  return make(`[x for sub in ${t(items)} for x in (sub if isinstance(sub, list) else [sub])]`);
+  return make(`[x for sub in ${proven(items, 'a comprehension')} for x in (sub if isinstance(sub, list) else [sub])]`);
 }
 
 /** `({**a, **b})`. */
 export function merged(left: Python, right: Python): Python {
-  return make(`({**${t(left)}, **${t(right)}})`);
+  return make(`({**${proven(left, '**')}, **${proven(right, '**')}})`);
 }
 
 /** `lambda x: kFetch(x, path)`: what `sortBy` orders by, given a path. */
@@ -349,6 +365,11 @@ export function guardBlock(
 // ---------------------------------------------------------------------------
 // The way out
 // ---------------------------------------------------------------------------
+
+/** The same code, as a value whose kind is not known: see `proven` in `code.ts`. The walk says so. */
+export function unproven(x: Python): Python {
+  return kit.unproven(x);
+}
 
 /** The text of an expression, for a test or a tool that reads it. */
 export function toText(python: Python): string {

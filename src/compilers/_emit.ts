@@ -92,6 +92,12 @@ export interface CodeOps<T> {
   paren(code: T): T;
   /** `helper(code, 'kind', …)`: the check of an operand of unknown kind. */
   checked?(helper: string, code: T, kinds: readonly string[]): T;
+  /**
+   * The same code, marked as a value whose kind is not known: the constructors
+   * of the target then refuse to apply a native operation to it. Absent on
+   * SQL, where PostgreSQL types every expression before it runs it.
+   */
+  unproven?(code: T): T;
 }
 
 /** How a target spells each kind of IR node. */
@@ -280,6 +286,8 @@ function emitNode<T>(
         if (!code.checked) throw new Error('This target names an operand helper and cannot write its call');
         requiredHelpers.add(emitter.operandHelper!);
         text = code.checked(emitter.operandHelper!, text, kinds);
+      } else if (code.unproven && ir.type === 'call' && ir.argTypes[ir.args.indexOf(child)]?.kind === 'any') {
+        text = code.unproven(text);
       }
       operands.set(child, text);
     }

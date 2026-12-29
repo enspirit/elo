@@ -101,7 +101,15 @@ the two paths agree.
   your emitter would break that, it is the bug, not the exception.
 * Assert both paths, as "Testing the dynamic dispatch path" below requires.
 
-**When an operand's type is not known**, the check is not yours to write.
+**When an operand's type is not known**, the check is not yours to write, and
+forgetting it does not compile. The walk marks an operand typed `any` that
+`kArg` does not check, and a constructor that applies the target's own
+operator, method or property to an operand asks for it with `proven`
+(`src/compilers/code.ts`), which refuses a marked one. When you add a
+constructor, read with `proven` every operand the target's semantics apply to,
+and with `text` only what is passed along; `unknown-kind.unit.test.ts` lists
+which operand of which constructor accepts an unknown kind, and a new entry is
+a decision.
 `src/operands.ts` derives, from the signatures in `src/typedefs.ts`, the kinds
 each position of each function takes, and the emitter wraps an `any` operand in
 `kArg` / `k_arg` before the binding sees it. A helper that takes two operands

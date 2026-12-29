@@ -373,7 +373,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
     py.call('list', py.call('filter', fnArg(args[1], ctx), ctx.emit(args[0]))));
   pyLib.register('reduce', [Types.array, Types.any, Types.fn], (args, ctx) => {
     ctx.requireHelper('_import_functools');
-    return py.call('functools.reduce', fnArg(args[2], ctx), ctx.emit(args[0]), ctx.emit(args[1]));
+    return py.reduceOf(ctx.emit(args[0]), fnArg(args[2], ctx), ctx.emit(args[1]));
   });
   pyLib.register('any', [Types.array, Types.fn], (args, ctx) =>
     py.call('any', py.call('map', fnArg(args[1], ctx), ctx.emit(args[0]))));

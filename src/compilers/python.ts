@@ -130,6 +130,7 @@ const pyEmitter: Emitter<Python> = {
     length: code => code.length,
     number: py.num,
     paren: py.paren,
+    unproven: py.unproven,
     checked: (helper, code, kinds) => py.helperCall(helper, code, ...kinds.map(py.kind)),
   },
 

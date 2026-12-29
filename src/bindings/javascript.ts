@@ -391,7 +391,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
     jsLib.register('filter', [t, Types.fn], (args, ctx) =>
       js.method(ctx.emit(args[0]), 'filter', fnArg(args[1], ctx)));
     jsLib.register('reduce', [t, Types.any, Types.fn], (args, ctx) =>
-      js.method(ctx.emit(args[0]), 'reduce', fnArg(args[2], ctx), ctx.emit(args[1])));
+      js.reduceOf(ctx.emit(args[0]), fnArg(args[2], ctx), ctx.emit(args[1])));
     jsLib.register('any', [t, Types.fn], (args, ctx) =>
       js.method(ctx.emit(args[0]), 'some', fnArg(args[1], ctx)));
     jsLib.register('all', [t, Types.fn], (args, ctx) =>

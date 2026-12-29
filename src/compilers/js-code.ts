@@ -33,7 +33,9 @@ import { assertNumericLiteral, assertSafeDatapathSegment, assertSafeIdentifier, 
 export type Js = Code<'js'>;
 
 const kit = codeKit('js', 'JavaScript');
-const { make, list, listed } = kit;
+const { make, list, listed, proven } = kit;
+/** Every operand of a native call must be of a known kind. */
+const provenList = (items: readonly Js[], what: string): string => items.map(x => proven(x, what)).join(', ');
 const t = kit.text;
 
 // ---------------------------------------------------------------------------
@@ -53,7 +55,7 @@ const METHODS = [
   // Luxon
   'startOf', 'endOf', 'plus', 'minus', 'toMillis', 'toUTC', 'diff',
   // lists
-  'concat', 'map', 'filter', 'reduce', 'some', 'every', 'find', 'reverse', 'join', 'flat',
+  'concat', 'map', 'filter', 'some', 'every', 'find', 'reverse', 'join', 'flat',
   // text
   'toUpperCase', 'toLowerCase', 'trim', 'trimStart', 'trimEnd', 'startsWith', 'endsWith', 'includes', 'indexOf',
   'split', 'slice',
@@ -67,6 +69,13 @@ export type JsProperty = typeof PROPERTIES[number];
 /** Every binary operator an emission may use. */
 const OPERATORS = ['+', '-', '*', '/', '<', '>', '<=', '>=', '==', '!=', '===', '!==', '&&', '||', '??'] as const;
 export type JsOperator = typeof OPERATORS[number];
+
+/**
+ * The operators that mean the same on a value of any kind: they compare
+ * identities or read truthiness, and call nothing of the value. Every other
+ * operator coerces, so its operands must be of a known kind.
+ */
+const ANY_VALUE_OPERATORS: readonly JsOperator[] = ['===', '!==', '&&', '||', '??'];
 
 const KEYWORDS = ['null', 'true', 'false'] as const;
 export type JsKeyword = typeof KEYWORDS[number];
@@ -142,7 +151,7 @@ export function utcZone(): Js {
 // ---------------------------------------------------------------------------
 
 export function paren(x: Js): Js {
-  return make(`(${t(x)})`);
+  return kit.paren(x);
 }
 
 /** `kName(a, b)`. */
@@ -152,27 +161,29 @@ export function helperCall(value: string, ...args: Js[]): Js {
 
 /** `Math.min(a, b)`. */
 export function globalCall(value: JsGlobalFunction, ...args: Js[]): Js {
-  return make(`${listed(GLOBAL_FUNCTIONS, value, 'a global function')}(${list(args)})`);
+  return make(`${listed(GLOBAL_FUNCTIONS, value, 'a global function')}(${provenList(args, value)})`);
 }
 
 /** `x.method(a, b)`. */
 export function method(receiver: Js, value: JsMethod, ...args: Js[]): Js {
-  return make(`${t(receiver)}.${listed(METHODS, value, 'a method')}(${list(args)})`);
+  return make(`${proven(receiver, `.${value}`)}.${listed(METHODS, value, 'a method')}(${provenList(args, `.${value}`)})`);
 }
 
 /** `x.length`. */
 export function property(receiver: Js, value: JsProperty): Js {
-  return make(`${t(receiver)}.${listed(PROPERTIES, value, 'a property')}`);
+  return make(`${proven(receiver, `.${value}`)}.${listed(PROPERTIES, value, 'a property')}`);
 }
 
 /** `x[0]`: an element at a number written in the program. */
 export function element(receiver: Js, index: number): Js {
-  return make(`${t(receiver)}[${assertNumericLiteral(index).toString()}]`);
+  return make(`${proven(receiver, 'an index')}[${assertNumericLiteral(index).toString()}]`);
 }
 
 /** `left op right`. */
 export function op(left: Js, operator: JsOperator, right: Js): Js {
-  return make(`${t(left)} ${listed(OPERATORS, operator, 'an operator')} ${t(right)}`);
+  listed(OPERATORS, operator, 'an operator');
+  const read = ANY_VALUE_OPERATORS.includes(operator) ? t : (x: Js) => proven(x, operator);
+  return make(`${read(left)} ${operator} ${read(right)}`);
 }
 
 /**
@@ -182,7 +193,7 @@ export function op(left: Js, operator: JsOperator, right: Js): Js {
  * starts with the same sign: `- -1` written as `--1` is a decrement.
  */
 export function sign(which: '-' | '+', operand: Js, needsParens: boolean): Js {
-  const text = t(operand);
+  const text = proven(operand, which);
   listed(SIGNS, which, 'a sign');
   return make(needsParens === true || text.startsWith(which) ? `${which}(${text})` : `${which}${text}`);
 }
@@ -203,7 +214,7 @@ export function array(elements: readonly Js[]): Js {
 
 /** `[...x]`: a copy of a list. */
 export function copyOf(x: Js): Js {
-  return make(`[...${t(x)}]`);
+  return make(`[...${proven(x, 'a spread')}]`);
 }
 
 /** One key of an object literal. `__proto__` written bare would set the prototype. */
@@ -237,12 +248,17 @@ export function arrow(params: readonly string[], body: Js, context: string): Js 
 
 /** `d.mapUnits(u => u * n)`: a duration, each unit scaled. */
 export function scaleUnits(duration: Js, factor: Js): Js {
-  return make(`${t(duration)}.mapUnits(u => u * ${t(factor)})`);
+  return make(`${proven(duration, '.mapUnits')}.mapUnits(u => u * ${proven(factor, '*')})`);
+}
+
+/** `xs.reduce(fn, initial)`. The initial value is handed to `fn` as it is: it may be of any kind. */
+export function reduceOf(items: Js, fn: Js, initial: Js): Js {
+  return make(`${proven(items, '.reduce')}.reduce(${t(fn)}, ${t(initial)})`);
 }
 
 /** The last element of a list, or null. */
 export function lastOf(items: Js): Js {
-  return make(`(a => a[a.length - 1] ?? null)(${t(items)})`);
+  return make(`(a => a[a.length - 1] ?? null)(${proven(items, 'an index')})`);
 }
 
 /** An index as `indexOf` answers it, with null for "not found". */
@@ -252,7 +268,7 @@ export function foundIndex(index: Js): Js {
 
 /** A list without its repetitions, by Elo's equality. */
 export function uniqueOf(items: Js): Js {
-  return make(`${t(items)}.reduce((acc, x) => acc.some(y => ${helperName('kEq')}(x, y)) ? acc : [...acc, x], [])`);
+  return make(`${proven(items, '.reduce')}.reduce((acc, x) => acc.some(y => ${helperName('kEq')}(x, y)) ? acc : [...acc, x], [])`);
 }
 
 /** `x => kFetch(x, path)`: what `sortBy` orders by, given a path. */
@@ -330,6 +346,11 @@ export function guardBlock(
 // ---------------------------------------------------------------------------
 // The way out
 // ---------------------------------------------------------------------------
+
+/** The same code, as a value whose kind is not known: see `proven` in `code.ts`. The walk says so. */
+export function unproven(x: Js): Js {
+  return kit.unproven(x);
+}
 
 /** The text of an expression, for a test or a tool that reads it. */
 export function toText(js: Js): string {

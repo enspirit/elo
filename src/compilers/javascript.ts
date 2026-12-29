@@ -135,6 +135,7 @@ const jsEmitter: Emitter<Js> = {
     length: code => code.length,
     number: js.num,
     paren: js.paren,
+    unproven: js.unproven,
     checked: (helper, code, kinds) => js.helperCall(helper, code, ...kinds.map(js.kind)),
   },
 

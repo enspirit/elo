@@ -28,7 +28,18 @@ const KEY = Symbol('code');
 export class Code<Target extends string> {
   private readonly made = true;
   /** @internal Use the constructors of the target. */
-  constructor(readonly target: Target, private readonly text: string, key: typeof KEY) {
+  constructor(
+    readonly target: Target,
+    private readonly text: string,
+    key: typeof KEY,
+    /**
+     * Whether the kind of the value is not known: the compiler could not type
+     * it and no check was written around it. The walk says so, and a
+     * constructor that would apply the target's own operator, method or
+     * property to it refuses.
+     */
+    readonly unproven: boolean = false
+  ) {
     if (key !== KEY) throw new Error(`Code is built with the constructors of its target, not from text`);
   }
   /** How many characters it prints to. */
@@ -49,6 +60,17 @@ export interface CodeKit<Target extends string> {
   text(code: Code<Target>): string;
   /** `a, b, c`. */
   list(items: ReadonlyArray<Code<Target>>): string;
+  /**
+   * The text of an operand the target is about to apply its own semantics to:
+   * an operator, a method, a property, a native function. Refused when the
+   * kind of the value is not known, because the target's operator accepts
+   * more than Elo's does. `what` names the operation, for the error.
+   */
+  proven(code: Code<Target>, what: string): string;
+  /** The same code, marked as a value whose kind is not known. */
+  unproven(code: Code<Target>): Code<Target>;
+  /** `(x)`, which is as known as `x` is. */
+  paren(code: Code<Target>): Code<Target>;
   /**
    * A name taken in a closed list. The type says so when Elo is built; this
    * says so when it runs, for a caller the type did not stop.
@@ -72,6 +94,18 @@ export function codeKit<Target extends string>(target: Target, language: string)
   return {
     make: value => new Code(target, value, KEY),
     text,
+    proven: (code, what) => {
+      const written = text(code);
+      if (code.unproven) {
+        throw new Error(
+          `${language}: ${what} on a value whose kind is not known. The target's own operation accepts more than ` +
+          `Elo's does: check the operand (give the function its signatures in typedefs.ts) or call a helper that does.`
+        );
+      }
+      return written;
+    },
+    unproven: code => new Code(target, text(code), KEY, true),
+    paren: code => new Code(target, `(${text(code)})`, KEY, code.unproven),
     list: items => items.map(text).join(', '),
     listed: (names, name, what) => {
       if (typeof name !== 'string' || !names.includes(name)) {

@@ -132,6 +132,7 @@ const rubyEmitter: Emitter<Ruby> = {
     length: code => code.length,
     number: rb.num,
     paren: rb.paren,
+    unproven: rb.unproven,
     checked: (helper, code, kinds) => rb.helperCall(helper, code, ...kinds.map(rb.kind)),
   },
 
