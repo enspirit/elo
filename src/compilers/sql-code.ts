@@ -76,7 +76,7 @@ const FUNCTIONS = [
   // json and types
   'to_jsonb', 'pg_typeof',
   // the prelude
-  'elo_repeat', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail',
+  'elo_repeat', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_assertion_failed',
   'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_duration', 'elo_data',
   'elo_string', 'elo_to_string', 'elo_split',
 ] as const;
@@ -393,11 +393,6 @@ export function pathArray(segments: ReadonlyArray<string | number>): Sql {
     return typeof safe === 'string' ? `'${safe}'` : safe.toString();
   });
   return make(`ARRAY[${emitted.join(', ')}]`);
-}
-
-/** What a failed assertion does: it ends the session, which no handler catches. */
-export function terminateSession(): Sql {
-  return make('(SELECT pg_terminate_backend(pg_backend_pid()))');
 }
 
 /** `assertFails` has no SQL: a failure there ends the session. */

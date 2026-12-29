@@ -132,14 +132,22 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
   /** The prelude without its comments. */
   const text = getPrelude('sql').replace(/--.*$/gm, '');
   const DEFINITION =
-    /CREATE OR REPLACE FUNCTION (\w+)\(([^)]*)\) RETURNS ([A-Z \[\]]+?) AS \$\$([\s\S]*?)\$\$ LANGUAGE plpgsql IMMUTABLE;/g;
-  const definitions = [...text.matchAll(DEFINITION)].map(([, name, params, returns, body]) => ({ name, params, returns, body }));
+    /CREATE OR REPLACE FUNCTION (\w+)\(([^)]*)\) RETURNS ([A-Z \[\]]+?) AS \$\$([\s\S]*?)\$\$ LANGUAGE plpgsql (IMMUTABLE|VOLATILE);/g;
+  const definitions = [...text.matchAll(DEFINITION)].map(([, name, params, returns, body, volatility]) => ({ name, params, returns, body, volatility }));
   /** A body without its string constants: what is left is code. */
   const codeOf = (body: string) => body.replace(/'(?:[^']|'')*'/g, "''");
 
   it('defines functions and nothing else', () => {
     assert.ok(definitions.length >= 20, `only ${definitions.length} definitions found`);
     assert.strictEqual(text.replace(DEFINITION, '').trim(), '', 'the prelude holds something that is not a function definition');
+  });
+
+  it('only what a failed assertion calls is volatile', () => {
+    // IMMUTABLE lets the planner call a function while it folds constants, in
+    // a branch that is never taken too. That is wanted of a function that
+    // answers, and not of the one that only raises.
+    const volatile = definitions.filter((definition) => definition.volatility === 'VOLATILE');
+    assert.deepStrictEqual(volatile.map((definition) => definition.name), ['elo_assertion_failed']);
   });
 
   it('every function is elo_*, PL/pgSQL, with no definer rights and no setting', () => {

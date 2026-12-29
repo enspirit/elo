@@ -35,6 +35,15 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- What a failed assertion answers: an error of the statement, which the
+-- session survives. VOLATILE, so that the planner does not call it while it
+-- folds the constants of a branch that is never taken.
+CREATE OR REPLACE FUNCTION elo_assertion_failed(msg TEXT) RETURNS BOOLEAN AS $$
+BEGIN
+  RAISE EXCEPTION '%', msg;
+END;
+$$ LANGUAGE plpgsql VOLATILE;
+
 -- Type selectors. Each reads a string in one grammar, the same on every
 -- target, and only then casts: PostgreSQL's own casts read far more ('now',
 -- 'NaN', '1_0', '0x10', '1 day', 'January 5, 2024'), and what a selector

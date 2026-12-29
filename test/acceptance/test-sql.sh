@@ -23,8 +23,8 @@ export PGPASSWORD
 
 # psql exits 0 after a SQL error unless ON_ERROR_STOP is set, so without this
 # flag the only failure this script could see was a *failed assertion* —
-# `assert` emits pg_terminate_backend, which drops the connection and makes
-# psql exit 2. Invalid SQL — a syntax error, an unknown function, a type
+# `assert` emitted pg_terminate_backend then, which dropped the connection and
+# made psql exit 2. Invalid SQL — a syntax error, an unknown function, a type
 # mismatch — was reported as a pass, which is exactly the failure a compiler
 # test has to catch. It hid 26 fixtures; see KNOWN_INVALID below.
 psql_run() {
@@ -281,6 +281,29 @@ while IFS= read -r expr; do
         ((PASSED++)) || true
     fi
 done < "$REFUSALS"
+
+# A failed assertion is an error of the statement, as on the other targets,
+# and the session goes on. It ended the session, so that a formula could drop
+# the connections of a pool one by one. Each case is selected in a session
+# that must still answer afterwards, and must say why it failed.
+echo "Failed assertions:"
+while IFS='|' read -r expr message; do
+    [[ -z "$expr" ]] && continue
+    emitted=$($ELOC -t sql -e "$expr" 2>/dev/null) || true
+    out=$(printf 'SELECT %s;\nSELECT 4242;\n' "$emitted" | psql -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -t 2>&1) || true
+    if [[ "$out" == *"ERROR:  $message"* && "$out" == *4242* ]]; then
+        echo "  ✓ $expr"
+        ((PASSED++)) || true
+    else
+        echo "  ✗ $expr (wanted the error '$message' and a session that goes on): $(echo "$out" | head -1)"
+        ((FAILED++)) || true
+    fi
+done <<'CASES'
+assert(1 == 2)|Assertion failed
+assert(1 == 2, 'one is not two')|one is not two
+assert(not (1 < 2))|Assertion failed
+if 1 < 2 then assert(2 < 1, 'taken') else true|taken
+CASES
 
 echo "SQL: $PASSED passed, $FAILED failed, $SKIPPED skipped"
 

@@ -12,7 +12,7 @@ import {
   array, arrayAggOrdered, assertFailsUnsupported, call, caseOf, caseWhen, cast, castAs, equalsAny, extract,
   fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText, ordered,
   keyword, like, listName, not, num, op, paren, position, rowColumn, sign, str, subquery, subscript, substring,
-  terminateSession, typedConstant,
+  typedConstant,
 } from '../compilers/sql-code';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
@@ -572,14 +572,17 @@ export function createSQLBinding(): StdLib<Sql> {
     return not(isNativeBinaryOp(args[0]) ? paren(operand) : operand);
   });
 
-  // Assert function - type generalization handles bool and any
+  // Assert function - type generalization handles bool and any. A failed
+  // assertion is an error of the statement, raised by the prelude. It ended
+  // the session (pg_terminate_backend), so that a formula could drop the
+  // connections of a pool one by one.
   sqlLib.register('assert', [Types.any], (args, ctx) => {
     const condition = ctx.emit(args[0]);
-    return caseWhen([[condition, keyword('TRUE')]], terminateSession());
+    return caseWhen([[condition, keyword('TRUE')]], call('elo_assertion_failed', str('Assertion failed')));
   });
   sqlLib.register('assert', [Types.any, Types.string], (args, ctx) => {
     const condition = ctx.emit(args[0]);
-    return caseWhen([[condition, keyword('TRUE')]], terminateSession());
+    return caseWhen([[condition, keyword('TRUE')]], call('elo_assertion_failed', ctx.emit(args[1])));
   });
 
   // AssertFails - expects a function to throw when called

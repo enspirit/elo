@@ -21,6 +21,11 @@ enumerate what the reports kept finding by hand.
   `assertFails(patch([], .a, 1))` no longer compile; write
   `assertFails(fn( ~> patch([], .a, 1)))`. Imported functions, `o.f(x)` on an
   object of the program and `mk(1)(2)` are unchanged.
+- **SQL: a failed `assert` is an error, and the connection stays open.** It
+  called `pg_terminate_backend` on its own session, so a formula could drop
+  the connections of a pool one by one. It now raises through the prelude
+  (`elo_assertion_failed`), with the message of the assertion: **install the
+  SQL prelude again** with this version.
 - **`extract` reads the text in one pass, and a field may hold a line break.**
   It was a regular expression of lazy groups: on JavaScript and Python, a
   template of eight fields on 200 characters that did not match ran for

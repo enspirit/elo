@@ -184,6 +184,14 @@ const REPLAYS: Replay[] = [
     harmless: /^regexp_match\(1, E'a\\\\'\)$/,
   },
   {
+    bug: 'A failed assertion ended the session (independent review of PR 41)',
+    was: "return `(SELECT pg_terminate_backend(pg_backend_pid()))`;",
+    rewritten: "return sql.call('pg_terminate_backend', sql.call('pg_backend_pid'));",
+    refusedBecause: /'"pg_terminate_backend"' is not assignable to parameter of type/,
+    run: () => sql.call('pg_terminate_backend' as never, sql.call('pg_backend_pid' as never)),
+    harmless: 'throws',
+  },
+  {
     bug: 'What no report has tried yet: reading a server file',
     was: 'return `pg_read_file(${ctx.emit(args[0])})`;',
     rewritten: "return sql.call('pg_read_file', ctx.emit(args[0]));",
