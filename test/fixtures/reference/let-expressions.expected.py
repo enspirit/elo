@@ -13,3 +13,4 @@
 (lambda _: kAssert((v_x := 1, v_x__2 := v_x * 2, v_y := v_x__2, v_y)[-1] == 2))(None)
 (lambda _: kAssert((v_x := 1, (v_x__2 := v_x + 1, v_x__2)[-1] + v_x)[-1] == 3))(None)
 (lambda _: kAssert((v_a := (v_a__2 := 1, v_a__2)[-1] + 1, v_a)[-1] == 2))(None)
+(lambda _: kAssert((v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa := 1, v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb := 2, v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa + v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb * 10)[-1] == 21))(None)

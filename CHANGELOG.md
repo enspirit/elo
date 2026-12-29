@@ -26,6 +26,13 @@ enumerate what the reports kept finding by hand.
   the connections of a pool one by one. It now raises through the prelude
   (`elo_assertion_failed`), with the message of the assertion: **install the
   SQL prelude again** with this version.
+- **SQL: a name longer than PostgreSQL keeps is refused.** PostgreSQL cuts a
+  name at 63 bytes without a word, so two long `let` names became one and the
+  inner binding answered for the outer. A bound name over 61 characters, or a
+  free name over 63, no longer compiles to SQL.
+- **SQL: a free name is not a system column.** `ctid`, `xmin`, `xmax`, `cmin`,
+  `cmax` and `tableoid` are columns of every table that nobody declared; they
+  no longer compile as free names.
 - **`extract` reads the text in one pass, and a field may hold a line break.**
   It was a regular expression of lazy groups: on JavaScript and Python, a
   template of eight fields on 200 characters that did not match ran for

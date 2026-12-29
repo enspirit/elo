@@ -107,6 +107,17 @@ import Footer from '../components/Footer.astro';
           deploy is safe. The role that <em>runs</em> expressions needs only <code>EXECUTE</code> on those
           functions, not the right to create them.
         </p>
+        <p>
+          A name the expression does not bind is read as a <strong>column of the query you put it in</strong>,
+          and PostgreSQL resolves it there: any column of your <code>FROM</code>, and the whole row when the
+          name is that of a table or of an alias. Elo refuses the system columns (<code>ctid</code>,
+          <code>xmin</code>, …) and cannot know your tables. Select from a view or a subquery that holds only
+          what an expression may read, under an alias that is not a word an author would write.
+        </p>
+        <p>
+          A failed <code>assert</code> raises an error of the statement, as a failed type check does; the
+          connection stays open.
+        </p>
         <p>Reference: <code>contrib/sandboxes/postgres/</code>.</p>
       </section>
 

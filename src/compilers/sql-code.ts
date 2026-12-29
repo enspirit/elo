@@ -211,14 +211,45 @@ export function parameter(): Sql {
   return make('$1');
 }
 
+/**
+ * The columns PostgreSQL adds to every table: where a row is stored and which
+ * transactions wrote it. A free name is a column of the data, and these are
+ * not data anybody declared.
+ */
+const SYSTEM_COLUMNS: readonly string[] = ['tableoid', 'xmin', 'cmin', 'xmax', 'cmax', 'ctid'];
+
+/** PostgreSQL keeps 63 bytes of a name (NAMEDATALEN - 1) and drops the rest without a word. */
+const LONGEST_NAME = 63;
+
+/**
+ * A name as PostgreSQL will read it, or a refusal. Cut at 63 bytes, two names
+ * of the program became one, and the inner binding answered for the outer.
+ */
+function wholeName(emitted: string, name: string, context: string): string {
+  // A safe identifier is ASCII, so its length is its bytes.
+  if (emitted.length > LONGEST_NAME) {
+    throw new Error(
+      `Invalid ${context}: '${name.slice(0, 20)}…' is longer than PostgreSQL keeps of a name ` +
+      `(${LONGEST_NAME} bytes with its prefix), and a name cut short is another name.`
+    );
+  }
+  return emitted;
+}
+
 /** A free name of the program: a column of the data, quoted. */
 export function column(name: string, context: string): Sql {
-  return make(sqlColumnName(name, context));
+  const quoted = sqlColumnName(name, context);
+  if (SYSTEM_COLUMNS.includes(name.toLowerCase())) {
+    throw new Error(`Invalid ${context}: '${name}' is a system column of PostgreSQL, not a column of the data.`);
+  }
+  // Without its two quotes, which are not part of the name.
+  wholeName(quoted.slice(1, -1), name, context);
+  return make(quoted);
 }
 
 /** A name the program binds with `let`. */
 export function binding(name: string, context: string): Sql {
-  return make(bindingName(name, context));
+  return make(wholeName(bindingName(name, context), name, context));
 }
 
 /** A column of the one-row subquery: `_r.s`. */
@@ -447,6 +478,6 @@ export function fromMatch(match: Sql): SqlFrom {
  */
 export function letChain(bindings: ReadonlyArray<readonly [string, Sql]>, body: Sql): Sql {
   const closings = bindings.map(([name, value]) =>
-    ` FROM (SELECT ${t(value)} AS ${bindingName(name, 'let binding name')}) AS _let)`);
+    ` FROM (SELECT ${t(value)} AS ${wholeName(bindingName(name, 'let binding name'), name, 'let binding name')}) AS _let)`);
   return make('(SELECT '.repeat(bindings.length) + t(body) + closings.reverse().join(''));
 }

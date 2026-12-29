@@ -13,3 +13,4 @@
 ->(_) { (raise "Assertion failed" unless (v_x = 1; v_x__2 = v_x * 2; v_y = v_x__2; v_y) == 2; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_x = 1; (v_x__2 = v_x + 1; v_x__2) + v_x) == 3; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless (v_a = (v_a__2 = 1; v_a__2) + 1; v_a) == 2; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa = 1; v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb = 2; v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa + v_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb * 10) == 21; true) }.call(nil);

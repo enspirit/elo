@@ -94,3 +94,26 @@ describe('SQL does not order two fields it read as text', () => {
     }
   });
 });
+
+describe('SQL names are the ones PostgreSQL reads (0276)', () => {
+  const compile = (source: string) => compileToSQL(parse(source));
+
+  it('a free name is not a column PostgreSQL adds to every table', () => {
+    for (const name of ['ctid', 'xmin', 'xmax', 'cmin', 'cmax', 'tableoid', 'CTID', 'Xmin']) {
+      assert.throws(() => column(name, 'variable name'), /system column/, name);
+    }
+    assert.strictEqual(toText(column('price', 'variable name')), '"price"');
+  });
+
+  it('a name PostgreSQL would cut is refused, not cut', () => {
+    const long = 'x'.repeat(70);
+    assert.throws(() => column(long, 'variable name'), /63/);
+    assert.throws(() => binding(long, 'variable name'), /63/);
+    assert.throws(() => compile(`let ${long}a = 1, ${long}b = 2 in ${long}a`), /63/);
+    // `v_` and 61 letters are 63 bytes: the longest name that is kept whole.
+    assert.doesNotThrow(() => binding('x'.repeat(61), 'variable name'));
+    assert.throws(() => binding('x'.repeat(62), 'variable name'), /63/);
+    assert.doesNotThrow(() => column('x'.repeat(63), 'variable name'));
+    assert.throws(() => column('x'.repeat(64), 'variable name'), /63/);
+  });
+});
