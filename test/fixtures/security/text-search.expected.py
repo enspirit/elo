@@ -1,8 +1,8 @@
 
 
 
-(lambda _: kAssert(kContains(kStrMul("a", 9000000), "b") == False))(None)
-(lambda _: kAssert(kContains(kStrMul("a", 9000000), kStrMul("a", 9000000)) == True))(None)
+(lambda _: kAssert(kContains(kStrMul("a", 900000), "b") == False))(None)
+(lambda _: kAssert(kContains(kStrMul("a", 900000), kStrMul("a", 900000)) == True))(None)
 (lambda _: kAssert(kContains(kStrMul("a", 10), kStrMul("a", 100000)) == False))(None)
 (lambda _: kAssert(kContains("hello", "") == True))(None)
 (lambda _: kAssert(kContains("", "") == True))(None)
@@ -23,10 +23,10 @@
 (lambda _: kAssert(kReplaceAll("abab", "z", "x") == "abab"))(None)
 (lambda _: kAssert(kReplaceAll("abab", "ab", "") == ""))(None)
 (lambda _: kAssert(kReplaceAll("", "ab", "x") == ""))(None)
-(lambda _: kAssert(len(kReplaceAll(kStrMul("a", 1000), "a", kStrMul("b", 10000))) == 10000000))(None)
+(lambda _: kAssert(len(kReplaceAll(kStrMul("a", 1000), "a", kStrMul("b", 1000))) == 1000000))(None)
 (lambda _: kAssert(kEq(kSplit("a--b", "--"), ["a", "b"])))(None)
 (lambda _: kAssert(kEq(kSplit("a.b", "."), ["a", "b"])))(None)
 (lambda _: kAssert(kJoin(["a", "b", "c"], "-") == "a-b-c"))(None)
 (lambda _: kAssert(kJoin([1, 2, 3], "") == "123"))(None)
 (lambda _: kAssert(kJoin(kSplit("abc", ""), "") == "abc"))(None)
-(lambda _: kAssert(len(kJoin(["a", "b"], kStrMul("x", 9999998))) == 10000000))(None)
+(lambda _: kAssert(len(kJoin(["a", "b"], kStrMul("x", 999998))) == 1000000))(None)

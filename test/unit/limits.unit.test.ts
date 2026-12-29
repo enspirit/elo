@@ -42,8 +42,8 @@ describe('Limits - the defaults', () => {
       maxImportDepth: 16,
       maxTypeSize: 10_000,
       maxWorkPerNode: 16,
-      maxStringLength: 10_000_000,
-      maxSearchCost: 1_000_000_000,
+      maxStringLength: 1_000_000,
+      maxSearchCost: 100_000_000,
     });
   });
 
@@ -362,8 +362,8 @@ describe('Limits - maxStringLength and maxSearchCost, of the compiled code', () 
     assert.throws(() => run(`join(['a', 'b'], '-' * 30 + '-' * 30)`, { maxStringLength: 50 }), /maxStringLength/);
     assert.throws(() => run(`patch([], .60, 1)`, { maxStringLength: 50 }), /maxStringLength/);
     assert.throws(() => run(`3 ^ 100`, { maxStringLength: 50 }), /maxStringLength/);
-    assert.throws(() => run(`'ab' * 6000000`), /String length limit \(10000000\)/);
-    assert.strictEqual(run(`length('ab' * 6000000)`, { maxStringLength: 20_000_000 }), 12_000_000);
+    assert.throws(() => run(`'ab' * 600000`), /String length limit \(1000000\)/);
+    assert.strictEqual(run(`length('ab' * 600000)`, { maxStringLength: 2_000_000 }), 1_200_000);
   });
 
   it('maxSearchCost: the default accepts, lowered refuses, and names the limit', () => {
@@ -389,9 +389,9 @@ describe('Limits - maxStringLength and maxSearchCost, of the compiled code', () 
       const prelude = getPrelude(target, { limits });
       assert.match(prelude, /String length limit \(4321\)/, target);
       assert.match(prelude, /Text search limit \(98765\)/, target);
-      assert.doesNotMatch(prelude, /10000000/, target);
+      assert.doesNotMatch(prelude, /limit \(1000000\)/, target);
       assert.doesNotMatch(getPrelude(target), /4321|98765/, target);
-      assert.match(getPrelude(target), /String length limit \(10000000\)/, target);
+      assert.match(getPrelude(target), /String length limit \(1000000\)/, target);
     }
   });
 

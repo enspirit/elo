@@ -17,8 +17,7 @@ SQL prelude.
 
 ## What was done
 
-* `maxStringLength` (10,000,000, unchanged) and `maxSearchCost`
-  (1,000,000,000, unchanged) in `src/limits.ts`.
+* `maxStringLength` and `maxSearchCost` in `src/limits.ts`.
 * `helpersFor(limits)` in `src/runtime.ts`: the three helper tables are
   functions of the two limits, made once per pair. `JS_HELPERS`,
   `RUBY_HELPERS` and `PY_HELPERS` are the tables of the defaults, and say
@@ -53,8 +52,10 @@ SQL prelude.
 * `limits.unit.test.ts`: the two limits on JavaScript, typed and dynamic, and
   written into Ruby's helpers and the Python and SQL preludes.
 
-## For the owner to decide
+## The defaults
 
-* The defaults of the two are unchanged. Lowering them (for example to
-  1,000,000 and 100,000,000) changes what existing programs may build when
-  they run.
+Lowered tenfold after the options were in, on the request for "very
+conservative defaults": `maxStringLength` 10,000,000 to 1,000,000 and
+`maxSearchCost` 1,000,000,000 to 100,000,000. The fixtures and the search
+bound test written for the old values were recalibrated to sit just inside
+the new ones.

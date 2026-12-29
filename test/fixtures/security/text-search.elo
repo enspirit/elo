@@ -1,8 +1,8 @@
 # What a search answers, below the limit that bounded-primitives.elo asserts.
 # These go through helpers on every target since a search is bounded, so each
 # edge is held here: nothing to find, everything, an empty text or pattern.
-assert(contains('a' * 9000000, 'b') == false)
-assert(contains('a' * 9000000, 'a' * 9000000) == true)
+assert(contains('a' * 900000, 'b') == false)
+assert(contains('a' * 900000, 'a' * 900000) == true)
 assert(contains('a' * 10, 'a' * 100000) == false)
 assert(contains('hello', '') == true)
 assert(contains('', '') == true)
@@ -23,10 +23,10 @@ assert(replaceAll('aaa', 'aa', 'b') == 'ba')
 assert(replaceAll('abab', 'z', 'x') == 'abab')
 assert(replaceAll('abab', 'ab', '') == '')
 assert(replaceAll('', 'ab', 'x') == '')
-assert(length(replaceAll('a' * 1000, 'a', 'b' * 10000)) == 10000000)
+assert(length(replaceAll('a' * 1000, 'a', 'b' * 1000)) == 1000000)
 assert(split('a--b', '--') == ['a', 'b'])
 assert(split('a.b', '.') == ['a', 'b'])
 assert(join(['a', 'b', 'c'], '-') == 'a-b-c')
 assert(join([1, 2, 3], '') == '123')
 assert(join(split('abc', ''), '') == 'abc')
-assert(length(join(['a', 'b'], 'x' * 9999998)) == 10000000)
+assert(length(join(['a', 'b'], 'x' * 999998)) == 1000000)

@@ -631,14 +631,14 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxImportDepth` | 16 | How deep a chain of imports goes |
 | `maxTypeSize` | 10,000 | Types a named type is, once the types it names are written out in it: what one value may cost to check against it |
 | `maxWorkPerNode` | 16 | Times a stage of the compiler may read each part of the program, on average |
-| `maxStringLength` | 10,000,000 | When the code runs: the string or list one operation builds (repeat, pad, `replaceAll`, `join`, `patch`), the bits of `^` |
-| `maxSearchCost` | 1,000,000,000 | When the code runs: one search in a text (`contains`, `indexOf`, `split`, `replace`, `replaceAll`), its length times that of what is looked for |
+| `maxStringLength` | 1,000,000 | When the code runs: the string or list one operation builds (repeat, pad, `replaceAll`, `join`, `patch`), the bits of `^` |
+| `maxSearchCost` | 100,000,000 | When the code runs: one search in a text (`contains`, `indexOf`, `split`, `replace`, `replaceAll`), its length times that of what is looked for |
 
 The last two are met by the compiled code, so they are written into it: into
 the helpers JavaScript and Ruby embed, and into the Python and SQL preludes.
 Make the prelude with the limits you compile with
 (`getPrelude('sql', { limits })`, or
-`eloc --prelude-only -t sql --limit maxStringLength=1000000`). The library
+`eloc --prelude-only -t sql --limit maxStringLength=5000000`). The library
 reads no environment variable; `eloc` and `elo` still read
 `ELO_MAX_STRING_LENGTH` as the starting value of `maxStringLength`, with
 `maxSearchCost` a hundred times it, and `--limit` wins.

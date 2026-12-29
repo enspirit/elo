@@ -77,8 +77,8 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxImportDepth: 16,
   maxTypeSize: 10_000,
   maxWorkPerNode: 16,
-  maxStringLength: 10_000_000,
-  maxSearchCost: 1_000_000_000,
+  maxStringLength: 1_000_000,
+  maxSearchCost: 100_000_000,
 });
 
 /** The names of the limits, for a host or a command line that reads them from text. */

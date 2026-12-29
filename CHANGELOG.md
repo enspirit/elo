@@ -12,8 +12,8 @@ enumerate what the reports kept finding by hand.
 
 - **A search in a text is refused when it could run for long.** `contains`,
   `indexOf`, `split`, `replace` and `replaceAll` fail on every target when the
-  length of the text times that of what is looked for passes 1,000,000,000: a
-  text of ten million characters can still be searched for a hundred. The limit
+  length of the text times that of what is looked for passes 100,000,000: a
+  text of a million characters can still be searched for a hundred. The limit
   is the option `maxSearchCost` of the compile. Such a search is
   one call into the host, which `worker.terminate()` and `statement_timeout`
   could not interrupt: a chosen pattern held a PostgreSQL backend for 22 seconds
@@ -21,15 +21,22 @@ enumerate what the reports kept finding by hand.
 - **SQL: `replaceAll` and `join` have the size limit of the other targets**,
   `maxStringLength`. A short program could build a text of 900 MB.
 - **The limits of the compiled code are options of the compile, and the
-  library no longer reads `ELO_MAX_STRING_LENGTH`.** `maxStringLength`
-  (10,000,000, as before) and `maxSearchCost` (1,000,000,000) are given as the
-  other limits are, and written into what runs: the helpers JavaScript and
+  library no longer reads `ELO_MAX_STRING_LENGTH`.** `maxStringLength` and
+  `maxSearchCost` are given as the other limits are, and written into what runs: the helpers JavaScript and
   Ruby embed, and the Python and SQL preludes, which `getPrelude(target,
   { limits })` and `eloc --prelude-only --limit …` make with them. `eloc` and
   `elo` still read the variable, as the starting value of `maxStringLength`
   with `maxSearchCost` a hundred times it; a host that set it for the library
   passes `limits` instead. A refusal names the limit, where it named the
   variable.
+- **The default of both is ten times lower: a string of more than 1,000,000
+  characters is refused when the code runs, where the limit was 10,000,000.**
+  It is what one operation may build: a string repeated or padded, what
+  `replaceAll` and `join` answer, the list a `patch` grows, the bits of `^`.
+  A search is refused past 100,000,000. A program that builds more now fails
+  at run time; a host that needs the old values compiles with
+  `limits: { maxStringLength: 10_000_000, maxSearchCost: 1_000_000_000 }`,
+  and on Python and SQL makes the prelude with the same.
 - **SQL: the prelude has to be installed again**, once for everything in this
   release (`eloc --prelude-only -t sql | psql …`): the compiled SQL calls
   functions the previous prelude does not have (`elo_position`, `elo_replace`,

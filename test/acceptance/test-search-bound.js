@@ -28,12 +28,12 @@ const RUN = {
     '-d', process.env.PGDATABASE || 'elo', '-c', `SELECT ${code}`]],
 };
 const PROGRAMS = {
-  "Float of 5,000,000 digits and a letter": "Float('1' * 5000000 + 'x')",
-  // 1,000,000 x 1,000: the largest product allowed, and each host's slow pattern.
-  'a search whose pattern differs at the end': "contains('a' * 1000900, 'a' * 990 + 'b')",
-  'a search whose pattern differs at the start': "contains('a' * 1000900, 'b' + 'a' * 990)",
-  'a search whose pattern differs in the middle': "contains('a' * 1000900, 'a' * 495 + 'b' + 'a' * 495)",
-  'a long pattern that differs in the middle': "contains('a' * 60000, 'a' * 10000 + 'b' + 'a' * 10000)",
+  "Float of 900,000 digits and a letter": "Float('1' * 900000 + 'x')",
+  // 100,000 x 1,000: the largest product allowed, and each host's slow pattern.
+  'a search whose pattern differs at the end': "contains('a' * 100900, 'a' * 990 + 'b')",
+  'a search whose pattern differs at the start': "contains('a' * 100900, 'b' + 'a' * 990)",
+  'a search whose pattern differs in the middle': "contains('a' * 100900, 'a' * 495 + 'b' + 'a' * 495)",
+  'a long pattern that differs in the middle': "contains('a' * 20000, 'a' * 4000 + 'b' + 'a' * 4000)",
 };
 
 let failures = 0;
