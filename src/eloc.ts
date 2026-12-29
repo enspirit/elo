@@ -58,6 +58,8 @@ interface Options {
    */
   optimize?: boolean;
   forceDynamic?: boolean;
+  /** SQL: the columns of the host's query, given with --columns. */
+  columns?: string[];
   /** The limits of the compiler given with --limit. */
   limits?: Partial<Limits>;
 }
@@ -143,6 +145,10 @@ function parseArgs(args: string[]): Options {
         options.typecheck = true;
         break;
 
+      case '--columns':
+        options.columns = (args[++i] ?? '').split(',').map(name => name.trim()).filter(name => name !== '');
+        break;
+
       case '--input-type':
         options.inputType = args[++i];
         options.typecheck = true;
@@ -203,6 +209,10 @@ Options:
                             non-zero if any were found
   --strict                  With --typecheck, also report anything the checker
                             cannot type (implies --typecheck)
+  --columns <a,b,c>         With -t sql: the columns of the query the expression
+                            is put in. Any other name the program does not
+                            bind is refused, where PostgreSQL would read the
+                            name of a table as its whole row
   --input-type <type>       Declare the type of the input _, as an Elo type
                             expression (implies --typecheck)
   --optimize                Compile with the checker's types, so a declared
@@ -267,6 +277,8 @@ interface CompileOptions {
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
+  /** SQL: the columns of the host's query, which a free name must be one of. */
+  columns?: string[];
   /** What the file's header declares — its imports and type prelude — which scopes every line. */
   scope?: LoadedProgram;
   /** The file the source came from, so a refusal in it names the file. */
@@ -277,7 +289,7 @@ interface CompileOptions {
 }
 
 function compile(source: string, target: Target, options: CompileOptions = {}): string {
-  const { includePrelude = false, execute = false, stripGuards = false, types, forceDynamic, limits } = options;
+  const { includePrelude = false, execute = false, stripGuards = false, types, forceDynamic, limits, columns } = options;
   // Reuse the checker's tree when there is one: the annotations are keyed on
   // node identity, so a second parse would produce a map that matches nothing.
   // Positions are recorded on the compile path too, and not only under
@@ -304,7 +316,7 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
     case 'sql': {
       // SQL doesn't support execute option (no function wrapping)
       // and guards already throw an error, so stripGuards is not needed
-      const result = compileToSQLWithMeta(ast, { types, forceDynamic, limits });
+      const result = compileToSQLWithMeta(ast, { types, forceDynamic, limits, columns });
       code = result.code;
       break;
     }
@@ -452,6 +464,7 @@ function main() {
           // anything against the tree the checker walked.
           forceDynamic: options.forceDynamic,
           limits: options.limits,
+          columns: options.columns,
           ...(options.optimize ? checked[index] : {}),
         });
       } catch (error) {

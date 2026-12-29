@@ -30,6 +30,14 @@ export interface SQLCompileOptions {
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
+  /**
+   * The columns of the query the expression is put in. A name the program
+   * does not bind is read as a column, and PostgreSQL resolves it in the
+   * host's query: the name of a table or of an alias there is the whole row.
+   * The compiler cannot know that query, so the host says what its columns
+   * are, and any other free name is refused. Not given, any name compiles.
+   */
+  columns?: readonly string[];
 }
 
 /**
@@ -142,7 +150,7 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = toText(emit(ir, sqlEmitter, { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits) }, new Set()));
+  const code = toText(emit(ir, emitterFor(options?.columns), { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits) }, new Set()));
 
   return { code, usesInput: needsInput || false };
 }
@@ -216,6 +224,25 @@ function listRead(json: Sql, pg: 'text[]' | 'numeric[]' | 'boolean[]' | 'date[]'
 /** A call of `fail`, which answers nothing. */
 function isFail(ir: IRExpr): ir is IRCall {
   return ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1;
+}
+
+/** The emitter, with a free name held to the columns the host declared. */
+function emitterFor(columns: readonly string[] | undefined): Emitter<Sql> {
+  if (columns === undefined) return sqlEmitter;
+  if (!Array.isArray(columns) || !columns.every(name => typeof name === 'string')) {
+    throw new Error('columns must be a list of names');
+  }
+  const declared = new Set<string>(columns);
+  return {
+    ...sqlEmitter,
+    variable: (name, bound) => {
+      if (name !== '_' && !bound && !declared.has(name)) {
+        const said = columns.length === 0 ? 'none' : columns.slice(0, 20).join(', ') + (columns.length > 20 ? ', …' : '');
+        throw new Error(`'${name.slice(0, 80)}' is not a column of the query: the host declared ${said}`);
+      }
+      return sqlEmitter.variable(name, bound);
+    },
+  };
 }
 
 export const sqlEmitter: Emitter<Sql> = {

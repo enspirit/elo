@@ -313,6 +313,7 @@ statements no host can run as an expression.
   non-zero if any (a call with no matching signature is refused anyway)
 - `--strict` - Also report anything the checker cannot type (implies `--typecheck`)
 - `--input-type <type>` - Declare the type of `_` (implies `--typecheck`)
+- `--columns <a,b,c>` - With `-t sql`: the columns of the query the expression is put in. Any other name the program does not bind is refused (the option `columns` of `compileToSQL`)
 - `--optimize` - Compile with the checker's types (implies `--typecheck`)
 - `--force-dynamic` - The opposite of `--optimize`: compile as though no
   operand type were known, so every call takes the runtime dispatcher. The two

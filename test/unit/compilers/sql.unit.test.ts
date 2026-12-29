@@ -428,6 +428,21 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
     assert.strictEqual(sql('[[1, 2], [3, 4]]'), 'ARRAY[ARRAY[1, 2], ARRAY[3, 4]]');
   });
 
+  it('refuses a free name that is not a column the host declared', () => {
+    const columns = ['price', 'title'];
+    assert.strictEqual(compileToSQL(parse('upper(title)'), { columns }), 'UPPER("title")');
+    assert.strictEqual(compileToSQL(parse('let x = 2 in price * x'), { columns }), '(SELECT "price" * v_x FROM (SELECT 2 AS v_x) AS _let)');
+    // The name of a table of the host's query is a whole row to PostgreSQL
+    assert.throws(() => compileToSQL(parse('users'), { columns }), /'users' is not a column of the query: the host declared price, title/);
+    assert.throws(() => compileToSQL(parse('length(String(orders)) + price'), { columns }), /'orders' is not a column/);
+    assert.throws(() => compileToSQL(parse('price'), { columns: [] }), /'price' is not a column of the query: the host declared none/);
+    // Nothing declared: any name is read where the host puts the expression
+    assert.strictEqual(compileToSQL(parse('users')), '"users"');
+    // A name bound by the program is not a column, whatever is declared
+    assert.doesNotThrow(() => compileToSQL(parse('let users = 1 in users'), { columns }));
+    assert.throws(() => compileToSQL(parse('1'), { columns: 'price' as unknown as string[] }), /columns must be a list of names/);
+  });
+
   it('reads a declared list field of the input as an array of its elements', () => {
     const declared = (source: string, inputType: string) => {
       const ast = parse(source);

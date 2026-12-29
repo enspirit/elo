@@ -1095,6 +1095,16 @@ describe('CLI - the limits of the compiler', () => {
   });
 });
 
+describe('CLI - the columns of the query, on SQL', () => {
+  it('--columns refuses a free name that is not one of them', () => {
+    assert.strictEqual(eloc('-t sql --columns price,title -e "upper(title)"'), 'UPPER("title")');
+    const result = elocWithError('-t sql --columns price,title -e "users"');
+    assert.strictEqual(result.exitCode, 1);
+    assert.match(result.stderr, /'users' is not a column of the query: the host declared price, title/);
+    assert.strictEqual(eloc('-t sql -e "users"'), '"users"');
+  });
+});
+
 describe('CLI - no limit is read from the environment', () => {
   it('ELO_MAX_STRING_LENGTH changes nothing: --limit is how a limit is given', () => {
     for (const bin of [ELOC, ELO]) {

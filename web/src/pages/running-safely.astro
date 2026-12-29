@@ -117,7 +117,10 @@ import Footer from '../components/Footer.astro';
           A name the expression does not bind is read as a <strong>column of the query you put it in</strong>,
           and PostgreSQL resolves it there: any column of your <code>FROM</code>, and the whole row when the
           name is that of a table or of an alias. Elo refuses the system columns (<code>ctid</code>,
-          <code>xmin</code>, …) and cannot know your tables. Select from a view or a subquery that holds only
+          <code>xmin</code>, …) and cannot know your tables, so <strong>say what your columns are</strong>:
+          compile with <code>compileToSQL(ast, &#123; columns: ['price', 'title'] &#125;)</code>, or
+          <code>eloc -t sql --columns price,title</code>, and any other name the program does not bind is
+          refused when it is compiled. Without it, select from a view or a subquery that holds only
           what an expression may read, under an alias that is not a word an author would write.
         </p>
         <p>
