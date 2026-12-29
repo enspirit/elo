@@ -58,7 +58,7 @@ ALLOWED_NAMES = {
     # kSqrt: the guard on sqrt, a typed failure for a non-number or a negative one.
     'kSqrt',
     'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge', 'kFn', 'kSubstring',
-    'kDiv', 'kEq', 'kExtract', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
+    'kDiv', 'kEq', 'kExtract', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFinite', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate', 'kPos',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
     # kCat, kFlat: two strings or two lists as one, and a list of lists as one,

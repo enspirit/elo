@@ -12,8 +12,8 @@
 (lambda _: kAssert(kEq((v_f := lambda v_a: kMod(kAdd(46339 * 46340, v_a), 2147483647), kApply(v_f, 2147483646))[-1], 2147349259)))(None)
 
 
-(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: math.floor(kArg(kDiv(v_a, v_b), 'Int', 'Float')), kApply(v_f, 9007199254740991, 2147483647))[-1], 4194304)))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: math.floor(kArg(v_x, 'Int', 'Float')), kApply(v_f, -0.5))[-1], -1)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: math.floor(kFinite(kArg(kDiv(v_a, v_b), 'Int', 'Float'))), kApply(v_f, 9007199254740991, 2147483647))[-1], 4194304)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: math.floor(kFinite(kArg(v_x, 'Int', 'Float'))), kApply(v_f, -0.5))[-1], -1)))(None)
 
 
 (lambda _: kAssert(kEq((v_f := lambda v_x: kPow(v_x, 0.5), kApply(v_f, 2))[-1], 1.4142135623730951)))(None)

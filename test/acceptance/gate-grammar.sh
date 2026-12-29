@@ -55,4 +55,15 @@ for gate in "ruby:ruby:gate-ruby.rb:ruby" "python:python3:gate-python.py:py"; do
     fi
 done
 
+# The helpers, which the gates above exempt: what they may reach is a list too.
+for gate in "ruby:RUBY_HELPERS:gate-helpers.rb" "python3:PY_HELPERS:gate-helpers.py"; do
+    IFS=: read -r runner table script <<< "$gate"
+    HELPERS=$(mktemp)
+    node -e "process.stdout.write(Object.values(require('./dist/src/runtime').$table).join('\n'))" > "$HELPERS"
+    if ! "$runner" "$SCRIPTS_DIR/$script" "$HELPERS"; then
+        EXIT_CODE=1
+    fi
+    rm -f "$HELPERS"
+done
+
 exit $EXIT_CODE

@@ -337,9 +337,11 @@ describe('Security - JavaScript runtime sandbox escape via fetch (c0rydoras)', (
     assert.strictEqual(run(`fetch({}, [{toString: fn(~> 'constructor')}])`), null);
   });
 
-  it('a legitimate list-shaped key still reads through', () => {
-    // The fix must not break a segment that merely coerces to an ordinary key.
-    assert.strictEqual(run(`fetch({ a: 7 }, [['a']])`), 7);
+  it('a segment that is no name and no index reads nothing, and is not made a text', () => {
+    // It read as the name it coerces to, on JavaScript only, and coercing it
+    // called the toString the program put in it.
+    assert.strictEqual(run(`fetch({ a: 7 }, [['a']])`), null);
+    assert.strictEqual(run(`fetch({ a: 7 }, [{toString: fn(~> 'a')}])`), null);
   });
 
   it('an object literal key `__proto__` is a data property, not the prototype', () => {

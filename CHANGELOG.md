@@ -19,6 +19,22 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **A date is of the years 1 to 9999**, the ones a date can be written in, on
+  JavaScript, Ruby and Python. A duration that takes it further is refused:
+  JavaScript answered an invalid date, which compares as false with any date,
+  Ruby a year of eleven digits, and Python raised its own error.
+- **`round`, `floor`, `ceil` and `Int` of Infinity are refused**, and so is a
+  duration multiplied by it. JavaScript answered Infinity; Ruby and Python
+  raised their own errors. `2.5 ^ 900000` is Infinity on Python too.
+- **A number in a duration has 15 digits at most.**
+- **`String` quotes a field name that is not an identifier**: a record with the
+  one field `a: 1, b` was written as a record of two. `{'a: 1, b': 2}` now.
+- **JavaScript: a path segment that is no name and no index reads nothing**, as
+  on the other targets. `fetch(x, [['a']])` read the field `a`, and a record
+  there had its own `toString` called.
+- **`patch` counts the indexes of its path together**: ten large ones built ten
+  long lists.
+- **SQL: the prelude has to be installed again.**
 - **A search in a text is refused when it could run for long.** `contains`,
   `indexOf`, `split`, `replace` and `replaceAll` fail on every target when the
   length of the text times that of what is looked for passes 100,000,000: a
@@ -401,6 +417,14 @@ enumerate what the reports kept finding by hand.
 
 ### Fixed
 
+- **Ruby: a Duration is not a Float.** `let F = Float in P2D |> F` answered two
+  days, and `fetch(list, [P0D])` the first element.
+- **`round(x, 400)` is `x`.** JavaScript answered NaN, Ruby and Python raised
+  their own errors.
+- **SQL: `padStart` and `padEnd` never cut the text.** `padStart('abc', 2, 'x')`
+  answered `ab`.
+- **`sum` of many lists or texts costs what its answer says**, not its square:
+  50,000 lists of one element took four seconds on Python.
 - **Ruby: `Float('1.e2')` is 100**, as on the other targets. It answered 1.
 - **Sorting is fast again on Ruby and Python.** The kinds of the keys are
   checked in one pass and the target orders them: 100,000 numbers took 2.5 s on

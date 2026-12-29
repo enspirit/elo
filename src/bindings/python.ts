@@ -194,11 +194,11 @@ export function createPythonBinding(): StdLib<Python> {
   }
   pyLib.register('floor', [Types.float], (args, ctx) => {
     ctx.requireHelper('_import_math');
-    return py.call('math.floor', ctx.emit(args[0]));
+    return py.call('math.floor', py.helperCall('kFinite', ctx.emit(args[0])));
   });
   pyLib.register('floor', [Types.int], (args, ctx) => {
     ctx.requireHelper('_import_math');
-    return py.call('math.floor', ctx.emit(args[0]));
+    return py.call('math.floor', py.helperCall('kFinite', ctx.emit(args[0])));
   });
   // 32-bit operations, through helpers on every path: Python's bool
   // is an int, so `&` on true would not be refused.
@@ -213,11 +213,11 @@ export function createPythonBinding(): StdLib<Python> {
   }
   pyLib.register('ceil', [Types.float], (args, ctx) => {
     ctx.requireHelper('_import_math');
-    return py.call('math.ceil', ctx.emit(args[0]));
+    return py.call('math.ceil', py.helperCall('kFinite', ctx.emit(args[0])));
   });
   pyLib.register('ceil', [Types.int], (args, ctx) => {
     ctx.requireHelper('_import_math');
-    return py.call('math.ceil', ctx.emit(args[0]));
+    return py.call('math.ceil', py.helperCall('kFinite', ctx.emit(args[0])));
   });
 
   // Equality/comparison with helpers for complex types

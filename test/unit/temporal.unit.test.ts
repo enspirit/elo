@@ -136,15 +136,9 @@ describe('Temporal - Date Arithmetic', () => {
 
   it('should compile date + duration', () => {
     const ast = parse('D2024-01-15 + P1D');
-    assert.strictEqual(
-      compileToRuby(ast),
-      wrapRuby("Date.parse(\"2024-01-15\") + ActiveSupport::Duration.parse(\"P1D\")")
-    );
-    // JavaScript uses type-aware DateTime.plus() method
-    assert.strictEqual(
-      compileToJavaScript(ast),
-      wrapJS("DateTime.fromISO(\"2024-01-15\", { zone: \"utc\" }).plus(Duration.fromISO(\"P1D\"))")
-    );
+    // Through a helper on both: a sum past the year 9999 is refused.
+    assert.ok(compileToRuby(ast).endsWith('k_add(Date.parse("2024-01-15"), ActiveSupport::Duration.parse("P1D")) }'));
+    assert.ok(compileToJavaScript(ast).endsWith('return kAdd(DateTime.fromISO("2024-01-15", { zone: "utc" }), Duration.fromISO("P1D")); })'));
     assert.strictEqual(
       compileToSQL(ast),
       "DATE '2024-01-15' + INTERVAL 'P1D'"
@@ -314,14 +308,14 @@ describe('Temporal - Temporal Keywords', () => {
 
   it('should compile TOMORROW to JavaScript', () => {
     const ast = parse('TOMORROW');
-    // IR transforms TOMORROW to today() + P1D, emitted as luxon method chain
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('day').plus(Duration.fromISO(\"P1D\"))"));
+    // IR transforms TOMORROW to today() + P1D
+    assert.ok(compileToJavaScript(ast).endsWith(`return kAdd(DateTime.now().startOf('day'), Duration.fromISO("P1D")); })`));
   });
 
   it('should compile YESTERDAY to JavaScript', () => {
     const ast = parse('YESTERDAY');
-    // IR transforms YESTERDAY to today() - P1D, emitted as luxon method chain
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('day').minus(Duration.fromISO(\"P1D\"))"));
+    // IR transforms YESTERDAY to today() - P1D
+    assert.ok(compileToJavaScript(ast).endsWith(`return kSub(DateTime.now().startOf('day'), Duration.fromISO("P1D")); })`));
   });
 
   it('should compile NOW to Ruby', () => {

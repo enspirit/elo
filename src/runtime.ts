@@ -138,7 +138,14 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return s.includes(x);
 }`,
   kAvg: `function kAvg(a) { return a.length === 0 ? null : kDiv(kSum(a, 0), a.length); }`,
-  kSum: `function kSum(a, init) { return a.reduce((x, y) => kAdd(x, y), init); }`,
+  /* Texts, or lists, are put together once: one by one, each is copied again
+     for every one after it. */
+  kSum: `function kSum(a, init) {
+  const all = [init].concat(a);
+  if (all.every(x => typeof x === 'string')) { kBounded(all.reduce((n, x) => n + x.length, 0)); return all.join(''); }
+  if (all.every(x => Array.isArray(x))) { kBounded(all.reduce((n, x) => n + x.length, 0)); return all.flat(); }
+  return a.reduce((x, y) => kAdd(x, y), init);
+}`,
   kMax: `function kMax(a) { return a.length === 0 ? null : a.reduce((x, y) => kMax2(x, y)); }`,
   kMin: `function kMin(a) { return a.length === 0 ? null : a.reduce((x, y) => kMin2(x, y)); }`,
   kSortBy: `function kSortBy(a, f) { return a.map(x => [f(x), x]).sort((x, y) => kCmp(x[0], y[0])).map(x => x[1]); }`,
@@ -172,14 +179,14 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kAdd: `function kAdd(l, r) {
   if (typeof l === 'number' && typeof r === 'number') return l + r;
   if ((typeof l === 'string' && typeof r === 'string') || (Array.isArray(l) && Array.isArray(r))) return kCat(l, r);
-  if (kIsDateTime(l) && kIsDuration(r)) return l.plus(r);
-  if (kIsDuration(l) && kIsDateTime(r)) return r.plus(l);
+  if (kIsDateTime(l) && kIsDuration(r)) return kOnCalendar(l.plus(r));
+  if (kIsDuration(l) && kIsDateTime(r)) return kOnCalendar(r.plus(l));
   if (kIsDuration(l) && kIsDuration(r)) return l.plus(r);
   return kNoOperator('+', l, r);
 }`,
   kSub: `function kSub(l, r) {
   if (typeof l === 'number' && typeof r === 'number') return l - r;
-  if (kIsDateTime(l) && kIsDuration(r)) return l.minus(r);
+  if (kIsDateTime(l) && kIsDuration(r)) return kOnCalendar(l.minus(r));
   if (kIsDateTime(l) && kIsDateTime(r)) return Duration.fromMillis(l.toMillis() - r.toMillis());
   if (kIsDuration(l) && kIsDuration(r)) return l.minus(r);
   return kNoOperator('-', l, r);
@@ -214,14 +221,14 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (Array.isArray(l) || Array.isArray(r)) return kNoOperator('*', l, r);
   if (typeof l === 'string' && Number.isInteger(r)) return kRepeat(l, r);
   if (typeof r === 'string' && Number.isInteger(l)) return kRepeat(r, l);
-  if (kIsDuration(l) && typeof r === 'number') return Number.isInteger(r) ? l.mapUnits(u => u * r) : Duration.fromMillis(l.toMillis() * r);
+  if (kIsDuration(l) && typeof r === 'number') { const ms = kFinite(l.toMillis() * r); return Number.isInteger(r) ? l.mapUnits(u => u * r) : Duration.fromMillis(ms); }
   if (kIsDuration(r) && typeof l === 'number') return kMul(r, l);
   return kNoOperator('*', l, r);
 }`,
   kDiv: `function kDiv(l, r) {
   if (typeof r === 'number' && (typeof l === 'number' || kIsDuration(l)) && r === 0) pRaise('schema', null, 'division by zero');
   if (typeof r === 'number' && typeof l === 'number') return l / r;
-  if (typeof r === 'number' && kIsDuration(l)) return Duration.fromMillis(l.toMillis() / r);
+  if (typeof r === 'number' && kIsDuration(l)) return Duration.fromMillis(kFinite(l.toMillis() / r));
   return kNoOperator('/', l, r);
 }`,
   kMin2: `function kMin2(a, b) { return kLt(b, a) ? b : a; }`,
@@ -237,8 +244,26 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= a.length) return null;
   return a[i] ?? null;
 }`,
-  kRound: `function kRound(x) { return x < 0 ? -Math.round(-x) : Math.round(x); }`,
-  kRoundTo: `function kRoundTo(x, n) { const f = Math.pow(10, n); return kRound(x * f) / f; }`,
+  kRound: `function kRound(x) { kFinite(x); return x < 0 ? -Math.round(-x) : Math.round(x); }`,
+  /* A number whose digits all stay is itself: 10^n leaves the floats long
+     before n does, and Infinity / Infinity is no number. */
+  kRoundTo: `function kRoundTo(x, n) {
+  const f = Math.pow(10, n);
+  if (!Number.isFinite(x * f)) return x;
+  return f === 0 ? 0 : kRound(x * f) / f;
+}`,
+  /* What Infinity and NaN have no answer for: a whole number, a length of time. */
+  kFinite: `function kFinite(x) {
+  if (!Number.isFinite(x)) pRaise('schema', null, 'expected a finite number, got ' + x);
+  return x;
+}`,
+  /* A date is of the years a date is written in, 1 to 9999. Past them each
+     host had its own answer: an invalid date that compares as false, a year
+     of eleven digits, an error of its own. */
+  kOnCalendar: `function kOnCalendar(d) {
+  if (!(d.year >= 1 && d.year <= 9999)) pRaise('schema', null, 'a date is of the years 1 to 9999');
+  return d;
+}`,
   /* Reversing a string and reversing a list are different operations in
      JavaScript, so an unknown type has to be looked at. Ruby's `.reverse` and
      Python's `[::-1]` cover both and need no helper. */
@@ -417,10 +442,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
       current = kAt(current, segment);
     } else {
       if (typeof current !== 'object' || current === null) return null;
-      /* The segment coerces to a string on the read, so a non-string key (an array, or an object with a toString) must be coerced before the denylist too, or it slips past a === check and lands on the coerced name. kMember then reads an own property only, so a name the denylist does not list still cannot reach the prototype. */
-      const key = String(segment);
-      if (FORBIDDEN.indexOf(key) !== -1) return null;
-      current = kMember(current, key);
+      /* A segment is a field name or an index. Anything else names no field: made a text, it called the toString it holds. */
+      if (typeof segment !== 'string') return null;
+      if (FORBIDDEN.indexOf(segment) !== -1) return null;
+      current = kMember(current, segment);
     }
   }
   return current === undefined ? null : current;
@@ -457,8 +482,9 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (typeof key === 'number') {
     if (data !== null && data !== undefined && !Array.isArray(data)) throw new Error('cannot patch array index on non-array');
     /* A short expression (patch([], .N, 1)) must not force an N-element array:
-       bound the fill by the same limit as string repeat/pad. */
-    if (key >= ${MAX_STRING_LENGTH}) throw new Error("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays");
+       bound the fill, of all the indexes left in the path together, by the
+       same limit as string repeat/pad. */
+    if (path.reduce((n, x) => typeof x === 'number' ? n + x : n, 0) >= ${MAX_STRING_LENGTH}) throw new Error("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays");
     const arr = Array.isArray(data) ? [...data] : [];
     while (arr.length <= key) arr.push(null);
     const existing = kAt(arr, key);
@@ -532,7 +558,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // The one grammar every target reads a duration in, which is the literal's:
   // whole numbers of each unit, a fraction on the seconds only, no sign.
   kIsoDuration: `function kIsoDuration(v) {
-  return /^P(?=\\d|T\\d)(\\d+Y)?(\\d+M)?(\\d+W)?(\\d+D)?(T(?=\\d)(\\d+H)?(\\d+M)?(\\d+(\\.\\d+)?S)?)?$/.test(v);
+  return /^P(?=\\d|T\\d)(\\d{1,15}Y)?(\\d{1,15}M)?(\\d{1,15}W)?(\\d{1,15}D)?(T(?=\\d)(\\d{1,15}H)?(\\d{1,15}M)?(\\d{1,15}(\\.\\d+)?S)?)?$/.test(v);
 }`,
   kData: `function kData(v) {
   if (v === null || v === undefined) return null;
@@ -553,7 +579,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     return iso.substring(11, 19) !== '00:00:00' ? 'D' + iso.substring(0, 19) : 'D' + iso.substring(0, 10);
   }
   if (!Array.isArray(v) && kTypeOf(v) !== 'Tuple') return kRefuse('a value with a text form', v);
-  const parts = Array.isArray(v) ? v.map(e => kString(e, w)) : Object.keys(v).map(k => k + ': ' + kString(kMember(v, k), w));
+  const parts = Array.isArray(v) ? v.map(e => kString(e, w)) : Object.keys(v).map(k => (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k) ? k : kString(k, w)) + ': ' + kString(kMember(v, k), w));
   kBounded(parts.reduce((n, part) => n + part.length + 2, 2));
   return Array.isArray(v) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}';
   } finally { w[1]--; }
@@ -960,7 +986,13 @@ end`,
   k_avg: `def k_avg(a)
   a.empty? ? nil : k_div(k_sum(a, 0), a.length)
 end`,
+  // Texts, or lists, are put together once: see kSum in JavaScript.
   k_sum: `def k_sum(a, init)
+  all = [init] + a
+  if all.all? { |x| String === x } || all.all? { |x| Array === x }
+    k_bounded(all.sum { |x| x.length })
+    return String === init ? all.join : all.flatten(1)
+  end
   a.reduce(init) { |x, y| k_add(x, y) }
 end`,
   k_max: `def k_max(a)
@@ -1083,7 +1115,7 @@ end`,
   // The one grammar every target reads a duration in. ActiveSupport refuses
   // weeks beside another unit, so those are counted in days.
   k_parse_duration: `def k_parse_duration(s)
-  m = String === s ? s.match(/\\AP(?=\\d|T\\d)(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?=\\d)(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+(?:\\.\\d+)?)S)?)?\\z/) : nil
+  m = String === s ? s.match(/\\AP(?=\\d|T\\d)(?:(\\d{1,15})Y)?(?:(\\d{1,15})M)?(?:(\\d{1,15})W)?(?:(\\d{1,15})D)?(?:T(?=\\d)(?:(\\d{1,15})H)?(?:(\\d{1,15})M)?(?:(\\d{1,15}(?:\\.\\d+)?)S)?)?\\z/) : nil
   return nil unless m
   return ActiveSupport::Duration.parse(s) if m[3].nil? || m.captures.compact.length == 1
   ActiveSupport::Duration.parse("P#{m[1].to_i}Y#{m[2].to_i}M#{m[3].to_i * 7 + m[4].to_i}DT#{m[5].to_i}H#{m[6].to_i}M#{m[7] || 0}S")
@@ -1108,7 +1140,7 @@ end`,
   raise p_err(".: expected Float, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_float: `def k_float(v)
-  return v.to_f if v.is_a?(Numeric)
+  return v.to_f if Numeric === v
   s = v.to_s.strip
   raise ArgumentError, "not a Float: #{s.inspect}" unless s.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
   s.sub(/[.](?=[eE]|\\z)/, '').to_f
@@ -1172,8 +1204,8 @@ end`,
   return k_times(l, r) if k_pair(l, r) == 'Float'
   return k_str_mul(l, r) if String === l && Integer === r
   return k_str_mul(r, l) if String === r && Integer === l
-  return l * r if k_duration(l) && Numeric === r
-  return r * l if k_duration(r) && Numeric === l
+  return l * r if k_duration(l) && Numeric === r && k_finite(l.to_f * r)
+  return k_mul(r, l) if k_duration(r) && Numeric === l
   k_no_operator('*', l, r)
 end`,
   // Elo's `%` is numeric modulo; Ruby's `String#%` is sprintf, so a String
@@ -1224,7 +1256,18 @@ end`,
 end`,
   k_round_to: `def k_round_to(x, n)
   f = 10.0 ** n
-  (x * f).round.fdiv(f)
+  return x unless (x * f).finite?
+  f == 0 ? 0.0 : (x * f).round.fdiv(f)
+end`,
+  // Ruby's own error for a whole number of Infinity or NaN is not Elo's.
+  k_finite: `def k_finite(x)
+  p_raise('schema', nil, "expected a finite number, got #{x}") unless x.finite?
+  x
+end`,
+  // The years a date is written in: see kOnCalendar in JavaScript.
+  k_on_calendar: `def k_on_calendar(d)
+  p_raise('schema', nil, 'a date is of the years 1 to 9999') unless d.year >= 1 && d.year <= 9999
+  d
 end`,
   k_sqrt: `def k_sqrt(x)
   x = k_num(x)
@@ -1242,7 +1285,7 @@ end`,
   k = k_pair(l, r)
   return l - r if k == 'Float' || k == 'Duration'
   return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds if k == 'DateTime'
-  return l - r if k_type_of(l) == 'DateTime' && k_duration(r)
+  return k_on_calendar(l - r) if k_type_of(l) == 'DateTime' && k_duration(r)
   k_no_operator('-', l, r)
 end`,
   // Elo's `+` on a Duration and a Date reads the same either way round, but
@@ -1257,8 +1300,8 @@ end`,
   k = k_pair(l, r)
   return k_cat(l, r) if k == 'String' || k == 'List'
   return l + r if k == 'Float' || k == 'Duration'
-  return l + r if k_type_of(l) == 'DateTime' && k_duration(r)
-  return r + l if k_duration(l) && k_type_of(r) == 'DateTime'
+  return k_on_calendar(l + r) if k_type_of(l) == 'DateTime' && k_duration(r)
+  return k_on_calendar(r + l) if k_duration(l) && k_type_of(r) == 'DateTime'
   k_no_operator('+', l, r)
 end`,
   // Durations are tested first and by class: see the note at the top. With
@@ -1269,7 +1312,7 @@ end`,
   l = k_num(l)
   r = k_num(r)
   p_raise('schema', nil, 'division by zero') if (Integer === r || Float === r) && r == 0 && (k_duration(l) || k_pair(l, r) == 'Float')
-  return l / r if k_duration(l) && Numeric === r
+  return l / r if k_duration(l) && Numeric === r && k_finite(l.to_f / r)
   return l.fdiv(r) if k_pair(l, r) == 'Float'
   k_no_operator('/', l, r)
 end`,
@@ -1291,10 +1334,10 @@ end`,
   k_segment(seg)
   seg = seg.to_sym if String === seg
   rest = p[1..]
-  next_default = rest.empty? ? nil : (rest[0].is_a?(Integer) ? [] : {})
-  if seg.is_a?(Integer)
+  next_default = rest.empty? ? nil : (Integer === rest[0] ? [] : {})
+  if Integer === seg
     raise 'cannot patch array index on non-array' if !d.nil? && !d.is_a?(Array)
-    raise "Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays" if seg >= ${MAX_STRING_LENGTH}
+    raise "Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays" if p.sum { |x| Integer === x ? x : 0 } >= ${MAX_STRING_LENGTH}
     arr = d.is_a?(Array) ? d.dup : []
     arr[seg] = nil while arr.length <= seg
     existing = arr[seg]
@@ -1320,7 +1363,7 @@ end`,
   // "Why JavaScript only").
   k_fetch: `def k_fetch(d, p)
   return nil unless p.is_a?(Array)
-  p.reduce(d) { |cur, seg| break nil if cur.nil?; seg.is_a?(Integer) ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg.is_a?(String) ? seg.to_sym : seg] : nil) }
+  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg.is_a?(String) ? seg.to_sym : seg] : nil) }
 end`,
   k_fetch_object: `def k_fetch_object(d, ps)
   return nil unless ps.is_a?(Hash)
@@ -1450,7 +1493,7 @@ end`,
   p_fail(p, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + v.inspect : v.class}")
 end`,
   p_float: `def p_float(v, p, _w = nil)
-  return p_ok(v, p) if v.is_a?(Numeric)
+  return p_ok(k_num(v), p) if Numeric === v
   return p_ok(k_float(v), p) if v.is_a?(String) rescue nil
   p_fail(p, "expected Float, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
@@ -1504,7 +1547,7 @@ end`,
   return v.iso8601 if k_duration(v)
   return v.strftime(v.to_time == v.to_date.to_time ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
   k_refuse('a value with a text form', v) unless v.is_a?(Array) || v.is_a?(Hash)
-  parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| k.to_s + ': ' + k_string(val, w) }
+  parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| (k.to_s.match?(/\\A[a-zA-Z_][a-zA-Z0-9_]*\\z/) ? k.to_s : k_string(k.to_s, w)) + ': ' + k_string(val, w) }
   k_bounded(parts.sum { |part| part.length + 2 } + 2)
   v.is_a?(Array) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}'
   ensure
@@ -1570,7 +1613,12 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     return x in s`,
   kAvg: `def kAvg(a):
     return None if len(a) == 0 else kDiv(kSum(a, 0), len(a))`,
+  // Texts, or lists, are put together once: see kSum in JavaScript.
   kSum: `def kSum(a, init):
+    for kind in (str, list):
+        if isinstance(init, kind) and all(isinstance(x, kind) for x in a):
+            kBounded(len(init) + sum(len(x) for x in a))
+            return init + ''.join(a) if kind is str else init + [y for x in a for y in x]
     return functools.reduce(kAdd, a, init)`,
   kMax: `def kMax(a):
     return functools.reduce(kMax2, a) if len(a) > 0 else None`,
@@ -1668,7 +1716,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
         self._months = months
     @staticmethod
     def from_iso(s):
-        m = re.fullmatch('P(?=[0-9]|T[0-9])(?:([0-9]+)Y)?(?:([0-9]+)M)?(?:([0-9]+)W)?(?:([0-9]+)D)?(?:T(?=[0-9])(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:[.][0-9]+)?)S)?)?', s) if isinstance(s, str) else None
+        m = re.fullmatch('P(?=[0-9]|T[0-9])(?:([0-9]{1,15})Y)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15})W)?(?:([0-9]{1,15})D)?(?:T(?=[0-9])(?:([0-9]{1,15})H)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15}(?:[.][0-9]+)?)S)?)?', s) if isinstance(s, str) else None
         if not m: raise EloFailure('.: expected Duration (ISO 8601), got ' + (repr(s) if isinstance(s, str) else kTypeOf(s)), 'schema', '.')
         yrs = int(m.group(1) or 0)
         mos = int(m.group(2) or 0)
@@ -1696,9 +1744,10 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
         # An integer scales each component, so P1M * 2 is two calendar months.
         # A non-integer cannot — half a calendar month is not a thing — so it
         # collapses to the nominal length, which is what division gives.
+        kFinite(self.to_ms() * kFinite(n))
         if float(n).is_integer(): return EloDuration(self._ms * n, self._years * int(n), self._months * int(n))
         return EloDuration(self.to_ms() * n)
-    def divide(self, n): return EloDuration(self.to_ms() / n)
+    def divide(self, n): return EloDuration(kFinite(self.to_ms() / n))
     def negate(self): return EloDuration(-self._ms, -self._years, -self._months)
     def __eq__(self, other): return isinstance(other, EloDuration) and self.to_ms() == other.to_ms()
     def __ne__(self, other): return not self.__eq__(other)
@@ -1724,10 +1773,12 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     return dt.replace(year=y, month=m, day=min(dt.day, calendar.monthrange(y, m)[1]))
 def _elo_dt_plus(dt, dur):
     from datetime import timedelta
-    return _elo_shift_months(dt, dur.calendar_months()) + timedelta(milliseconds=dur.time_ms())
+    try: return _elo_shift_months(dt, dur.calendar_months()) + timedelta(milliseconds=dur.time_ms())
+    except (OverflowError, ValueError): raise EloFailure('a date is of the years 1 to 9999', 'schema')
 def _elo_dt_minus_dur(dt, dur):
     from datetime import timedelta
-    return _elo_shift_months(dt, -dur.calendar_months()) - timedelta(milliseconds=dur.time_ms())
+    try: return _elo_shift_months(dt, -dur.calendar_months()) - timedelta(milliseconds=dur.time_ms())
+    except (OverflowError, ValueError): raise EloFailure('a date is of the years 1 to 9999', 'schema')
 def _elo_dt_diff(a, b):
     diff = a - b
     return EloDuration(diff.total_seconds() * 1000)
@@ -1909,7 +1960,7 @@ def _elo_end_of_year(dt):
     next_default = None if len(rest) == 0 else ([] if isinstance(rest[0], int) else {})
     if isinstance(seg, int):
         if data is not None and not isinstance(data, list): raise Exception('cannot patch array index on non-array')
-        if seg >= ${MAX_STRING_LENGTH}: raise Exception("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays")
+        if sum(x for x in path if isinstance(x, int)) >= ${MAX_STRING_LENGTH}: raise Exception("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays")
         arr = list(data) if isinstance(data, list) else []
         while len(arr) <= seg: arr.append(None)
         existing = arr[seg]
@@ -1991,7 +2042,7 @@ def _elo_end_of_year(dt):
             if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
             return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
         if not isinstance(v, (list, dict)): kRefuse('a value with a text form', v)
-        parts = [kString(e, w) for e in v] if isinstance(v, list) else [k + ': ' + kString(v[k], w) for k in v]
+        parts = [kString(e, w) for e in v] if isinstance(v, list) else [(k if re.fullmatch('[a-zA-Z_][a-zA-Z0-9_]*', k) else kString(k, w)) + ': ' + kString(v[k], w) for k in v]
         kBounded(sum(len(part) + 2 for part in parts) + 2)
         return '[' + ', '.join(parts) + ']' if isinstance(v, list) else '{' + ', '.join(parts) + '}'
     finally: w[1] -= 1`,
@@ -2068,10 +2119,19 @@ def _elo_end_of_year(dt):
     if b == 'Duration' and a in ('Int', 'Float'): return r.scale(l)
     kNoOperator('*', l, r)`,
   kRound: `def kRound(x):
+    kFinite(x)
     return math.floor(x + 0.5) if x >= 0 else math.ceil(x - 0.5)`,
   kRoundTo: `def kRoundTo(x, n):
-    f = 10.0 ** n
-    return kRound(x * f) / f`,
+    f = 10.0 ** n if n <= 308 else math.inf
+    if not math.isfinite(x * f): return x
+    return 0.0 if f == 0 else kRound(x * f) / f`,
+  // Infinity, NaN and a whole number past the floats raise Python's own
+  // errors in floor, in int and in a timedelta.
+  kFinite: `def kFinite(x):
+    try: ok = math.isfinite(x)
+    except OverflowError: ok = False
+    if not ok: raise EloFailure('expected a finite number', 'schema')
+    return x`,
   kDiv: `def kDiv(l, r):
     l = kNum(l)
     r = kNum(r)
@@ -2112,7 +2172,8 @@ def _elo_end_of_year(dt):
     if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results")
     if l < 0 and isinstance(r, float) and math.isfinite(r) and not r.is_integer(): raise EloFailure('a negative number has no fractional power', 'schema')
     if l == 0 and r < 0: raise EloFailure('division by zero', 'schema')
-    return l ** r`,
+    try: return l ** r
+    except OverflowError: return 0.0 if (abs(l) > 1) != (r > 0) else -math.inf if l < 0 and r % 2 == 1 else math.inf`,
   // math.sqrt would take True as 1, and raises ValueError on a negative number.
   kSqrt: `def kSqrt(x):
     x = kNum(x)

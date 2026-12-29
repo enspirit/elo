@@ -1,0 +1,80 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# What the Ruby helpers may reach.
+#
+# gate-ruby.rb holds the emitted expression to a grammar and exempts the
+# helpers, where the guarded reads live. The helpers are also where a value
+# somebody else chose meets Ruby's own methods, so what they call is a list
+# too: no `eval`, `send`, `system`, `open`, `const_get`, `require`, no
+# backquote, no constant but these. Adding a name is a decision about what a
+# helper may reach.
+#
+# Usage: gate-helpers.rb <file>, the source of every helper.
+
+require 'ripper'
+
+METHODS = %w[
+  === abs ajd all? any? bit_length call captures chars chr class compact define_singleton_method
+  dup each each_key each_value each_with_index empty? escape fdiv finite? first
+  flatten floor gsub include? index inspect instance_of? is_a? iso8601 join key?
+  last length ljust log2 map match match? max merge min new new_offset nil?
+  parse build pop push reduce respond_to? rjust round scan seconds select sort
+  sort_by split sqrt strftime strip sub sum to_date to_datetime to_f to_i to_s
+  to_sym to_time transform_values valid_date? value year
+].freeze
+CONSTANTS = %w[
+  ActiveSupport ArgumentError Array Date DateTime Duration Encoding Float Hash
+  Integer JSON Math Numeric ParserError Proc Range Rational Regexp StandardError
+  String Symbol Time UTF_8
+].freeze
+FUNCTIONS = %w[lambda raise].freeze
+# A duration answers `is_a?` for the number it wraps: `P2D.is_a?(Integer)`.
+NUMBERS = %w[Integer Float Numeric].freeze
+
+def violations(source)
+  tree = Ripper.sexp(source)
+  return ['does not parse'] if tree.nil?
+
+  own = source.scan(/^\s*def (\w+[?!]?)/).flatten
+  found = []
+  walk = lambda do |node|
+    next unless node.is_a?(Array)
+
+    case node[0]
+    when :call, :command_call
+      name = node[3].is_a?(Array) ? node[3][1] : node[3].to_s
+      found << "method #{name}" unless METHODS.include?(name)
+    when :method_add_arg
+      callee = node[1]
+      if callee[0] == :call && callee[3].is_a?(Array) && callee[3][1] == 'is_a?' &&
+         NUMBERS.any? { |n| node[2].inspect.include?("[:@const, \"#{n}\"") }
+        found << 'is_a? of a number, which a duration answers too: use ==='
+      end
+    when :fcall, :vcall, :command
+      name = node[1][1]
+      found << "function #{name}" unless FUNCTIONS.include?(name) || own.include?(name)
+    when :@const
+      found << "constant #{node[1]}" unless CONSTANTS.include?(node[1])
+    when :xstring_literal, :alias, :undef, :@gvar, :@cvar, :@ivar, :class, :module, :sclass, :defs
+      found << node[0].to_s
+    end
+    node.each(&walk)
+  end
+  walk.call(tree)
+  found.uniq
+end
+
+BAD = [
+  'def k(x) x.send(:y) end', 'def k(x) eval(x) end', 'def k(x) `ls` end', 'def k(x) system x end',
+  'def k(x) Kernel.exec(x) end', 'def k(x) Object.const_get(x) end', 'def k(x) File.read(x) end',
+  'def k(x) open(x) end', 'def k(x) x.instance_eval("y") end', 'def k(x) $stdout end',
+  'def k(x) x.is_a?(Integer) end', 'def k(x) x.public_send(*x) end'
+].freeze
+missed = BAD.select { |source| violations(source).empty? }
+abort "Ruby helpers gate: accepts #{missed.join(' | ')}" unless missed.empty?
+
+found = violations(File.read(ARGV.fetch(0), encoding: 'UTF-8'))
+found.each { |v| puts "  ✗ #{v} is not on the list of what a Ruby helper may reach" }
+puts "Ruby helpers: #{BAD.length} self-tests passed, #{found.length} violations"
+exit(found.empty? ? 0 : 1)

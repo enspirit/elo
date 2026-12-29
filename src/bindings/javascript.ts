@@ -34,6 +34,14 @@ function helperCall(helperName: string): FunctionEmitter<Js> {
   };
 }
 
+/** A function whose answer is a whole number: Infinity and NaN have none. */
+function ofFinite(fnName: 'Math.floor' | 'Math.ceil' | 'Math.trunc'): FunctionEmitter<Js> {
+  return (args, ctx) => {
+    ctx.requireHelper('kFinite');
+    return js.globalCall(fnName, js.helperCall('kFinite', ctx.emit(args[0])));
+  };
+}
+
 /** A call to one of the globals an emission may reach. */
 function fnCall(fnName: JsGlobalFunction): FunctionEmitter<Js> {
   return (args, ctx) => js.globalCall(fnName, ...args.map(a => ctx.emit(a)));
@@ -163,23 +171,18 @@ export function createJavaScriptBinding(): StdLib<Js> {
   // List concatenation
   jsLib.register('add', [Types.array, Types.array], helperCall('kCat'));
 
-  // Temporal addition
-  jsLib.register('add', [Types.date, Types.duration], (args, ctx) =>
-    js.method(ctx.emit(args[0]), 'plus', ctx.emit(args[1])));
-  jsLib.register('add', [Types.datetime, Types.duration], (args, ctx) =>
-    js.method(ctx.emit(args[0]), 'plus', ctx.emit(args[1])));
-  jsLib.register('add', [Types.duration, Types.date], (args, ctx) =>
-    js.method(ctx.emit(args[1]), 'plus', ctx.emit(args[0])));
-  jsLib.register('add', [Types.duration, Types.datetime], (args, ctx) =>
-    js.method(ctx.emit(args[1]), 'plus', ctx.emit(args[0])));
+  // Temporal addition and subtraction, in the helpers: a date leaves the
+  // calendar on a long duration (kOnCalendar).
+  jsLib.register('add', [Types.date, Types.duration], helperCall('kAdd'));
+  jsLib.register('add', [Types.datetime, Types.duration], helperCall('kAdd'));
+  jsLib.register('add', [Types.duration, Types.date], helperCall('kAdd'));
+  jsLib.register('add', [Types.duration, Types.datetime], helperCall('kAdd'));
   jsLib.register('add', [Types.duration, Types.duration], (args, ctx) =>
     js.method(ctx.emit(args[0]), 'plus', ctx.emit(args[1])));
 
   // Temporal subtraction
-  jsLib.register('sub', [Types.date, Types.duration], (args, ctx) =>
-    js.method(ctx.emit(args[0]), 'minus', ctx.emit(args[1])));
-  jsLib.register('sub', [Types.datetime, Types.duration], (args, ctx) =>
-    js.method(ctx.emit(args[0]), 'minus', ctx.emit(args[1])));
+  jsLib.register('sub', [Types.date, Types.duration], helperCall('kSub'));
+  jsLib.register('sub', [Types.datetime, Types.duration], helperCall('kSub'));
   // Duration minus duration keeps each unit, so the calendar months survive:
   // P1M - P10D is one month and minus ten days, not twenty nominal days.
   jsLib.register('sub', [Types.duration, Types.duration], (args, ctx) =>
@@ -192,12 +195,10 @@ export function createJavaScriptBinding(): StdLib<Js> {
   // collapses to the nominal length, which is the same answer division gives.
   jsLib.register('mul', [Types.int, Types.duration], (args, ctx) =>
     js.scaleUnits(ctx.emit(args[1]), ctx.emit(args[0])));
-  jsLib.register('mul', [Types.float, Types.duration], (args, ctx) =>
-    js.globalCall('Duration.fromMillis', js.op(js.method(ctx.emit(args[1]), 'toMillis'), '*', ctx.emit(args[0]))));
+  jsLib.register('mul', [Types.float, Types.duration], helperCall('kMul'));
   jsLib.register('mul', [Types.duration, Types.int], (args, ctx) =>
     js.scaleUnits(ctx.emit(args[0]), ctx.emit(args[1])));
-  jsLib.register('mul', [Types.duration, Types.float], (args, ctx) =>
-    js.globalCall('Duration.fromMillis', js.op(js.method(ctx.emit(args[0]), 'toMillis'), '*', ctx.emit(args[1]))));
+  jsLib.register('mul', [Types.duration, Types.float], helperCall('kMul'));
 
   // Duration division
   for (const divisor of [Types.int, Types.float]) {
@@ -472,13 +473,13 @@ export function createJavaScriptBinding(): StdLib<Js> {
     jsLib.register('round', [t, Types.int], helperCall('kRoundTo'));
   }
   jsLib.register('floor', [Types.int], identity());
-  jsLib.register('floor', [Types.float], fnCall('Math.floor'));
-  jsLib.register('floor', [Types.any], fnCall('Math.floor')); // Safe for any numeric type
+  jsLib.register('floor', [Types.float], ofFinite('Math.floor'));
+  jsLib.register('floor', [Types.any], ofFinite('Math.floor')); // Safe for any numeric type
   // A helper on every path: Math.sqrt answers NaN for a negative number.
   for (const t of [Types.int, Types.float, Types.any]) jsLib.register('sqrt', [t], helperCall('kSqrt'));
   jsLib.register('ceil', [Types.int], identity());
-  jsLib.register('ceil', [Types.float], fnCall('Math.ceil'));
-  jsLib.register('ceil', [Types.any], fnCall('Math.ceil')); // Safe for any numeric type
+  jsLib.register('ceil', [Types.float], ofFinite('Math.ceil'));
+  jsLib.register('ceil', [Types.any], ofFinite('Math.ceil')); // Safe for any numeric type
   // 32-bit operations, through helpers on every path: a bare
   // bitwise operator would coerce a runtime value the declared type only promises.
   for (const t of [Types.int, Types.any]) {
@@ -583,7 +584,7 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   // Int - identity for int, truncate float, parse for string
   jsLib.register('chr', [Types.int], helperCall('kChr'));
   jsLib.register('Int', [Types.int], identity());
-  jsLib.register('Int', [Types.float], fnCall('Math.trunc'));
+  jsLib.register('Int', [Types.float], ofFinite('Math.trunc'));
   jsLib.register('Int', [Types.string], parserUnwrap('pInt'));
   // An untyped value may still be a Float, which Int() truncates — the schema
   // parser alone would refuse it, and the typed emission above does not.

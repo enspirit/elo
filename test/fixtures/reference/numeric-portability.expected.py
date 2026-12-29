@@ -20,8 +20,8 @@
 (lambda _: kAssert((46339 * 46340 + 2147483646) % 2147483647 == 2147349259))(None)
 
 
-(lambda _: kAssert(math.floor(9007199254740991 / 2147483647) == 4194304))(None)
-(lambda _: kAssert(math.floor(-0.5) == -1))(None)
+(lambda _: kAssert(math.floor(kFinite(9007199254740991 / 2147483647)) == 4194304))(None)
+(lambda _: kAssert(math.floor(kFinite(-0.5)) == -1))(None)
 
 
 (lambda _: kAssert(kPow(2, 0.5) == 1.4142135623730951))(None)

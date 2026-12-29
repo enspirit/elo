@@ -35,6 +35,14 @@ function identity(): FunctionEmitter<Ruby> {
   };
 }
 
+/** A method whose answer is a whole number: Infinity and NaN have none, and Ruby raises its own error. */
+function ofFinite(method: 'round' | 'floor' | 'ceil' | 'to_i'): FunctionEmitter<Ruby> {
+  return (args, ctx) => {
+    ctx.requireHelper('k_finite');
+    return rb.method(rb.helperCall('k_finite', ctx.emit(args[0])), method);
+  };
+}
+
 /** `x.a`, or `x.a.b`: methods without arguments, on a receiver grouped where Ruby's precedence asks. */
 function rubyMethod(...methods: RubyMethod[]): FunctionEmitter<Ruby> {
   return (args, ctx) => methods.reduce((receiver, m) => rb.method(receiver, m), receiverOf(args[0], ctx));
@@ -227,9 +235,7 @@ export function createRubyBinding(): StdLib<Ruby> {
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
       return rb.op(ctx.emit(leftArg), '+', rb.num(1));
     }
-    const left = ctx.emit(args[0]);
-    const right = ctx.emit(args[1]);
-    return rb.op(left, '+', right);
+    return helperCall('k_add')(args, ctx);
   });
 
   // Other temporal additions (datetime+duration, duration+*, duration+duration)
@@ -243,9 +249,7 @@ export function createRubyBinding(): StdLib<Ruby> {
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
       return rb.op(ctx.emit(leftArg), '-', rb.num(1));
     }
-    const left = ctx.emit(args[0]);
-    const right = ctx.emit(args[1]);
-    return rb.op(left, '-', right);
+    return helperCall('k_sub')(args, ctx);
   });
 
   // datetime - duration uses the same operator, covered by any,any registration
@@ -262,17 +266,10 @@ export function createRubyBinding(): StdLib<Ruby> {
     return rb.method(rb.method(rb.paren(rb.op(rb.paren(rb.op(left, '-', right)), '*', rb.num(86400))), 'to_i'), 'seconds');
   });
 
-  // Duration + Date/DateTime needs operand swap (Ruby doesn't support Duration + Date)
-  rubyLib.register('add', [Types.duration, Types.date], (args, ctx) => {
-    const left = ctx.emit(args[1]);
-    const right = ctx.emit(args[0]);
-    return rb.op(left, '+', right);
-  });
-  rubyLib.register('add', [Types.duration, Types.datetime], (args, ctx) => {
-    const left = ctx.emit(args[1]);
-    const right = ctx.emit(args[0]);
-    return rb.op(left, '+', right);
-  });
+  // Duration + Date needs the operands swapped, which k_add does, and every sum
+  // of a date and a duration a check of its year.
+  rubyLib.register('add', [Types.duration, Types.date], helperCall('k_add'));
+  rubyLib.register('add', [Types.duration, Types.datetime], helperCall('k_add'));
 
   // Comparison operators. Ruby's own operators compare two values
   // when both are known to be of one comparable kind. Otherwise the helpers
@@ -448,14 +445,14 @@ export function createRubyBinding(): StdLib<Ruby> {
   // code and refuses a non-number or a negative number with Elo's message.
   for (const t of [Types.int, Types.float, Types.any]) rubyLib.register('sqrt', [t], helperCall('k_sqrt'));
   rubyLib.register('round', [Types.int], identity());
-  rubyLib.register('round', [Types.float], rubyMethod('round'));
-  rubyLib.register('round', [Types.any], rubyMethod('round')); // Safe for any numeric type
+  rubyLib.register('round', [Types.float], ofFinite('round'));
+  rubyLib.register('round', [Types.any], ofFinite('round')); // Safe for any numeric type
   for (const t of [Types.int, Types.float, Types.any]) {
     rubyLib.register('round', [t, Types.int], helperCall('k_round_to'));
   }
   rubyLib.register('floor', [Types.int], identity());
-  rubyLib.register('floor', [Types.float], rubyMethod('floor'));
-  rubyLib.register('floor', [Types.any], rubyMethod('floor')); // Safe for any numeric type
+  rubyLib.register('floor', [Types.float], ofFinite('floor'));
+  rubyLib.register('floor', [Types.any], ofFinite('floor')); // Safe for any numeric type
   // 32-bit operations, through helpers on every path: Ruby's `^`,
   // `&` and `|` are boolean operators on true/false.
   for (const t of [Types.int, Types.any]) {
@@ -468,8 +465,8 @@ export function createRubyBinding(): StdLib<Ruby> {
     rubyLib.register('mul32', [t, t], helperCall('k_mul32'));
   }
   rubyLib.register('ceil', [Types.int], identity());
-  rubyLib.register('ceil', [Types.float], rubyMethod('ceil'));
-  rubyLib.register('ceil', [Types.any], rubyMethod('ceil')); // Safe for any numeric type
+  rubyLib.register('ceil', [Types.float], ofFinite('ceil'));
+  rubyLib.register('ceil', [Types.any], ofFinite('ceil')); // Safe for any numeric type
 
   // Duration unit conversion functions
   // Approximate units use standard conversions: 1y=365.25d, 1m=30.4375d, 1q=91.3125d
@@ -566,7 +563,7 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   // Int - identity for int, truncate for float, parse for string
   rubyLib.register('chr', [Types.int], helperCall('k_chr'));
   rubyLib.register('Int', [Types.int], identity());
-  rubyLib.register('Int', [Types.float], rubyMethod('to_i'));
+  rubyLib.register('Int', [Types.float], ofFinite('to_i'));
   // k_int and not Kernel#Integer, which reads `1_0`, and a leading zero as octal.
   rubyLib.register('Int', [Types.any], helperCall('k_int'));
 

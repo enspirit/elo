@@ -142,6 +142,39 @@ describe('The exempt helper region is enumerated, not unexamined', () => {
     );
   });
 
+  it('reaches these globals and no other', () => {
+    // No Function, eval, process, globalThis, require or Reflect: a helper is
+    // where a value somebody else chose meets the host. The Ruby and Python
+    // helpers have the same list in test/acceptance/gate-helpers.{rb,py}.
+    const GLOBALS = [
+      'Array', 'DateTime', 'Duration', 'Error', 'Interval', 'JSON', 'Map', 'Math', 'Number', 'Object',
+      'String', 'parseFloat', 'parseInt', 'undefined',
+    ];
+    const reached = (source: string): string[] => {
+      const bound = new Set<string>(Object.keys(JS_HELPERS));
+      const read = new Set<string>();
+      const visit = (node: ts.Node): void => {
+        const parent = node.parent;
+        if (ts.isIdentifier(node)) {
+          const declares = (ts.isParameter(parent) || ts.isVariableDeclaration(parent) || ts.isFunctionDeclaration(parent)
+            || ts.isBindingElement(parent)) && parent.name === node;
+          const names = (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)) && parent.name === node;
+          if (declares) bound.add(node.text);
+          else if (!names) read.add(node.text);
+          if (names && node.text === 'constructor') read.add('.constructor');
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(ts.createSourceFile('h.js', source, ts.ScriptTarget.Latest, true));
+      return [...read].filter(name => !bound.has(name) && !GLOBALS.includes(name)).sort();
+    };
+    assert.deepStrictEqual(reached('function k(x) { return new Function(x)(); }'), ['Function']);
+    assert.deepStrictEqual(reached('function k(x) { return x.constructor(process); }'), ['.constructor', 'process']);
+    for (const [name, source] of Object.entries(JS_HELPERS)) {
+      assert.deepStrictEqual(reached(source), [], `${name} reaches a global that is not listed`);
+    }
+  });
+
   it('outside the kernel, no helper writes a property with defineProperty either', () => {
     const own = Object.entries(JS_HELPERS)
       .filter(([name, source]) => !(name in KERNEL) && /Object\.defineProperty/.test(source))

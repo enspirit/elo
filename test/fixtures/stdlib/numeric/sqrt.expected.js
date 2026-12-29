@@ -9,4 +9,4 @@
 (function(_) { return (function() { if (!(3.141592653589793 == 3.141592653589793)) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(3.141592653589793 / 2 == 1.5707963267948966)) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(3.141592653589793 * 2 == 6.283185307179586)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(Math.floor(3.141592653589793 * 1000) == 3141)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { function kFinite(x) { if (!Number.isFinite(x)) pRaise('schema', null, 'expected a finite number, got ' + x); return x; } function pRaise(k, l, m) { const e = new Error(m); e.kind = k; if (l) e.label = l; throw e; } return (function() { if (!(Math.floor(kFinite(3.141592653589793 * 1000)) == 3141)) throw new Error("Assertion failed"); return true; })(); })(null);

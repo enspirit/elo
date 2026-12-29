@@ -258,7 +258,10 @@ helpers to one rule: **only the kernel reads or writes by a runtime key** —
 `kMember` (a field), `pSet` (a keyed write), `kAt` (an element), and
 `kFlagged` / `kInherits`, called with a name written in source. Every other
 helper indexes by a number written in its source or a loop counter, and calls
-the kernel for the rest. Do not give a new helper its own `o[k]` with a reason
+the kernel for the rest. What a helper may reach is a list on the three targets:
+the globals of JavaScript in the same test, and every method, function,
+constant, attribute and module in `test/acceptance/gate-helpers.rb` and
+`gate-helpers.py`. Do not give a new helper its own `o[k]` with a reason
 why it is safe: a reason is what was wrong six times.
 
 **What the reports kept finding by hand is enumerated**, so that a variation

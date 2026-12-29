@@ -34,9 +34,9 @@
 
 (lambda _: kAssert(kRound(kPow(2, -1)) == 1))(None)
 (lambda _: kAssert(kRound(kPow(2, -2)) == 0))(None)
-(lambda _: kAssert(math.floor(kPow(2, -1)) == 0))(None)
-(lambda _: kAssert(math.ceil(kPow(2, -1)) == 1))(None)
-(lambda _: kAssert(math.floor(kPow(2, 10)) == 1024))(None)
+(lambda _: kAssert(math.floor(kFinite(kPow(2, -1))) == 0))(None)
+(lambda _: kAssert(math.ceil(kFinite(kPow(2, -1))) == 1))(None)
+(lambda _: kAssert(math.floor(kFinite(kPow(2, 10))) == 1024))(None)
 (lambda _: kAssert(kRound(kPow(2, 10)) == 1024))(None)
 
 

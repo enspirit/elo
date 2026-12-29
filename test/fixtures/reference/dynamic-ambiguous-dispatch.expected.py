@@ -13,12 +13,12 @@
 
 
 
-(lambda _: kAssert(kEq(math.floor(kArg(kMin([3.7]), 'Int', 'Float')), 3)))(None)
-(lambda _: kAssert(kEq(math.floor(kArg(kMin([-3.2]), 'Int', 'Float')), -4)))(None)
-(lambda _: kAssert(kEq(math.floor(kArg(kMin([5]), 'Int', 'Float')), 5)))(None)
-(lambda _: kAssert(kEq(math.ceil(kArg(kMin([3.2]), 'Int', 'Float')), 4)))(None)
-(lambda _: kAssert(kEq(math.ceil(kArg(kMin([-3.9]), 'Int', 'Float')), -3)))(None)
-(lambda _: kAssert(kEq(math.ceil(kArg(kMin([5]), 'Int', 'Float')), 5)))(None)
+(lambda _: kAssert(kEq(math.floor(kFinite(kArg(kMin([3.7]), 'Int', 'Float'))), 3)))(None)
+(lambda _: kAssert(kEq(math.floor(kFinite(kArg(kMin([-3.2]), 'Int', 'Float'))), -4)))(None)
+(lambda _: kAssert(kEq(math.floor(kFinite(kArg(kMin([5]), 'Int', 'Float'))), 5)))(None)
+(lambda _: kAssert(kEq(math.ceil(kFinite(kArg(kMin([3.2]), 'Int', 'Float'))), 4)))(None)
+(lambda _: kAssert(kEq(math.ceil(kFinite(kArg(kMin([-3.9]), 'Int', 'Float'))), -3)))(None)
+(lambda _: kAssert(kEq(math.ceil(kFinite(kArg(kMin([5]), 'Int', 'Float'))), 5)))(None)
 (lambda _: kAssert(kEq(kRound(kArg(kMin([3.5]), 'Int', 'Float')), 4)))(None)
 (lambda _: kAssert(kEq(kRound(kArg(kMin([-2.5]), 'Int', 'Float')), -3)))(None)
 (lambda _: kAssert(kEq(kRound(kArg(kMin([5]), 'Int', 'Float')), 5)))(None)
@@ -42,10 +42,10 @@
 (lambda _: kAssert(kLt(_elo_end_of_year(kArg(kMin([_elo_dt(2024, 6, 15)]), 'DateTime')), _elo_dt(2025, 1, 1, 0, 0, 0))))(None)
 
 
-(lambda _: kAssert(math.floor(3.7) == 3))(None)
-(lambda _: kAssert(math.floor(-3.2) == -4))(None)
-(lambda _: kAssert(math.ceil(3.2) == 4))(None)
-(lambda _: kAssert(math.ceil(-3.9) == -3))(None)
+(lambda _: kAssert(math.floor(kFinite(3.7)) == 3))(None)
+(lambda _: kAssert(math.floor(kFinite(-3.2)) == -4))(None)
+(lambda _: kAssert(math.ceil(kFinite(3.2)) == 4))(None)
+(lambda _: kAssert(math.ceil(kFinite(-3.9)) == -3))(None)
 (lambda _: kAssert(kRound(3.5) == 4))(None)
 (lambda _: kAssert(kRound(-2.5) == -3))(None)
 (lambda _: kAssert(kEq(_elo_start_of_day(_elo_dt(2024, 6, 15, 10, 30, 0)), _elo_dt(2024, 6, 15, 0, 0, 0))))(None)

@@ -190,7 +190,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- seconds only, no sign.
 CREATE OR REPLACE FUNCTION elo_duration(v TEXT) RETURNS INTERVAL AS $$
 BEGIN
-  IF v IS NULL OR v !~ '^P(?=[0-9]|T[0-9])([0-9]+Y)?([0-9]+M)?([0-9]+W)?([0-9]+D)?(T(?=[0-9])([0-9]+H)?([0-9]+M)?([0-9]+(\.[0-9]+)?S)?)?$' THEN
+  IF v IS NULL OR v !~ '^P(?=[0-9]|T[0-9])([0-9]{1,15}Y)?([0-9]{1,15}M)?([0-9]{1,15}W)?([0-9]{1,15}D)?(T(?=[0-9])([0-9]{1,15}H)?([0-9]{1,15}M)?([0-9]{1,15}(\.[0-9]+)?S)?)?$' THEN
     RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', coalesce(quote_literal(v), 'Null');
   END IF;
   RETURN v::INTERVAL;
@@ -261,8 +261,9 @@ BEGIN
     arr := COALESCE(NULLIF(data, 'null'::jsonb), '[]'::jsonb);
     arr_len := jsonb_array_length(arr);
     -- A short expression (patch([], .N, 1)) must not force an N-element array:
-    -- bound the fill by the same limit as string repeat/pad.
-    IF i >= ${MAX_STRING_LENGTH} THEN
+    -- bound the fill, of all the indexes left in the path together, by the
+    -- same limit as string repeat/pad.
+    IF (SELECT SUM(x::NUMERIC) FROM UNNEST(path) AS x WHERE x ~ '^\d+$') >= ${MAX_STRING_LENGTH} THEN
       RAISE EXCEPTION 'Array length limit (%) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays', ${MAX_STRING_LENGTH};
     END IF;
     -- Extend with nulls in a single concatenation. A per-element loop re-copies
@@ -370,7 +371,7 @@ BEGIN
     first_elem := TRUE;
     FOR key, val IN SELECT * FROM jsonb_each(v) LOOP
       IF NOT first_elem THEN result := result || ', '; END IF;
-      result := elo_cat(result, key || ': ' || elo_string(val));
+      result := elo_cat(result, CASE WHEN key ~ '^[a-zA-Z_][a-zA-Z0-9_]*$' THEN key ELSE elo_string(to_jsonb(key)) END || ': ' || elo_string(val));
       first_elem := FALSE;
     END LOOP;
     RETURN result || '}';
@@ -574,6 +575,7 @@ BEGIN
   IF n > ${MAX_STRING_LENGTH} THEN
     RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
+  IF n <= LENGTH(s) THEN RETURN s; END IF;
   RETURN LPAD(s, n, pad);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
@@ -583,6 +585,7 @@ BEGIN
   IF n > ${MAX_STRING_LENGTH} THEN
     RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
+  IF n <= LENGTH(s) THEN RETURN s; END IF;
   RETURN RPAD(s, n, pad);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;

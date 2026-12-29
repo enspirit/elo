@@ -9,4 +9,4 @@
 ->(_) { (raise "Assertion failed" unless 3.141592653589793 == 3.141592653589793; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 3.141592653589793.fdiv(2) == 1.5707963267948966; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 3.141592653589793 * 2 == 6.283185307179586; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (3.141592653589793 * 1000).floor == 3141; true) }.call(nil);
+->(_) { def k_finite(x); p_raise('schema', nil, "expected a finite number, got #{x}") unless x.finite?; x end; def p_err(m, k, pa, l); e = StandardError.new(m); e.define_singleton_method(:kind) { k }; e.define_singleton_method(:path) { pa }; e.define_singleton_method(:label) { l }; e end; def p_raise(k, l, m); raise p_err(m, k, nil, l) end; (raise "Assertion failed" unless k_finite(3.141592653589793 * 1000).floor == 3141; true) }.call(nil);

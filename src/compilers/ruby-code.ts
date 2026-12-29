@@ -291,7 +291,7 @@ export function elementOfList(items: Ruby, index: Ruby): Ruby {
 /** An element of a value that may not be a list, or nil. */
 export function elementOfAny(items: Ruby, index: Ruby): Ruby {
   return make(
-    `(->(a, i) { a.is_a?(Array) && i.is_a?(Integer) && i >= 0 && i < a.length ? a[i] : nil }).call(${t(items)}, ${t(index)})`
+    `(->(a, i) { a.is_a?(Array) && Integer === i && i >= 0 && i < a.length ? a[i] : nil }).call(${t(items)}, ${t(index)})`
   );
 }
 

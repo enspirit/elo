@@ -1,0 +1,6 @@
+(lambda _: kAssert(kPad("abc", 2, "x", True) == "abc"))(None)
+(lambda _: kAssert(kPad("abc", 2, "x", False) == "abc"))(None)
+(lambda _: kAssert(kPad("abc", 0, "x", True) == "abc"))(None)
+(lambda _: kAssert(kPad("abc", 0, "x", False) == "abc"))(None)
+(lambda _: kAssert(kPad("abc", 5, "xy", True) == "xyabc"))(None)
+(lambda _: kAssert(kPad("abc", 5, "xy", False) == "abcxy"))(None)

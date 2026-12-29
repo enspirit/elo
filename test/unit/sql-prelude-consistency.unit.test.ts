@@ -120,6 +120,8 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     'jsonb_array_length', 'jsonb_each', 'jsonb_set', 'jsonb_typeof', 'pg_typeof', 'quote_literal',
     // elo_list: the elements of a JSON array as texts, in an ARRAY(SELECT …)
     'jsonb_array_elements_text', 'array',
+    // elo_patch: the indexes of a path, added up
+    'sum', 'unnest',
     'array_to_string', 'regexp_split_to_array', 'string_to_array', 'to_jsonb', 'trunc',
     // Written in capitals in the bodies
     'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif', 'position', 'left', 'substr', 'cardinality',
@@ -134,7 +136,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     'PRECISION', 'TRUE', 'FALSE', 'BOOLEAN', 'DATE', 'WHEN', 'OTHERS', 'TIMESTAMPTZ', 'TIME', 'ZONE',
     'TIMESTAMP', 'INTERVAL', 'JSONB', 'DECLARE', 'ELSIF', 'ELSE', 'COALESCE', 'NULLIF',
     'SELECT', 'FROM', 'ARRAY', 'CASE', 'REPLACE', 'LOOP', 'LENGTH', 'BIGINT', 'REPEAT',
-    'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'POSITION', 'LEFT', 'SUBSTR', 'CARDINALITY', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
+    'SUM', 'UNNEST', 'AS', 'WHERE', 'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'POSITION', 'LEFT', 'SUBSTR', 'CARDINALITY', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
   ]);
 
   /** The prelude without its comments. */
