@@ -1282,6 +1282,8 @@ for (const line of readProgram(program.body, true)) &#123;
             <tr><td><code>maxLetDepth</code></td><td>8</td><td><code>let</code> written inside <code>let</code>. The names of one <code>let</code> are not nested</td></tr>
             <tr><td><code>maxLiteralDepth</code></td><td>8</td><td>Records and lists written inside one another</td></tr>
             <tr><td><code>maxLambdaDepth</code></td><td>4</td><td>Functions written inside one another</td></tr>
+            <tr><td><code>maxCallDepth</code></td><td>8</td><td>Calls written inside one another: a call in an operand of a call</td></tr>
+            <tr><td><code>maxGuardDepth</code></td><td>8</td><td>Guards and checks written inside one another</td></tr>
             <tr><td><code>maxTypeDepth</code></td><td>8</td><td>Types written inside one another: a record, a list, a constraint</td></tr>
             <tr><td><code>maxUnionMembers</code></td><td>8</td><td>Types one union names</td></tr>
             <tr><td><code>maxStringLength</code></td><td>1,000,000</td><td>When the code runs: the most one operation builds, in characters of a string or elements of a list (<code>+</code>, repeat, pad, <code>concat</code>, <code>replace</code>, <code>replaceAll</code>, <code>join</code>, <code>flat</code>, <code>patch</code>), and the bits of <code>^</code>. Not a limit on the strings a program is given, nor on what a whole run builds</td></tr>

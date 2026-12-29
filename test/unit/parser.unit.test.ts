@@ -1350,7 +1350,7 @@ describe('Parser - Recursion depth guards (security)', () => {
     assert.strictEqual(parse('!'.repeat(10) + 'true').type, 'unary');
     assert.strictEqual(parse('1' + '^1'.repeat(10)).type, 'binary');
     assert.doesNotThrow(() =>
-      parse('guard ' + Array(10).fill('true').join(' guard ') + ' in 1'));
+      parse('guard ' + Array(8).fill('true').join(' guard ') + ' in 1'));
     assert.doesNotThrow(() =>
       parse('let ' +
         Array.from({ length: 10 }, (_, i) => `T${i} = {p${i}: String}`).join(', ') +

@@ -15,6 +15,8 @@ export const LARGE: Partial<Limits> = {
   maxLetDepth: 1_000,
   maxLiteralDepth: 1_000,
   maxLambdaDepth: 1_000,
+  maxCallDepth: 1_000,
+  maxGuardDepth: 1_000,
   maxTypeDepth: 1_000,
   maxUnionMembers: 1_000_000,
 };

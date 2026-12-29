@@ -4,7 +4,8 @@
  *
  * Every slow compile and every costly run so far was one construct inside
  * itself more times than a person writes it: `let` in `let`, a record in a
- * record, a function in a function, a type in a type, a union of many members.
+ * record, a function in a function, a call in a call, a guard in a guard, a
+ * type in a type, a union of many members.
  * The stages are bounded each in its own way (`maxDepth`, `maxTypeSize`,
  * `maxWorkPerNode`), and those bounds are high because they are about any
  * program. These are about the programs people write, and are low: a program
@@ -17,7 +18,8 @@
  */
 import { Limits, raise } from './limits';
 
-type Nesting = Pick<Limits, 'maxLetDepth' | 'maxLiteralDepth' | 'maxLambdaDepth' | 'maxTypeDepth' | 'maxUnionMembers'>;
+type Nesting = Pick<Limits,
+  'maxLetDepth' | 'maxLiteralDepth' | 'maxLambdaDepth' | 'maxCallDepth' | 'maxGuardDepth' | 'maxTypeDepth' | 'maxUnionMembers'>;
 
 /** What each node counts as: [the limit it is held to, what the refusal calls it]. */
 const EXPRESSIONS: Record<string, readonly [number, keyof Nesting, string]> = {
@@ -25,6 +27,10 @@ const EXPRESSIONS: Record<string, readonly [number, keyof Nesting, string]> = {
   object: [1, 'maxLiteralDepth', 'records and lists inside one another'],
   array: [1, 'maxLiteralDepth', 'records and lists inside one another'],
   lambda: [2, 'maxLambdaDepth', 'functions inside one another'],
+  // A call in an operand of a call: `patch(x, .a, patch(…))`. An operator is not one.
+  function_call: [4, 'maxCallDepth', 'calls inside one another'],
+  apply: [4, 'maxCallDepth', 'calls inside one another'],
+  guard: [5, 'maxGuardDepth', 'guards and checks inside one another'],
 };
 const TYPES: Record<string, readonly [number, keyof Nesting, string]> = {
   type_schema: [3, 'maxTypeDepth', 'types inside one another'],
@@ -38,8 +44,8 @@ function own(node: object, key: string): unknown {
 
 /** Refuses an expression, or a type, that nests deeper or unites more than `limits` allow. */
 export function assertNesting(root: unknown, limits: Nesting): void {
-  // [a value of the AST, the depths it is read at: let, literal, lambda, type]
-  const stack: Array<[unknown, readonly number[]]> = [[root, [0, 0, 0, 0]]];
+  // [a value of the AST, the depths it is read at: let, literal, lambda, type, call, guard]
+  const stack: Array<[unknown, readonly number[]]> = [[root, [0, 0, 0, 0, 0, 0]]];
   while (stack.length > 0) {
     const [value, depths] = stack.pop()!;
     if (value === null || typeof value !== 'object') continue;

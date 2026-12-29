@@ -1466,7 +1466,7 @@ describe('Security - an operand is written once, so nested calls stay linear in 
 
   it('a nested replace is written once per operand (SQL)', () => {
     const src = nested('replace', 10, ", 'a', 'b'");
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested replace calls`);
   });
 
@@ -1474,14 +1474,14 @@ describe('Security - an operand is written once, so nested calls stay linear in 
     // Each level sits in an index, which the emitter writes twice.
     let src = "'abcdef'";
     for (let i = 0; i < 20; i++) src = `slice('abcdef', length(${src}), 4)`;
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 20 nested slice calls`);
   });
 
   it('a nested substring is written once per argument (Python)', () => {
     let src = "'abcdef'";
     for (let i = 0; i < 20; i++) src = `substring('abcdef', length(${src}), 4)`;
-    const py = compileToPython(parse(src));
+    const py = compileToPython(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(py.length < MAX_OUTPUT, `Python is ${py.length} characters for 20 nested substring calls`);
   });
 });
@@ -1501,22 +1501,22 @@ describe('Security - union, intersection, typeOf and sum write each operand once
   };
 
   it('a nested union stays linear on JavaScript', () => {
-    const js = compileToJavaScript(parse(nestedUnion(12)));
+    const js = compileToJavaScript(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(js.length < MAX_OUTPUT, `JavaScript is ${js.length} characters for 12 nested union calls`);
   });
 
   it('a nested union stays linear on Ruby', () => {
-    const rb = compileToRuby(parse(nestedUnion(12)));
+    const rb = compileToRuby(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(rb.length < MAX_OUTPUT, `Ruby is ${rb.length} characters for 12 nested union calls`);
   });
 
   it('a nested union stays linear on Python', () => {
-    const py = compileToPython(parse(nestedUnion(12)));
+    const py = compileToPython(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(py.length < MAX_OUTPUT, `Python is ${py.length} characters for 12 nested union calls`);
   });
 
   it('a nested union stays linear on SQL', () => {
-    const sql = compileToSQL(parse(nestedUnion(12)));
+    const sql = compileToSQL(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 12 nested union calls`);
   });
 
@@ -1524,21 +1524,21 @@ describe('Security - union, intersection, typeOf and sum write each operand once
     let src = '_.x';
     for (let i = 0; i < 12; i++) src = `intersection(${src}, _.x)`;
     const started = Date.now();
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(Date.now() - started < 2000 && sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters`);
   });
 
   it('a nested typeOf is written once per operand on SQL', () => {
     let src = '_.x';
     for (let i = 0; i < 10; i++) src = `typeOf(${src})`;
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested typeOf calls`);
   });
 
   it('a nested sum init is written once on SQL', () => {
     let src = '0';
     for (let i = 0; i < 10; i++) src = `sum([1], ${src})`;
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested sum calls`);
   });
 });

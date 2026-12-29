@@ -634,6 +634,8 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxLetDepth` | 8 | `let` written inside `let`. The names of one `let` are not nested |
 | `maxLiteralDepth` | 8 | Records and lists written inside one another |
 | `maxLambdaDepth` | 4 | Functions written inside one another |
+| `maxCallDepth` | 8 | Calls written inside one another: a call in an operand of a call |
+| `maxGuardDepth` | 8 | Guards and checks written inside one another |
 | `maxTypeDepth` | 8 | Types written inside one another: a record, a list, a constraint |
 | `maxUnionMembers` | 8 | Types one union names |
 | `maxStringLength` | 1,000,000 | When the code runs: the most one operation builds, in characters of a string or elements of a list (`+`, repeat, pad, `concat`, `replace`, `replaceAll`, `join`, `flat`, `patch`), and the bits of `^`. Not a limit on the strings a program is given, nor on what a whole run builds |

@@ -79,7 +79,7 @@ export interface Limits {
    */
   maxValueSize: number;
   /**
-   * The five below are about the shape of a program as a person writes it,
+   * The seven below are about the shape of a program as a person writes it,
    * and are low on purpose (`src/nesting.ts`): how many `let` may be written
    * inside one another. The names of one `let` are not counted.
    */
@@ -88,6 +88,10 @@ export interface Limits {
   maxLiteralDepth: number;
   /** How many functions may be written inside one another. */
   maxLambdaDepth: number;
+  /** How many calls may be written inside one another: a call in an operand of a call. */
+  maxCallDepth: number;
+  /** How many guards and checks may be written inside one another. */
+  maxGuardDepth: number;
   /** How many types (a record, a list, a constraint) may be written inside one another. */
   maxTypeDepth: number;
   /** How many types one union may name. */
@@ -109,6 +113,8 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxLetDepth: 8,
   maxLiteralDepth: 8,
   maxLambdaDepth: 4,
+  maxCallDepth: 8,
+  maxGuardDepth: 8,
   maxTypeDepth: 8,
   maxUnionMembers: 8,
 });

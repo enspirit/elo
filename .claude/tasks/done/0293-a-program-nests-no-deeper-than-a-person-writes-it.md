@@ -12,7 +12,7 @@
 ## What the corpus holds
 
 2,044 programs of the fixtures, examples and website: `let` inside `let` 5 at
-most, records and lists inside one another 3, functions 2, types 3, names in
+most, records and lists inside one another 3, functions 2, calls 5, guards 2, types 3, names in
 one `let` 3, and no union wider than 3.
 
 ## The limits
@@ -22,6 +22,8 @@ one `let` 3, and no union wider than 3.
 | `maxLetDepth` | 8 | `let` on the way from the root to a node |
 | `maxLiteralDepth` | 8 | records and lists, together |
 | `maxLambdaDepth` | 4 | functions |
+| `maxCallDepth` | 8 | calls and applications: a call in an operand of a call |
+| `maxGuardDepth` | 8 | guards and checks |
 | `maxTypeDepth` | 8 | record types, list types and constraints, together |
 | `maxUnionMembers` | 8 | the types one union names |
 | `maxImportDepth` | 8, was 16 | modules on a chain of imports |
@@ -31,7 +33,11 @@ one `let` 3, and no union wider than 3.
 the transform, the checker (the expression and the type of the input) and
 `scopeProgram`, since an AST given to the API never met the parser.
 
-Not counted: the names of one `let`, the elements of one list, `if` in `if`
+Calls and guards were added on the finding of the thread that measured the
+limits against past reports: `patch` in `patch`, `replace` in `replace` and
+thirty guards are what three of them were.
+
+Not counted: an operator in an operand of an operator, the names of one `let`, the elements of one list, `if` in `if`
 (a chain of `else if` is one inside the other), and the unions the checker
 infers from the branches of an `if`, which no parser sees.
 

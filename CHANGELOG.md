@@ -26,11 +26,12 @@ enumerate what the reports kept finding by hand.
   walk: each of them ran for minutes in one call. They fail past the limit.
   `unique` no longer compares every element with every other: numbers,
   strings and booleans are looked up.
-- **A program nests no deeper than a person writes it.** Five new limits of
+- **A program nests no deeper than a person writes it.** Seven new limits of
   the compile, low on purpose and checked on what the parser answers: `let`
   inside `let` (`maxLetDepth`, 8), records and lists inside one another
   (`maxLiteralDepth`, 8), functions inside one another (`maxLambdaDepth`, 4),
-  types inside one another (`maxTypeDepth`, 8), and the types one union names
+  calls inside one another (`maxCallDepth`, 8), guards and checks inside one
+  another (`maxGuardDepth`, 8), types inside one another (`maxTypeDepth`, 8), and the types one union names
   (`maxUnionMembers`, 8). `maxImportDepth` goes from 16 to 8. A program past
   one of them is refused by name, and a host raises it with `limits` or
   `--limit`.
