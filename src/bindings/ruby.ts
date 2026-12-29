@@ -39,7 +39,7 @@ function identity(): FunctionEmitter<Ruby> {
 function rubyMethod(...methods: RubyMethod[]): FunctionEmitter<Ruby> {
   return (args, ctx) => methods.reduce((receiver, m) => rb.method(receiver, m), receiverOf(args[0], ctx));
 }
-import { parseExtractTemplate, buildExtractPattern } from '../extract';
+import { parseExtractTemplate } from '../extract';
 
 /**
  * Map IR function names to Ruby operators
@@ -691,8 +691,8 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   for (const t of [Types.string, Types.any]) {
     rubyLib.register('extract', [t, Types.string], (args, ctx) => {
       const template = parseExtractTemplate((args[1] as { value: string }).value);
-      const pattern = buildExtractPattern(template);
-      return rb.matchFields(pattern, template.fields, ctx.emit(args[0]));
+      ctx.requireHelper('k_extract');
+      return rb.matchFields(template.literals, template.fields, ctx.emit(args[0]));
     });
   }
 

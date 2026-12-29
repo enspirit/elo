@@ -31,12 +31,12 @@ describe('What the Ruby constructors write', () => {
     assert.throws(() => rb.guardBlock(`x'); exit; ('` as never, [], num(1)), /not a kind of guard/);
   });
 
-  it('a pattern as a string, which does not interpolate and nothing can close', () => {
+  it('a separator as a string, which does not interpolate and nothing can close', () => {
     // Between slashes, `#{…}` ran as Ruby unless something upstream had escaped
     // it, and `\\/` closed the literal.
-    const text = toText(rb.matchFields('#{exit} \\/ ; exit; /a', ['x'], str('s')));
-    assert.ok(text.includes('s.match("\\#{exit} \\\\/ ; exit; /a")'), text);
-    assert.ok(!/\.match\(\//.test(text), text);
+    const text = toText(rb.matchFields(['#{exit} \\/ ; exit; /a', ''], ['x'], str('s')));
+    assert.ok(text.includes('k_extract(s, ["\\#{exit} \\\\/ ; exit; /a", ""])'), text);
+    assert.ok(!/\.match\(/.test(text), text);
   });
 
   it('a block only through the check that it is a function', () => {

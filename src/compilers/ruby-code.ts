@@ -308,15 +308,15 @@ export function firstPresent(alternatives: readonly Ruby[]): Ruby {
 }
 
 /**
- * The fields a regular expression captures in a string, as a hash; every
- * field nil when it does not match. The pattern is a string literal, which
- * `match` reads as a regular expression.
+ * The fields a template finds in a string, as a hash; every field nil when
+ * the string does not hold the separators in order. `k_extract` finds each
+ * separator at its first occurrence after the one before, in one pass.
  */
-export function matchFields(pattern: string, fields: readonly string[], subject: Ruby): Ruby {
-  const matched = fields.map((f, i) => `${assertSafeIdentifier(f, 'extract field')}: _m[${i + 1}]`).join(', ');
+export function matchFields(separators: readonly string[], fields: readonly string[], subject: Ruby): Ruby {
+  const matched = fields.map((f, i) => `${assertSafeIdentifier(f, 'extract field')}: _m[${Number(i).toString()}]`).join(', ');
   const unmatched = fields.map(f => `${assertSafeIdentifier(f, 'extract field')}: nil`).join(', ');
   return make(
-    `(->(s) { _m = s.is_a?(String) ? s.match(${rubyString(pattern)}) : nil; ` +
+    `(->(s) { _m = ${helperName('k_extract')}(s, [${separators.map(rubyString).join(', ')}]); ` +
     `_m ? {${matched}} : {${unmatched}} }).call(${t(subject)})`
   );
 }

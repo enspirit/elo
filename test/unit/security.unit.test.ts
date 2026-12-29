@@ -229,8 +229,8 @@ describe('Security - extract regex # interpolation (Ruby)', () => {
     const code = compileToRuby(parse(`extract(_, 'a#{1}b {{name}}')`));
     // The helpers interpolate on purpose: the literal is in the body after them.
     const body = code.slice(code.lastIndexOf('; end') + 1);
-    // The pattern is a string literal now: its backslashes are doubled, and its `#` escaped.
-    assert.ok(body.includes('s.match("a\\\\\\#\\\\{1\\\\}b (.*)$")'), `the template is not in: ${body}`);
+    // There is no pattern any more: the separators are string literals, `#` escaped.
+    assert.ok(body.includes('k_extract(s, ["a\\#{1}b ", ""])'), `the template is not in: ${body}`);
     assert.doesNotMatch(body, /[^\\]#\{/, `#{} interpolation survived: ${body}`);
   });
 

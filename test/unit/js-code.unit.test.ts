@@ -5,6 +5,7 @@ import { helperCall, method, name, num, object, pathArray, property, str, toText
 import { variable, memberAccess, functionCall, literal, stringLiteral } from '../../src/ast';
 import { compileToJavaScript } from '../../src/compilers/javascript';
 import { checkEmittedJavaScript } from '../support/emitted-js-grammar';
+import { JS_HELPERS } from '../../src/runtime';
 
 /**
  * The JavaScript compiler cannot write JavaScript that `js-code.ts` has no
@@ -31,10 +32,10 @@ describe('What the JavaScript constructors write', () => {
     assert.strictEqual(toText(object([['__proto__', num(1)]], 'test')), `({['__proto__']: 1})`);
   });
 
-  it('writes a pattern that no character in it can end, and that still matches', () => {
-    const text = toText(code.matchFields('a/b\u2028c\u2029d(.*)$', ['f'], str('a/b\u2028c\u2029d!')));
-    assert.ok(!/\.match\(\//.test(text), text);
-    assert.deepStrictEqual(new Function(`return ${text}`)(), { f: '!' });
+  it('writes a separator that no character in it can end, and that is still found', () => {
+    const text = toText(code.matchFields(['a/b\u2028c\u2029d', ''], ['f'], str('a/b\u2028c\u2029d!')));
+    assert.ok(!/\.match\(/.test(text), text);
+    assert.deepStrictEqual(new Function(`${JS_HELPERS.kExtract}; return ${text}`)(), { f: '!' });
   });
 
   it('writes a string that cannot close a script element or a line, wherever it is written', () => {
@@ -44,7 +45,7 @@ describe('What the JavaScript constructors write', () => {
     const written = [
       toText(str(hostile)),
       toText(code.guardBlock('guard', [{ label: hostile, condition: num(1), message: hostile }], num(1))),
-      toText(code.matchFields(hostile, ['f'], num(1))),
+      toText(code.matchFields([hostile, ''], ['f'], num(1))),
       toText(code.object([['k', str(hostile)]], 'key')),
     ];
     for (const text of written) {
@@ -81,12 +82,13 @@ describe('A hand-built AST gets the same JavaScript as a parsed one', () => {
     }
   });
 
-  it('a pattern as a string, which nothing in it can close', () => {
+  it('a separator as a string, which nothing in it can close', () => {
     // A regex literal is closed by `/`, and `\\/` is an escaped backslash then
     // a bare slash: written between slashes, the rest of this pattern was code.
-    const text = code.toText(code.matchFields('\\/.source, globalThis.pwned = 1, /a', ['x'], code.str('s')));
-    assert.ok(text.includes('s.match("\\\\/.source, globalThis.pwned = 1, /a")'), text);
-    assert.ok(!/\.match\(\//.test(text), text);
+    // There is no pattern any more: the separators of a template are strings.
+    const text = code.toText(code.matchFields(['\\/.source, globalThis.pwned = 1, /a', ''], ['x'], code.str('s')));
+    assert.ok(text.includes('kExtract(s, ["\\\\/.source, globalThis.pwned = 1, /a", ""])'), text);
+    assert.ok(!/\.match\(/.test(text), text);
   });
 
   it('the parentheses of an operand, from how tightly it binds', () => {

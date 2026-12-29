@@ -21,6 +21,14 @@ enumerate what the reports kept finding by hand.
   `assertFails(patch([], .a, 1))` no longer compile; write
   `assertFails(fn( ~> patch([], .a, 1)))`. Imported functions, `o.f(x)` on an
   object of the program and `mk(1)(2)` are unchanged.
+- **`extract` reads the text in one pass, and a field may hold a line break.**
+  It was a regular expression of lazy groups: on JavaScript and Python, a
+  template of eight fields on 200 characters that did not match ran for
+  longer than anyone waited. Each separator is now found at its first
+  occurrence after the one before, on JavaScript, Ruby and Python, which is
+  what PostgreSQL already answered. `extract('Name: A\nB', 'Name: {{name}}')`
+  gives `'A\nB'` on the four targets; JavaScript and Python gave no match and
+  Ruby gave `'A'`.
 - **A function is called with the number of operands it takes.**
   `let f = fn(x, y ~> x) in f(1)`, `map(xs, fn(x, y ~> x))` and
   `reduce(xs, 0, fn(x ~> x))` answered on JavaScript and raised the host's own

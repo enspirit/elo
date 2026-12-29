@@ -14,10 +14,10 @@ describe('What the Python constructors write', () => {
     assert.strictEqual(toText(str('{0.__class__}')), '"{0.__class__}"');
   });
 
-  it('a pattern as a string like any other', () => {
-    const text = toText(py.matchFields(`a'b"c\\d\n`, ['x'], str('s')));
-    assert.ok(text.includes(`re.search("a'b\\"c\\\\d\\n", s)`), text);
-    assert.throws(() => py.matchFields('a', ['x": 1, "y'], str('s')));
+  it('a separator as a string like any other', () => {
+    const text = toText(py.matchFields([`a'b"c\\d\n`, ''], ['x'], str('s')));
+    assert.ok(text.includes(`kExtract("s", ["a'b\\"c\\\\d\\n", ""])`), text);
+    assert.throws(() => py.matchFields(['a', ''], ['x": 1, "y'], str('s')));
   });
 
   it('a function, a method or an attribute only when it is listed', () => {

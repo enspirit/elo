@@ -50,7 +50,7 @@ function receiverOf(ir: IRExpr, ctx: EmitContext<Python>): Python {
   const emitted = ctx.emit(ir);
   return needsGrouping(ir) ? py.paren(emitted) : emitted;
 }
-import { parseExtractTemplate, buildExtractPattern } from '../extract';
+import { parseExtractTemplate } from '../extract';
 
 /**
  * Map IR function names to Python operators
@@ -599,11 +599,9 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
 
   // Extract - pattern matching with mustache-style templates
   pyLib.register('extract', [Types.string, Types.string], (args, ctx) => {
-    ctx.requireHelper('_import_re');
+    ctx.requireHelper('kExtract');
     const template = parseExtractTemplate((args[1] as { value: string }).value);
-    const pattern = buildExtractPattern(template);
-    // Escape single quotes for Python string
-    return py.matchFields(pattern, template.fields, ctx.emit(args[0]));
+    return py.matchFields(template.literals, template.fields, ctx.emit(args[0]));
   });
 
   // Fallback for dynamic-typed operations

@@ -441,6 +441,24 @@ export const JS_HELPERS: Record<string, string> = {
   kSplit: `function kSplit(s, sep) {
   return s === '' ? [] : s.split(sep);
 }`,
+  // The fields of an extract template, or null: each separator at its first
+  // occurrence after the one before, and the last field to the end of the
+  // text when nothing follows it. One pass, whatever the text.
+  kExtract: `function kExtract(s, seps) {
+  if (typeof s !== 'string') return null;
+  const out = [];
+  let pos = s.indexOf(seps[0]);
+  if (pos < 0) return null;
+  pos += seps[0].length;
+  for (let i = 1; i < seps.length; i++) {
+    if (i === seps.length - 1 && seps[i] === '') { out.push(s.slice(pos)); break; }
+    const at = s.indexOf(seps[i], pos);
+    if (at < 0) return null;
+    out.push(s.slice(pos, at));
+    pos = at + seps[i].length;
+  }
+  return out;
+}`,
   kIntersection: `function kIntersection(a, b) {
   const s = DateTime.max(a.start, b.start);
   const e = DateTime.min(a.end, b.end);
@@ -607,6 +625,25 @@ export const RUBY_HELPERS: Record<string, string> = {
   return [] if s.empty?
   return s.chars if sep.empty?
   s.split(Regexp.new(Regexp.escape(sep)), -1)
+end`,
+  // The fields of an extract template, or nil: see kExtract in JavaScript.
+  k_extract: `def k_extract(s, seps)
+  return nil unless s.is_a?(String)
+  pos = s.index(seps[0])
+  return nil if pos.nil?
+  pos += seps[0].length
+  out = []
+  (1...seps.length).each do |i|
+    if i == seps.length - 1 && seps[i].empty?
+      out << s[pos..]
+      break
+    end
+    at = s.index(seps[i], pos)
+    return nil if at.nil?
+    out << s[pos...at]
+    pos = at + seps[i].length
+  end
+  out
 end`,
   k_replace: `def k_replace(s, a, b)
   s.sub(a) { b }
@@ -1517,6 +1554,22 @@ def _elo_end_of_year(dt):
     if s == '': return []
     if sep == '': return list(s)
     return s.split(sep)`,
+  // The fields of an extract template, or None: see kExtract in JavaScript.
+  kExtract: `def kExtract(s, seps):
+    if not isinstance(s, str): return None
+    pos = s.find(seps[0])
+    if pos < 0: return None
+    pos += len(seps[0])
+    out = []
+    for i in range(1, len(seps)):
+        if i == len(seps) - 1 and seps[i] == '':
+            out.append(s[pos:])
+            break
+        at = s.find(seps[i], pos)
+        if at < 0: return None
+        out.append(s[pos:at])
+        pos = at + len(seps[i])
+    return out`,
   kData: `def kData(v):
     import json
     if v is None: return None

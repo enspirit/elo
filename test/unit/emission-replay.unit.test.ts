@@ -160,9 +160,9 @@ const JAVASCRIPT: Target = {
     {
       bug: 'An extract template closed its regex literal with U+2028 (1.2.4)',
       was: 'return `${subject}.match(/${pattern}/)`;',
-      rewritten: "return js.matchFields(pattern, ['f'], subject);",
-      run: () => J(js.matchFields('a\u2028/; process.exit(1); /', ['f'], j1)),
-      harmless: /s\.match\("a\\u2028\/; process\.exit\(1\); \/"\)/,
+      rewritten: "return js.matchFields([pattern, ''], ['f'], subject);",
+      run: () => J(js.matchFields(['a\u2028/; process.exit(1); /', ''], ['f'], j1)),
+      harmless: /kExtract\(s, \["a\\u2028\/; process\.exit\(1\); \/", ""\]\)/,
     },
     {
       bug: 'A sign in front of a sign: `--1` is a decrement (1.3.0)',
@@ -256,9 +256,9 @@ const RUBY: Target = {
     {
       bug: 'Code execution through `#{…}` in an extract template (1.2.4)',
       was: 'return `${subject}.match(/${pattern}/)`;',
-      rewritten: "return rb.matchFields(pattern, ['f'], subject);",
-      run: () => R(rb.matchFields('#{exit} / ; exit; /', ['f'], r1)),
-      harmless: /s\.match\("\\#\{exit\} \/ ; exit; \/"\)/,
+      rewritten: "return rb.matchFields([pattern, ''], ['f'], subject);",
+      run: () => R(rb.matchFields(['#{exit} / ; exit; /', ''], ['f'], r1)),
+      harmless: /k_extract\(s, \["\\#\{exit\} \/ ; exit; \/", ""\]\)/,
     },
     {
       bug: 'Code execution through `#{…}` in a constraint label (1.0.1)',

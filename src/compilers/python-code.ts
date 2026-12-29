@@ -341,17 +341,17 @@ export function firstPresent(alternatives: readonly Python[]): Python {
 }
 
 /**
- * The fields a regular expression captures in a string, as a dict; every
- * field None when it does not match. The pattern is a string literal like any
- * other.
+ * The fields a template finds in a string, as a dict; every field None when
+ * the string does not hold the separators in order. `kExtract` finds each
+ * separator at its first occurrence after the one before, in one pass.
  */
-export function matchFields(pattern: string, fields: readonly string[], subject: Python): Python {
+export function matchFields(separators: readonly string[], fields: readonly string[], subject: Python): Python {
   const keys = fields.map(f => pythonString(assertSafeIdentifier(f, 'extract field')));
-  const matched = keys.map((key, i) => `${key}: _m.group(${i + 1})`).join(', ');
+  const matched = keys.map((key, i) => `${key}: _m[${Number(i).toString()}]`).join(', ');
   const unmatched = keys.map(key => `${key}: None`).join(', ');
   return make(
-    `(lambda s: (lambda _m: {${matched}} if _m else {${unmatched}})` +
-    `(re.search(${pythonString(pattern)}, s) if isinstance(s, str) else None))(${t(subject)})`
+    `(lambda _m: {${matched}} if _m is not None else {${unmatched}})` +
+    `(${helperName('kExtract')}(${t(subject)}, [${separators.map(pythonString).join(', ')}]))`
   );
 }
 

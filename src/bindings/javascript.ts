@@ -10,7 +10,7 @@ import { Types } from '../types';
 import { StdLib, isDateTimeKind, needsGrouping, nullary, FunctionEmitter, EmitContext } from '../stdlib';
 import * as js from '../compilers/js-code';
 import { Js, JsGlobalFunction, JsMethod, JsOperator, JsProperty, JsWord } from '../compilers/js-code';
-import { parseExtractTemplate, buildExtractPattern } from '../extract';
+import { parseExtractTemplate } from '../extract';
 
 /**
  * The zone every DateTime this target builds is pinned to.
@@ -728,8 +728,8 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   for (const t of [Types.string, Types.any]) {
     jsLib.register('extract', [t, Types.string], (args, ctx) => {
       const template = parseExtractTemplate((args[1] as { value: string }).value);
-      const pattern = buildExtractPattern(template);
-      return js.matchFields(pattern, template.fields, ctx.emit(args[0]));
+      ctx.requireHelper('kExtract');
+      return js.matchFields(template.literals, template.fields, ctx.emit(args[0]));
     });
   }
 

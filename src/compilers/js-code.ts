@@ -17,7 +17,8 @@
  * * a global is reached only as one of `GLOBAL_FUNCTIONS`. `constructor`,
  *   `globalThis`, `Function` and `process` have no spelling;
  * * a helper is called by a name the prelude defines;
- * * there is no regex literal: the pattern of `matchFields` is a string
+ * * there is no regex literal, and no regular expression: `matchFields` hands
+ *   `kExtract` the separators of a template as strings
  *   literal like any other, so nothing in it can close it;
  * * every statement is one of a few fixed shapes (`block`, `guarded`, `fail`).
  *
@@ -315,18 +316,18 @@ export function fetcher(path: Js): Js {
 }
 
 /**
- * The fields a regular expression captures in a string, as an object; every
- * field null when it does not match.
+ * The fields a template finds in a string, as an object; every field null
+ * when the string does not hold the separators in order.
  *
- * The pattern is a string literal, which `match` reads as a regular
- * expression. Between slashes it was closed by `/` after an escaped
- * backslash, and by U+2028 and U+2029.
+ * `kExtract` finds each separator at its first occurrence after the one
+ * before, in one pass. It was a regular expression of lazy groups, which
+ * tries every way of placing the separators before it answers no.
  */
-export function matchFields(pattern: string, fields: readonly string[], subject: Js): Js {
-  const matched = fields.map((f, i) => `${objectKey(f, 'extract field')}: _m[${i + 1}]`).join(', ');
+export function matchFields(separators: readonly string[], fields: readonly string[], subject: Js): Js {
+  const matched = fields.map((f, i) => `${objectKey(f, 'extract field')}: _m[${assertNumericLiteral(i).toString()}]`).join(', ');
   const unmatched = fields.map(f => `${objectKey(f, 'extract field')}: null`).join(', ');
   return make(
-    `(function(s) { var _m = typeof s === 'string' ? s.match(${t(str(pattern))}) : null; ` +
+    `(function(s) { var _m = ${helperName('kExtract')}(s, [${separators.map(s => t(str(s))).join(', ')}]); ` +
     `return _m ? {${matched}} : {${unmatched}}; })(${t(subject)})`
   );
 }

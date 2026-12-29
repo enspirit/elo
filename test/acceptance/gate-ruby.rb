@@ -113,7 +113,7 @@ ALLOWED_CALLS = %w[
   k_arg k_held_datetime k_type_of
   k_eq k_lt k_gt k_lte k_gte
   k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains
-  k_join k_replace k_replace_all k_slice k_split k_substring
+  k_extract k_join k_replace k_replace_all k_slice k_split k_substring
   # The selectors: a value of the kind, or a string in the one grammar Elo reads.
   k_int k_date k_datetime k_to_float k_to_bool k_to_duration
   # k_chr: a code point checked to be one. k_data: JSON read, or a typed failure.
