@@ -251,3 +251,35 @@ describe('Parser - reported shapes of the nested-binding issue (duplicates of 05
     });
   }
 });
+
+/**
+ * `in` after a value is the end of a binding or the start of a range test, and
+ * the parser tries the range first. With `let a = 1 in (…)` at every level, a
+ * level reads its whole body once to find no range, and then for real: the
+ * body is read once per `let` around it. The memo of failed starts keeps that
+ * from doubling, and the depth of `let` keeps it small: it is refused where
+ * the `let` is read, not after the whole source was.
+ */
+describe('Parser termination - a let nested too deep is refused where it is read', () => {
+  const body = Array.from({ length: 4000 }, (_, i) => `f(x${i}, ${i} + 1)`).join(' + ');
+  const nested = (depth: number) => 'let a = 1 in ('.repeat(depth) + body + ')'.repeat(depth);
+
+  it('refuses forty nested let around a large body without reading the body forty times', () => {
+    const started = performance.now();
+    assert.throws(() => parse(nested(40)), /`let` inside `let`.*'maxLetDepth'/s);
+    const took = performance.now() - started;
+    assert.ok(took < 100, `${Math.round(took)}ms`);
+  });
+
+  it('reads a body under the deepest let allowed in the time of a few plain reads', () => {
+    parse(body);
+    const plain = performance.now();
+    parse(body);
+    const one = performance.now() - plain;
+    const started = performance.now();
+    parse(nested(8));
+    const took = performance.now() - started;
+    assert.ok(took < 20 * one + 50, `${Math.round(took)}ms against ${Math.round(one)}ms`);
+  });
+});
+

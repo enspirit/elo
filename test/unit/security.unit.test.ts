@@ -1257,7 +1257,7 @@ describe('Security - lambda-sugar chains hit the depth guard, not the stack (GHS
     try { parse(src); } catch (e) { err = e; }
     assert.ok(err instanceof Error, 'expected the nesting to be refused');
     assert.ok(!(err instanceof RangeError), `stack overflow: ${(err as Error).message}`);
-    assert.match((err as Error).message, /Maximum expression depth exceeded/);
+    assert.match((err as Error).message, /Maximum expression depth exceeded|`let` inside `let`/);
   });
 });
 
