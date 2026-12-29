@@ -84,6 +84,9 @@ echo "Resource Bound Tests:"
 if ! node "$SCRIPTS_DIR/test-round-bound.js"; then
     EXIT_CODE=1
 fi
+if ! node "$SCRIPTS_DIR/test-search-bound.js"; then
+    EXIT_CODE=1
+fi
 
 echo ""
 

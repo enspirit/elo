@@ -6,9 +6,9 @@ CASE WHEN (SELECT CASE WHEN _r.v IS NULL THEN 'Null' WHEN pg_typeof(_r.v)::text 
 CASE WHEN COALESCE(42, 0) = 42 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN COALESCE('hello', 'default') = 'hello' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN COALESCE(CAST(1 AS bigint) + 1, 0) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (NULLIF(POSITION('l' IN 'hello'), 0) - 1) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN ((NULLIF(POSITION('l' IN 'hello'), 0) - 1) IS NULL) = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN ((NULLIF(POSITION('x' IN 'hello'), 0) - 1) IS NULL) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT CASE WHEN _r.v IS NULL THEN 'Null' WHEN pg_typeof(_r.v)::text LIKE '%[]' THEN 'List' ELSE CASE pg_typeof(_r.v)::text WHEN 'integer' THEN 'Int' WHEN 'bigint' THEN 'Int' WHEN 'double precision' THEN 'Float' WHEN 'numeric' THEN 'Float' WHEN 'boolean' THEN 'Bool' WHEN 'text' THEN 'String' WHEN 'character varying' THEN 'String' WHEN 'unknown' THEN 'String' WHEN 'interval' THEN 'Duration' WHEN 'date' THEN 'DateTime' WHEN 'timestamp without time zone' THEN 'DateTime' WHEN 'timestamp with time zone' THEN 'DateTime' ELSE 'Tuple' END END FROM (SELECT (NULLIF(POSITION('x' IN 'hello'), 0) - 1) AS v) AS _r) = 'Null' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN COALESCE((NULLIF(POSITION('x' IN 'hello'), 0) - 1), -1) = -1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN COALESCE((NULLIF(POSITION('l' IN 'hello'), 0) - 1), -1) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (NULLIF(elo_position('hello', 'l'), 0) - 1) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN ((NULLIF(elo_position('hello', 'l'), 0) - 1) IS NULL) = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN ((NULLIF(elo_position('hello', 'x'), 0) - 1) IS NULL) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT CASE WHEN _r.v IS NULL THEN 'Null' WHEN pg_typeof(_r.v)::text LIKE '%[]' THEN 'List' ELSE CASE pg_typeof(_r.v)::text WHEN 'integer' THEN 'Int' WHEN 'bigint' THEN 'Int' WHEN 'double precision' THEN 'Float' WHEN 'numeric' THEN 'Float' WHEN 'boolean' THEN 'Bool' WHEN 'text' THEN 'String' WHEN 'character varying' THEN 'String' WHEN 'unknown' THEN 'String' WHEN 'interval' THEN 'Duration' WHEN 'date' THEN 'DateTime' WHEN 'timestamp without time zone' THEN 'DateTime' WHEN 'timestamp with time zone' THEN 'DateTime' ELSE 'Tuple' END END FROM (SELECT (NULLIF(elo_position('hello', 'x'), 0) - 1) AS v) AS _r) = 'Null' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN COALESCE((NULLIF(elo_position('hello', 'x'), 0) - 1), -1) = -1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN COALESCE((NULLIF(elo_position('hello', 'l'), 0) - 1), -1) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

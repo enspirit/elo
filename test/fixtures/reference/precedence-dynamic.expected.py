@@ -49,7 +49,7 @@
 (lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: v_a + "cd" + kArg(v_x, 'String')), ["e"])))[-1], ["abcde"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: kSubstring(v_a + "cd", kArg(v_x, 'Int'), 2)), [1])))[-1], ["bc"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: (v_a + "cd")[kArg(v_x, 'Int'):3]), [1])))[-1], ["bc"])))(None)
-(lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: (v_a + "cd").replace(kArg(v_x, 'String'), "Z", 1)), ["c"])))[-1], ["abZd"])))(None)
+(lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: kReplace(v_a + "cd", kArg(v_x, 'String'), "Z")), ["c"])))[-1], ["abZd"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: kReplaceAll(v_a + "cdc", kArg(v_x, 'String'), "Z")), ["c"])))[-1], ["abZdZ"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: kPad(v_a + "cd", 6, kArg(v_x, 'String'), True)), ["0"])))[-1], ["00abcd"])))(None)
 (lambda _: kAssert(kEq((v_a := "ab", list(map(kFn(lambda v_x: kSplit(v_a + ",cd", kArg(v_x, 'String'))), [","])))[-1], [["ab", "cd"]])))(None)

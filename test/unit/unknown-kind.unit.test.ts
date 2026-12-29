@@ -135,7 +135,7 @@ describe('Which operands of which constructors may be of unknown kind', () => {
       'object/0',
       // a function's own check, an assertion's condition, a branch, a helper's argument
       'arrow/1', 'assertion/0', 'assertion/1', 'assertionOfFailure/0',
-      'conditional/0', 'conditional/1', 'conditional/2', 'failure/0', 'fetcher/0', 'foundIndex/0',
+      'conditional/0', 'conditional/1', 'conditional/2', 'failure/0', 'fetcher/0',
       'helperCall/1', 'helperCall/2', 'helperCall/3',
       // `!x` reads truthiness
       'not/0',

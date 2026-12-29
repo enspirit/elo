@@ -65,10 +65,10 @@ const FUNCTIONS = [
   // numbers
   'ABS', 'ROUND', 'FLOOR', 'CEIL', 'SQRT', 'POWER', 'TRUNC', 'LEAST', 'GREATEST',
   // text
-  'LENGTH', 'UPPER', 'LOWER', 'TRIM', 'LTRIM', 'RTRIM', 'REVERSE', 'CONCAT', 'LEFT', 'REPLACE', 'CHR',
+  'LENGTH', 'UPPER', 'LOWER', 'TRIM', 'LTRIM', 'RTRIM', 'REVERSE', 'CONCAT', 'CHR',
   'starts_with', 'regexp_match',
   // lists
-  'CARDINALITY', 'array_to_string', 'MIN', 'MAX', 'SUM', 'AVG', 'STRING_AGG', 'ARRAY_AGG',
+  'CARDINALITY', 'MIN', 'MAX', 'SUM', 'AVG', 'STRING_AGG', 'ARRAY_AGG',
   // null
   'COALESCE', 'NULLIF',
   // time
@@ -76,7 +76,7 @@ const FUNCTIONS = [
   // json and types
   'to_jsonb', 'pg_typeof',
   // the prelude
-  'elo_repeat', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_or_fail', 'elo_assertion_failed',
+  'elo_repeat', 'elo_position', 'elo_replace', 'elo_replace_all', 'elo_join', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_or_fail', 'elo_assertion_failed',
   'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_duration', 'elo_data',
   'elo_string', 'elo_to_string', 'elo_split',
 ] as const;
@@ -392,11 +392,6 @@ export function caseOf(subject: Sql, branches: ReadonlyArray<readonly [Sql, Sql]
 
 export function extract(part: SqlDatePart, from: Sql): Sql {
   return make(`EXTRACT(${listed(DATE_PARTS, part, 'a date part')} FROM ${t(from)})`);
-}
-
-/** `POSITION(needle IN haystack)`. */
-export function position(needle: Sql, haystack: Sql): Sql {
-  return make(`POSITION(${t(needle)} IN ${t(haystack)})`);
 }
 
 /** `SUBSTRING(x FROM start)` or `SUBSTRING(x FROM start FOR count)`. */

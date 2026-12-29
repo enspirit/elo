@@ -1554,12 +1554,12 @@ describe('Security - union, intersection, typeOf and sum write each operand once
  * the compiler from building hundreds of megabytes of code for a short program.
  */
 describe('Security - emitted code is limited in size, and the refusal is an Elo error', () => {
-  // 1000 lists of 97 nested replace calls: about 2 MB of source, which compiles to
-  // more than the limit.
-  const wideReplace = (chains: number, depth: number) => {
+  // 400 lists of 97 nested typeOf calls: about 300 KB of source, which compiles to
+  // more than the limit. (It was replace, which SQL now writes as one call.)
+  const wideTypeOf = (chains: number, depth: number) => {
     const chain = (() => {
       let src = '_.x';
-      for (let i = 0; i < depth; i++) src = `replace(${src}, 'a', 'b')`;
+      for (let i = 0; i < depth; i++) src = `typeOf(${src})`;
       return src;
     })();
     return `[${Array.from({ length: chains }, () => chain).join(', ')}]`;
@@ -1572,7 +1572,7 @@ describe('Security - emitted code is limited in size, and the refusal is an Elo 
   it('refuses code longer than the limit with an Elo error, not a RangeError', () => {
     const started = Date.now();
     assert.throws(
-      () => compileToSQL(parse(wideReplace(1000, 97), { limits: LARGE }), { limits: LARGE }),
+      () => compileToSQL(parse(wideTypeOf(400, 97), { limits: LARGE }), { limits: LARGE }),
       (e: Error) => !(e instanceof RangeError) && /longer than 10000000 characters/.test(e.message),
     );
     const elapsed = Date.now() - started;
@@ -1580,7 +1580,7 @@ describe('Security - emitted code is limited in size, and the refusal is an Elo 
   });
 
   it('compiles code under the limit as before', () => {
-    const sql = compileToSQL(parse(wideReplace(200, 97), { limits: LARGE }), { limits: LARGE });
+    const sql = compileToSQL(parse(wideTypeOf(50, 97), { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < LARGE.maxOutputLength! && sql.length > 1_000_000, `SQL is ${sql.length} characters`);
   });
 });

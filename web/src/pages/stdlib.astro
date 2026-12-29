@@ -445,7 +445,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">join</div>
             <div class="fn-sig">(list: List, sep: String) → String</div>
-            <p class="fn-desc">Joins list elements into a string using the separator.</p>
+            <p class="fn-desc">Joins list elements into a string using the separator. The result length is capped (<code>ELO_MAX_STRING_LENGTH</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">join(['a', 'b', 'c'], ',')</code><span class="fn-result">→ 'a,b,c'</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -712,7 +712,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">replaceAll</div>
             <div class="fn-sig">(s: String, search: String, repl: String) → String</div>
-            <p class="fn-desc">Replaces all occurrences of <code>search</code> with <code>repl</code>. <code>search</code> is matched literally, not as a pattern.</p>
+            <p class="fn-desc">Replaces all occurrences of <code>search</code> with <code>repl</code>. <code>search</code> is matched literally, not as a pattern. The result length is capped (<code>ELO_MAX_STRING_LENGTH</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">replaceAll('abab', 'ab', 'x')</code><span class="fn-result">→ 'xx'</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -794,7 +794,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">contains</div>
             <div class="fn-sig">(s: String, sub: String) → Bool</div>
-            <p class="fn-desc">Returns true if the string contains the given substring.</p>
+            <p class="fn-desc">Returns true if the string contains the given substring. As in every search in a text (<code>indexOf</code>, <code>split</code>, <code>replace</code>, <code>replaceAll</code>), the length of the text times that of what is looked for is capped at a hundred times <code>ELO_MAX_STRING_LENGTH</code> — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">contains('hello', 'ell')</code><span class="fn-result">→ true</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">

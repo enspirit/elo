@@ -62,7 +62,7 @@ ALLOWED_INTERPOLATION_METHODS = %w[inspect class].freeze
 
 # Every method the emitted code may call on a receiver, outside the helpers.
 #
-# 74, measured over the corpus. The security value is the absence: `send`,
+# 72, measured over the corpus. The security value is the absence: `send`,
 # `__send__`, `public_send`, `instance_eval`, `instance_exec`, `eval`,
 # `method`, `const_get`, `instance_variable_get`, `define_singleton_method`,
 # `binding`, `tap` and `then` are all excluded by not being on the list. A
@@ -70,7 +70,7 @@ ALLOWED_INTERPOLATION_METHODS = %w[inspect class].freeze
 # emitted language may reach.
 ALLOWED_METHODS = %w[
   abs all? any? build call ceil chr class concat downcase empty? end_with?
-  fdiv find first flatten floor gsub include? index inspect is_a? join last
+  fdiv find first flatten floor gsub inspect is_a? join last
   length lstrip map match max merge message min new nil? parse reduce reverse
   round rstrip select sort sort_by split start_with? strip sub sum to_f to_i
   to_s to_sym transform_values uniq upcase
@@ -113,7 +113,7 @@ ALLOWED_CALLS = %w[
   k_arg k_held_datetime k_type_of
   k_eq k_lt k_gt k_lte k_gte
   k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains
-  k_extract k_truthy k_join k_replace k_replace_all k_slice k_split k_substring
+  k_extract k_index_of k_truthy k_join k_replace k_replace_all k_slice k_split k_substring
   # The selectors: a value of the kind, or a string in the one grammar Elo reads.
   k_int k_date k_datetime k_to_float k_to_bool k_to_duration
   # k_chr: a code point checked to be one. k_data: JSON read, or a typed failure.

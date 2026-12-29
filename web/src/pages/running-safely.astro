@@ -50,6 +50,12 @@ import Footer from '../components/Footer.astro';
           it with <code>worker.terminate()</code> on a timeout.
         </p>
         <p>
+          <code>terminate()</code> takes effect between two steps of JavaScript, not inside one native call, such as
+          a search in a long text. Elo refuses the calls it knows can run long, so the delay stays short; if you
+          raise <code>ELO_MAX_STRING_LENGTH</code>, it grows with it. When the kill must be immediate, run a child
+          process and kill that. PostgreSQL's <code>statement_timeout</code> has the same limit.
+        </p>
+        <p>
           A common in-house shortcut is to evaluate with the <code>vm</code> module and its <code>timeout</code>
           option. That interrupts synchronous CPU-bound work (useful!), but it does <strong>not</strong> cap
           memory, it runs on the main event loop (one bad expression stalls the whole process), and <code>vm</code>

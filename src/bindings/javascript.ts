@@ -332,8 +332,8 @@ export function createJavaScriptBinding(): StdLib<Js> {
     return operand;
   };
 
-  // `.includes` compares list elements by identity, so a record or a date was
-  // never found: the list form compares with Elo's equality.
+  // The list form compares with Elo's equality: by identity, a record or a
+  // date was never found.
   jsLib.register('contains', [Types.array, Types.any], helperCall('kContains'));
   jsLib.register('contains', [Types.any, Types.any], helperCall('kContains'));
   // What a list holds is never known when it runs, so its elements are compared
@@ -416,12 +416,11 @@ export function createJavaScriptBinding(): StdLib<Js> {
       js.method(wrapReceiver(args, ctx), 'startsWith', ctx.emit(args[1])));
     jsLib.register('endsWith', [t, Types.string], (args, ctx) =>
       js.method(wrapReceiver(args, ctx), 'endsWith', ctx.emit(args[1])));
-    jsLib.register('contains', [t, Types.string], (args, ctx) =>
-      js.method(wrapReceiver(args, ctx), 'includes', ctx.emit(args[1])));
+    // A search in a text is bounded, in the helpers: see MAX_SEARCH_COST.
+    jsLib.register('contains', [t, Types.string], helperCall('kContains'));
     jsLib.register('concat', [t, Types.string], (args, ctx) =>
       js.method(wrapReceiver(args, ctx), 'concat', ctx.emit(args[1])));
-    jsLib.register('indexOf', [t, Types.string], (args, ctx) =>
-      js.foundIndex(js.method(wrapReceiver(args, ctx), 'indexOf', ctx.emit(args[1]))));
+    jsLib.register('indexOf', [t, Types.string], helperCall('kIndexOf'));
     jsLib.register('isEmpty', [t], (args, ctx) =>
       js.paren(js.op(js.property(wrapReceiver(args, ctx), 'length'), '===', js.num(0))));
     jsLib.register('isBlank', [t], (args, ctx) =>

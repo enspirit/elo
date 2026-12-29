@@ -62,3 +62,15 @@ CTID
 1 % 0
 0 ^ -1
 P1D / 0
+
+# A search inside one host call is not interrupted by statement_timeout: refused past a product of the two lengths.
+contains('a' * 100000, 'b' * 50000)
+indexOf('a' * 100000, 'b' * 50000)
+split('a' * 100000, 'b' * 50000)
+replace('a' * 100000, 'b' * 50000, 'x')
+replaceAll('a' * 100000, 'b' * 50000, 'x')
+
+# The size of what replaceAll and join build is bounded, as on the other targets.
+replaceAll('a' * 1000, 'a', 'b' * 10001)
+join(['a', 'b'], 'x' * 9999999)
+join(['a' * 9000000, 'b' * 9000000], '')

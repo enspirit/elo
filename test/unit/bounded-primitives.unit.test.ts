@@ -37,6 +37,8 @@ import { jsBindingAsText, pythonBindingAsText, rubyBindingAsText, sqlBindingAsTe
 /** A bounded operation: one whose output can be disproportionate to its input. */
 const BOUNDED_OPERATIONS = [
   'mul', 'pow', 'mod', 'at', 'patch', 'padStart', 'padEnd', 'replace', 'replaceAll', 'round',
+  // What searches a text: the cost is a product of two inputs, in one host call.
+  'contains', 'indexOf', 'split', 'join',
 ];
 
 /** Either the bound lives in a helper this signature calls, or it does not need one. */
@@ -59,12 +61,8 @@ const DURATION_SCALE: Expectation = {
     + 'duration whatever the factor, so it allocates nothing proportional to it.',
 };
 
-const LITERAL_REPLACE: Expectation = {
-  native:
-    'The replacement is inserted verbatim — a function replacement on JavaScript, a '
-    + 'block on Ruby, native semantics on Python and SQL. That is the 1.2.3 fix: a '
-    + '`$\'` pattern used to expand the output superlinearly, and literal insertion '
-    + 'bounds the result at input x 1 without needing a cap.',
+const SQL_LIST_MEMBER: Expectation = {
+  native: '`x = ANY(list)`: one comparison per element, and PostgreSQL can be interrupted between two.',
 };
 
 const INLINE_GUARD: Expectation = {
@@ -164,10 +162,20 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'pow:float,int': { helper: 'kPow' },
     'pow:int,float': { helper: 'kPow' },
     'pow:int,int': { helper: 'kPow' },
-    'replace:any,string,string': LITERAL_REPLACE,
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:any,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:any,string,string': { helper: 'kReplace' },
+    'replace:string,string,string': { helper: 'kReplace' },
+    'replaceAll:any,string,string': { helper: 'kReplaceAll' },
+    'replaceAll:string,string,string': { helper: 'kReplaceAll' },
+    'contains:any,any': { helper: 'kContains' },
+    'contains:any,string': { helper: 'kContains' },
+    'contains:array,any': { helper: 'kContains' },
+    'contains:string,string': { helper: 'kContains' },
+    'indexOf:any,string': { helper: 'kIndexOf' },
+    'indexOf:string,string': { helper: 'kIndexOf' },
+    'split:any,string': { helper: 'kSplit' },
+    'split:string,string': { helper: 'kSplit' },
+    'join:any,string': { helper: 'kJoin' },
+    'join:array,string': { helper: 'kJoin' },
   },
   ruby: {
     'at:any,any': INLINE_GUARD,
@@ -190,16 +198,26 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'padStart:string,int,string': { helper: 'k_pad' },
     'patch:any,fn,any': { helper: 'k_patch' },
     'pow:any,any': { helper: 'k_pow' },
-    'replace:any,string,string': LITERAL_REPLACE,
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:any,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:any,string,string': { helper: 'k_replace' },
+    'replace:string,string,string': { helper: 'k_replace' },
+    'replaceAll:any,string,string': { helper: 'k_replace_all' },
+    'replaceAll:string,string,string': { helper: 'k_replace_all' },
     'round:any': ROUND_TO_INTEGER,
     'round:float': ROUND_TO_INTEGER,
     'round:int': ROUND_TO_INTEGER,
     'round:any,int': { helper: 'k_round_to' },
     'round:float,int': { helper: 'k_round_to' },
     'round:int,int': { helper: 'k_round_to' },
+    'contains:any,any': { helper: 'k_contains' },
+    'contains:any,string': { helper: 'k_contains' },
+    'contains:array,any': { helper: 'k_contains' },
+    'contains:string,string': { helper: 'k_contains' },
+    'indexOf:any,string': { helper: 'k_index_of' },
+    'indexOf:string,string': { helper: 'k_index_of' },
+    'split:any,string': { helper: 'k_split' },
+    'split:string,string': { helper: 'k_split' },
+    'join:any,string': { helper: 'k_join' },
+    'join:array,string': { helper: 'k_join' },
   },
   python: {
     'at:any,any': INLINE_GUARD,
@@ -224,14 +242,20 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'pow:float,int': { helper: 'kPow' },
     'pow:int,float': { helper: 'kPow' },
     'pow:int,int': { helper: 'kPow' },
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:string,string,string': { helper: 'kReplace' },
+    'replaceAll:string,string,string': { helper: 'kReplaceAll' },
     'round:any': { helper: 'kRound' },
     'round:float': { helper: 'kRound' },
     'round:int': ROUND_TO_INTEGER,
     'round:any,int': { helper: 'kRoundTo' },
     'round:float,int': { helper: 'kRoundTo' },
     'round:int,int': { helper: 'kRoundTo' },
+    'contains:any,any': { helper: 'kContains' },
+    'contains:array,any': { helper: 'kContains' },
+    'contains:string,string': { helper: 'kContains' },
+    'indexOf:string,string': { helper: 'kIndexOf' },
+    'split:string,string': { helper: 'kSplit' },
+    'join:array,string': { helper: 'kJoin' },
   },
   sql: {
     'at:array,int': SQL_NO_OBJECT_MODEL,
@@ -247,13 +271,18 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'padStart:string,int,string': { helper: 'elo_lpad' },
     'patch:any,fn,any': { helper: 'elo_patch' },
     'pow:any,any': SQL_DOUBLE,
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:string,string,string': { helper: 'elo_replace' },
+    'replaceAll:string,string,string': { helper: 'elo_replace_all' },
     'round:any': SQL_ROUND_NUMERIC,
     'round:float': SQL_ROUND_NUMERIC,
     'round:int': ROUND_TO_INTEGER,
     'round:float,int': SQL_DOUBLE,
     'round:int,int': SQL_DOUBLE,
+    'contains:string,string': { helper: 'elo_position' },
+    'contains:array,any': SQL_LIST_MEMBER,
+    'indexOf:string,string': { helper: 'elo_position' },
+    'split:string,string': { helper: 'elo_split' },
+    'join:array,string': { helper: 'elo_join' },
   },
 };
 

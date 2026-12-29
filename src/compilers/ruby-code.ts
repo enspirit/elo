@@ -61,7 +61,7 @@ const METHODS = [
   'length', 'first', 'last', 'empty?', 'min', 'max', 'map', 'select', 'reduce', 'any?', 'all?', 'find',
   'reverse', 'flatten',
   // text
-  'upcase', 'downcase', 'strip', 'lstrip', 'rstrip', 'start_with?', 'end_with?', 'include?', 'index', 'to_s',
+  'upcase', 'downcase', 'strip', 'lstrip', 'rstrip', 'start_with?', 'end_with?', 'to_s',
   // anything
   'nil?', 'merge',
 ] as const;

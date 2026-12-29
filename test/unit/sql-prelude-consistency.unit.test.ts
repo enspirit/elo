@@ -55,6 +55,12 @@ function definedHelpers(): Set<string> {
   return names;
 }
 
+/** Whether another helper of the prelude calls this one. */
+function calledInPrelude(name: string): boolean {
+  return getPrelude('sql').split('CREATE OR REPLACE FUNCTION ')
+    .some((definition) => !definition.startsWith(`${name}(`) && definition.replace(/--.*$/gm, '').includes(`${name}(`));
+}
+
 describe('SQL prelude consistency', () => {
   it('finds the helper calls of the emitters', () => {
     // The scan reads source: if the emitters change how they spell a call, it
@@ -89,7 +95,7 @@ describe('SQL prelude consistency', () => {
     // story: a name used inside the prelude itself counts as reachable.
     const emitted = emittedHelpers();
     const dead = [...definedHelpers()]
-      .filter(n => !emitted.has(n))
+      .filter(n => !emitted.has(n) && !calledInPrelude(n))
       .sort();
     assert.deepStrictEqual(
       dead,
@@ -112,12 +118,12 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
   const PRELUDE_CALLS = new Set([
     'abs', 'array_length', 'btrim', 'coalesce', 'generate_series', 'jsonb_agg', 'jsonb_array_elements',
     'jsonb_array_length', 'jsonb_each', 'jsonb_set', 'jsonb_typeof', 'pg_typeof', 'quote_literal',
-    'regexp_split_to_array', 'string_to_array', 'to_jsonb', 'trunc',
+    'array_to_string', 'regexp_split_to_array', 'string_to_array', 'to_jsonb', 'trunc',
     // Written in capitals in the bodies
-    'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif',
+    'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif', 'position', 'left', 'substr', 'cardinality',
     // The prelude's own
     'elo_bool', 'elo_date', 'elo_datetime', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
-    'elo_patch', 'elo_string',
+    'elo_patch', 'elo_position', 'elo_search', 'elo_string',
     // Not calls: syntax followed by a parenthesis
     'in', 'if',
   ]);
@@ -126,7 +132,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     'PRECISION', 'TRUE', 'FALSE', 'BOOLEAN', 'DATE', 'WHEN', 'OTHERS', 'TIMESTAMPTZ', 'TIME', 'ZONE',
     'TIMESTAMP', 'INTERVAL', 'JSONB', 'DECLARE', 'ELSIF', 'ELSE', 'COALESCE', 'NULLIF',
     'SELECT', 'FROM', 'ARRAY', 'CASE', 'REPLACE', 'LOOP', 'LENGTH', 'BIGINT', 'REPEAT',
-    'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
+    'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'POSITION', 'LEFT', 'SUBSTR', 'CARDINALITY', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
   ]);
 
   /** The prelude without its comments. */

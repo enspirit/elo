@@ -73,7 +73,7 @@ ALLOWED_NAMES = {
     'kArg',
     'kLt', 'kGt', 'kLte', 'kGte',
     'kMin', 'kMax', 'kMin2', 'kMax2', 'kSum', 'kAvg', 'kSort', 'kSortBy', 'kContains',
-    'kJoin', 'kReplaceAll',
+    'kJoin', 'kReplace', 'kReplaceAll',
     # The selectors: a value of the kind, or a string in the one grammar Elo reads.
     'kInt', 'kFloat',
     # kChr: a code point checked to be one.
@@ -113,7 +113,7 @@ ALLOWED_ATTRIBUTES = {
     'in_seconds', 'in_weeks', 'in_years',
     # str
     'upper', 'lower', 'strip', 'lstrip', 'rstrip', 'startswith', 'endswith',
-    'replace', 'join',
+    'join',
     # dict / re / math / functools
     'get', 'group', 'search', 'ceil', 'floor', 'reduce',
 }

@@ -1,3 +1,3 @@
-(lambda _: kAssert(("lo wo" in "hello world")))(None)
-(lambda _: kAssert(("hello" in "hello world")))(None)
-(lambda _: kAssert(not (("xyz" in "hello world"))))(None)
+(lambda _: kAssert(kContains("hello world", "lo wo")))(None)
+(lambda _: kAssert(kContains("hello world", "hello")))(None)
+(lambda _: kAssert(not (kContains("hello world", "xyz"))))(None)

@@ -10,6 +10,19 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **A search in a text is refused when it could run for long.** `contains`,
+  `indexOf`, `split`, `replace` and `replaceAll` fail on every target when the
+  length of the text times that of what is looked for passes 1,000,000,000: a
+  text of ten million characters can still be searched for a hundred. The limit
+  is a hundred times `ELO_MAX_STRING_LENGTH` and moves with it. Such a search is
+  one call into the host, which `worker.terminate()` and `statement_timeout`
+  could not interrupt: a chosen pattern held a PostgreSQL backend for 22 seconds
+  under a timeout of one.
+- **SQL: `replaceAll` and `join` have the size limit of the other targets**,
+  `ELO_MAX_STRING_LENGTH`. A short program could build a text of 900 MB.
+- **SQL: the prelude has to be installed again**
+  (`eloc --prelude-only -t sql`): the functions above call new ones,
+  `elo_position`, `elo_replace`, `elo_replace_all`, `elo_join` and `elo_search`.
 - **Only a function written in the program is called.** A function that
   received itself — through a record, `let o = {f: fn(x ~> x.f(x))} in o.f(o)`,
   through `map`, `let w = fn(g ~> map([g], g)) in w(w)`, or through a list —
@@ -194,6 +207,8 @@ enumerate what the reports kept finding by hand.
 
 ### Security
 
+- **`Float` of a long text costs what its length says.** On JavaScript and
+  Python, 100 KB of digits followed by a letter took 12 seconds to refuse.
 - **A bare operation is written only on a value whose kind is proven.** A
   type used to be enough: of a field, of the declared input, of a lambda
   parameter the checker typed. The type chooses the implementation still, and
@@ -267,6 +282,7 @@ enumerate what the reports kept finding by hand.
 
 ### Fixed
 
+- **Ruby: `Float('1.e2')` is 100**, as on the other targets. It answered 1.
 - **Sorting is fast again on Ruby and Python.** The kinds of the keys are
   checked in one pass and the target orders them: 100,000 numbers took 2.5 s on
   Ruby and 0.63 s on Python, and take 0.27 s and 0.07 s.

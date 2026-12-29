@@ -88,7 +88,7 @@
 (lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x, v_y: kArg(v_x, 'String').startswith(kArg(v_y, 'String')), kApply(v_f, "abc", 1))[-1])))(None)
 (lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x, v_y: kSplit(kArg(v_x, 'String'), kArg(v_y, 'String')), kApply(v_f, "abc", None))[-1])))(None)
 (lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x, v_y, v_z: kSubstring(kArg(v_x, 'String'), kArg(v_y, 'Int'), kArg(v_z, 'Int')), kApply(v_f, "abc", "0", 1))[-1])))(None)
-(lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x, v_y, v_z: kArg(v_x, 'String').replace(kArg(v_y, 'String'), kArg(v_z, 'String'), 1), kApply(v_f, "abc", "a", 1))[-1])))(None)
+(lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x, v_y, v_z: kReplace(kArg(v_x, 'String'), kArg(v_y, 'String'), kArg(v_z, 'String')), kApply(v_f, "abc", "a", 1))[-1])))(None)
 (lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x, v_y: kArg(v_x, 'String') + kArg(v_y, 'String'), kApply(v_f, "ab", [1]))[-1])))(None)
 (lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x: kInt(v_x), kApply(v_f, "1_0"))[-1])))(None)
 (lambda _: kAssert(kAssertFails(lambda : (v_f := lambda v_x: kInt(v_x), kApply(v_f, "0x10"))[-1])))(None)

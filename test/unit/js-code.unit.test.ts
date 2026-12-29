@@ -35,7 +35,7 @@ describe('What the JavaScript constructors write', () => {
   it('writes a separator that no character in it can end, and that is still found', () => {
     const text = toText(code.matchFields(['a/b\u2028c\u2029d', ''], ['f'], str('a/b\u2028c\u2029d!')));
     assert.ok(!/\.match\(/.test(text), text);
-    assert.deepStrictEqual(new Function(`${JS_HELPERS.kExtract}; return ${text}`)(), { f: '!' });
+    assert.deepStrictEqual(new Function(`${JS_HELPERS.kSearch}; ${JS_HELPERS.kExtract}; return ${text}`)(), { f: '!' });
   });
 
   it('writes a string that cannot close a script element or a line, wherever it is written', () => {

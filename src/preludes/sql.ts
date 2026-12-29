@@ -15,7 +15,7 @@
  * String.raw is required: the definitions contain backslash escapes (`\d` in
  * regexes, `'\\'` in elo_string) that a plain template literal would eat.
  */
-import { MAX_STRING_LENGTH } from '../runtime';
+import { MAX_SEARCH_COST, MAX_STRING_LENGTH } from '../runtime';
 
 export const sqlPrelude = String.raw`-- Elo SQL runtime helper functions
 -- These functions support type coercion and error handling
@@ -347,6 +347,63 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- What every search in a text goes through: the text, unless its length times
+-- that of what is looked for passes a limit. PostgreSQL searches in one call
+-- that neither statement_timeout nor pg_terminate_backend interrupts, so a
+-- long search has to be refused before it starts.
+CREATE OR REPLACE FUNCTION elo_search(s TEXT, x TEXT) RETURNS TEXT AS $$
+BEGIN
+  IF (LENGTH(s) - LENGTH(x))::BIGINT * LENGTH(x) > ${MAX_SEARCH_COST} THEN
+    RAISE EXCEPTION 'Text search limit (${MAX_SEARCH_COST}) exceeded: the text and what is looked for are too long together; raise ELO_MAX_STRING_LENGTH to allow longer ones';
+  END IF;
+  RETURN s;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- Where x is in s, from 1, and 0 when it is not there.
+CREATE OR REPLACE FUNCTION elo_position(s TEXT, x TEXT) RETURNS INTEGER AS $$
+BEGIN
+  RETURN POSITION(x IN elo_search(s, x));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- replace(s, a, b): the first occurrence only, which REPLACE does not do. The
+-- text is matched as it is, where a pattern would read '.' as any character.
+CREATE OR REPLACE FUNCTION elo_replace(s TEXT, a TEXT, b TEXT) RETURNS TEXT AS $$
+DECLARE
+  found INTEGER;
+BEGIN
+  found := elo_position(s, a);
+  IF found = 0 THEN RETURN s; END IF;
+  RETURN LEFT(s, found - 1) || b || SUBSTR(s, found + LENGTH(a));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- replaceAll(s, a, b) and join(list, sep), bounded as on the other targets: a
+-- short program could make either build a gigabyte, which work_mem does not
+-- cap. The size is known before anything of that size is built.
+CREATE OR REPLACE FUNCTION elo_replace_all(s TEXT, a TEXT, b TEXT) RETURNS TEXT AS $$
+DECLARE
+  n BIGINT;
+BEGIN
+  IF a = '' THEN RETURN s; END IF;
+  n := (LENGTH(s) - LENGTH(REPLACE(elo_search(s, a), a, ''))) / LENGTH(a);
+  IF LENGTH(s) + n * (LENGTH(b) - LENGTH(a)) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+  END IF;
+  RETURN REPLACE(s, a, b);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_join(v ANYARRAY, sep TEXT) RETURNS TEXT AS $$
+BEGIN
+  IF LENGTH(array_to_string(v, '')) + LENGTH(sep)::BIGINT * (CARDINALITY(v) - 1) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+  END IF;
+  RETURN array_to_string(v, sep);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 -- split(string, separator). string_to_array answers the whole string for an
 -- empty separator, where the other three targets answer its characters, and it
 -- is the only way Elo has to walk a string. regexp_split_to_array does split
@@ -355,7 +412,7 @@ CREATE OR REPLACE FUNCTION elo_split(v TEXT, sep TEXT) RETURNS TEXT[] AS $$
 BEGIN
   IF v = '' THEN RETURN ARRAY[]::TEXT[]; END IF;
   IF sep = '' THEN RETURN regexp_split_to_array(v, ''); END IF;
-  RETURN string_to_array(v, sep);
+  RETURN string_to_array(elo_search(v, sep), sep);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 

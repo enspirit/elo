@@ -54,7 +54,7 @@ export type PythonFunction = typeof FUNCTIONS[number];
 
 /** Every method an emission may call on a value. */
 const METHODS = [
-  'upper', 'lower', 'strip', 'lstrip', 'rstrip', 'startswith', 'endswith', 'replace',
+  'upper', 'lower', 'strip', 'lstrip', 'rstrip', 'startswith', 'endswith',
   'in_years', 'in_quarters', 'in_months', 'in_weeks', 'in_days', 'in_hours', 'in_minutes', 'in_seconds',
 ] as const;
 export type PythonMethod = typeof METHODS[number];
@@ -225,11 +225,6 @@ export function isNone(operand: Python): Python {
 /** `(x is not None)`. */
 export function isNotNone(operand: Python): Python {
   return make(`(${at(operand, COMPARISON + 1)} is not None)`);
-}
-
-/** `(part in whole)`. */
-export function isIn(part: Python, whole: Python): Python {
-  return make(`(${provenAt(part, 'in', COMPARISON + 1)} in ${provenAt(whole, 'in', COMPARISON + 1)})`);
 }
 
 /** `((a) if (c) else (b))`. */

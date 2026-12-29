@@ -270,13 +270,13 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
   pyLib.register('reverse', [Types.string], (args, ctx) => py.reversedOf(receiverOf(args[0], ctx)));
   pyLib.register('startsWith', [Types.string, Types.string], pyMethod('startswith'));
   pyLib.register('endsWith', [Types.string, Types.string], pyMethod('endswith'));
-  pyLib.register('contains', [Types.string, Types.string], (args, ctx) => py.isIn(ctx.emit(args[1]), ctx.emit(args[0])));
+  // A search in a text is bounded, in the helpers: see MAX_SEARCH_COST.
+  pyLib.register('contains', [Types.string, Types.string], helperCall('kContains'));
   pyLib.register('indexOf', [Types.string, Types.string], (args, ctx) => {
     ctx.requireHelper('kIndexOf');
     return py.helperCall('kIndexOf', ctx.emit(args[0]), ctx.emit(args[1]));
   });
-  pyLib.register('replace', [Types.string, Types.string, Types.string], (args, ctx) =>
-    py.method(receiverOf(args[0], ctx), 'replace', ctx.emit(args[1]), ctx.emit(args[2]), py.num(1)));
+  pyLib.register('replace', [Types.string, Types.string, Types.string], helperCall('kReplace'));
   // Bounded: n matches of a long replacement is a product of two inputs.
   pyLib.register('replaceAll', [Types.string, Types.string, Types.string], helperCall('kReplaceAll'));
   pyLib.register('split', [Types.string, Types.string], (args, ctx) => {

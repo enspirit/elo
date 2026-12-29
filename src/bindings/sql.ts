@@ -11,7 +11,7 @@ import {
   Sql, SqlOperator, PgType,
   array, arrayAggOrdered, assertFailsUnsupported, call, caseOf, caseWhen, cast, castAs, equalsAny, extract,
   fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText, ordered,
-  keyword, like, listName, not, num, op, paren, position, rowColumn, sign, str, subquery, subscript, substring,
+  keyword, like, listName, not, num, op, paren, rowColumn, sign, str, subquery, subscript, substring,
   typedConstant,
 } from '../compilers/sql-code';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
@@ -685,7 +685,7 @@ export function createSQLBinding(): StdLib<Sql> {
   sqlLib.register('endsWith', [Types.string, Types.string], (args, ctx) =>
     call('starts_with', call('REVERSE', ctx.emit(args[0])), call('REVERSE', ctx.emit(args[1]))));
   sqlLib.register('contains', [Types.string, Types.string], (args, ctx) =>
-    paren(op(position(ctx.emit(args[1]), ctx.emit(args[0])), '>', num(0))));
+    paren(op(call('elo_position', ctx.emit(args[0]), ctx.emit(args[1])), '>', num(0))));
   // PostgreSQL SUBSTRING is 1-based, Elo is 0-based
   sqlLib.register('substring', [Types.string, Types.int, Types.int], (args, ctx) =>
     substring(ctx.emit(args[0]), op(ctx.emit(args[1]), '+', num(1)), ctx.emit(args[2])));
@@ -700,30 +700,17 @@ export function createSQLBinding(): StdLib<Sql> {
   sqlLib.register('concat', [Types.string, Types.string], (args, ctx) =>
     call('CONCAT', ctx.emit(args[0]), ctx.emit(args[1])));
   // indexOf returns NULL when not found, 0-based index otherwise
-  // POSITION returns 1-based (or 0 if not found), NULLIF converts 0 to NULL
+  // elo_position answers from 1 (or 0 if not found), NULLIF converts 0 to NULL
   sqlLib.register('indexOf', [Types.string, Types.string], (args, ctx) =>
-    paren(op(call('NULLIF', position(ctx.emit(args[1]), ctx.emit(args[0])), num(0)), '-', num(1))));
+    paren(op(call('NULLIF', call('elo_position', ctx.emit(args[0]), ctx.emit(args[1])), num(0)), '-', num(1))));
   // Literal replacement, not regex: the search string is matched verbatim
-  // (matching JS/Ruby/Python). replace() replaces the first occurrence;
-  // PostgreSQL has no literal first-replace builtin, so splice around the first
-  // match found with POSITION. replaceAll() uses REPLACE (literal, all).
+  // (matching JS/Ruby/Python). replace() replaces the first occurrence and
+  // replaceAll() all of them. Both searches, and the size of what replaceAll
+  // answers, are bounded in the prelude: see MAX_SEARCH_COST.
   sqlLib.register('replace', [Types.string, Types.string, Types.string], (args, ctx) =>
-    {
-    const s = rowColumn('s');
-    const q = rowColumn('q');
-    const found = position(q, s);
-    const replaced = op(
-      op(call('LEFT', s, op(found, '-', num(1))), '||', rowColumn('p')),
-      '||',
-      substring(s, op(found, '+', call('LENGTH', q)))
-    );
-    return subquery(
-      caseWhen([[op(found, '>', num(0)), replaced]], s),
-      fromRow([['s', ctx.emit(args[0])], ['q', ctx.emit(args[1])], ['p', ctx.emit(args[2])]])
-    );
-  });
+    call('elo_replace', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
   sqlLib.register('replaceAll', [Types.string, Types.string, Types.string], (args, ctx) =>
-    call('REPLACE', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
+    call('elo_replace_all', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
   sqlLib.register('isEmpty', [Types.string], (args, ctx) =>
     paren(op(call('LENGTH', ctx.emit(args[0])), '=', num(0))));
   sqlLib.register('isBlank', [Types.string], (args, ctx) =>
@@ -1065,7 +1052,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
 
   // Join list elements with separator
   sqlLib.register('join', [Types.array, Types.string], (args, ctx) =>
-    call('array_to_string', arrayArg(args[0], ctx), ctx.emit(args[1])));
+    call('elo_join', arrayArg(args[0], ctx), ctx.emit(args[1])));
 
   // Split string into list. elo_split rather than string_to_array: an empty
   // separator splits into characters, which string_to_array does not do.

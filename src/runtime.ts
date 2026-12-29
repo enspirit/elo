@@ -34,6 +34,21 @@ export const MAX_STRING_LENGTH: number = (() => {
 })();
 
 /**
+ * What a search in a text may cost at most: the characters of the text times
+ * those of what is looked for.
+ *
+ * `contains`, `indexOf`, `split`, `replace` and `replaceAll` hand the search
+ * to the host, whose cost on a chosen pattern is that product, inside one
+ * native call. Neither `worker.terminate()` nor PostgreSQL's
+ * `statement_timeout` interrupts it, so the sandbox a host is told to run
+ * compiled Elo in does not hold: it has to be refused before it starts. A text
+ * of the maximum length can be searched for a hundred characters, in a second
+ * or so at worst. It follows the string limit, so there is one knob.
+ */
+export const MAX_SEARCH_COST = MAX_STRING_LENGTH * 100;
+const SEARCH_REFUSED = `Text search limit (${MAX_SEARCH_COST}) exceeded: the text and what is looked for are too long together; raise ELO_MAX_STRING_LENGTH to allow longer ones`;
+
+/**
  * The error compiled JavaScript raises when a value is refused.
  *
  * `message` is for a human, and nothing promises its wording: a diagnostic
@@ -70,8 +85,16 @@ export const JS_HELPERS: Record<string, string> = {
   return Interval.fromDateTimes(kArg(kMember(v, 'start'), 'DateTime'), kArg(kMember(v, 'end'), 'DateTime'));
 }`,
   /* A function replacement: a string one would read $& and $' as patterns. */
-  kReplace: `function kReplace(s, a, b) { return s.replace(a, () => b); }`,
+  kReplace: `function kReplace(s, a, b) { kSearch(s, a); return s.replace(a, () => b); }`,
+  /* Called before every search in a text: see MAX_SEARCH_COST. */
+  kSearch: `function kSearch(s, x) { if ((s.length - x.length) * x.length > ${MAX_SEARCH_COST}) throw new Error("${SEARCH_REFUSED}"); }`,
+  kIndexOf: `function kIndexOf(s, x) {
+  kSearch(s, x);
+  const i = s.indexOf(x);
+  return i === -1 ? null : i;
+}`,
   kReplaceAll: `function kReplaceAll(s, a, b) {
+  kSearch(s, a);
   const n = a === '' ? s.length + 1 : s.split(a).length - 1;
   kBounded(s.length + n * (b.length - a.length));
   return s.replaceAll(a, () => b);
@@ -84,7 +107,8 @@ export const JS_HELPERS: Record<string, string> = {
 }`,
   kContains: `function kContains(s, x) {
   if (Array.isArray(s)) return s.some(y => kEq(y, x));
-  return s.includes(kArg(x, 'String'));
+  kSearch(s, kArg(x, 'String'));
+  return s.includes(x);
 }`,
   kAvg: `function kAvg(a) { return a.length === 0 ? null : kDiv(kSum(a, 0), a.length); }`,
   kSum: `function kSum(a, init) { return a.reduce((x, y) => kAdd(x, y), init); }`,
@@ -451,6 +475,7 @@ export const JS_HELPERS: Record<string, string> = {
   return v !== null && v !== undefined && v !== false;
 }`,
   kSplit: `function kSplit(s, sep) {
+  kSearch(s, sep);
   return s === '' ? [] : s.split(sep);
 }`,
   // The fields of an extract template, or null: each separator at its first
@@ -459,6 +484,7 @@ export const JS_HELPERS: Record<string, string> = {
   kExtract: `function kExtract(s, seps) {
   if (typeof s !== 'string') return null;
   const out = [];
+  seps.forEach(sep => kSearch(s, sep));
   let pos = s.indexOf(seps[0]);
   if (pos < 0) return null;
   pos += seps[0].length;
@@ -521,7 +547,7 @@ export const JS_HELPERS: Record<string, string> = {
 }`,
   pFloat: `function pFloat(v, p) {
   if (typeof v === 'number') return pOk(v, p);
-  if (typeof v === 'string' && /^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return pOk(parseFloat(v.trim()), p);
+  if (typeof v === 'string' && /^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return pOk(parseFloat(v.trim()), p);
   return pFail(p, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pDate: `function pDate(v, p) {
@@ -634,6 +660,7 @@ export const JS_HELPERS: Record<string, string> = {
 export const RUBY_HELPERS: Record<string, string> = {
   // String#split drops trailing empty parts, and reads ' ' as "any whitespace".
   k_split: `def k_split(s, sep)
+  k_search(s, sep)
   return [] if s.empty?
   return s.chars if sep.empty?
   s.split(Regexp.new(Regexp.escape(sep)), -1)
@@ -641,6 +668,7 @@ end`,
   // The fields of an extract template, or nil: see kExtract in JavaScript.
   k_extract: `def k_extract(s, seps)
   return nil unless s.is_a?(String)
+  seps.each { |sep| k_search(s, sep) }
   pos = s.index(seps[0])
   return nil if pos.nil?
   pos += seps[0].length
@@ -661,7 +689,16 @@ end`,
   k_truthy: `def k_truthy(v)
   v ? true : false
 end`,
+  // Called before every search in a text: see MAX_SEARCH_COST.
+  k_search: `def k_search(s, x)
+  raise "${SEARCH_REFUSED}" if (s.length - x.length) * x.length > ${MAX_SEARCH_COST}
+end`,
+  k_index_of: `def k_index_of(s, x)
+  k_search(s, x)
+  s.index(x)
+end`,
   k_replace: `def k_replace(s, a, b)
+  k_search(s, a)
   s.sub(a) { b }
 end`,
   k_substring: `def k_substring(s, start, length)
@@ -702,6 +739,7 @@ end`,
   (k_arg(v[:start], 'DateTime')..k_arg(v[:end], 'DateTime'))
 end`,
   k_replace_all: `def k_replace_all(s, a, b)
+  k_search(s, a)
   k_bounded(s.length + (a.empty? ? s.length + 1 : s.scan(a).length) * (b.length - a.length))
   s.gsub(a) { b }
 end`,
@@ -715,7 +753,8 @@ end`,
 end`,
   k_contains: `def k_contains(s, x)
   return s.any? { |y| k_eq(y, x) } if Array === s
-  s.include?(k_arg(x, 'String'))
+  k_search(s, k_arg(x, 'String'))
+  s.include?(x)
 end`,
   k_unique: `def k_unique(a)
   a.each_with_object([]) { |x, acc| acc << x unless acc.any? { |y| k_eq(x, y) } }
@@ -871,16 +910,17 @@ end`,
   return false if v == 'false'
   raise p_err(".: expected Bool, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
+  // Ruby's to_f stops at a dot no digit follows, so `1.e2` was 1: the dot goes first.
   k_to_float: `def k_to_float(v)
   return v.to_f if Numeric === v
-  return v.strip.to_f if String === v && v.strip.match?(/\\A[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?\\z/)
+  return v.strip.sub(/[.](?=[eE]|\\z)/, '').to_f if String === v && v.strip.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
   raise p_err(".: expected Float, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_float: `def k_float(v)
   return v.to_f if v.is_a?(Numeric)
   s = v.to_s.strip
-  raise ArgumentError, "not a Float: #{s.inspect}" unless s.match?(/\\A[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?\\z/)
-  s.to_f
+  raise ArgumentError, "not a Float: #{s.inspect}" unless s.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
+  s.sub(/[.](?=[eE]|\\z)/, '').to_f
 end`,
   k_str_mul: `def k_str_mul(s, n)
   return '' if n <= 0
@@ -1260,7 +1300,7 @@ export const PY_HELPERS: Record<string, string> = {
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(v)
-    if k == 'String' and re.fullmatch('[+-]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][+-]?[0-9]+)?', v.strip()): return float(v.strip())
+    if k == 'String' and re.fullmatch('[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?', v.strip()): return float(v.strip())
     raise EloFailure('.: expected Float, got ' + (repr(v) if k == 'String' else k), 'schema', '.')`,
   kInt: `def kInt(v):
     k = kTypeOf(v)
@@ -1277,7 +1317,14 @@ export const PY_HELPERS: Record<string, string> = {
     if isinstance(v, EloInterval): return v
     kArg(v, 'Tuple')
     return EloInterval(kArg(v.get('start'), 'DateTime'), kArg(v.get('end'), 'DateTime'))`,
+  // Called before every search in a text: see MAX_SEARCH_COST.
+  kSearch: `def kSearch(s, x):
+    if (len(s) - len(x)) * len(x) > ${MAX_SEARCH_COST}: raise ValueError("${SEARCH_REFUSED}")`,
+  kReplace: `def kReplace(s, a, b):
+    kSearch(s, a)
+    return s.replace(a, b, 1)`,
   kReplaceAll: `def kReplaceAll(s, a, b):
+    kSearch(s, a)
     kBounded(len(s) + s.count(a) * (len(b) - len(a)))
     return s.replace(a, b)`,
   kJoin: `def kJoin(a, sep):
@@ -1288,7 +1335,8 @@ export const PY_HELPERS: Record<string, string> = {
     if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings")`,
   kContains: `def kContains(s, x):
     if isinstance(s, list): return any(kEq(y, x) for y in s)
-    return kArg(x, 'String') in s`,
+    kSearch(s, kArg(x, 'String'))
+    return x in s`,
   kAvg: `def kAvg(a):
     return None if len(a) == 0 else kDiv(kSum(a, 0), len(a))`,
   kSum: `def kSum(a, init):
@@ -1590,17 +1638,20 @@ def _elo_end_of_year(dt):
     if idx < 0 or idx >= len(arr): return None
     return arr[idx]`,
   kIndexOf: `def kIndexOf(s, sub):
+    kSearch(s, sub)
     idx = s.find(sub)
     return None if idx == -1 else idx`,
   kTruthy: `def kTruthy(v):
     return v is not None and v is not False`,
   kSplit: `def kSplit(s, sep):
+    kSearch(s, sep)
     if s == '': return []
     if sep == '': return list(s)
     return s.split(sep)`,
   // The fields of an extract template, or None: see kExtract in JavaScript.
   kExtract: `def kExtract(s, seps):
     if not isinstance(s, str): return None
+    for sep in seps: kSearch(s, sep)
     pos = s.find(seps[0])
     if pos < 0: return None
     pos += len(seps[0])

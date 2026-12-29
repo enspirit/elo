@@ -58,7 +58,7 @@ const METHODS = [
   // lists
   'concat', 'map', 'filter', 'some', 'every', 'find', 'reverse', 'join', 'flat',
   // text
-  'toUpperCase', 'toLowerCase', 'trim', 'trimStart', 'trimEnd', 'startsWith', 'endsWith', 'includes', 'indexOf',
+  'toUpperCase', 'toLowerCase', 'trim', 'trimStart', 'trimEnd', 'startsWith', 'endsWith',
   'split', 'slice',
 ] as const;
 export type JsMethod = typeof METHODS[number];
@@ -298,11 +298,6 @@ export function reduceOf(items: Js, fn: Js, initial: Js): Js {
 /** The last element of a list, or null. */
 export function lastOf(items: Js): Js {
   return make(`(a => a[a.length - 1] ?? null)(${proven(items, 'an index')})`);
-}
-
-/** An index as `indexOf` answers it, with null for "not found". */
-export function foundIndex(index: Js): Js {
-  return make(`(i => i === -1 ? null : i)(${t(index)})`);
 }
 
 /** A list without its repetitions, by Elo's equality. */

@@ -2,7 +2,7 @@
 (lambda _: kAssert("  HELLO  ".strip().lower() == "hello"))(None)
 (lambda _: kAssert(kPad("42", 5, "0", True) == "00042"))(None)
 (lambda _: kAssert(abs(0 - 5) == 5))(None)
-(lambda _: kAssert("hello world".replace("world", "elo", 1) == "hello elo"))(None)
+(lambda _: kAssert(kReplace("hello world", "world", "elo") == "hello elo"))(None)
 (lambda _: kAssert("hello".upper() == "HELLO"))(None)
 (lambda _: kAssert("  HELLO  ".strip().lower() == "hello"))(None)
 (lambda _: kAssert(abs(0 - 5) == 5))(None)

@@ -42,3 +42,18 @@ assert(assertFails(fn( ~> (fn( a ~> a * 10000001 ))([1]) )))
 assert((let f = fn( xs, i ~> at(xs, i) ) in isNull(f([1, 2], 'x'))) == true)
 assert((let f = fn( xs, i ~> at(xs, i) ) in isNull(f('notalist', 0))) == true)
 assert((let f = fn( xs, i ~> at(xs, i) ) in f([1, 2], 1)) == 2)
+
+# A search costs up to the length of the text times the length of what is
+# looked for, inside one call of the host's that a timeout does not interrupt.
+# Every function that searches a text refuses past the same product, typed and
+# dynamic; a long text and a short pattern, or two texts of one size, are fine.
+assert(assertFails(fn( ~> contains('a' * 100000, 'b' * 50000) )))
+assert(assertFails(fn( ~> indexOf('a' * 100000, 'b' * 50000) )))
+assert(assertFails(fn( ~> split('a' * 100000, 'b' * 50000) )))
+assert(assertFails(fn( ~> replace('a' * 100000, 'b' * 50000, 'x') )))
+assert(assertFails(fn( ~> replaceAll('a' * 100000, 'b' * 50000, 'x') )))
+assert((let f = fn( s, x ~> contains(s, x) ) in assertFails(fn( ~> f('a' * 100000, 'b' * 50000) ))))
+assert((let f = fn( s, x ~> indexOf(s, x) ) in assertFails(fn( ~> f('a' * 100000, 'b' * 50000) ))))
+assert((let f = fn( s, x ~> split(s, x) ) in assertFails(fn( ~> f('a' * 100000, 'b' * 50000) ))))
+assert((let f = fn( s, x ~> replace(s, x, '') ) in assertFails(fn( ~> f('a' * 100000, 'b' * 50000) ))))
+assert((let f = fn( s, x ~> replaceAll(s, x, '') ) in assertFails(fn( ~> f('a' * 100000, 'b' * 50000) ))))

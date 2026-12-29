@@ -408,14 +408,12 @@ export function createRubyBinding(): StdLib<Ruby> {
       rb.method(wrapReceiver(args, ctx), 'start_with?', ctx.emit(args[1])));
     rubyLib.register('endsWith', [t, Types.string], (args, ctx) =>
       rb.method(wrapReceiver(args, ctx), 'end_with?', ctx.emit(args[1])));
-    rubyLib.register('contains', [t, Types.string], (args, ctx) =>
-      rb.method(wrapReceiver(args, ctx), 'include?', ctx.emit(args[1])));
+    // A search in a text is bounded, in the helpers: see MAX_SEARCH_COST.
+    rubyLib.register('contains', [t, Types.string], helperCall('k_contains'));
     rubyLib.register('concat', [t, Types.string], (args, ctx) =>
       rb.paren(rb.op(wrapReceiver(args, ctx), '+', ctx.emit(args[1]))));
     // `+` returns a new string; `.concat` would change the caller's own string.
-    // indexOf returns nil when not found (Ruby's index already does this)
-    rubyLib.register('indexOf', [t, Types.string], (args, ctx) =>
-      rb.method(wrapReceiver(args, ctx), 'index', ctx.emit(args[1])));
+    rubyLib.register('indexOf', [t, Types.string], helperCall('k_index_of'));
   }
   // String functions with three args
   for (const t of [Types.string, Types.any]) {

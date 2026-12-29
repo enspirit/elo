@@ -6,7 +6,7 @@ CASE WHEN starts_with(REVERSE('abc'), REVERSE('bc')) THEN TRUE ELSE elo_assertio
 CASE WHEN starts_with(REVERSE(E'a\\c'), REVERSE(E'\\c')) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN starts_with('abc', '%') = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN starts_with('abc', 'ab') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (POSITION('%' IN 'abc') > 0) = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (elo_position('abc', '%') > 0) = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_datetime('2024-01-01T10:00:00+02:00') = TIMESTAMP '2024-01-01 08:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_datetime('2024-01-01T10:00:00Z') = TIMESTAMP '2024-01-01 10:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_datetime('2024-01-01T10:00:00') = TIMESTAMP '2024-01-01 10:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
@@ -28,3 +28,7 @@ CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_asserti
 CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN TRUE /* assertFails not supported in SQL */ THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_float('1.') = 1.0::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_float('1.e2') = 100.0::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_float('.5e1') = 5.0::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_float('0012.50') = 12.5::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

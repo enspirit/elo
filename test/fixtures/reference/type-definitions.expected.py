@@ -62,6 +62,7 @@
 (lambda _: kAssert(kArg((_p_v_T := pFloat, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "3.14"))[-1], 'Int', 'Float') == 3.14))(None)
 (lambda _: kAssert(kArg((_p_v_T := pFloat, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, 42))[-1], 'Int', 'Float') == 42.0))(None)
 (lambda _: kAssert(kArg((_p_v_T := pFloat, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "1."))[-1], 'Int', 'Float') == 1.0))(None)
+(lambda _: kAssert(kArg((_p_v_T := pFloat, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "1.e2"))[-1], 'Int', 'Float') == 100.0))(None)
 (lambda _: kAssert(kArg((_p_v_T := pFloat, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, ".5"))[-1], 'Int', 'Float') == 0.5))(None)
 (lambda _: kAssert(kArg((_p_v_T := pFloat, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "1e3"))[-1], 'Int', 'Float') == 1000.0))(None)
 (lambda _: kAssert(kEq(kArg((_p_v_T := pSchema([("a", pFloat, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {"a": "1."}))[-1], 'Tuple'), {"a": 1.0})))(None)

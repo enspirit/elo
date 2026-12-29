@@ -27,7 +27,7 @@
 (lambda _: kAssert(kEq((v_f := lambda v_s: kSplit(kArg(v_s, 'String'), ","), kApply(v_f, "a,b"))[-1], ["a", "b"])))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kSubstring(kArg(v_s, 'String'), 1, 2), kApply(v_f, "abcd"))[-1], "bc")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kArg(v_s, 'String')[1:3], kApply(v_f, "abcd"))[-1], "bc")))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_s: kArg(v_s, 'String').replace("a", "z", 1), kApply(v_f, "aba"))[-1], "zba")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s: kReplace(kArg(v_s, 'String'), "a", "z"), kApply(v_f, "aba"))[-1], "zba")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kReplaceAll(kArg(v_s, 'String'), "a", "z"), kApply(v_f, "aba"))[-1], "zbz")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kPad(kArg(v_s, 'String'), 3, "0", True), kApply(v_f, "7"))[-1], "007")))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kPad(kArg(v_s, 'String'), 3, "0", False), kApply(v_f, "7"))[-1], "700")))(None)
