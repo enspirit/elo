@@ -276,6 +276,10 @@ enumerate what the reports kept finding by hand.
   from a list, or in one branch only, `if c then fn(x ~> x) else 3`, is refused
   when the program answers it, as one inside a record already was. So is a
   function of the host that the program hands back, `_.f`.
+- **A name of the program may not stand for a library function in a type that
+  two modules use.** Where a module imports a function under the name of a
+  library one that such a type calls (`abs` in `Int(i | abs(i) > 2)`), the
+  compile is refused: it was the imported one that the type called.
 - **A function can call the functions it is given.** `fn(g ~> g(1))` was
   refused since 1.0.2. `fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x))))`,
   `fn(p, q ~> fn(x ~> p(x) && q(x)))` and `twice(twice)` compile, with nothing
