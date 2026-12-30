@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
+import { OTHER_NAMES } from '../../src/timezones';
 import { timezoneOf } from '../../src/compilers/_validate';
 import { compileToJavaScript } from '../../src/compilers/javascript';
 import { compileToRuby } from '../../src/compilers/ruby';
@@ -48,6 +49,22 @@ describe('timezoneOf', () => {
 
   it('refuses a name no timezone has', () => {
     assert.throws(() => timezoneOf('Europe/Brussel'), /Unknown timezone: "Europe\/Brussel"/);
+  });
+
+  it('takes every name of the database, in any capitals, and gives it back as the database writes it', () => {
+    for (const name of [...OTHER_NAMES, ...(Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf('timeZone'), 'UTC']) {
+      assert.strictEqual(timezoneOf(name), name);
+      assert.strictEqual(timezoneOf(name.toLowerCase()), name);
+      assert.strictEqual(timezoneOf(name.toUpperCase()), name);
+    }
+    assert.strictEqual(timezoneOf('asia/kolkata'), 'Asia/Kolkata');
+    assert.strictEqual(timezoneOf('gmt'), 'GMT');
+  });
+
+  it('refuses a name only JavaScript knows', () => {
+    for (const name of ['IST', 'BST', 'PST', 'ist', 'CST', 'JST', 'ACT']) {
+      assert.throws(() => timezoneOf(name), /Unknown timezone: .* is no name of the IANA database/, name);
+    }
   });
 
   it('refuses what is not text', () => {

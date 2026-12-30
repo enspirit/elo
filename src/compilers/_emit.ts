@@ -191,10 +191,17 @@ export interface Emitter<T = string> {
    */
   unknownOperand?(text: T, operand: IRExpr, call: Extract<IRExpr, { type: 'call' }>, timezone: string): T;
   /**
-   * A Datetime in the answer of the program, as the instant it is in its
-   * timezone. On SQL, where the answer is not walked by `resultHelper`.
+   * A free name where a value is passed on: a side of a choice, a value bound
+   * by a `let`, an element of a list. On SQL, which gives the sides one type
+   * and so has to have the column converted before, not the choice after.
    */
-  answeredDate?(text: T, timezone: string): T;
+  passedOn?(text: T, timezone: string): T;
+  /**
+   * A Datetime in the answer of the program, as the instant it is in its
+   * timezone, or a value of unknown type that may be one. On SQL, where the
+   * answer is not walked by `resultHelper`.
+   */
+  answeredDate?(text: T, timezone: string, known: boolean): T;
   /**
    * The helper that checks an operand held for a type, where the target tells
    * apart values that are one kind to Elo: a Date and a Datetime in Ruby.
@@ -226,8 +233,8 @@ export interface WalkOptions<T = string> {
    * stay the calendar dates they are.
    */
   calendarAnswer?: boolean;
-  /** The nodes that are Datetimes of the answer: see `answeredDate`. */
-  answers?: ReadonlySet<IRExpr>;
+  /** The nodes that are dates of the answer, and whether each is known to be a Datetime: see `answeredDate`. */
+  answers?: ReadonlyMap<IRExpr, boolean>;
 }
 
 /**
@@ -253,7 +260,8 @@ export function emit<T = string>(
     const written = options.memo.get(ir);
     if (written !== undefined) return written;
     let text = emitNode(ir, emitter, options, requiredHelpers, scope);
-    if (options.answers?.has(ir)) text = emitter.answeredDate!(text, options.timezone ?? DEFAULT_TIMEZONE);
+    const known = options.answers?.get(ir);
+    if (known !== undefined) text = emitter.answeredDate!(text, options.timezone ?? DEFAULT_TIMEZONE, known);
     options.memo.set(ir, text);
     PROVEN.set(ir, builtProven(ir, scope) || isHeld(ir));
     // Checked at every node, and `emitNode` checks what the children add up to
@@ -433,6 +441,13 @@ function emitNode<T>(
     return text;
   };
   const recurse = (child: IRExpr) => emitIn(child, scope);
+  // A column of the answer is read by `answeredDate`, which wants it as it is.
+  const passOn = (child: IRExpr, childScope: NameScope = scope): T => {
+    const text = emitIn(child, childScope);
+    return emitter.passedOn && child.type === 'variable' && child.name !== '_' && !childScope.has(child.name) && !options.answers?.has(child)
+      ? emitter.passedOn(text, options.timezone ?? DEFAULT_TIMEZONE)
+      : text;
+  };
 
   // A stdlib emission may write an operand more than once, and asks for its text
   // each time. The operand is walked once: walked again, it would double the
@@ -534,7 +549,7 @@ function emitNode<T>(
       );
 
     case 'array_literal':
-      return emitter.arrayLiteral(ir.elements.map(recurse), ir, ctx);
+      return emitter.arrayLiteral(ir.elements.map(element => passOn(element)), ir, ctx);
 
     case 'variable':
       return emitter.variable(ir.name, scope.has(ir.name));
@@ -555,7 +570,7 @@ function emitNode<T>(
       const inScope = new NameScope(scope);
       while (current.type === 'let') {
         for (const binding of current.bindings) {
-          bindings.push({ name: binding.name, value: emitIn(binding.value, inScope) });
+          bindings.push({ name: binding.name, value: passOn(binding.value, inScope) });
           inScope.add(binding.name, PROVEN.get(binding.value) === true);
         }
         current = current.body;
@@ -567,7 +582,7 @@ function emitNode<T>(
       return emitter.lib.emit(ir.fn, ir.args, ir.argTypes, ctx);
 
     case 'if':
-      return emitter.ifExpr(emitCondition(ir.condition), recurse(ir.then), recurse(ir.else), ir, ctx);
+      return emitter.ifExpr(emitCondition(ir.condition), passOn(ir.then), passOn(ir.else), ir, ctx);
 
     case 'lambda':
       if (!emitter.lambda) return refuse();
@@ -580,7 +595,7 @@ function emitNode<T>(
 
     case 'alternative':
       return emitter.alternative(
-        ir.alternatives.map(node => ({ code: recurse(node), node })),
+        ir.alternatives.map(node => ({ code: passOn(node), node })),
         ir as IRAlternative,
         ctx
       );

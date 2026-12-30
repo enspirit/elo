@@ -164,27 +164,53 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   return { code, usesInput: needsInput || false };
 }
 
+/** The kinds a choice or a list with a Datetime in it can hold. */
+const TEMPORAL = new Set(['datetime', 'date', 'null', 'any']);
+
 /**
- * The Datetimes a host finds in the answer, which it is given as instants: the
- * answer itself, or what stands in the records and lists it is written as. A
- * list is of one type in PostgreSQL, so either all of its elements are or none.
+ * The dates a host finds in the answer, which it is given as instants: the
+ * answer itself, or what stands in the records and lists it is written as. Each
+ * is known to be a Datetime, or may be one: a column next to a Datetime, or a
+ * name bound to a column. PostgreSQL gives the sides of a choice and the
+ * elements of a list one type, so either all of them are converted or none.
  */
-function answeredDates(ir: IRExpr): ReadonlySet<IRExpr> {
-  const found = new Set<IRExpr>();
+function answeredDates(ir: IRExpr): ReadonlyMap<IRExpr, boolean> {
+  const found = new Map<IRExpr, boolean>();
+  const bound = new Set<string>();
   const todo = [ir];
   while (todo.length > 0) {
     const node = todo.pop()!;
-    if (node.type === 'let') todo.push(node.body);
-    else if (node.type === 'object_literal') for (const property of node.properties) todo.push(property.value);
-    else if (node.type === 'array_literal') {
-      if (node.elements.every(element => element.type === 'object_literal' || inferType(element).kind === 'datetime')) todo.push(...node.elements);
-    } else if (inferType(node).kind === 'datetime') found.add(node);
+    if (node.type === 'object_literal') {
+      for (const property of node.properties) todo.push(property.value);
+      continue;
+    }
+    if (node.type === 'array_literal' && node.elements.some(element => element.type === 'object_literal')) {
+      if (node.elements.every(element => element.type === 'object_literal')) todo.push(...node.elements);
+      continue;
+    }
+    // What one value is a choice of, and what a list is made of.
+    const sides: IRExpr[] = [];
+    const inside: IRExpr[] = [node];
+    while (inside.length > 0) {
+      const side = inside.pop()!;
+      if (side.type === 'let') {
+        for (const binding of side.bindings) bound.add(binding.name);
+        if (side.body.type === 'object_literal' || side.body.type === 'array_literal') todo.push(side.body);
+        else inside.push(side.body);
+      } else if (side.type === 'if') inside.push(side.then, side.else);
+      else if (side.type === 'alternative') inside.push(...side.alternatives);
+      else if (side.type === 'array_literal' && side === node) inside.push(...side.elements);
+      else if (!isFail(side)) sides.push(side);
+    }
+    const kinds = sides.map(side => inferType(side).kind);
+    const [only] = sides;
+    if (kinds.includes('datetime')) {
+      if (!kinds.every(kind => TEMPORAL.has(kind)) || sides.some((side, i) => kinds[i] === 'any' && side.type === 'member_access')) continue;
+      sides.forEach((side, i) => { if (kinds[i] !== 'null') found.set(side, kinds[i] === 'datetime'); });
+    } else if (sides.length === 1 && only.type === 'variable' && kinds[0] === 'any' && bound.has(only.name)) found.set(only, false);
   }
   return found;
 }
-
-/** The nodes that answer what one of their parts does, or a name. */
-const PASSED_ON: readonly IRExpr['type'][] = ['variable', 'if', 'alternative', 'let'];
 
 /**
  * How PostgreSQL spells each kind of IR node.
@@ -284,7 +310,8 @@ export const sqlEmitter: Emitter<Sql> = {
   // operand helper to call: PostgreSQL types every expression.
   code: { length: code => code.length, number: num, paren },
 
-  answeredDate: atTimezone,
+  answeredDate: (text, timezone, known) => known ? atTimezone(text, timezone) : call('elo_instant', text, timezoneCode(timezone)),
+  passedOn: (text, timezone) => timezone === 'local' ? text : call('elo_calendar', text, timezoneCode(timezone)),
 
   // What a column holds is not known here, and a `timestamptz` one is read by
   // PostgreSQL in the timezone of the session. That is the one of the program
@@ -298,7 +325,7 @@ export const sqlEmitter: Emitter<Sql> = {
     if (operand.type === 'member_access') {
       return kinds?.length === 1 ? call('elo_datetime', text, timezoneCode(timezone)) : text;
     }
-    if (timezone === 'local' || !PASSED_ON.includes(operand.type) || (operand.type === 'variable' && operand.name === '_')) return text;
+    if (timezone === 'local' || operand.type !== 'variable' || operand.name === '_') return text;
     // Next to a number or a text, it is not a date.
     const other = ir.args.length === 2 ? ir.argTypes[1 - ir.args.indexOf(operand)].kind : 'any';
     return ['int', 'float', 'string', 'bool'].includes(other) ? text : call('elo_calendar', text, timezoneCode(timezone));

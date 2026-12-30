@@ -51,7 +51,7 @@ const INPUT = {
   // The columns of a row: a timestamptz is an instant, as a zoned value is.
   sql: `(SELECT TIMESTAMPTZ '2024-07-01 12:30:00+02' AS d, TIMESTAMPTZ '2024-07-01 10:30:00Z' AS u,
     TIMESTAMPTZ '2024-07-01 00:30:00+02' AS z, TIMESTAMPTZ '2024-07-01 12:30:00+02' AS n,
-    now() AS now, WALL::text AS wall, '2024-07-01T12:30:00+02:00'::text AS t) AS input`,
+    NULL::timestamptz AS o, DATE '2024-07-01' AS day, TIMESTAMP '2024-07-01 09:00:00' AS plain, now() AS now, WALL::text AS wall, '2024-07-01T12:30:00+02:00'::text AS t) AS input`,
 };
 
 const BXL = 'Europe/Brussels';
@@ -125,6 +125,16 @@ const CASES = [
   ['a column nothing coerced: a name', BXL, 'let x = _.d in hour(x) * 100 + hour(if true then x else NOW)', '1212', ['sql']],
   ['a column nothing coerced: the session', undefined, 'hour(_.d)', HOST('10', '3', '23'), ['sql']],
   ['a column nothing coerced: a range', BXL, '_.z in D2024-07-01 ... D2024-07-02', 'true', ['sql']],
+  ['a column that says no timezone is not converted', BXL, 'hour(_.plain) * 100 + day(_.day) * 10 + hour(_.plain | _.d) + hour(_.day | D2024-07-01T08:00:00)', '919', ['sql']],
+  // PostgreSQL gives the two sides of a choice one type, in the session's timezone
+  ['a column or a literal: the literal', BXL, 'hour(_.o | D2024-07-01T08:00:00)', '8', ['sql']],
+  ['a column or a literal: the column', BXL, 'hour(_.d | D2024-07-01T08:00:00)', '12', ['sql']],
+  ['a column in a branch', BXL, 'hour(if 1 == 2 then _.d else D2024-07-01T08:00:00) * 100 + hour(if 1 == 1 then _.d else D2024-07-01T08:00:00)', '812', ['sql']],
+  ['a column or a literal, named', BXL, 'let x = _.o | D2024-07-01T08:00:00, y = x in hour(y) * 100 + hour(if 1 == 2 then _.d else x)', '808', ['sql']],
+  ['a column or a literal, coerced', BXL, 'hour(Datetime(_.o | D2024-07-01T08:00:00))', '8', ['sql']],
+  ['a column or a day', BXL, 'startOfDay(_.o | D2024-07-01) == D2024-07-01', 'true', ['sql']],
+  ['a column or a literal, in a choice in a choice', BXL, 'hour(if 1 == 1 then (_.o | (if 1 == 2 then _.d else D2024-07-01T08:00:00)) else NOW)', '8', ['sql']],
+  ['a column in a list', BXL, 'hour(first([_.d, D2024-07-01T08:00:00])) * 100 + hour(last([_.d, D2024-07-01T08:00:00]))', '1208', ['sql']],
   // Not coerced
   ['an offset nothing coerced: a part', BXL, 'hour(_.d)', REFUSED, HOSTS],
   ['an offset nothing coerced: a day', 'UTC', 'startOfDay(_.z)', REFUSED, HOSTS],
@@ -210,6 +220,16 @@ const ANSWERS = [
   ['a value used twice', `let x = { at: D${AT} } in [x, x]`, [{ at: '2024-07-01T12:30:00+02:00' }, { at: '2024-07-01T12:30:00+02:00' }], HOSTS],
   ['an hour the clocks skip', 'D2024-03-31T02:30:00', '2024-03-31T03:30:00+02:00'],
   ['the end of time', 'startOfDay(EOT)', '9999-12-31T00:00:00+01:00', HOSTS],
+  ['an hour the clocks repeat', 'D2024-10-27T02:30:00', '2024-10-27T02:30:00+01:00'],
+  ['the hours around it', '[D2024-10-27T01:30:00, D2024-10-27T03:30:00]', ['2024-10-27T01:30:00+02:00', '2024-10-27T03:30:00+01:00']],
+  ['a column', '_.d', '2024-07-01T12:30:00+02:00', ['sql']],
+  ['a column or a literal', '_.o | D2024-07-01T08:00:00', '2024-07-01T08:00:00+02:00', ['sql']],
+  ['a column in a branch', 'if _.d > D2024-07-01 then _.d else NOW', '2024-07-01T12:30:00+02:00', ['sql']],
+  ['a column that says no timezone', '_.plain | D2024-01-01T08:00:00', '2024-07-01T09:00:00+02:00', ['sql']],
+  ['a column of days in a branch', 'if 1 == 1 then _.day else D2024-01-01T08:00:00', '2024-07-01T00:00:00+02:00', ['sql']],
+  ['a column in a list', '[_.d, D2024-07-01T08:00:00]', ['2024-07-01T12:30:00+02:00', '2024-07-01T08:00:00+02:00'], ['sql']],
+  ['a column, named', 'let x = _.d in x', '2024-07-01T12:30:00+02:00', ['sql']],
+  ['a choice, named, in a record', 'let x = _.o | D2024-07-01T08:00:00 in { x: x, y: 1 }', { x: '2024-07-01T08:00:00+02:00', y: 1 }, ['sql']],
   ['a function', `fn( x ~> D${AT} + x )`, '2024-07-01T13:30:00+02:00', HOSTS],
 ];
 const WRITE = {
@@ -222,7 +242,7 @@ const WRITE = {
     print(json.dumps(v, default=lambda d: d.isoformat()))
 `],
   sql: programs => ['psql', ['-h', process.env.PGHOST || 'localhost', '-U', process.env.PGUSER || 'elo', '-d', process.env.PGDATABASE || 'elo', '-tA',
-    ...programs.flatMap(p => ['-c', `SELECT to_json(${p})`])]],
+    ...programs.flatMap(p => ['-c', `SELECT to_json(${p}) FROM ${INPUT.sql.replace('WALL', "''")}`])]],
 };
 const instants = (value, offsets) => JSON.stringify(value, (_, v) => {
   const m = typeof v === 'string' && /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.0+)?(Z|[+-]\d\d:\d\d)$/.exec(v);
@@ -244,6 +264,24 @@ for (const target of ALL) {
   failures += wrong.length;
   console.log(`  ${wrong.length === 0 ? '✓' : '✗'} ${target}, answers: ${cases.length - wrong.length} of ${cases.length}`);
   wrong.forEach(w => console.log('      ' + w));
+}
+
+// The hour the clocks repeat, where the offset is negative: the second one, as
+// PostgreSQL has it. A range of the host with no end comes out as it went in.
+{
+  const NY = 'America/New_York', repeated = 'D2024-11-03T01:30:00';
+  const PLAIN = {
+    js: ['node', `const { DateTime, Duration, Interval } = require('luxon'); console.log((${code('js', NY, repeated)})(null).toUTC().toISO().slice(0, 16))`, '2024-11-03T06:30'],
+    ruby: ['ruby', `require 'active_support/all'; r = (${code('ruby', NY, '_')}); puts [(${code('ruby', NY, repeated)}).call(nil).new_offset(0).iso8601[0, 16], [r.call((1..)), r.call((..1)), r.call((1...3))] == [(1..), (..1), (1...3)]].inspect`, '["2024-11-03T06:30", true]'],
+    python: ['python3', `${elo.getPrelude('python')}\nimport datetime\nprint((${code('python', NY, repeated)})(None).astimezone(datetime.timezone.utc).isoformat()[:16])`, '2024-11-03T06:30'],
+  };
+  for (const [target, [cmd, source, wanted]] of Object.entries(PLAIN)) {
+    const run = spawnSync(cmd, ['-'], { cwd: root, env: { ...process.env, TZ: 'Pacific/Chatham' }, input: source, encoding: 'utf8', timeout: 60000 });
+    if (run.error && run.error.code === 'ENOENT') continue;
+    const right = run.stdout.trim() === wanted;
+    if (!right) failures += 1;
+    console.log(`  ${right ? '✓' : '✗'} ${target}, the hour repeated${target === 'ruby' ? ', and a range with no end' : ''}${right ? '' : `: wanted ${wanted}, got ${run.stdout.trim()} ${run.stderr.slice(0, 300)}`}`);
+  }
 }
 
 // A field of the input declared a Date or a Datetime, over a timestamptz column.

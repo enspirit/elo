@@ -48,7 +48,7 @@ CASE WHEN TRIM((jsonb_build_object('a', ' x ')->>'a')) = 'x' THEN TRUE ELSE elo_
 
 CASE WHEN (SELECT (to_jsonb(v_o)->>'n')::numeric FROM (SELECT jsonb_build_object('n', 10) AS v_o) AS _let) = 10 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT CAST((to_jsonb(v_o)->>'n')::numeric AS bigint) + 5 FROM (SELECT jsonb_build_object('n', 10) AS v_o) AS _let) = 15 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT elo_int(elo_calendar(COALESCE((to_jsonb(v_o)->>'x'), (0)::text), 'UTC')) FROM (SELECT jsonb_build_object('x', '12') AS v_o) AS _let) = 12 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT elo_int(COALESCE((to_jsonb(v_o)->>'x'), (0)::text)) FROM (SELECT jsonb_build_object('x', '12') AS v_o) AS _let) = 12 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
 

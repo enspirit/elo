@@ -162,8 +162,32 @@ CREATE OR REPLACE FUNCTION elo_calendar(v ANYELEMENT, tz TEXT) RETURNS ANYELEMEN
   SELECT v;
 $$ LANGUAGE sql IMMUTABLE;
 
+-- Written for these two as well: PostgreSQL would rather make a timestamptz of
+-- them, in the timezone of the session, than take the function for anything.
+CREATE OR REPLACE FUNCTION elo_calendar(v TIMESTAMP, tz TEXT) RETURNS TIMESTAMP AS $$
+  SELECT v;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_calendar(v DATE, tz TEXT) RETURNS DATE AS $$
+  SELECT v;
+$$ LANGUAGE sql IMMUTABLE;
+
 CREATE OR REPLACE FUNCTION elo_calendar(v TIMESTAMPTZ, tz TEXT) RETURNS TIMESTAMP AS $$
   SELECT v AT TIME ZONE tz;
+$$ LANGUAGE sql IMMUTABLE;
+
+-- A date of the answer, as the instant it is in the timezone of the program: a
+-- column next to a Datetime, whose type the program does not say.
+CREATE OR REPLACE FUNCTION elo_instant(v ANYELEMENT, tz TEXT) RETURNS ANYELEMENT AS $$
+  SELECT v;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_instant(v TIMESTAMP, tz TEXT) RETURNS TIMESTAMPTZ AS $$
+  SELECT v AT TIME ZONE tz;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_instant(v DATE, tz TEXT) RETURNS TIMESTAMPTZ AS $$
+  SELECT v::timestamp AT TIME ZONE tz;
 $$ LANGUAGE sql IMMUTABLE;
 
 -- Type selector: Date - parse ISO date string, throws on failure

@@ -412,7 +412,7 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
     // reason.
     assert.strictEqual(sql('[1, 1.5]'), 'ARRAY[1, 1.5::double precision]');
     assert.strictEqual(sql('[D2024-01-01, D2024-01-01T10:00:00]'),
-      "ARRAY[DATE '2024-01-01', TIMESTAMP '2024-01-01 10:00:00']");
+      "ARRAY[elo_instant(DATE '2024-01-01', current_setting('TimeZone')), TIMESTAMP '2024-01-01 10:00:00' AT TIME ZONE current_setting('TimeZone')]");
   });
 
   it('accepts a null alongside anything, which is a hole and not a type', () => {

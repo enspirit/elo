@@ -44,6 +44,19 @@ Taken from the branch `feat/context-parameter`, which predates 1.3.
 - A program that is a function: its answers are read the same way (`kAnswers`).
   A function of the host is given back as it is.
 
+## Found by the review
+
+- SQL gives the sides of a choice and the elements of a list one type, and reads
+  a `timestamp` next to a `timestamptz` in the timezone of the session. A column
+  is now converted where it is passed on (`passedOn`), not the choice after.
+  Seen with it: a `timestamp` or a `date` column was converted as well, since
+  PostgreSQL prefers to make a `timestamptz` of it.
+- `timezoneOf` took names only JavaScript knows (`BST`, `IST`), for which Ruby
+  used the timezone of the machine. It takes the names of the IANA database
+  (`src/timezones.ts`), and Ruby raises on one it does not know.
+- An hour the clocks repeat was one of the two by target. It is the second one.
+- Ruby raised on a range of the host with no end.
+
 ## Not done
 
 - The context parameter (`$.timezone`): see `ideation/0315`.

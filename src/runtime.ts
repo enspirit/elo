@@ -406,9 +406,17 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      Datetime(...), it is the same calendar date. An hour the clocks skip is the
      one after. A value without a date is the one it was, and one that stands at
      two places is converted once. */
+  /* An hour the clocks repeat is the second one, on every target: Luxon takes
+     the one or the other by the offset of the timezone. */
+  kInstant: `function kInstant(v, zone) {
+  const first = DateTime.fromMillis(v.setZone(zone, { keepLocalTime: true }).toMillis(), { zone });
+  const offset = first.plus({ hours: 24 }).offset;
+  const second = DateTime.fromMillis(v.toMillis() - offset * 60000, { zone });
+  return second > first && second.offset === offset ? second : first;
+}`,
   kLeave: `function kLeave(v, tz, seen) {
   if (v === null || typeof v !== 'object') return v;
-  if (kIsDateTime(v)) return kIsCalendar(v) ? DateTime.fromMillis(v.setZone(tz === 'local' ? 'default' : tz, { keepLocalTime: true }).toMillis(), { zone: tz === 'local' ? 'default' : tz }) : v;
+  if (kIsDateTime(v)) return kIsCalendar(v) ? kInstant(v, tz === 'local' ? 'default' : tz) : v;
   if (seen.has(v)) return seen.get(v);
   let out = v;
   if (kIsInterval(v)) {
@@ -955,8 +963,14 @@ end`,
   // The calendar date an instant reads as in the timezone of the program: a
   // DateTime at offset 0, as a literal is. 'local' is the timezone of the host:
   // Time.zone, which Rails sets, or else the one of the machine.
+  // The timezone of a name, or nil for the one of the machine. A name Ruby does
+  // not know is not the machine's.
+  k_zone: `def k_zone(tz)
+  return Time.zone if tz == 'local'
+  ActiveSupport::TimeZone[tz] || raise("Unknown timezone: " + tz)
+end`,
   k_wall: `def k_wall(v, tz)
-  zone = tz == 'local' ? Time.zone : ActiveSupport::TimeZone[tz]
+  zone = k_zone(tz)
   (zone ? v.in_time_zone(zone) : v.getutc.getlocal).to_datetime.change(offset: 0).new_start(Date::GREGORIAN)
 end`,
   k_now: `def k_now(tz)
@@ -1119,17 +1133,22 @@ end`,
     all = v.transform_values { |x| k_leave(x, tz, seen) }
     out = all unless all.all? { |k, x| x.equal?(v[k]) }
   else
-    from = k_leave(v.first, tz, seen)
-    to = k_leave(v.last, tz, seen)
-    out = Range.new(from, to, v.exclude_end?) unless from.equal?(v.first) && to.equal?(v.last)
+    from = k_leave(v.begin, tz, seen)
+    to = k_leave(v.end, tz, seen)
+    out = Range.new(from, to, v.exclude_end?) unless from.equal?(v.begin) && to.equal?(v.end)
   end
   seen[v] = out
 end`,
+  // An hour the clocks repeat is the second one: see kInstant in JavaScript.
   k_instant: `def k_instant(v, tz)
   return v unless k_is_calendar(v)
-  zone = tz == 'local' ? Time.zone : ActiveSupport::TimeZone[tz]
+  zone = k_zone(tz)
   parts = [v.year, v.month, v.day, v.hour, v.minute, v.sec + v.sec_fraction]
   t = zone ? zone.local(*parts) : Time.local(*parts)
+  offset = (t + 86400).utc_offset
+  wall = Time.utc(*parts) - offset
+  second = zone ? zone.at(wall) : Time.at(wall)
+  t = second if second > t && second.utc_offset == offset
   DateTime.new(t.year, t.month, t.day, t.hour, t.min, t.sec + v.sec_fraction, Rational(t.utc_offset, 86400))
 end`,
   // A calendar date is a DateTime at offset 0, which is what the host's own in
@@ -2149,9 +2168,10 @@ def _elo_end_of_year(dt):
     return out`,
   // Read back from UTC, an hour the clocks skip is the one after. The first and
   // the last day of time have no such instant everywhere, and keep their hour.
+  // An hour the clocks repeat is the second one, one they skip the one after.
   kInstant: `def kInstant(v, tz):
     zone = kZone(tz)
-    try: return (v.astimezone(_dt.timezone.utc) if zone is None else v.replace(tzinfo=zone).astimezone(_dt.timezone.utc)).astimezone(zone)
+    try: return max(v.replace(tzinfo=zone, fold=f).astimezone(_dt.timezone.utc) for f in (0, 1)).astimezone(zone)
     except (OverflowError, ValueError): return v.replace(tzinfo=zone or _dt.timezone.utc)`,
   kUnique: `def kUnique(a):
     seen = {}

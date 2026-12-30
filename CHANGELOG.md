@@ -71,6 +71,8 @@ enumerate what the reports kept finding by hand.
   `Europe/Brussels`. By default it is the one of the host that runs it: Luxon's
   default, `Time.zone` or else the machine's on Ruby, the machine's on Python,
   the session's on SQL. A date and a datetime are calendar dates in it.
+  - The name is one of the IANA database, in any capitals. An abbreviation that
+    hosts read differently, such as `BST` or `IST`, is refused.
   - `NOW`, `TODAY` and the period boundaries are read in it. On Ruby that is
     `Time.zone` where Rails sets it, and no longer the machine's.
   - `Date(...)`, `Datetime(...)` and the date fields of a schema convert to it a
@@ -93,7 +95,8 @@ enumerate what the reports kept finding by hand.
     UTC, and Python and SQL said no timezone. Python hosts receive aware
     datetimes, and SQL answers a `timestamptz`. A Date stays one on Ruby and
     SQL. On SQL this holds for a Datetime whose type is known, alone or in a
-    record or list written in the program. An answer given to another program
+    record or list written in the program. An hour the clocks repeat is the
+    second one, and one they skip the one after. An answer given to another program
     has to be coerced there, as any date of a host.
 - **Ruby, outside UTC**: `D2024-01-15 + PT2H` was computed in the timezone of the
   machine, and `String` of a datetime compared it with the midnight of the

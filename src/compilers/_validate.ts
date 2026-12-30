@@ -1,3 +1,5 @@
+import { OTHER_NAMES } from '../timezones';
+
 const IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 /**
@@ -104,5 +106,9 @@ export function timezoneOf(name: unknown): string {
   } catch {
     throw new Error(`Unknown timezone: ${said}`);
   }
-  return known.toLowerCase() === name.toLowerCase() ? known : name;
+  const asked = name.toLowerCase();
+  if (known.toLowerCase() === asked) return known;
+  const other = OTHER_NAMES.find((listed) => listed.toLowerCase() === asked);
+  if (other !== undefined) return other;
+  throw new Error(`Unknown timezone: ${said} is no name of the IANA database, and hosts read it differently (JavaScript as ${known}). Write one such as Europe/London`);
 }
