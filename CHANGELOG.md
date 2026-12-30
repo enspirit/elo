@@ -4,11 +4,11 @@ All notable changes to Elo are documented in this file.
 
 ## [2.0.0-rc1] - 2026-12-30
 
-A program answers the same on every target, or is refused: this major version is
-about getting there. Many security reports received since 1.0 had one cause:
-where Elo did not know the type of a value, the target language decided what an
-operation meant. Elo now decides, and a program that relied on JavaScript, Ruby
-or Python doing it answers something else, or fails. The
+In this major version Elo decides what a program means, where the target language
+often did. Many security reports received since 1.0 had one cause:
+where Elo did not know the type of a value, an operation meant whatever it means
+in JavaScript, Ruby or Python. A program that relied on that answers something
+else, or fails. The
 [blog post](https://elo-lang.org/blog/20261230-elo-two-dot-zero-rc1) tells the
 story and has an upgrade guide.
 
@@ -30,6 +30,15 @@ story and has an upgrade guide.
    person wrote.
 8. **SQL is not for untrusted programs.** JavaScript, Ruby and Python are, in a
    sandbox.
+
+### What Elo promises, and what it does not
+
+Elo is a small language for the expressions that people write: formulas, rules,
+filters. On such programs, a different answer from one target to another is a
+bug, and we fix every bug. Elo is not designed for very long, strange or subtle
+programs, and gives no strict guarantee on edge cases: some differences between
+the targets remain there, and we may live with them. See
+[Known differences](#known-differences-between-the-targets).
 
 ### Breaking: the language
 
@@ -336,6 +345,8 @@ preludes with them. A refusal names the limit it met.
   negative number under a cast on SQL.
 
 ### Known differences between the targets
+
+Edge cases we know of. The list is not complete.
 
 - A whole number too large for a float is refused on Ruby and Python, and is
   Infinity on JavaScript.

@@ -31,8 +31,20 @@ one until it became clear that they would never stop coming. So we
 [paused the bounty program](/security) and went after the causes.
 
 In 2.0, all nine cases above are the same Elo failure. That is the principle
-behind most of this release: **Elo decides what a program means, and the target
-only runs it.**
+behind most of this release: **Elo decides what a program means, not the
+target.**
+
+## What we promise, and what we don't
+
+Let's set the record straight before going further. Elo is a small expression
+language, for the formulas, rules and filters that people write. If such a
+program answers differently in Ruby and in JavaScript, that's a bug. We fix every
+bug, and portability bugs are no exception.
+
+Elo is **not** designed for very long, strange or subtle programs, and we don't
+give strict guarantees on edge cases. Four languages have four ideas of what a
+huge number or the length of an emoji is. Where a difference only shows up in a
+program that no normal user would write, we may live with it.
 
 ## The decisions
 
@@ -251,9 +263,9 @@ That work also fixed wrong answers. One example: with `x`
 equal to 7, `x % (2 * 3)` was 1 on JavaScript and 3 everywhere else, for want of a
 pair of parentheses.
 
-A few differences between targets remain, and the changelog lists them. The
-largest is `2 ^ 2000`, which is Infinity on JavaScript and refused on Ruby and
-Python. And Elo still doesn't bound the total time or memory of a program, so
+It doesn't make Elo perfect. Some edge cases still differ between targets, such
+as `2 ^ 2000`, which is Infinity on JavaScript and refused on Ruby and Python. The
+changelog lists the ones we know of, and there are surely others. And Elo still doesn't bound the total time or memory of a program, so
 untrusted expressions belong [in a sandbox](/running-safely).
 
 ## Try it
