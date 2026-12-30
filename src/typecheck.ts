@@ -7,7 +7,7 @@
  * whether or not it runs.
  *
  * The dependency can be made to run the other way, and only that way: a caller
- * that wants it (`eloc --optimize`) takes the per-node types from
+ * that wants it (`readInput`) takes the per-node types from
  * `typecheckWithAnnotations` and hands them to `transform`, which consults them
  * where its own inference says `any`. The checker still knows nothing about the
  * compilers, and a compiler with no map behaves as it always did.
@@ -347,8 +347,8 @@ function declaredFields(object: EloType): string {
  * standing between an ill-typed program and emitted code.
  *
  * Only these two codes. An argument the checker cannot type is a different
- * matter and stays compilable — that is `unresolved-any`, which `--strict`
- * asks for — and so are the checker's other objections, which `--typecheck`
+ * matter and stays compilable — that is `unresolved-any`, which strict typing
+ * asks for — and so are the checker's other objections, which a declared input type
  * still reports.
  *
  * The cost is a second walk of the tree on every compile, which takes a
@@ -375,7 +375,7 @@ export function typecheckWithType(
 
 /**
  * Check an expression and return the per-node types alongside the diagnostics,
- * for a caller that wants to compile with them (`--optimize`).
+ * for a caller that wants to compile with them (`readInput`).
  *
  * A program the checker objected to gets **no** annotations, and the refusal is
  * here rather than at each call site so it cannot be skipped by accident. On a
@@ -1778,7 +1778,7 @@ const TEMPORAL_KEYWORD_TYPES: Record<string, EloType> = {
  * The type names usable in a type expression. This list must match
  * `BUILTIN_TYPE_SELECTORS` in transform.ts exactly: a name the checker accepts
  * and the transform rejects is the worst kind of divergence, since
- * `--typecheck` would pass and compilation would then fail. `.` parses as `Any`.
+ * The check would pass and compilation would then fail. `.` parses as `Any`.
  *
  * Interval is deliberately absent: it is a selector *function*, not a schema
  * type, because no target has a parser for it (done/0173). A name admitted

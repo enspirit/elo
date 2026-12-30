@@ -453,7 +453,7 @@ describe('Typecheck - what it blocks from compiling, and what it only reports', 
 
   it('still compiles an argument it cannot type', () => {
     // `any` buys silence from the signature check, and must keep buying it:
-    // how much Elo demands to be typed is `--strict`'s question.
+    // how much Elo demands to be typed is strict typing's question.
     const ast = parse('_ - 5');
     assert.deepStrictEqual(typecheck(ast), []);
     assert.doesNotThrow(() => transform(ast));

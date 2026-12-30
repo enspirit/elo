@@ -138,13 +138,14 @@ import Footer from '../components/Footer.astro';
           why the Ruby and Python sandboxes do that.
         </p>
 
-        <h3>A declared input type is checked where it is used</h3>
+        <h3>Trust an input only when it is of its type</h3>
         <p>
-          An input type declared with <code>--input-type</code> is a promise about the data, and nothing validates
-          the input on entry. The compiled code does not take the promise as proof: with or without
-          <code>--optimize</code>, a value read from the input is held to its declared type before an operation
-          uses it, and one that breaks the declaration raises a failure of kind <code>schema</code>. Validating the
-          input against its type before you evaluate the expression gives that error earlier, and in one place.
+          With <code>--input-type</code> (<code>inputType</code> in the API) the compiled code checks and converts
+          the input before the program runs, and an input that breaks the declaration raises a failure of kind
+          <code>schema</code>. Without it, each value is checked where an operation uses it. Both hold on any
+          plain data. <code>--trust-input</code> leaves the check out: use it only on data that your own code has
+          already brought to that type. On other data the compiled code has no defined behaviour, and the
+          guarantees of this page do not cover it.
         </p>
 
         <h3>Compile untrusted expressions without a filesystem</h3>

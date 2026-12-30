@@ -272,7 +272,7 @@ describe('CLI - Type prelude', () => {
     writeFileSync(inputFile, "Ints = [Int]\nsum(['1'] |> Ints)\n");
 
     try {
-      const result = elocWithError(`${inputFile} --lines --typecheck`);
+      const result = elocWithError(`${inputFile} --lines --input-type Any`);
       assert.strictEqual(result.exitCode, 0, result.stderr);
       assert.strictEqual(result.stderr, '');
     } finally {
@@ -352,9 +352,9 @@ Person = {
 
   it('reports a type error where it is in the file, lines included', () => {
     withFile("'a' +\n  upper(42)\n", path => {
-      const result = elocWithError(`${path} --typecheck`);
+      const result = elocWithError(`${path} --input-type Any`);
       assert.strictEqual(result.exitCode, 1);
-      assert.match(result.stderr, /^2:3: error: No signature of upper/m);
+      assert.match(result.stderr, /^\S+\.elo:2:3: error: No signature of upper/m);
     });
   });
 });
@@ -466,7 +466,7 @@ in
       'broken.elo': "let f = fn( x ~> x + ('a' - 2) ) in { f: f }\n",
       'main.elo': "import { f } from './broken'\nf(1)\n",
     }, main => {
-      const result = elocWithError(`${main} --typecheck`);
+      const result = elocWithError(`${main} --input-type Any`);
       assert.strictEqual(result.exitCode, 1);
       assert.match(result.stderr, /broken\.elo:1:/);
       assert.match(result.stderr, /operator-type-mismatch/);
@@ -614,27 +614,18 @@ describe('CLI - Long options', () => {
   });
 });
 
-describe('CLI - --typecheck', () => {
+describe('CLI - --input-type', () => {
   it('says nothing and succeeds on a clean expression', () => {
-    const result = elocWithError('--typecheck -e "1 + 2"');
+    const result = elocWithError('--input-type Any -e "1 + 2"');
     assert.strictEqual(result.stderr, '');
     assert.strictEqual(result.exitCode, 0);
     assert.strictEqual(result.stdout, '(function(_) { return 1 + 2; })');
   });
 
   it('reports a type error and exits non-zero', () => {
-    const result = elocWithError(`--typecheck -e "'hello' - 5"`);
+    const result = elocWithError(`--input-type Any -e "'hello' - 5"`);
     assert.strictEqual(result.exitCode, 1);
     assert.match(result.stderr, /No signature of operator '-' accepts sub\(String, Int\)/);
-  });
-
-  it('still emits the code it was asked for', () => {
-    // Most of what the checker reports is advisory: the emitted code is
-    // identical with and without the flag, so there is no reason to withhold
-    // it. A non-Bool condition is one of those.
-    const checked = elocWithError(`--typecheck -e "if 1 then 2 else 3"`);
-    const unchecked = eloc(`-e "if 1 then 2 else 3"`);
-    assert.strictEqual(checked.stdout, unchecked);
   });
 
   it('changes nothing when the flag is absent', () => {
@@ -649,7 +640,7 @@ describe('CLI - --typecheck', () => {
     // refused on a plain compile too — see refuseMissingSignature. This used
     // to depend on the target's bindings: `startOfMonth('2026-03-15')` was
     // refused on three targets and compiled on Ruby.
-    for (const flags of ['', '--typecheck']) {
+    for (const flags of ['', '--input-type Any']) {
       for (const target of ['js', 'ruby', 'python', 'sql']) {
         const result = elocWithError(`${flags} -t ${target} -e "startOfMonth('2026-03-15')"`);
         assert.strictEqual(result.exitCode, 1, `${target} ${flags}`);
@@ -659,7 +650,7 @@ describe('CLI - --typecheck', () => {
   });
 
   it('reports every problem in one run', () => {
-    const result = elocWithError(`--typecheck -e "year('a') + length(2)"`);
+    const result = elocWithError(`--input-type Any -e "year('a') + length(2)"`);
     assert.match(result.stderr, /No signature of year/);
     assert.match(result.stderr, /No signature of length/);
   });
@@ -669,56 +660,43 @@ describe('CLI - --typecheck', () => {
     const file = join(dir, 'input.elo');
     writeFileSync(file, "1 + 2\nupper(42)\n# a comment\nyear('x')\n");
     try {
-      const result = elocWithError(`--typecheck --lines ${file}`);
+      const result = elocWithError(`--input-type Any --lines ${file}`);
       assert.strictEqual(result.exitCode, 1);
-      assert.match(result.stderr, /^2:1: error: No signature of upper/m);
-      assert.match(result.stderr, /^4:1: error: No signature of year/m);
+      assert.match(result.stderr, /^\S+\.elo:2:1: error: No signature of upper/m);
+      assert.match(result.stderr, /^\S+\.elo:4:1: error: No signature of year/m);
     } finally {
       unlinkSync(file);
     }
   });
 
   it('names the diagnostic code', () => {
-    const result = elocWithError('--typecheck -e "if 42 then 1 else 2"');
+    const result = elocWithError('--input-type Any -e "if 42 then 1 else 2"');
     assert.match(result.stderr, /\[non-bool-condition\]/);
   });
 
-  it('accepts bare column references for the SQL target', () => {
-    // A bare name is a column in SQL, so the checker must not be stricter
-    // than the compiler there.
-    const result = elocWithError('--typecheck -t sql -e "upper(name)"');
-    assert.strictEqual(result.exitCode, 0);
-    assert.strictEqual(result.stdout, 'UPPER("name")');
-  });
-
-  it('is listed in the help output', () => {
-    assert.ok(eloc('--help').includes('--typecheck'));
+  it('takes a bare column on SQL where its type does not matter', () => {
+    const result = elocWithError('--input-type Any -t sql -e "isNull(name)"');
+    assert.strictEqual(result.exitCode, 0, result.stderr);
   });
 
   it('points at the line and column of each problem', () => {
-    const result = elocWithError(`--typecheck -e "upper(42) + year('x')"`);
+    const result = elocWithError(`--input-type Any -e "upper(42) + year('x')"`);
     assert.match(result.stderr, /^1:1: error: No signature of upper/m);
     assert.match(result.stderr, /^1:13: error: No signature of year/m);
   });
 
-  it('--strict reports what the checker cannot type', () => {
-    const result = elocWithError('--strict -e "upper(_)"');
+  it('reports what the checker cannot type', () => {
+    const result = elocWithError('--input-type Any -e "upper(_)"');
     assert.strictEqual(result.exitCode, 1);
     assert.match(result.stderr, /\[unresolved-any\]/);
   });
 
-  it('--strict is satisfied by a declared schema', () => {
+  it('is satisfied by a program that reads its input itself', () => {
     const result = elocWithError(
-      `--strict -e "let X = { a: String }, k = _ |> X in upper(k.a)"`
+      `--input-type Any -e "let X = { a: String }, k = _ |> X in upper(k.a)"`
     );
     assert.strictEqual(result.exitCode, 0);
     assert.strictEqual(result.stderr, '');
-  });
-
-  it('--strict implies --typecheck', () => {
-    // Being strict about nothing would be meaningless.
-    const result = elocWithError('--strict -e "upper(42)"');
-    assert.match(result.stderr, /No signature of upper/);
   });
 
   it('--input-type declares the shape of _', () => {
@@ -738,13 +716,15 @@ describe('CLI - --typecheck', () => {
   it('rejects an unparseable --input-type', () => {
     const result = elocWithError(`--input-type '{ oops' -e "1"`);
     assert.strictEqual(result.exitCode, 1);
-    assert.match(result.stderr, /Invalid --input-type/);
+    assert.match(result.stderr, /Invalid options/);
   });
 
   it('lists the new flags in the help output', () => {
     const help = eloc('--help');
-    assert.ok(help.includes('--strict'));
     assert.ok(help.includes('--input-type'));
+    assert.ok(help.includes('--trust-input'));
+    assert.ok(help.includes('--typecheck'));
+    for (const gone of ['--strict', '--optimize']) assert.ok(!help.includes(gone), gone);
   });
 
   it('numbers --lines expressions from the file, not from the line', () => {
@@ -752,86 +732,11 @@ describe('CLI - --typecheck', () => {
     const file = join(dir, 'input.elo');
     writeFileSync(file, "1 + 2\n  upper(42)\n");
     try {
-      const result = elocWithError(`--typecheck --lines ${file}`);
-      assert.match(result.stderr, /^2:3: error: No signature of upper/m);
+      const result = elocWithError(`--input-type Any --lines ${file}`);
+      assert.match(result.stderr, /^\S+\.elo:2:3: error: No signature of upper/m);
     } finally {
       unlinkSync(file);
     }
-  });
-});
-
-describe('CLI - --optimize', () => {
-  const DECLARED = `let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b`;
-  // A lambda parameter typed from the element type of a declared list. The
-  // transform reads a declaration's *shape* on its own, so DECLARED above
-  // needs no flag; carrying an element type into a parameter is inference
-  // about the call, and that is the checker's.
-  const HIGHER_ORDER = `let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))`;
-
-  it('emits a typed operation where the schema declares the types', () => {
-    const result = elocWithError(`--optimize -t ruby -e "${DECLARED}"`);
-    assert.strictEqual(result.exitCode, 0);
-    assert.match(result.stdout, /k_minus\(.*, k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)\)/);
-    assert.doesNotMatch(result.stdout, /k_sub/);
-  });
-
-  it('needs no flag for a declared schema, which the transform reads itself', () => {
-    const plain = eloc(`-t ruby -e "${DECLARED}"`);
-    assert.match(plain, /k_minus\(.*, k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)\)/);
-    assert.doesNotMatch(plain, /k_sub/);
-  });
-
-  it('is the flag that makes the difference, for a lambda parameter', () => {
-    // On JavaScript, because that is where an unknown `*` costs a dispatcher:
-    // Ruby's `mul` on two unknowns is a bare `*`, so there is nothing to see.
-    assert.match(eloc(`-t js -e "${HIGHER_ORDER}"`), /kMul/);
-    assert.doesNotMatch(eloc(`--optimize -t js -e "${HIGHER_ORDER}"`), /kMul/);
-  });
-
-  it('implies --typecheck', () => {
-    const result = elocWithError('--optimize -e "upper(42)"');
-    assert.strictEqual(result.exitCode, 1);
-    assert.match(result.stderr, /No signature of upper/);
-  });
-
-  it('refuses to annotate a program the checker reported on, out loud', () => {
-    // On a reported node the recorded type is a guess rather than a
-    // conclusion, so emitting from it would turn a visible error into
-    // silently wrong code.
-    const result = elocWithError(`--optimize -e "if 1 then 2 else 3"`);
-    assert.strictEqual(result.exitCode, 1);
-    assert.match(result.stderr, /\[optimize-refused\]/);
-    assert.strictEqual(result.stdout, eloc(`-e "if 1 then 2 else 3"`));
-  });
-
-  it('changes nothing for an undeclared input', () => {
-    // The checker knows no more than the compiler about a bare `_`, so the
-    // benefit is proportional to how much the program declares.
-    for (const target of ['js', 'ruby', 'python', 'sql']) {
-      const result = elocWithError(`--optimize -t ${target} -e "_ - 1"`);
-      assert.strictEqual(result.exitCode, 0);
-      assert.strictEqual(result.stdout, eloc(`-t ${target} -e "_ - 1"`));
-    }
-  });
-
-  it('annotates each line of a --lines file independently', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'elo-optimize-'));
-    const file = join(dir, 'input.elo');
-    writeFileSync(file, `${DECLARED}\n# a comment\n_ - 1\n`);
-    try {
-      const result = elocWithError(`--optimize --lines -t ruby ${file}`);
-      assert.strictEqual(result.exitCode, 0);
-      const lines = result.stdout.split('\n');
-      assert.match(lines[0], /k_minus\(.*, k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)\)/);
-      assert.strictEqual(lines[1], '');
-      assert.match(lines[2], /k_sub\(_, 1\)/);
-    } finally {
-      unlinkSync(file);
-    }
-  });
-
-  it('is listed in the help output', () => {
-    assert.ok(eloc('--help').includes('--optimize'));
   });
 });
 
@@ -1090,11 +995,11 @@ describe('CLI - the limits of the compiler', () => {
   });
 
   it('eloc gives the limit to the checker and to the type of the input', () => {
-    const checked = elocWithError(`-e "${nested}" --typecheck --limit maxAstValues=3`);
+    const checked = elocWithError(`-e "${nested}" --input-type Any --limit maxAstValues=3`);
     assert.strictEqual(checked.exitCode, 1);
     assert.match(checked.stderr, /maxAstValues/);
     const typed = elocWithError(`-e "_.a" --input-type "{ a: Int, b: Int }" --limit maxSourceLength=8`);
-    assert.match(typed.stderr, /Invalid --input-type.*maxSourceLength/);
+    assert.match(typed.stderr, /Invalid options.*maxSourceLength/);
   });
 
   it('refuses a limit that is not one, or not a number', () => {

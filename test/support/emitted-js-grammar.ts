@@ -9,7 +9,7 @@ import * as ts from 'typescript';
  *
  * Six of the twelve security issues fixed between 1.2.1 and 1.2.3 were a
  * single emitter stepping outside it: `at(x, k)` emitting a bare `x[k]` (twice
- * — once on the dynamic path, once on the typed path under `--optimize`),
+ * — once on the dynamic path, once on the typed path under `types`),
  * `kDeepMerge` assigning through `result[key]`, `extract()` emitting a regex
  * literal that did not parse. Every one of them is visible in the *shape* of
  * the emission, without running it and without anyone having thought to write

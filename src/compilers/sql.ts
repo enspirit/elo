@@ -1,6 +1,7 @@
 import { Expr } from '../ast';
 import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } from '../ir';
 import { transform } from '../transform';
+import { InputOptions, readInput } from '../input';
 import { Limits, limitsOf } from '../limits';
 import { EloType, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
@@ -14,7 +15,7 @@ import {
 /**
  * SQL compilation options
  */
-export interface SQLCompileOptions {
+export interface SQLCompileOptions extends InputOptions {
   /**
    * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
    * TODAY are read in it, and Date, Datetime and a declared field convert to
@@ -26,12 +27,9 @@ export interface SQLCompileOptions {
   /** If true, always mark as using input (even if _ is not used) */
   asFunction?: boolean;
   /**
-   * Types the checker found for the AST, from `typecheckWithAnnotations`.
-   *
-   * With it, a declared field or coerced value gets a typed implementation
-   * instead of a runtime dispatcher. Without it the emission is exactly what
-   * it always was, which is why the compile path never calls the checker
-   * itself.
+   * Types found for the AST by `typecheckWithAnnotations`, for the tests: the
+   * emission they select has to answer what the plain one answers. A host
+   * declares its input with `inputType`.
    */
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
@@ -152,7 +150,8 @@ export function compileToSQL(expr: Expr, options?: SQLCompileOptions): string {
  */
 export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): SQLCompileResult {
   // SQL allows undefined variables since they represent column names
-  const ir = transform(expr, new Map(), new Set(), { allowUndefinedVariables: true, types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
+  const read = readInput(expr, options, { sql: true });
+  const ir = transform(read.expr, new Map(), new Set(), read.options);
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
@@ -354,14 +353,14 @@ export const sqlEmitter: Emitter<Sql> = {
     // input string as a query. Nothing here knows how `$1` will be bound, so
     // no name is safe to write that way. The read is text unless the input's
     // declared type says more.
-    // A field of a column of the input row has no type here (only --optimize
-    // carries the declared input type), and its JSON text would not compare with
+    // A field of a column of the input row has no type here (only a declared
+    // input type gives it one), and its JSON text would not compare with
     // a number. Refuse it rather than guess.
     if (ir.object.type === 'member_access' && rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
       throw new Error(
         `The field '${prop}' of a column of the input cannot be compiled to SQL ` +
         `without a type: PostgreSQL would read it as a function call on the column. ` +
-        `Compile with --optimize and a declared --input-type, so the field has one.`
+        `Declare the type of the input with --input-type, so the field has one.`
       );
     }
     // Anything else may be a text or a number, where `x.name` is a function call

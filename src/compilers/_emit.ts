@@ -29,6 +29,7 @@
  */
 
 import { locate } from '../ast';
+import { isHeld } from '../held';
 import { ownEntry } from '../lookup';
 import {
   inferType,
@@ -231,7 +232,7 @@ export function emit<T = string>(
     if (written !== undefined) return written;
     const text = emitNode(ir, emitter, options, requiredHelpers, scope);
     options.memo.set(ir, text);
-    PROVEN.set(ir, builtProven(ir, scope));
+    PROVEN.set(ir, builtProven(ir, scope) || isHeld(ir));
     // Checked at every node, and `emitNode` checks what the children add up to
     // before it joins them, so nothing much longer than the limit is ever built.
     assertOutputLength(emitter.code.length(text), limits.maxOutputLength);
@@ -325,6 +326,10 @@ function unprovenOperands<T>(ir: IRExpr, emitter: Emitter<T>): ReadonlyMap<IRExp
  * a name bound to one, and a choice between proven values. A field read, an
  * application and a name bound to anything else are not, whatever their type:
  * `emitOperand` has them checked when they run.
+ *
+ * One declaration is a proof, because the host asked for it: under a declared
+ * input type the input was read by that type before anything else, or the host
+ * vouches for it. `held.ts` follows that value through the program (`isHeld`).
  *
  * Read off the children, which the walk has emitted first, so nothing here
  * recurses.

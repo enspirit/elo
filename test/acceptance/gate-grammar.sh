@@ -12,7 +12,7 @@
 # Ruby is gated here rather than in the unit suite because Ripper needs ruby.
 # JavaScript is gated in test/unit/emitted-grammar.unit.test.ts (the committed
 # .expected.js) and test/integration/emitted-grammar.integration.test.ts (every
-# compile mode, including --optimize), both of which need no interpreter.
+# compile mode), both of which need no interpreter.
 
 set -e
 
@@ -22,7 +22,7 @@ ELOC="./bin/eloc"
 EXIT_CODE=0
 
 # With ELO_OPTIMIZE=1 the acceptance suite runs the annotated emission rather
-# than the committed one, so that is what gets gated too: --optimize selects
+# than the committed one, so that is what gets gated too: a known type selects
 # different emitters, and the typed at() sandbox escape of 1.2.3 lived in one
 # of them.
 ELO_OPTIMIZE="${ELO_OPTIMIZE:-}"
@@ -37,9 +37,7 @@ for gate in "ruby:ruby:gate-ruby.rb:ruby" "python:python3:gate-python.py:py"; do
     if [ -n "$ELO_OPTIMIZE" ]; then
         EMITTED=$(mktemp)
         while IFS= read -r -d '' file; do
-            # A line the checker reported on is emitted unannotated and exits 1;
-            # that is the documented refusal, not a failure to gate.
-            $ELOC -t "$target" --lines -x --timezone UTC --optimize "${file%.expected.*}.elo" \
+            "$SCRIPTS_DIR/compile-typed.js" -t "$target" -x "${file%.expected.*}.elo" \
                 2>/dev/null >> "$EMITTED" || true
         done < <(find "$TEST_DIR" -type f -name "*.expected.$suffix" -print0 | sort -z)
         if ! "$runner" "$SCRIPTS_DIR/$script" "$EMITTED"; then

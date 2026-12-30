@@ -696,13 +696,13 @@ describe('Security - at() inherited-member sandbox escape (JS, squ11z1)', () => 
 
 /**
  * Security: the *typed* at() accessor must not reach the host prototype chain
- * under --optimize, when a declared input type is not runtime-enforced.
+ * compiled from the types alone, when a declared input type is not runtime-enforced.
  *
  * Sibling of the squ11z1 at() finding above, on the path that fix did not
  * cover. squ11z1 hardened the dynamic `at(any, any)` emitter; the typed
  * `at([Int], Int)` emitter still spelled a bare `x[k] ?? null`. That emitter is
  * only chosen when the checker knows the operand types — which is exactly what
- * `--optimize` does by feeding the checker's annotations back into codegen.
+ * `types` does by feeding the checker's annotations back into codegen.
  *
  * But `--input-type` (and a schema coercion in general) is a *declaration*, not
  * a runtime check: `_.i` compiles to a bare `kMember(_, 'i')` that returns the
@@ -720,8 +720,8 @@ describe('Security - at() inherited-member sandbox escape (JS, squ11z1)', () => 
  * JavaScript only: Ruby bounds-checks the index (and errors on the string
  * comparison) and Python already routes the typed accessor through kAt.
  */
-describe('Security - typed at() sandbox escape under --optimize (type confusion)', () => {
-  /** Compile on the typed path, as `eloc --optimize --input-type T` does. */
+describe('Security - typed at() sandbox escape from the types (type confusion)', () => {
+  /** Compile on the typed path: from the types of a declared input, which nothing read. */
   function optimizedJs(source: string, inputTypeSrc: string): string {
     const ast = parse(source);
     const inputType = parseTypeExpr(inputTypeSrc);

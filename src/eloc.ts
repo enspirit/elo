@@ -13,8 +13,8 @@ import { compileToJavaScriptWithMeta } from './compilers/javascript';
 import { compileToSQLWithMeta } from './compilers/sql';
 import { compileToPythonWithMeta } from './compilers/python';
 import { getPrelude, isPreludePrependable, Target as PreludeTarget } from './preludes';
-import { typecheckWithAnnotations, formatDiagnostic, TypeAnnotations } from './typecheck';
-import type { Expr } from './ast';
+import { formatDiagnostic } from './typecheck';
+import { TypecheckError, assertInputOptions } from './input';
 import { isLocated } from './ast';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -45,19 +45,10 @@ interface Options {
    * line of emitted code, so the two can be compared and executed line-wise.
    */
   lines?: boolean;
-  /** If true, report static type diagnostics to stderr */
-  typecheck?: boolean;
-  /** If true, also require every call to be fully typed (implies typecheck) */
-  strict?: boolean;
-  /** Elo type expression declaring the shape of the input `_` */
+  /** The type of the input `_`, as an Elo type expression: see `InputOptions`. */
   inputType?: string;
-  /**
-   * If true, compile with the checker's types (implies typecheck).
-   *
-   * What the author declared, the emitter gets to use: a field of a declared
-   * schema becomes a typed operation instead of a runtime dispatcher.
-   */
-  optimize?: boolean;
+  /** The input is of that type already, and is not read by it. */
+  trustInput?: boolean;
   forceDynamic?: boolean;
   /** SQL: the columns of the host's query, given with --columns. */
   columns?: string[];
@@ -118,15 +109,10 @@ function parseArgs(args: string[]): Options {
         options.lines = true;
         break;
 
-      case '--typecheck':
-        options.typecheck = true;
-        break;
-
       case '--strict':
-        // Strict without checking would have nothing to be strict about.
-        options.strict = true;
-        options.typecheck = true;
-        break;
+      case '--optimize':
+        console.error(`The option ${arg} is gone: --input-type types the program strictly, and compiles from the types.`);
+        process.exit(1);
 
       case '--timezone':
         try {
@@ -150,20 +136,21 @@ function parseArgs(args: string[]): Options {
         options.forceDynamic = true;
         break;
 
-      case '--optimize':
-        // One pass over the AST serves both: there is no point annotating from
-        // a checker run whose diagnostics nobody looked at.
-        options.optimize = true;
-        options.typecheck = true;
-        break;
-
       case '--columns':
         options.columns = (args[++i] ?? '').split(',').map(name => name.trim()).filter(name => name !== '');
         break;
 
       case '--input-type':
-        options.inputType = args[++i];
-        options.typecheck = true;
+        options.inputType = args[++i] ?? '';
+        break;
+
+      case '--typecheck':
+        // Short for `--input-type Any`; a type given as well says more.
+        options.inputType ??= 'Any';
+        break;
+
+      case '--trust-input':
+        options.trustInput = true;
         break;
 
       case '-h':
@@ -185,9 +172,12 @@ function parseArgs(args: string[]): Options {
 
       default:
         // If it doesn't start with -, treat it as input file
-        if (!arg.startsWith('-') && !options.inputFile && !options.expression) {
+        if (arg.startsWith('-')) {
+          console.error(`Unknown option: ${arg}`);
+          process.exit(1);
+        } else if (!options.inputFile && !options.expression) {
           options.inputFile = arg;
-        } else if (!arg.startsWith('-')) {
+        } else {
           console.error(`Unknown argument: ${arg}`);
           printHelp();
           process.exit(1);
@@ -214,28 +204,25 @@ Options:
   --prelude-only            Output only the prelude (no expression needed).
                             For sql, the runtime helpers to install once:
                             eloc --prelude-only -t sql | psql "$DATABASE_URL"
-  --strip-guards            Strip guard/check assertions from output
+  --strip-guards            Strip guard/check assertions from output. Only with
+                            --trust-input
   --lines                   Compile each line as its own expression, instead
                             of the whole source as one program
-  --typecheck               Report static type errors to stderr, and exit
-                            non-zero if any were found
-  --strict                  With --typecheck, also report anything the checker
-                            cannot type (implies --typecheck)
   --columns <a,b,c>         With -t sql: the columns of the query the expression
                             is put in. Any other name the program does not
                             bind is refused, where PostgreSQL would read the
                             name of a table as its whole row
   --input-type <type>       Declare the type of the input _, as an Elo type
-                            expression (implies --typecheck)
-  --optimize                Compile with the checker's types, so a declared
-                            field or coerced value gets a typed operation
-                            instead of a runtime dispatcher. Refuses to
-                            annotate a program the checker reported on
-                            (implies --typecheck)
-  --force-dynamic           The opposite of --optimize: compile as though no
-                            operand type were known, so every call takes the
-                            runtime dispatcher. The two must answer the same;
-                            a difference between them is a bug in Elo
+                            expression. The program is typed strictly, and
+                            refused when a call in it is not known to be
+                            right. The input is checked and converted once,
+                            as '_ |> T' does, before the program runs. With
+                            Any, the input is not read: the program does it
+  --typecheck               Short for --input-type Any
+  --trust-input             The input is of its --input-type already: compile
+                            without the code that checks and converts it
+  --force-dynamic           For the tests of Elo: compile as though no operand
+                            type were known. The answers must be the same
   --timezone <name>         The timezone of the program, such as Europe/Brussels
                             (default: the one of the host). NOW and TODAY are
                             read in it, and dates that say another are
@@ -273,11 +260,11 @@ Examples:
   echo "2 + 3 * 4" | eloc -
   cat input.elo | eloc - -t ruby
 
-  # Report type errors (compiles anyway, exits non-zero)
-  eloc --typecheck -e "'hello' - 5"
+  # Compile for an input of a known type, checked when the code runs
+  eloc --input-type '{ total: Int }' -e "_.total * 2"
 
-  # Check against a declared input shape
-  eloc --input-type '{ total: Int }' -e "upper(_.total)"
+  # The same for an input known to be right
+  eloc --input-type '{ total: Int }' --trust-input -e "_.total * 2"
 
 For evaluating expressions, use the 'elo' command instead.
 `);
@@ -287,10 +274,8 @@ interface CompileOptions {
   includePrelude?: boolean;
   execute?: boolean;
   stripGuards?: boolean;
-  /** The AST the checker walked, when its annotations are being reused. */
-  ast?: Expr;
-  /** The checker's types, keyed on the nodes of `ast`. */
-  types?: TypeAnnotations;
+  inputType?: TypeExpr;
+  trustInput?: boolean;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
   /** SQL: the columns of the host's query, which a free name must be one of. */
@@ -307,13 +292,10 @@ interface CompileOptions {
 }
 
 function compile(source: string, target: Target, options: CompileOptions = {}): string {
-  const { includePrelude = false, execute = false, stripGuards = false, types, forceDynamic, limits, columns, timezone } = options;
-  // Reuse the checker's tree when there is one: the annotations are keyed on
-  // node identity, so a second parse would produce a map that matches nothing.
-  // Positions are recorded on the compile path too, and not only under
-  // --typecheck: every refusal below here reports the line and column it is
-  // about, which is the whole reason to pay for them.
-  const ast = options.ast ?? scopeProgram(
+  const { includePrelude = false, execute = false, stripGuards = false, inputType, trustInput, forceDynamic, limits, columns, timezone } = options;
+  // Positions are recorded, because every refusal below here reports the line
+  // and column it is about.
+  const ast = scopeProgram(
     options.scope,
     parse(source, { locations: true, file: options.file, firstLine: options.firstLine, limits }),
     { limits }
@@ -322,24 +304,24 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
   let code: string;
   switch (target) {
     case 'ruby': {
-      const result = compileToRubyWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits, timezone });
+      const result = compileToRubyWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
     case 'js': {
-      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits, timezone });
+      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
     case 'sql': {
       // SQL doesn't support execute option (no function wrapping)
       // and guards already throw an error, so stripGuards is not needed
-      const result = compileToSQLWithMeta(ast, { types, forceDynamic, limits, columns, timezone });
+      const result = compileToSQLWithMeta(ast, { inputType, trustInput, forceDynamic, limits, columns, timezone });
       code = result.code;
       break;
     }
     case 'python': {
-      const result = compileToPythonWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits, timezone });
+      const result = compileToPythonWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
@@ -450,18 +432,19 @@ function main() {
     process.exit(1);
   }
 
-  // Type-check before compiling, so a type error is reported even when
-  // compilation then fails for the same reason on some targets.
-  let typeErrorsFound = false;
-  let checked: CheckedSource[] = [];
-  if (options.typecheck) {
-    const result = reportTypeDiagnostics(sources, options, scope);
-    typeErrorsFound = result.found;
-    checked = result.checked;
+  // Read once, and before any line: neither is about one.
+  let inputType: TypeExpr | undefined;
+  try {
+    assertInputOptions(options);
+    if (options.inputType !== undefined) inputType = parseTypeExpr(options.inputType, { limits: options.limits });
+  } catch (error) {
+    console.error(`Invalid options: ${error}`);
+    process.exit(1);
   }
 
   // Compile each expression
   let results: string[];
+  let refused = false;
   try {
     results = sources.map((source, index) => {
       try {
@@ -478,15 +461,20 @@ function main() {
           scope,
           file: fileOf(options),
           firstLine: options.lines ? index + 1 : 1,
-          // The annotations are keyed on AST node identity, so they only mean
-          // anything against the tree the checker walked.
           forceDynamic: options.forceDynamic,
           limits: options.limits,
           timezone: options.timezone,
           columns: options.columns,
-          ...(options.optimize ? checked[index] : {}),
+          inputType,
+          trustInput: options.trustInput,
         });
       } catch (error) {
+        // Every mistake of every line is said, and nothing is compiled.
+        if (error instanceof TypecheckError) {
+          refused = true;
+          for (const diagnostic of error.diagnostics) console.error(formatDiagnostic(diagnostic));
+          return '';
+        }
         // The line is in the message already when the refusal knows where it
         // happened, which is everything but a refusal about the whole source.
         throw options.lines && !isLocated(error) ? new Error(`Line ${index + 1}: ${error}`) : error;
@@ -497,6 +485,7 @@ function main() {
     hintAboutLines(error, options);
     process.exit(1);
   }
+  if (refused) process.exit(1);
 
   // Join lines with newlines
   const output = results.join('\n');
@@ -515,94 +504,6 @@ function main() {
   } else {
     console.log(output);
   }
-
-  // Type errors do not withhold the output — the emitted code is the same
-  // whether or not the checker ran — but they do make the run fail, so a build
-  // step or a host saving a formula can act on them.
-  if (typeErrorsFound) {
-    process.exit(1);
-  }
-}
-
-/** A source line the checker walked, and what it found for its nodes. */
-interface CheckedSource {
-  ast?: Expr;
-  types?: TypeAnnotations;
-}
-
-/**
- * Report type diagnostics for every source line to stderr.
- *
- * Also returns, per line, the tree the checker walked and the types it found,
- * so `--optimize` can compile from that single pass. A line the checker
- * reported on comes back with no annotations — `typecheckWithAnnotations`
- * refuses them — so the emission falls back to what it would have been, and
- * the non-zero exit says why.
- */
-function reportTypeDiagnostics(
-  sources: string[],
-  options: Options,
-  scope?: LoadedProgram
-): { found: boolean; checked: CheckedSource[] } {
-  // A bare name is a column reference in SQL, so undefined variables are
-  // legitimate there and the checker must not be stricter than the compiler.
-  const allowUndefinedVariables = options.target === 'sql';
-  const multiLine = sources.length > 1;
-  let found = false;
-
-  let inputType: TypeExpr | undefined;
-  if (options.inputType !== undefined) {
-    try {
-      inputType = parseTypeExpr(options.inputType, { limits: options.limits });
-    } catch (error) {
-      console.error(`Invalid --input-type: ${error}`);
-      process.exit(1);
-    }
-  }
-
-  const checked: CheckedSource[] = sources.map(() => ({}));
-
-  sources.forEach((source, index) => {
-    if (hasNoExpression(source)) return;
-    let diagnostics;
-    try {
-      // Locations are opt-in at parse time, and this is exactly what they are
-      // for: a diagnostic the author can act on points at a column.
-      // `firstLine` is what makes a line number count from the top of the file
-      // rather than from the top of the line this read on its own.
-      const ast = scopeProgram(scope, parse(source, { locations: true, firstLine: index + 1, limits: options.limits }), options);
-      const result = typecheckWithAnnotations(ast, {
-        allowUndefinedVariables,
-        strict: options.strict,
-        inputType,
-        limits: options.limits,
-      });
-      diagnostics = result.diagnostics;
-      checked[index] = { ast, types: result.types };
-    } catch {
-      // A parse error is not the checker's business; compilation below will
-      // report it with its own message.
-      return;
-    }
-    for (const diagnostic of diagnostics) {
-      found = true;
-      const formatted = formatDiagnostic(diagnostic);
-      // A diagnostic with no position of its own is the only one that still
-      // needs its line said out loud.
-      console.error(multiLine && !diagnostic.loc ? `${index + 1}: ${formatted}` : formatted);
-    }
-  });
-
-  // Saying it out loud: without this, `--optimize` on a reported program would
-  // silently emit exactly what it emits without the flag.
-  if (found && options.optimize) {
-    console.error(
-      'error: --optimize will not compile from the types of a program the ' +
-      'checker reported on; the output above is unannotated [optimize-refused]'
-    );
-  }
-
-  return { found, checked };
 }
 
 main();

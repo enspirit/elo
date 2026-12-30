@@ -120,9 +120,12 @@ function parseArgs(args: string[]): Options {
 
       default:
         // If it doesn't start with -, treat it as input file
-        if (!arg.startsWith('-') && !options.inputFile && !options.expression) {
+        if (arg.startsWith('-')) {
+          console.error(`Unknown option: ${arg}`);
+          process.exit(1);
+        } else if (!options.inputFile && !options.expression) {
           options.inputFile = arg;
-        } else if (!arg.startsWith('-')) {
+        } else {
           console.error(`Unknown argument: ${arg}`);
           printHelp();
           process.exit(1);

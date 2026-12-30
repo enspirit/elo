@@ -1,7 +1,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'child_process';
-import { writeFileSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, writeFileSync, mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 
@@ -83,14 +83,14 @@ const PRODUCED: Array<[string, () => string[]]> = [
   // SQL's prelude is installed rather than prepended, but asking for it on its
   // own is a legitimate request that produces output.
   ['emits the sql prelude', () => ['--prelude-only', '-t', 'sql']],
-  ['type-checks a program with nothing to report', () => ['--typecheck', '-e', '1 + 1']],
-  ['is strict about a program that declares its input', () =>
-    ['--strict', '-e', 'let T = { a: Int }, k = _ |> T in k.a']],
-  ['optimizes a program the checker accepts', () =>
-    ['--optimize', '-e', 'let T = { a: Int }, k = _ |> T in k.a']],
+  ['is strict about a program that reads its input itself', () =>
+    ['--input-type', 'Any', '-e', 'let T = { a: Int }, k = _ |> T in k.a']],
   ['accepts a declared input type the program satisfies', () =>
     ['--input-type', '{ total: Int }', '-e', '_.total + 1']],
-  ['strips guards', () => ['--strip-guards', '-e', 'guard 1 == 1 in 2']],
+  ['trusts a declared input', () =>
+    ['--input-type', '{ total: Int }', '--trust-input', '-e', '_.total + 1']],
+  ['strips the guards of a program with a trusted input', () =>
+    ['--input-type', 'Int', '--trust-input', '--strip-guards', '-e', 'guard _ == 1 in 2']],
 ];
 
 /** Non-zero — the compiler refused, or the host asked for the impossible. */
@@ -113,13 +113,17 @@ const REFUSED: Array<[string, () => string[]]> = [
   ['an unknown target', () => ['-e', '1', '-t', 'cobol']],
   ['a prelude SQL cannot prepend', () => ['-e', '1', '-p', '-t', 'sql']],
   ['an unparseable --input-type', () => ['--input-type', '{ total:', '-e', '1']],
-  // The checker, which reports and still emits — see the dedicated test below
-  ['--typecheck with a diagnostic', () => ['--typecheck', '-e', 'if 1 then 2 else 3']],
-  ['--strict over an undeclared input', () => ['--strict', '-e', '_.price * 2']],
+  // Strict typing
+  ['a condition that is not one, with an input type', () => ['--input-type', 'Any', '-e', 'if 1 then 2 else 3']],
+  ['an input nothing is known of', () => ['--input-type', 'Any', '-e', '_.price * 2']],
   ['--input-type the program contradicts', () =>
     ['--input-type', '{ total: Int }', '-e', 'upper(_.total)']],
-  ['--optimize on a program the checker reported on', () =>
-    ['--optimize', '-e', 'if 1 then 2 else 3']],
+  // Options that stand on another, that are gone, or that never were
+  ['--trust-input without a type', () => ['--trust-input', '-e', '1']],
+  ['--trust-input with nothing to trust', () => ['--trust-input', '--input-type', 'Any', '-e', '1']],
+  ['--strip-guards without --trust-input', () => ['--strip-guards', '-e', '1']],
+  ['--strict, which is gone', () => ['--strict', '-e', '1']],
+  ['an unknown option', () => ['--nope', '-e', '1']],
 ];
 
 describe('eloc exit codes - 0 when code was produced', () => {
@@ -146,40 +150,30 @@ describe('eloc exit codes - non-zero when it refused', () => {
   }
 });
 
-/**
- * The checker's exit code is the one most likely to be broken by a later
- * change, because it is the one place where non-zero does *not* mean "no
- * output". The documented behaviour is that the code is emitted anyway, and
- * byte-identically — so a host may compile and report in one pass.
- */
-describe('eloc exit codes - --typecheck reports without withholding', () => {
-  const program = 'if 1 then 2 else 3';
-
-  it('exits non-zero and still writes the code to stdout', () => {
-    const checked = run(ELOC, ['--typecheck', '-e', program]);
-    assert.notEqual(checked.code, 0);
-    assert.ok(checked.stdout.includes('function'), `emitted nothing: ${checked.stdout}`);
+/** A program refused under its input type is not printed: a host that ignores the exit code has nothing to run. */
+describe('eloc exit codes - a refused program is not printed', () => {
+  it('writes the reasons to stderr and nothing to stdout', () => {
+    const refused = run(ELOC, ['--input-type', 'Any', '-e', 'if 1 then 2 else 3']);
+    assert.equal(refused.code, 1);
+    assert.match(refused.stderr, /non-bool-condition/);
+    assert.equal(refused.stdout, '');
   });
 
-  it('writes the diagnostic to stderr, not stdout', () => {
-    const checked = run(ELOC, ['--typecheck', '-e', program]);
-    assert.match(checked.stderr, /non-bool-condition/);
-    assert.doesNotMatch(checked.stdout, /non-bool-condition/);
+  it('nor written to a file', () => {
+    const out = file('refused.js');
+    assert.equal(run(ELOC, ['--input-type', 'Any', '-e', 'if 1 then 2 else 3', '-f', out]).code, 1);
+    assert.equal(existsSync(out), false);
   });
 
-  it('emits exactly what it emits without the flag', () => {
-    const plain = run(ELOC, ['-e', program]);
-    const checked = run(ELOC, ['--typecheck', '-e', program]);
-    assert.equal(plain.code, 0);
-    assert.equal(checked.stdout, plain.stdout);
+  it('nor the lines of its file that are right', () => {
+    const lines = run(ELOC, ['--input-type', 'Any', '--lines', '-'], '1 + 1\nif 1 then 2 else 3\n');
+    assert.equal(lines.code, 1);
+    assert.match(lines.stderr, /^2:4: /m);
+    assert.equal(lines.stdout, '');
   });
 
-  it('says so and stays unannotated when --optimize refuses', () => {
-    const plain = run(ELOC, ['-e', program]);
-    const optimized = run(ELOC, ['--optimize', '-e', program]);
-    assert.notEqual(optimized.code, 0);
-    assert.match(optimized.stderr, /optimize-refused/);
-    assert.equal(optimized.stdout, plain.stdout);
+  it('compiles the same program without an input type', () => {
+    assert.equal(run(ELOC, ['-e', 'if 1 then 2 else 3']).code, 0);
   });
 });
 

@@ -142,8 +142,13 @@ export type {
 // Produces an AST node, so it moves with the AST.
 export { parseTypeExpr } from './parser';
 
-// The checker-to-codegen seam behind `--optimize`: the annotations are keyed
-// on AST nodes, so they move with the AST.
+// What a host says of the input, and the refusal it gets of a program that can
+// go wrong on it.
+export type { InputOptions } from './input';
+export { TypecheckError } from './input';
+
+// The types of a program, per node: they are keyed on AST nodes, so they move
+// with the AST.
 export { typecheckWithAnnotations } from './typecheck';
 export type { TypeAnnotations } from './typecheck';
 

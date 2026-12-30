@@ -7,16 +7,24 @@
  *     that Elo did not ask for;
  *  2. JavaScript, Ruby and Python have the same outcome;
  *  3. a value is of the type src/typedefs.ts declares for the call, when it
- *     declares one: the checker and --optimize emit from that type.
+ *     declares one: the checker and a declared input type emit from it.
  *
  *
- * And for every call compiled again with its operands declared, as `--optimize
- * --input-type` compiles it, on every combination all the same:
+ * And for every call compiled again with the types of its operands known, on
+ * every combination all the same:
  *
  *  4. values of the declared types get what the call gets with nothing known;
  *  5. values the declaration forbids get that too, or one of Elo's failures:
  *     never the host's own error and never another answer. A declared type is
  *     a promise, and a broken one must not reach the target's own operators.
+ *
+ * Under `--input-type`, which reads the input by that type first, 4 holds, and:
+ *
+ *  6. any other value gets one of Elo's failures, or what the call answers on
+ *     the value the type converts it to: the same on the three targets, and
+ *     never an error of the host.
+ *
+ * Under `--trust-input`, 4 holds, and nothing is said of the other values.
  *
  * OPEN lists the calls that do not hold yet, each with the reason. It is a
  * to-do list: an entry that holds is reported, so that the list cannot rot.
@@ -106,9 +114,16 @@ matrix.calls.forEach((call, callIndex) => {
       for (let i = 0; i < plain.length; i++) {
         declaredChecked++;
         const honest = operandKinds(call, i).every((kind, position) => keeps(declaredAs[position], kind));
-        const where = `declared (${declaredAs.join(', ')}), given ${operands(call, i)}: ${target}`;
+        const where = `${call.modes[variant]}, declared (${declaredAs.join(', ')}), given ${operands(call, i)}: ${target}`;
+        const mode = call.modes[variant];
+        if (mode === 'trusted' && !honest) continue;
         if (/^!native|^UNDEFINED|^OBJECT/.test(typed[i])) {
           problems.push(`${where} raised on its own: ${typed[i].slice(0, 90)}`);
+        } else if (mode === 'read' && !honest) {
+          // Ruby alone tells a Date from a Datetime, and refuses the one for the other.
+          if (operandKinds(call, i).some((kind, position) => kind === 'date' && declaredAs[position] === 'datetime')) continue;
+          const first = declaredOutcomes[0][callIndex][variant][i];
+          if (typed[i] !== first) problems.push(`${where} answers ${typed[i].slice(0, 40)}, and ${first.slice(0, 40)} on ${TARGETS[0]}`);
         } else if (typed[i] !== plain[i] && (honest || !typed[i].startsWith('!'))) {
           problems.push(`${where} answers ${typed[i].slice(0, 40)}, and ${plain[i].slice(0, 40)} with nothing declared`);
         }

@@ -310,7 +310,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
     // coercion) is not enforced at runtime, and `_.i` reads the raw value — so
     // a string key such as 'constructor' would reach the host. Route anything
     // but a literal index through kAt, which indexes only a real array, by an
-    // integer. See the "typed at() sandbox escape under --optimize" test.
+    // integer. See the "typed at() sandbox escape from the types" test.
     if (args[1].type === 'int_literal') {
       return js.paren(js.op(js.element(ctx.emit(args[0]), args[1].value), '??', js.keyword('null')));
     }

@@ -16,7 +16,7 @@ import { compileToSQL } from '../../src/compilers/sql';
 /**
  * Equivalence of the annotated and unannotated emissions.
  *
- * This is the property that makes `--optimize` safe to have at all. Until it
+ * This is the property that makes `types` safe to have at all. Until it
  * existed, a bug in the type checker produced a false diagnostic: annoying,
  * visible, harmless. With the checker's types feeding codegen, the same bug
  * produces **wrong emitted code, silently**. So the one thing worth asserting
@@ -99,7 +99,7 @@ const TARGETS = {
   python: compileToPython,
 } as const;
 
-describe('--optimize is equivalent, not merely smaller', () => {
+describe('types is equivalent, not merely smaller', () => {
   const files = findEloFiles(FIXTURES);
 
   for (const path of files) {
