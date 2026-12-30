@@ -6,6 +6,7 @@
  */
 
 import { Limits } from './limits';
+import { InputOptions } from './input';
 import { parse } from './parser';
 import { compileToJavaScript } from './compilers/javascript';
 import { loadProgram, scopeProgram } from './modules';
@@ -24,7 +25,7 @@ export interface EloRuntime {
 /**
  * Options for the compile function
  */
-export interface CompileOptions {
+export interface CompileOptions extends InputOptions {
   runtime?: EloRuntime;
   /**
    * How to find and read an imported module.
@@ -99,6 +100,13 @@ const RUNTIME_DEPS = ['DateTime', 'Duration', 'Interval'] as const;
  *   "import { double } from './helpers'\nfn( n ~> double(n) + 1 )",
  *   { runtime: { DateTime, Duration }, loader: nodeLoader(), file: 'main.elo' }
  * );
+ *
+ * // An input of a known type: checked and converted once, before the program
+ * // runs, and the program refused here if it can go wrong on that type
+ * const total = compile<(input: unknown) => number>(
+ *   '_.qty * _.price',
+ *   { runtime: { DateTime, Duration }, inputType: '{ qty: Int, price: Float }' }
+ * );
  * ```
  */
 export function compile<T = unknown>(
@@ -120,7 +128,10 @@ export function compile<T = unknown>(
   const body = options?.scope ? source : scope.body;
   const ast = scopeProgram(scope, parse(body, parserOptions), { limits });
 
-  const jsCode = compileToJavaScript(ast, { limits });
+  // Every option but this function's own is the compiler's, so that one it does
+  // not take is refused there rather than dropped here.
+  const { runtime: _runtime, loader: _loader, file: _file, scope: _scope, ...compiler } = options ?? {};
+  const jsCode = compileToJavaScript(ast, compiler);
 
   // Extract runtime dependencies
   const runtime = options?.runtime ?? {};

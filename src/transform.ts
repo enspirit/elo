@@ -62,6 +62,7 @@ import {
   unknownFunction,
 } from './known';
 import { refuseMissingSignature } from './typecheck';
+import { givenElements, isHeld, noteHeld, sameElements } from './held';
 import { parseExtractTemplate } from './extract';
 import { Work } from './work';
 import { Limits, limitsOf, raise } from './limits';
@@ -112,7 +113,7 @@ export interface TransformOptions {
   /**
    * Dispatch every call as though no operand type were known.
    *
-   * The mirror of `types`, and the other end of the same axis: `--optimize`
+   * The mirror of `types`, and the other end of the same axis: that
    * compiles with the most type information available, this with the least.
    * The two must agree, because they are two emissions of one semantics — and
    * where they have not agreed, the difference has been a security bug. The
@@ -126,6 +127,16 @@ export interface TransformOptions {
    * changes is which stdlib implementation answers the call.
    */
   forceDynamic?: boolean;
+  /** The input was declared: see `readInput` in `input.ts`, which says so. */
+  input?: InputReading;
+}
+
+/** How the input of a program with a declared input type is read. */
+export interface InputReading {
+  /** The name of the type definition the input is read by; absent when nothing is read (`Any`). */
+  typeName?: string;
+  /** The input is taken to be of that type, and is not read by it. */
+  trusted: boolean;
 }
 
 /**
@@ -154,6 +165,12 @@ interface TransformContext {
   inScope: Map<string, string>;
   /** Emitted names in scope that are bound to a function or to an object holding one. */
   knownNames: Map<string, Known>;
+  /** The declared input, when there is one: only then is anything held (`held.ts`). */
+  input?: InputReading;
+  /** The type each emitted name in scope is held to, for the names that are. */
+  heldNames: Map<string, EloType>;
+  /** The types the parameters of a function written in a call are held to. */
+  givenTo: Map<Expr, { index: number; type: EloType }>;
   /** The visits of this transform, counted: see `Work`. */
   work: Work;
   /**
@@ -228,6 +245,9 @@ export function transform(
     renames: new Map(),
     inScope: new Map(),
     knownNames: new Map(),
+    input: options.input,
+    heldNames: new Map(),
+    givenTo: new Map(),
     typeNames: new Set(),
     nextSuffix: new Map(),
     typeShapes: new Map(),
@@ -335,6 +355,7 @@ const KNOWN = new WeakMap<IRExpr, Known>();
 function noteKnown(ir: IRExpr, ctx: TransformContext): void {
   const known = knownOf(ir, (operand) => KNOWN.get(operand), (name) => ctx.knownNames.get(name));
   if (known !== undefined) KNOWN.set(ir, known);
+  if (ctx.input !== undefined) noteHeld(ir, (name) => ctx.heldNames.get(name));
 }
 
 /** Refuses a callee, or a function handed to the standard library, that is not known. */
@@ -350,6 +371,7 @@ function closeBindings(opened: Array<[string, string]>, ctx: TransformContext): 
     ctx.renames.get(name)?.pop();
     ctx.inScope.delete(emitted);
     ctx.knownNames.delete(emitted);
+    ctx.heldNames.delete(emitted);
   }
 }
 
@@ -493,7 +515,7 @@ function transformNode(
       );
 
     case 'lambda':
-      return transformLambda(expr.params, expr.body, env, defining, nextDepth, ctx);
+      return transformLambda(expr.params, expr.body, env, defining, nextDepth, ctx, ctx.givenTo.get(expr));
 
     case 'object':
       distinctKeys(expr.properties.map((prop) => prop.key));
@@ -588,6 +610,8 @@ function transformNode(
       });
       const bodyIR = transformWithDepth(expr.body, newEnv, defining, nextDepth, ctx);
       closeBindings(opened, ctx);
+      // The type of a trusted input is known, and nothing is read by it.
+      if (ctx.input?.trusted && expr.definitions[0].name === ctx.input.typeName) return bodyIR;
       return irTypeDef(definitions, bodyIR);
     }
 
@@ -898,7 +922,13 @@ function transformFunctionCall(
     parseExtractTemplate(args[1].value);
   }
 
-  const argsIR = args.map((arg) => transformWithDepth(arg, env, defining, depth, ctx));
+  const argsIR: IRExpr[] = [];
+  for (const arg of args) {
+    const given = arg.type === 'lambda' && argsIR.length > 0 ? givenElements(name, argsIR) : undefined;
+    if (given !== undefined) ctx.givenTo.set(arg, given);
+    argsIR.push(transformWithDepth(arg, env, defining, depth, ctx));
+    if (given !== undefined) ctx.givenTo.delete(arg);
+  }
   const argTypes = dispatchTypes(argsIR, ctx);
 
   // Check if the name is a variable holding a lambda
@@ -912,6 +942,7 @@ function transformFunctionCall(
       // Lambda application: emit irApply. A type selector knows what it
       // produces — `_ |> Order` is an Order — and a let-bound lambda does not,
       // so `result` is absent there and the answer stays `any`.
+      if (ctx.input?.trusted && name === ctx.input.typeName) return trustedInput(argsIR[0], varType, ctx);
       const fnVar = irVariable(emitted, varType);
       KNOWN.set(fnVar, known);
       const applied = irApply(fnVar, argsIR, argTypes, (varType.kind === 'fn' && varType.result) || Types.any);
@@ -930,8 +961,16 @@ function transformFunctionCall(
   }
 
   // stdlib function call
-  const resultType = eloTypeDefs.lookup(name, argTypes);
+  const resultType = (ctx.forceDynamic ? undefined : sameElements(name, argsIR)) ?? eloTypeDefs.lookup(name, argTypes);
   return irCall(name, argsIR, argTypes, resultType);
+}
+
+/** The input itself, taken to be of the type it is declared of: `--trust-input`. */
+function trustedInput(input: IRExpr, type: EloType, ctx: TransformContext): IRExpr {
+  if (input.type !== 'variable') throw new Error('Only the input is read by the type it is declared of');
+  const shape = type.result ?? Types.any;
+  ctx.heldNames.set(input.name, shape);
+  return irVariable(input.name, shape);
 }
 
 /**
@@ -969,6 +1008,7 @@ function transformLet(
     openBinding(binding.name, emitted, ctx);
     const known = KNOWN.get(valueIR);
     if (known !== undefined) ctx.knownNames.set(emitted, known);
+    if (isHeld(valueIR)) ctx.heldNames.set(emitted, valueType);
     opened.push([binding.name, emitted]);
     return { name: emitted, value: valueIR };
   });
@@ -987,15 +1027,19 @@ function transformLambda(
   env: TypeEnv,
   defining: DefiningSet,
   depth: number,
-  ctx: TransformContext
+  ctx: TransformContext,
+  given?: { index: number; type: EloType }
 ): IRExpr {
-  // Build a new environment with params as 'any' type
+  // A parameter is of a type nothing says ('any'), but the one a function of
+  // the library gives the elements of a list it is held to the type of.
   const newEnv = new Scope(env);
   const opened: Array<[string, string]> = [];
   const shadowed: Array<[string, Known]> = [];
-  const irParams = params.map((name) => {
+  const heldShadowed: Array<[string, EloType]> = [];
+  const irParams = params.map((name, index) => {
     const emitted = paramName(name, newEnv, ctx);
-    newEnv.set(name, Types.any);
+    const type = given !== undefined && given.index === index ? given.type : Types.any;
+    newEnv.set(name, type);
     openBinding(name, emitted, ctx);
     opened.push([name, emitted]);
     // A parameter may be emitted under the name of a binding around it, and
@@ -1005,12 +1049,17 @@ function transformLambda(
       shadowed.push([emitted, hidden]);
       ctx.knownNames.delete(emitted);
     }
-    return { name: emitted, inferredType: Types.any };
+    const heldOuter = ctx.heldNames.get(emitted);
+    if (heldOuter !== undefined) heldShadowed.push([emitted, heldOuter]);
+    if (type !== Types.any) ctx.heldNames.set(emitted, type);
+    else ctx.heldNames.delete(emitted);
+    return { name: emitted, inferredType: type };
   });
 
   const bodyIR = transformWithDepth(body, newEnv, defining, depth, ctx);
   closeBindings(opened, ctx);
   for (const [emitted, hidden] of shadowed) ctx.knownNames.set(emitted, hidden);
+  for (const [emitted, type] of heldShadowed) ctx.heldNames.set(emitted, type);
   const resultType = inferType(bodyIR);
   return irLambda(irParams, bodyIR, resultType);
 }

@@ -92,10 +92,11 @@ for index, call in enumerate(MATRIX['calls']):
     decimals(call['name'], lambda args: fn(*args), call['arity'], out[-1])
     # The same call compiled with its operands declared: the operands are the fields of the input.
     variants = []
-    for code in MINE['declared'][index]:
+    for code, mode in zip(MINE['declared'][index], MINE['modes'][index]):
         typed = eval(code, G)
         on_input = lambda args, typed=typed: typed(dict(zip('abc', list(args) + [None] * (3 - len(args)))))
         variants.append([outcome(lambda: on_input(args)) for args in combinations(call['arity'])])
-        decimals(call['name'] + ' declared', on_input, call['arity'], variants[-1])
+        # A trusted input holds what its type converts to, and no decimal.
+        if mode != 'trusted': decimals(call['name'] + ' declared', on_input, call['arity'], variants[-1])
     declared.append(variants)
 json.dump({'calls': out, 'declared': declared, 'decimal': decimal}, open(sys.argv[2], 'w'))

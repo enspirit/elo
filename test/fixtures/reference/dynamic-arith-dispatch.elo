@@ -44,6 +44,12 @@ assert((let f = fn( a, b ~> a / b ) in f(5, 2)) == 2.5)
 assert((let f = fn( i ~> Duration(i) ) in f(Interval({start: D2024-01-01T10:00:00Z, end: D2024-01-01T12:00:00Z}))) == PT2H)
 assert((let f = fn( i ~> Duration(i) ) in f(Interval({start: D2024-01-01T00:00:00Z, end: D2024-01-02T00:00:00Z}))) == P1D)
 assert((let f = fn( d ~> Duration(d) ) in f(P1D)) == P1D)
+assert(D2024-01-15 + Duration(Interval({start: D2024-01-01, end: D2024-02-01})) == D2024-02-15)
+assert((let f = fn( i ~> D2024-01-15 + Duration(i) ) in f(Interval({start: D2024-01-01, end: D2024-02-01}))) == D2024-02-15)
+assertFails(fn( ~> let T = {...: Any} in D2024-01-15 |> T ))
+assertFails(fn( ~> let f = fn( i ~> i ) in let T = {...} in f(P1D) |> T ))
+assert((let T = Duration in Interval({start: D2024-01-01T10:00:00Z, end: D2024-01-01T12:00:00Z}) |> T) == PT2H)
+assert((let T = { d: Duration } in ({ d: Interval({start: D2024-01-01, end: D2024-01-02}) } |> T).d) == P1D)
 assert((let f = fn( s ~> Duration(s) ) in f('PT2H')) == PT2H)
 
 # The typed twins, which must keep agreeing

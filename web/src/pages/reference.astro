@@ -448,7 +448,7 @@ import Footer from '../components/Footer.astro';
           <pre class="language-elo">let label = fn( name ~> if name then 'named' else 'anonymous' ) in [label(''), label(null)]</pre>
           <p class="example-desc">An empty text is a value, so it is true; only <code>null</code> and <code>false</code> are not. Returns ['named', 'anonymous']. Use <code>isEmpty</code> or a comparison to test for more.</p>
         </div>
-        <p class="note"><strong>Note:</strong> a condition <em>written</em> as something else than a Bool, such as <code>if 1 then …</code>, is still reported by <code>--typecheck</code>. In SQL a condition must be a boolean: PostgreSQL refuses any other.</p>
+        <p class="note"><strong>Note:</strong> a condition <em>written</em> as something else than a Bool, such as <code>if 1 then …</code>, is refused under a declared <a href="#typecheck">input type</a>. In SQL a condition must be a boolean: PostgreSQL refuses any other.</p>
       </section>
 
       <section class="doc-section" id="ranges">
@@ -902,7 +902,7 @@ People = [Person]
           <pre class="language-elo">5 |> guard(x | x > 0)</pre>
           <p class="example-desc">Creates a lambda that validates its input. Returns the value if valid.</p>
         </div>
-        <p class="note"><strong>Note:</strong> Guards compile to JavaScript, Ruby, and Python only. Use <code>--strip-guards</code> to remove guards in production builds.</p>
+        <p class="note"><strong>Note:</strong> Guards compile to JavaScript, Ruby, and Python only. <code>--strip-guards</code> removes them, for an input you trust (<code>--trust-input</code>).</p>
       </section>
 
       <section class="doc-section" id="typecheck">
@@ -929,48 +929,62 @@ People = [Person]
           </tbody>
         </table>
 
-        <h3>Reported by <code>--typecheck</code></h3>
         <p>
-          <code>eloc --typecheck</code> is an optional pass that looks for the
-          rest. It reports every problem it finds in one run and does not change
-          the generated code — the same code is emitted with or without the
-          flag.
-        </p>
-        <table class="type-table">
-          <thead><tr><th>Reports</th><th>Example</th></tr></thead>
-          <tbody>
-            <tr><td>Condition that is not a Bool</td><td><code class="language-elo" data-invalid>if 42 then 1 else 2</code></td></tr>
-            <tr><td>A field a declared schema does not have</td><td><code class="language-elo" data-invalid>order.totl</code></td></tr>
-            <tr><td>A value that may be null, used as if it were not</td><td><code class="language-elo" data-invalid>k.a + 1</code> where <code>a :? Int</code></td></tr>
-          </tbody>
-        </table>
-
-        <h3>What it stays silent about</h3>
-        <p>
-          The checker only reports what it can justify. The input <code>_</code>
-          is <code>Any</code> until it is coerced, so a call whose argument type
-          is unknown is accepted without complaint: <code>upper(_)</code> is
-          never reported, because <code>_</code> may well be a String.
+          The input <code>_</code> is <code>Any</code> until it is coerced, so a
+          call on it compiles, and its operands are checked when the program
+          runs:
         </p>
         <div class="example" data-action="click->doc#tryExample" data-input='"hello"' data-expected='&#39;HELLO&#39;'>
           <div class="example-header">Accepted, because <code>_</code> may be a String</div>
           <pre class="language-elo">upper(_)</pre>
         </div>
 
+        <h3 id="input-type">The type of the input</h3>
+        <p>
+          A host that knows its data says so, with an Elo type expression:
+        </p>
+        <pre class="language-shell">eloc --input-type '&#123; total: Int &#125;' -e "_.total * 2"
+
+eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
+# 1:1: error: No signature of upper accepts upper(Int). ...</pre>
+        <p>
+          <strong>The program is typed strictly</strong>: one that can go wrong
+          on an input of that type is refused, every reason is reported, and
+          nothing is compiled. And <strong>the input is read once</strong>,
+          checked and converted as <code>_ |&gt; T</code> does it, before
+          anything of the program runs. The operations of the program then need
+          no check of their own on it.
+        </p>
+        <table class="type-table">
+          <thead><tr><th>Options</th><th>The program</th><th>The input</th></tr></thead>
+          <tbody>
+            <tr><td>none</td><td>refused when a call can never work</td><td>each value checked where it is used</td></tr>
+            <tr><td><code>--input-type T</code></td><td>typed strictly</td><td>checked and converted on entry</td></tr>
+            <tr><td><code>--input-type T --trust-input</code></td><td>typed strictly</td><td>taken as it is</td></tr>
+            <tr><td><code>--input-type Any</code>, or <code>--typecheck</code></td><td>typed strictly</td><td>read by the program, with <code>_ |&gt; Order</code></td></tr>
+          </tbody>
+        </table>
+        <p>
+          <code>--trust-input</code> is for data that is of its type already,
+          converted values included: a <code>Date</code> field holds a date, not
+          its text. On other data the compiled code has no defined behaviour, so
+          never use it on data you have not validated. SQL has no type
+          definitions, so nothing is checked on entry there: the type says what
+          each field of <code>$1</code> is read as.
+        </p>
+
         <h3>Declare your input</h3>
         <p>
-          Declared types are what give the checker something to work with — and
-          Elo already has them. A <a href="#data-schemas">data schema</a> is
-          validated and coerced at runtime, so past the coercion the value
-          provably has the declared shape, and the checker reads it. This is the
-          idiomatic way to write Elo, and the way to get the most out of
-          <code>--typecheck</code>:
+          A program can declare its input itself. A
+          <a href="#data-schemas">data schema</a> is validated and coerced at
+          runtime, so past the coercion the value has the declared shape, and
+          the checker reads it. This is the idiomatic way to write Elo:
         </p>
         <div class="example" data-action="click->doc#tryExample" data-input='{"total": 21, "customer": {"name": "ab"}}' data-expected='42'>
           <div class="example-header">Checking against a declared schema</div>
           <pre class="language-elo">let Order = &#123; total: Int, customer: &#123; name: String &#125; &#125;, order = _ |&gt; Order in order.total * 2</pre>
         </div>
-        <p>Inside the <code>in</code> body, the checker then reports:</p>
+        <p>Inside the <code>in</code> body, strict typing then reports:</p>
         <table class="type-table">
           <thead><tr><th>Reports</th><th>Because</th></tr></thead>
           <tbody>
@@ -1015,22 +1029,20 @@ People = [Person]
           and <code>||</code> knows what the left side tested.
         </p>
 
-        <h3>Requiring a declaration</h3>
+        <h3>What strict typing asks</h3>
         <p>
-          <code>--strict</code> turns the silence about unknown types into a
-          diagnostic, so <code>upper(_)</code> is reported until the input is
-          declared. That makes it a contract rather than a lint: a host can
-          require the idiomatic form and then promise that a saved formula will
-          not fail at evaluation for type reasons. Functions that genuinely
-          accept anything — <code>isNull</code>, <code>typeOf</code>,
-          <code>fetch</code> — stay quiet under it. A function you write is
+          Nothing of unknown type passes: <code>upper(_)</code> is refused until
+          the input is declared. Functions that genuinely accept anything —
+          <code>isNull</code>, <code>typeOf</code>, <code>fetch</code> — are
+          never reported. A condition is a <code>Bool</code>:
+          <code>if 42 then 1 else 2</code> is refused. A function you write is
           checked with the arguments of each call, so it needs no declaration:
         </p>
         <div class="example" data-action="click->doc#tryExample" data-input='{"total": 100, "tags": []}' data-expected='121'>
           <div class="example-header">Checked at each call</div>
           <pre class="language-elo">let vat = fn(x ~&gt; x * 1.21) in vat(_.total)</pre>
         </div>
-        <p>Strict typing also refuses what works only on some inputs:</p>
+        <p>It also refuses what works only on some inputs:</p>
         <table class="type-table">
           <thead><tr><th>Refused</th><th>Because</th><th>Write</th></tr></thead>
           <tbody>
@@ -1040,60 +1052,18 @@ People = [Person]
             <tr><td><code class="language-elo" data-invalid>fetch(_, .totl)</code></td><td>a written path is followed through the declared fields</td><td><code class="language-elo" data-invalid>fetch(_, .total)</code></td></tr>
           </tbody>
         </table>
-        <p>
-          <code>--input-type</code> supplies the declaration from outside, for
-          a host that already knows the shape of its data. It takes an Elo type
-          expression, so there is one spelling of a schema:
-        </p>
-        <pre class="language-shell">eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
-# 1:1: error: No signature of upper accepts upper(Int). ...</pre>
-
-        <h3>Compiling with the checker's types</h3>
-        <p>
-          <code>--optimize</code> hands what the checker found back to the code
-          generator.
-        </p>
-        <p>
-          A declared type needs no flag: the compiler reads the declaration
-          itself, so a field of a declared schema is emitted as the type it was
-          declared to be.
-        </p>
-        <pre class="language-shell">eloc -t ruby -e "let T = &#123; a: Int, b: Int &#125;, k = _ |> T in k.a - k.b"
-# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')</pre>
+        <h3>Checks in the compiled code</h3>
         <p>
           A type chooses the operation and is not taken on trust. Where a value
           was not built in front of the operation that uses it (a field, the
           input, a lambda parameter), its kind is checked once, and a value that
           breaks its declaration raises a failure of kind <code>schema</code> on
-          every target.
+          every target. Under <code>--input-type</code> the fields of the input,
+          and the elements of its lists, are known to be of their types, and are
+          used as they are.
         </p>
-        <p>
-          What the flag adds is what the checker works out and the compiler does
-          not — chiefly a lambda parameter typed from the element type of a
-          declared list, which is inference about a <em>call</em> rather than the
-          shape of a declaration.
-        </p>
-        <pre class="language-shell">eloc -t js -e "let S = &#123; xs: [Int] &#125;, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))"
-# ... s.xs.map((x) => kMul(x, 2))
-
-eloc -t js --optimize -e "let S = &#123; xs: [Int] &#125;, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))"
-# ... s.xs.map((x) => kArg(x, 'Int') * 2)</pre>
-        <p>
-          The gain is a real operation instead of a function call per operation,
-          and a smaller output, wherever a type is known. The benefit is
-          proportional to <em>how much the program declares</em>: for an
-          undeclared <code>_</code> the checker knows no more than the compiler,
-          so the flag changes nothing.
-        </p>
-        <p>
-          It refuses to compile from the types of a program it reported on. On a
-          node carrying a diagnostic the recorded type is a guess rather than a
-          conclusion, and emitting from it would turn a visible error into
-          silently wrong code — so the output is the unannotated one and the run
-          fails. The two emissions must otherwise agree, which is the property
-          worth checking rather than the size: every line of the fixture corpus
-          is executed both ways, on all four targets, on every test run.
-        </p>
+        <pre class="language-shell">eloc -t ruby -e "let T = &#123; a: Int, b: Int &#125;, k = _ |> T in k.a - k.b"
+# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')</pre>
 
         <h3>What it does not see</h3>
         <p>
@@ -1190,7 +1160,14 @@ eloc -e "2 + 3"             # => (function(_) &#123; return 2 + 3; &#125;)</pre>
 import &#123; DateTime, Duration &#125; from 'luxon';
 
 const double = compile('_ * 2', &#123; runtime: &#123; DateTime, Duration &#125; &#125;);
-double(21); // => 42</pre>
+double(21); // => 42
+
+// An input of a known type, checked and converted on entry
+const total = compile('_.qty * _.price', &#123;
+  runtime: &#123; DateTime, Duration &#125;, inputType: '&#123; qty: Int, price: Float &#125;'
+&#125;);
+total(&#123; qty: '2', price: 1.5 &#125;); // => 3</pre>
+        <p>See <a href="#input-type">the type of the input</a>, and <code>trustInput</code> there.</p>
         <h3>When a call fails</h3>
         <p>
           A value Elo refuses raises an <code>EloFailure</code> — an ordinary
@@ -1383,8 +1360,8 @@ eloc --prelude-only -t ruby
 # Compile a file: one program
 eloc program.elo -t ruby
 
-# Report the type errors a compile does not refuse on its own
-eloc --typecheck -e "if 1 then 2 else 3"</pre>
+# Compile for an input of a known type, checked when the code runs
+eloc --input-type '&#123; total: Int &#125;' -e "_.total * 2"</pre>
         <p>
           Every compile-time refusal names <strong>where</strong> it is — the
           line, the column, and the file when the source came from one. With
@@ -1400,13 +1377,12 @@ eloc --typecheck -e "if 1 then 2 else 3"</pre>
             <tr><td><code>-t, --target</code></td><td>Target: <code>js</code>, <code>ruby</code>, <code>python</code>, <code>sql</code></td></tr>
             <tr><td><code>-p, --prelude</code></td><td>Include runtime imports (not for <code>sql</code>)</td></tr>
             <tr><td><code>--prelude-only</code></td><td>Emit only the prelude</td></tr>
-            <tr><td><code>--strip-guards</code></td><td>Remove guard/check assertions</td></tr>
+            <tr><td><code>--strip-guards</code></td><td>Remove guard/check assertions, with <code>--trust-input</code> only</td></tr>
             <tr><td><code>--lines</code></td><td>One expression per line, instead of one program</td></tr>
-            <tr><td><code>--typecheck</code></td><td>Report the advisory type errors, exit non-zero if any</td></tr>
-            <tr><td><code>--strict</code></td><td>Also report what the checker cannot type</td></tr>
-            <tr><td><code>--input-type</code></td><td>Declare the type of <code>_</code></td></tr>
+            <tr><td><code>--input-type</code></td><td>Declare the <a href="#input-type">type of the input</a> <code>_</code>: strict typing, and the input checked and converted on entry</td></tr>
+            <tr><td><code>--typecheck</code></td><td>Short for <code>--input-type Any</code>: type the program strictly, and leave it to read its input</td></tr>
+            <tr><td><code>--trust-input</code></td><td>The input is of its <code>--input-type</code> already: do not check it</td></tr>
             <tr><td><code>--columns</code></td><td>With <code>-t sql</code>: the columns of the query the expression is put in; any other name the program does not bind is refused</td></tr>
-            <tr><td><code>--optimize</code></td><td>Compile with the checker's types</td></tr>
             <tr><td><code>--limit name=number</code></td><td>Change a <a href="#limits">limit of the compiler</a>, as in <code>--limit maxDepth=200</code></td></tr>
             <tr><td><code>-f, --file</code></td><td>Output to file</td></tr>
           </tbody>

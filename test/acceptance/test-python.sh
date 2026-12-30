@@ -15,14 +15,14 @@ SKIPPED=0
 # Get prelude using eloc --prelude-only
 PRELUDE=$($ELOC --prelude-only -t python)
 
-# With ELO_OPTIMIZE=1, the fixture's .elo is recompiled with --optimize rather
-# than read from its .expected file. Every fixture line is an assert, so running
+# With ELO_OPTIMIZE=1, the fixture's .elo is recompiled with the types the
+# checker finds (compile-typed.js) rather than read from its .expected file. Every fixture line is an assert, so running
 # the corpus this way is the equivalence check for the annotated emission: it has
 # to behave the same, not merely be smaller.
 ELO_OPTIMIZE="${ELO_OPTIMIZE:-}"
 
 # With ELO_FORCE_DYNAMIC=1, the fixture is recompiled with --force-dynamic:
-# the opposite end of the same axis as --optimize. Every call then takes the
+# the opposite end of the same axis as ELO_OPTIMIZE. Every call then takes the
 # runtime dispatcher, and the corpus has to answer exactly what it answers
 # with the types known. Where the two have disagreed, the difference has
 # been a security bug.
@@ -34,9 +34,7 @@ emit() {
     if [ -n "$ELO_FORCE_DYNAMIC" ]; then
         $ELOC -t python --lines -x --force-dynamic "${file%.expected.*}.elo" 2>/dev/null || true
     elif [ -n "$ELO_OPTIMIZE" ]; then
-        # A line the checker reported on is emitted unannotated and exits 1;
-        # that is the documented refusal, not a test failure.
-        $ELOC -t python --lines -x --optimize "${file%.expected.*}.elo" 2>/dev/null || true
+        "$SCRIPTS_DIR/compile-typed.js" -t python -x "${file%.expected.*}.elo" 2>/dev/null || true
     else
         cat "$file"
     fi

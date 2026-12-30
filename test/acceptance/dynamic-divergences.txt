@@ -2,7 +2,7 @@
 #
 # `ELO_FORCE_DYNAMIC=1` recompiles the corpus with every call dispatched as
 # though no operand type were known — the opposite end of the axis from
-# `--optimize`. The two must answer the same, and these are the places where
+# `types`. The two must answer the same, and these are the places where
 # they do not. Each line is a to-do, not an allowance: the list should shrink
 # to nothing.
 #

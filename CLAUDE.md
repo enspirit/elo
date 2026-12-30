@@ -28,6 +28,7 @@ Elo currently has the following components :
 * AST types and factory (`src/ast.ts`)
 * Type system (`src/types.ts`)
 * Intermediate Representation with type inference (`src/ir.ts`, `src/transform.ts`)
+* The type of the input: strict typing, and the reading on entry (`src/input.ts`, `src/held.ts`)
 * Import resolution, by inlining (`src/modules.ts`, filesystem part in `src/node-loader.ts`)
 * Standard library abstraction for type-based dispatch (`src/stdlib.ts`)
 * One compiler per target language (`src/compilers/*.ts`)
@@ -158,6 +159,17 @@ in `CONDITIONS` (`src/operands.ts`), each wrapped in the truth helper
 that branches on a value emits its condition with `ctx.emitCondition`, never
 with `ctx.emit`.
 
+**The input is read by a type, or vouched for, and nothing else.** The two
+options `inputType` and `trustInput` are resolved in one place, `readInput`
+(`src/input.ts`), which every compile function calls: strict typing, then `let _
+= _ |> T` written around the program, so an input is read by the schemas the
+language has. There is no second way to check a value: do not write one. What
+that proves is followed by `src/held.ts`: a field of the input, an element of
+one of its lists, a name of either. It is read off how a node is built, never
+off a type the checker gave, and it is on only under a declared input. A new
+case there is a decision about what is known by construction, and the `read`
+and `trusted` modes of the matrix are what holds it.
+
 **A call is written only on a function of the program.** Elo terminates
 because a function cannot reach itself, and the only way round is to receive
 oneself and call what was received. `src/known.ts` reads off the shape of the
@@ -229,7 +241,7 @@ review. Elo's output is a tiny sub-grammar of each target, written down in:
 * `test/unit/emitted-grammar.unit.test.ts` — every `.expected.js`, plus the
   gate's own tests
 * `test/integration/emitted-grammar.integration.test.ts` — every fixture line
-  in all four compile modes, **including `--optimize`**, which selects
+  in all four compile modes, **including with the checker's types**, which selects
   different emitters
 * `test/acceptance/gate-ruby.rb` (Ripper) and `gate-python.py` (`ast`), run by
   `gate-grammar.sh` from `test-all.sh`, in both the plain and `ELO_OPTIMIZE`
@@ -289,7 +301,7 @@ Also machine-checked, in the same spirit: `bounded-primitives.unit.test.ts`
 (every path through a bounded operation names its helper or is native with a
 reason), `dispatch-coverage.integration.test.ts` (every stdlib implementation
 is compiled by some fixture) and the force-dynamic acceptance axis
-(`npm run test:acceptance:dynamic`, the mirror of `--optimize`).
+(`npm run test:acceptance:dynamic`, the mirror of `test:acceptance:optimize`).
 
 The eight properties on `web/src/pages/security.astro` are the specification.
 `.claude/tasks/todo/0244-the-matrix-nobody-enumerates.md` is the plan for making

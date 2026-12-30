@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'child_process';
 import { join } from 'path';
 
 /**
- * The typed Ruby path with a runtime input, under --optimize.
+ * The typed Ruby path with a runtime input, under --input-type.
  *
  * The acceptance fixtures run with a null input, so a typed operand is always
  * a literal there and the sign never reaches a method receiver at run time.
@@ -17,7 +17,7 @@ const ROOT = join(__dirname, '..', '..', '..');
 function emitRuby(expr: string, inputType: string): string {
   return execFileSync(
     'node',
-    [join(ROOT, 'bin', 'eloc'), '-t', 'ruby', '--optimize', '--input-type', inputType, '-e', expr],
+    [join(ROOT, 'bin', 'eloc'), '-t', 'ruby', '--input-type', inputType, '-e', expr],
     { encoding: 'utf8' },
   ).trim();
 }

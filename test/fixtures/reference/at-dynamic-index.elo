@@ -2,7 +2,7 @@
 #
 # The typed at([Int], Int) emitter used to spell a bare `x[k]` on JavaScript,
 # on the reasoning that the checker knew the index was an Int. A declared type
-# is a promise, not a runtime check: under --optimize with --input-type, `_.i`
+# is a promise, not a runtime check: compiled from its declared type alone, `_.i`
 # compiles to a bare read of whatever actually arrived, so an index of
 # 'constructor' walked the prototype chain to the Function constructor. Fixed
 # in 1.2.3 by routing every non-literal index through kAt.

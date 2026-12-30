@@ -1,6 +1,7 @@
 import { Expr } from '../ast';
 import { usesInput } from '../ir';
 import { transform } from '../transform';
+import { InputOptions, readInput } from '../input';
 import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
 import { EmitContext } from '../stdlib';
@@ -13,20 +14,17 @@ import { ownEntry } from '../lookup';
 /**
  * Python compilation options
  */
-export interface PythonCompileOptions {
+export interface PythonCompileOptions extends InputOptions {
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
   limits?: Partial<Limits>;
   /** If true, immediately execute the function with None as input */
   execute?: boolean;
-  /** If true, strip guard/check assertions from output */
+  /** If true, strip guard/check assertions from output: only with `trustInput` */
   stripGuards?: boolean;
   /**
-   * Types the checker found for the AST, from `typecheckWithAnnotations`.
-   *
-   * With it, a declared field or coerced value gets a typed implementation
-   * instead of a runtime dispatcher. Without it the emission is exactly what
-   * it always was, which is why the compile path never calls the checker
-   * itself.
+   * Types found for the AST by `typecheckWithAnnotations`, for the tests: the
+   * emission they select has to answer what the plain one answers. A host
+   * declares its input with `inputType`.
    */
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
@@ -58,7 +56,8 @@ export function compileToPython(expr: Expr, options?: PythonCompileOptions): str
  * Compiles Elo expressions to Python with metadata about input usage.
  */
 export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptions): PythonCompileResult {
-  const ir = transform(expr, new Map(), new Set(), { types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
+  const read = readInput(expr, options);
+  const ir = transform(read.expr, new Map(), new Set(), read.options);
   const actuallyUsesInput = usesInput(ir);
   // Helpers are provided by the prelude (--prelude-only), not embedded
   // per-expression, so the set is collected and not read back.
