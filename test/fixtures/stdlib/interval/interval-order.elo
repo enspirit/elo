@@ -1,0 +1,7 @@
+assert(start(Interval({start: D2024-01-15T10:00:00, end: D2024-01-15T10:00:00})) == D2024-01-15T10:00:00)
+assert(end(Interval({start: D2024-01-15T10:00:00, end: D2024-01-15T10:00:00})) == D2024-01-15T10:00:00)
+assert(Duration(Interval({start: D2024-01-15T10:00:00, end: D2024-01-15T10:00:00})) == PT0S)
+assert(start(union(Interval({start: D2024-01-15, end: D2024-01-15}), Interval({start: D2024-01-15, end: D2024-01-15}))) == D2024-01-15T00:00:00)
+assert(end(intersection(Interval({start: D2024-01-01, end: D2024-01-20}), Interval({start: D2024-01-15, end: D2024-01-15}))) == D2024-01-15T00:00:00)
+assert(Duration(let x = {start: D2024-01-01, end: D2024-02-01} in Interval(x)) == P31D)
+assert(start(let x = {start: D2024-01-01T10:00:00, end: D2024-02-01} in Interval(x)) == D2024-01-01T10:00:00)

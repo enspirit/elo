@@ -1,0 +1,5 @@
+assertFails(fn( ~> Interval({start: D2024-02-01, end: D2024-01-01})))
+assertFails(fn( ~> Duration(Interval({start: D2024-02-01T10:00:00, end: D2024-02-01T09:59:59}))))
+assertFails(fn( ~> (let f = fn( a, b ~> Interval({start: a, end: b}) ) in f(D2024-02-01, D2024-01-01))))
+assertFails(fn( ~> (let f = fn( x ~> Interval(x) ) in f({start: D2024-02-01, end: D2024-01-01}))))
+assert((let f = fn( a, b ~> Duration(Interval({start: a, end: b})) ) in f(D2024-02-01, D2024-02-01)) == PT0S)

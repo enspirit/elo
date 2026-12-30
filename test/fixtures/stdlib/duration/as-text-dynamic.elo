@@ -1,0 +1,3 @@
+assert(String(P14M) == 'P14M')
+assert(String([P1D * 1.5, null]) == '[P1DT12H, null]')
+assert((let f = fn( x ~> String(x) ) in f(PT90M)) == 'PT1H30M')

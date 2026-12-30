@@ -7,11 +7,11 @@
 
 
 
-CASE WHEN (SELECT date_trunc('day', CAST(v_t AS timestamp)) = elo_today('UTC') FROM (SELECT elo_now('UTC') AS v_t) AS _let) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT elo_date(v_t, 'UTC') = elo_today('UTC') FROM (SELECT elo_now('UTC') AS v_t) AS _let) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN EXTRACT(DAY FROM elo_now('UTC')) = EXTRACT(DAY FROM elo_today('UTC')) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN EXTRACT(MONTH FROM elo_now('UTC')) = EXTRACT(MONTH FROM elo_today('UTC')) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN EXTRACT(YEAR FROM elo_now('UTC')) = EXTRACT(YEAR FROM elo_today('UTC')) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT date_trunc('day', CAST(v_t AS timestamp)) IS NOT DISTINCT FROM elo_today('UTC') FROM (SELECT elo_now('UTC') AS v_t) AS _let) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT elo_date(v_t, 'UTC') IS NOT DISTINCT FROM elo_today('UTC') FROM (SELECT elo_now('UTC') AS v_t) AS _let) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN EXTRACT(DAY FROM elo_now('UTC')) IS NOT DISTINCT FROM EXTRACT(DAY FROM elo_today('UTC')) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN EXTRACT(MONTH FROM elo_now('UTC')) IS NOT DISTINCT FROM EXTRACT(MONTH FROM elo_today('UTC')) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN EXTRACT(YEAR FROM elo_now('UTC')) IS NOT DISTINCT FROM EXTRACT(YEAR FROM elo_today('UTC')) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
 

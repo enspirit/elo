@@ -1,0 +1,17 @@
+CASE WHEN elo_to_string(INTERVAL 'P1D') = 'P1D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'PT90M') = 'PT1H30M' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'PT1H' * 1.5::double precision) = 'PT1H30M' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1D' * 1.5::double precision) = 'P1DT12H' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'PT3600S') = 'PT1H' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1W') = 'P7D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(CAST(DATE '2024-01-03' AS timestamp) - CAST(DATE '2024-01-01' AS timestamp)) = 'P2D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1Y2M3DT4H5M6S') = 'P1Y2M3DT4H5M6S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1M' * 2) = 'P2M' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1M' / 2) = 'P15D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'PT0S') = 'PT0S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1D' - INTERVAL 'P1D') = 'PT0S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'PT0.5S') = 'PT0.5S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'PT1H' / 7) = 'PT8M34.286S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1D' * -1) = 'P-1D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'PT90M' * -1) = 'PT-1H-30M' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(INTERVAL 'P1M' - INTERVAL 'P1D') = 'P1M-1D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

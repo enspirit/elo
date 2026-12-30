@@ -40,7 +40,7 @@
 (lambda _: kAssertFails(lambda : kParseDuration("not-a-duration")))(None)
 (lambda _: kAssert("hello" == "hello"))(None)
 (lambda _: kAssert(str(123) == "123"))(None)
-(lambda _: kAssert(str(3.14) == "3.14"))(None)
+(lambda _: kAssert(kNumber(3.14) == "3.14"))(None)
 (lambda _: kAssert(kToString(True) == "true"))(None)
 (lambda _: kAssert(kToString(False) == "false"))(None)
 (lambda _: kAssert(kToString([1, 2, 3]) == "[1, 2, 3]"))(None)

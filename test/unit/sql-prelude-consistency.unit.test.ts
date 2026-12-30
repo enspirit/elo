@@ -123,12 +123,20 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     // elo_patch: the indexes of a path, added up
     'sum', 'unnest',
     'array_to_string', 'regexp_split_to_array', 'string_to_array', 'to_jsonb', 'trunc',
+    // elo_to_string: the text of a date and of a duration, which are formats
+    // and fields written in the body
+    'to_char', 'date_part', 'round',
+    // elo_round: round(x, n) on floats
+    'power', 'sign', 'floor',
+    // elo_interval: the range, once its bounds are in order
+    'tsrange',
     // Written in capitals in the bodies
+    'greatest',
     'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif', 'position', 'left', 'substr', 'cardinality',
     // The prelude's own
     'elo_bool', 'elo_date', 'elo_datetime', 'elo_day', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
     // elo_today is the day of elo_now
-    'elo_now', 'elo_patch', 'elo_position', 'elo_search', 'elo_string', 'elo_cat',
+    'elo_now', 'elo_patch', 'elo_position', 'elo_search', 'elo_string', 'elo_cat', 'elo_join', 'elo_to_string',
     // Not calls: syntax followed by a parenthesis
     'in', 'if', 'return',
   ]);
@@ -139,7 +147,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     'SELECT', 'FROM', 'ARRAY', 'CASE', 'REPLACE', 'LOOP', 'LENGTH', 'BIGINT', 'REPEAT',
     'SUM', 'UNNEST', 'AS', 'WHERE', 'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'POSITION', 'LEFT', 'SUBSTR', 'CARDINALITY',
     // The clock, in elo_now alone
-    'CURRENT_TIMESTAMP', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
+    'CURRENT_TIMESTAMP', 'IF', 'IS', 'NOT', 'GREATEST', 'AND', 'OR', 'IN', 'AT', 'FOR',
   ]);
 
   /** The prelude without its comments. */

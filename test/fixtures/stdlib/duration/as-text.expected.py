@@ -6,7 +6,6 @@
 (lambda _: kAssert(kToString(EloDuration.from_iso("P1W")) == "P7D"))(None)
 (lambda _: kAssert(kToString(kSub(_elo_dt(2024, 1, 3), _elo_dt(2024, 1, 1))) == "P2D"))(None)
 (lambda _: kAssert(kToString(EloDuration.from_iso("P1Y2M3DT4H5M6S")) == "P1Y2M3DT4H5M6S"))(None)
-(lambda _: kAssert(kToString(EloDuration.from_iso("P14M")) == "P14M"))(None)
 (lambda _: kAssert(kToString(kMul(EloDuration.from_iso("P1M"), 2)) == "P2M"))(None)
 (lambda _: kAssert(kToString(kDiv(EloDuration.from_iso("P1M"), 2)) == "P15D"))(None)
 (lambda _: kAssert(kToString(EloDuration.from_iso("PT0S")) == "PT0S"))(None)
@@ -16,5 +15,3 @@
 (lambda _: kAssert(kToString(kMul(EloDuration.from_iso("P1D"), -1)) == "P-1D"))(None)
 (lambda _: kAssert(kToString(kMul(EloDuration.from_iso("PT90M"), -1)) == "PT-1H-30M"))(None)
 (lambda _: kAssert(kToString(kSub(EloDuration.from_iso("P1M"), EloDuration.from_iso("P1D"))) == "P1M-1D"))(None)
-(lambda _: kAssert(kToString([kMul(EloDuration.from_iso("P1D"), 1.5), None]) == "[P1DT12H, null]"))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: kToString(v_x), kApply(v_f, EloDuration.from_iso("PT90M")))[-1], "PT1H30M")))(None)

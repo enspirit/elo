@@ -78,6 +78,9 @@ ALLOWED_NAMES = {
     # kPlus, kMinus: a sum and a difference of two numbers, held to a whole
     # number a float holds. They were a bare `+` and `-`.
     'kPlus', 'kMinus',
+    # kSpan and kInterval: an interval from two bounds, refused when they are
+    # not in order. kNumber: a number as text. They only read their operands.
+    'kSpan', 'kInterval', 'kNumber',
     # kUnion: the hull of two intervals, with each operand written once; it only
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',

@@ -1,4 +1,4 @@
-(function(_) { return (function() { if (!("hello".split('').reverse().join('') == "olleh")) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!("ab".split('').reverse().join('') == "ba")) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!("".split('').reverse().join('') == "")) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!("a".split('').reverse().join('') == "a")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { function kReverse(x) { return Array.isArray(x) ? [...x].reverse() : [...x].reverse().join(''); } return (function() { if (!(kReverse("hello") == "olleh")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { function kReverse(x) { return Array.isArray(x) ? [...x].reverse() : [...x].reverse().join(''); } return (function() { if (!(kReverse("ab") == "ba")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { function kReverse(x) { return Array.isArray(x) ? [...x].reverse() : [...x].reverse().join(''); } return (function() { if (!(kReverse("") == "")) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { function kReverse(x) { return Array.isArray(x) ? [...x].reverse() : [...x].reverse().join(''); } return (function() { if (!(kReverse("a") == "a")) throw new Error("Assertion failed"); return true; })(); })(null);

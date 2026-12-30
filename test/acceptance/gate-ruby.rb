@@ -92,6 +92,9 @@ ALLOWED_CALLS = %w[
   Integer lambda method
   k_sqrt
   k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
+  # k_span and k_interval: an interval from two bounds, refused when they are
+  # not in order. k_number: a number as text. They only read their operands.
+  k_span k_interval k_number
   # k_union: the hull of two intervals, each operand written once; it only reads
   # .first and .last of its arguments.
   k_union

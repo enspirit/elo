@@ -6,12 +6,12 @@
 
 import { IRExpr, IRArrayLiteral, inferType } from '../ir';
 import { Types, EloType, typeEquals } from '../types';
-import { StdLib, EmitContext, nullary } from '../stdlib';
+import { StdLib, EmitContext, isDateTimeKind, nullary } from '../stdlib';
 import {
   Sql, SqlOperator, PgType,
   array, arrayAggOrdered, assertFailsUnsupported, call, caseOf, caseWhen, cast, castAs, equalsAny, extract,
   fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText, ordered,
-  keyword, like, listName, not, num, op, paren, rowColumn, sign, str, subquery, subscript, substring,
+  keyword, like, listName, isDistinct, isNotDistinct, isNotTrue, not, num, op, paren, rowColumn, sign, str, subquery, subscript, substring,
   timezone, typedConstant,
 } from '../compilers/sql-code';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
@@ -287,9 +287,46 @@ function sqlComparison(operator: '=' | '<>'): (args: IRExpr[], ctx: EmitContext<
       const isEmpty = paren(op(isNotNull(other), 'AND', op(call('CARDINALITY', other), '=', num(0))));
       return operator === '=' ? isEmpty : paren(not(isEmpty));
     }
-    return sqlBinaryOp(operator)(args, ctx);
+    // `= NULL` is null in SQL whatever the other operand is, and `<> 'x'` is null
+    // for a null: in Elo null is a value, equal to itself and to nothing else.
+    const nullAt = args.findIndex(arg => arg.type === 'null_literal');
+    if (nullAt >= 0) {
+      const other = ctx.emit(args[1 - nullAt]);
+      return operator === '=' ? isNull(other) : isNotNull(other);
+    }
+    const [left, right] = args.map(neverNull);
+    // An `=` against a value that is never null stays an `=`, which an index
+    // serves. It is null where Elo says false, and a condition reads both alike.
+    if (operator === '=' ? left || right : left && right) return sqlBinaryOp(operator)(args, ctx);
+    const operands = [operandOf(args[0], args[1], operator, 'left', ctx), operandOf(args[1], args[0], operator, 'right', ctx)] as const;
+    return operator === '=' ? isNotDistinct(...operands) : isDistinct(...operands);
   };
 }
+
+const LITERALS: ReadonlySet<IRExpr['type']> = new Set([
+  'int_literal', 'float_literal', 'bool_literal', 'string_literal', 'date_literal', 'datetime_literal',
+  'duration_literal', 'object_literal', 'array_literal',
+]);
+/** The functions that answer null only for a null. */
+const STRICT: ReadonlySet<string> = new Set([
+  'add', 'sub', 'mul', 'neg', 'lt', 'gt', 'lte', 'gte', 'and', 'or', 'not', 'eq', 'neq',
+  'length', 'upper', 'lower', 'trim', 'concat',
+]);
+
+/**
+ * Whether PostgreSQL cannot answer null for an expression, read off how it is
+ * written and never off its type, which proves nothing about the value.
+ */
+function neverNull(ir: IRExpr): boolean {
+  let known = NEVER_NULL.get(ir);
+  if (known === undefined) {
+    known = LITERALS.has(ir.type)
+      || (ir.type === 'call' && (ir.fn === 'isNull' || ir.fn === 'isNotNull' || (STRICT.has(ir.fn) && ir.args.every(neverNull))));
+    NEVER_NULL.set(ir, known);
+  }
+  return known;
+}
+const NEVER_NULL = new WeakMap<IRExpr, boolean>();
 
 /**
  * Helper for SQL binary operators
@@ -587,7 +624,8 @@ export function createSQLBinding(): StdLib<Sql> {
   });
   sqlLib.register('not', [Types.any], (args, ctx) => {
     const operand = ctx.emit(args[0]);
-    return not(operand);
+    // NOT of a null is null, where `!` of one is true.
+    return neverNull(args[0]) ? not(operand) : isNotTrue(operand);
   });
 
   // Assert function - type generalization handles bool and any. A failed
@@ -683,15 +721,12 @@ export function createSQLBinding(): StdLib<Sql> {
     paren(op(call('elo_position', ctx.emit(args[0]), ctx.emit(args[1])), '>', num(0))));
   // PostgreSQL SUBSTRING is 1-based, Elo is 0-based
   sqlLib.register('substring', [Types.string, Types.int, Types.int], (args, ctx) =>
-    substring(ctx.emit(args[0]), op(ctx.emit(args[1]), '+', num(1)), ctx.emit(args[2])));
+    call('elo_substring', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
   // slice(s, start, end): end is exclusive, so the length is end - start
   // Each operand is written once, in a subquery, and the rest refer to it by
   // column: writing an operand twice doubled the text at each nesting level.
   sqlLib.register('slice', [Types.string, Types.int, Types.int], (args, ctx) =>
-    subquery(
-      substring(rowColumn('s'), op(rowColumn('a'), '+', num(1)), op(paren(rowColumn('b')), '-', paren(rowColumn('a')))),
-      fromRow([['s', ctx.emit(args[0])], ['a', ctx.emit(args[1])], ['b', ctx.emit(args[2])]])
-    ));
+    call('elo_slice', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2])));
   sqlLib.register('concat', [Types.string, Types.string], (args, ctx) =>
     call('elo_concat', ctx.emit(args[0]), ctx.emit(args[1])));
   // indexOf returns NULL when not found, 0-based index otherwise
@@ -729,10 +764,7 @@ export function createSQLBinding(): StdLib<Sql> {
   // Same definition as the other targets: round(x * 10^n) / 10^n.
   for (const t of [Types.int, Types.float]) {
     sqlLib.register('round', [t, Types.int], (args, ctx) => {
-      const x = ctx.emit(args[0]);
-      const n = ctx.emit(args[1]);
-      const scale = call('POWER', num(10), n);
-      return paren(op(call('ROUND', cast(paren(op(paren(x), '*', scale)), 'numeric')), '/', scale));
+      return call('elo_round', ctx.emit(args[0]), ctx.emit(args[1]));
     });
   }
   sqlLib.register('floor', [Types.int], (args, ctx) => ctx.emit(args[0]));
@@ -930,22 +962,23 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
 
   // Interval - construct from object with start/end properties
   sqlLib.register('Interval', [Types.interval], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Interval', [Types.object], (args, ctx) => {
+  // A bound no type speaks for is a text of a record, read as Datetime reads it.
+  const intervalOf = (args: IRExpr[], ctx: { emit: (e: IRExpr) => Sql; timezone: string }) => {
     const obj = args[0];
+    const datetime = (v: Sql) => call('elo_datetime', v, timezone(ctx.timezone));
     if (obj.type === 'object_literal') {
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
       if (startProp && endProp) {
-        return call('tsrange', ctx.emit(startProp.value), ctx.emit(endProp.value));
+        const bound = (e: IRExpr) => isDateTimeKind(e) ? ctx.emit(e) : datetime(ctx.emit(e));
+        return call('elo_interval', bound(startProp.value), bound(endProp.value));
       }
     }
-    const v = ctx.emit(args[0]);
-    return call('tsrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
-  });
-  sqlLib.register('Interval', [Types.any], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    return call('tsrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
-  });
+    const v = paren(ctx.emit(obj));
+    return call('elo_interval', datetime(jsonText(v, str('start'))), datetime(jsonText(v, str('end'))));
+  };
+  sqlLib.register('Interval', [Types.object], (args, ctx) => intervalOf(args, ctx));
+  sqlLib.register('Interval', [Types.any], (args, ctx) => intervalOf(args, ctx));
 
   // Interval accessors
   sqlLib.register('start', [Types.interval], (args, ctx) => call('lower', ctx.emit(args[0])));
@@ -955,7 +988,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
   // Each operand is written once, in a subquery, and the rest refer to it by column.
   sqlLib.register('union', [Types.interval, Types.interval], (args, ctx) =>
     subquery(
-      call('tsrange',
+      call('elo_interval',
         call('LEAST', call('lower', rowColumn('a')), call('lower', rowColumn('b'))),
         call('GREATEST', call('upper', rowColumn('a')), call('upper', rowColumn('b')))),
       fromRow([['a', ctx.emit(args[0])], ['b', ctx.emit(args[1])]])
@@ -994,9 +1027,12 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
   sqlLib.register('String', [Types.null], () => str('null'));
   sqlLib.register('String', [Types.array], (args, ctx) => call('elo_string', ctx.emit(args[0])));
   sqlLib.register('String', [Types.object], (args, ctx) => call('elo_string', call('to_jsonb', ctx.emit(args[0]))));
+  for (const t of [Types.date, Types.datetime, Types.duration]) {
+    sqlLib.register('String', [t], (args, ctx) => call('elo_to_string', ctx.emit(args[0])));
+  }
   // Not elo_string: that renders, and renders a string *quoted*. Reached with
   // the type unknown it has to convert, like `String:string` does.
-  sqlLib.register('String', [Types.any], (args, ctx) => call('elo_to_string', call('to_jsonb', ctx.emit(args[0]))));
+  sqlLib.register('String', [Types.any], (args, ctx) => call('elo_to_string', ctx.emit(args[0])));
 
   // List manipulation functions
   // PostgreSQL doesn't have built-in array_reverse, use subquery with ordinality

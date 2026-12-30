@@ -47,18 +47,23 @@ const TARGETS = {
   sql: {
     code: require(path.join(dist, 'sql-code.js')),
     keywords: ['NULL', 'TRUE', 'FALSE'],
+    binary: (c) => [
+      ['IS DISTINCT FROM', (x, y) => c.isDistinct(x, y)],
+      ['IS NOT DISTINCT FROM', (x, y) => c.isNotDistinct(x, y)],
+    ],
     unary: (c) => [
       ['-', (x) => c.sign('-', x, false)],
       ['NOT', (x) => c.not(x)],
       ['IS NULL', (x) => c.isNull(x)],
       ['IS NOT NULL', (x) => c.isNotNull(x)],
+      ['IS NOT TRUE', (x) => c.isNotTrue(x)],
       ['::text', (x) => c.cast(x, 'text')],
     ],
   },
 };
 
 const out = {};
-for (const [target, { code: c, keywords, unary }] of Object.entries(TARGETS)) {
+for (const [target, { code: c, keywords, unary, binary }] of Object.entries(TARGETS)) {
   const [nil, yes, no] = keywords.map((k) => c.keyword(k));
   // Three leaves a tree is filled with, of each kind an operator may take. A
   // tree that is ill-typed for the target fails the same way in both texts.
@@ -72,7 +77,7 @@ for (const [target, { code: c, keywords, unary }] of Object.entries(TARGETS)) {
     [c.num(-3), c.num(2.5), c.num(-1)],
     [c.str('a'), c.str('b'), c.str('c')],
   ];
-  const binaries = c.OPERATORS.map((o) => [o, (x, y) => c.op(x, o, y)]);
+  const binaries = [...c.OPERATORS.map((o) => [o, (x, y) => c.op(x, o, y)]), ...(binary ? binary(c) : [])];
   const unaries = unary(c);
   const cases = [];
   const add = (name, build) => {
