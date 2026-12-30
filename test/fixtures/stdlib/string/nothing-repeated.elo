@@ -1,0 +1,3 @@
+assert((let f = fn( s, n ~> s * n ) in f('', 100000000000000000000)) == '')
+assert((let f = fn( s, n ~> n * s ) in f('', 100000000000000000000)) == '')
+assert((let f = fn( s, n ~> s * n ) in f(trim(' '), Int('99999999999999999999'))) == '')

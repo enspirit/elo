@@ -551,11 +551,10 @@ export function createSQLBinding(): StdLib<Sql> {
     return op(left, '-', right);
   });
 
-  // Date - Date returns an INTERVAL (PostgreSQL returns integer days, convert to interval)
+  // Date - Date is an INTERVAL between two timestamps: PostgreSQL answers a
+  // number of days for two dates, and a date moved by hours is a timestamp.
   sqlLib.register('sub', [Types.date, Types.date], (args, ctx) => {
-    const left = ctx.emit(args[0]);
-    const right = ctx.emit(args[1]);
-    return op(paren(op(left, '-', right)), '*', typedConstant('INTERVAL', '1 day'));
+    return op(castAs(ctx.emit(args[0]), 'timestamp'), '-', castAs(ctx.emit(args[1]), 'timestamp'));
   });
   sqlLib.register('sub', [Types.datetime, Types.datetime], (args, ctx) => {
     const left = ctx.emit(args[0]);
@@ -992,7 +991,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
   sqlLib.register('String', [Types.int], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
   sqlLib.register('String', [Types.float], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
   sqlLib.register('String', [Types.bool], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
-  sqlLib.register('String', [Types.null], (args, ctx) => cast(paren(ctx.emit(args[0])), 'TEXT'));
+  sqlLib.register('String', [Types.null], () => str('null'));
   sqlLib.register('String', [Types.array], (args, ctx) => call('elo_string', ctx.emit(args[0])));
   sqlLib.register('String', [Types.object], (args, ctx) => call('elo_string', call('to_jsonb', ctx.emit(args[0]))));
   // Not elo_string: that renders, and renders a string *quoted*. Reached with

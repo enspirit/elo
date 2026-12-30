@@ -302,6 +302,11 @@ import Footer from '../components/Footer.astro';
         month is not a thing — so those collapse the duration to its nominal
         length, where a month is 30 days. The <code>in…</code> conversions read
         that nominal length too.</p>
+        <p class="note"><code>String</code> writes a duration in one way, however it
+        was written or computed: <code>String(PT90M)</code> and
+        <code>String(PT1H * 1.5)</code> are both <code>'PT1H30M'</code>. Years and
+        months are kept as they are. SQL writes the text PostgreSQL gives an
+        interval instead.</p>
         <h3>Comparison</h3>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Comparison Operators</div>

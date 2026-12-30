@@ -98,7 +98,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'neq:string,int': 'cross-type',
     // widening
     'Interval:interval': 'widening',
-    'String:null': 'widening',
     'assert:bool,string': 'widening',
     'ceil:int': 'widening',
     'div:duration,float': 'widening',
@@ -124,7 +123,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'min:int,any': 'dynamic',
     // widening
     'Interval:interval': 'widening',
-    'String:null': 'widening',
     'ceil:int': 'widening',
     'div:duration,float': 'widening',
     'endOfQuarter:date': 'widening',
@@ -175,7 +173,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'fetch:any,any': 'dynamic',
     // widening
     'Interval:interval': 'widening',
-    'String:null': 'widening',
     'ceil:int': 'widening',
     'floor:int': 'widening',
     'round:int': 'widening',

@@ -204,10 +204,6 @@ export function createRubyBinding(): StdLib<Ruby> {
       });
     }
   }
-  for (const divisor of [Types.int, Types.float]) {
-    rubyLib.register('div', [Types.duration, divisor], (args, ctx) =>
-      isNonZeroNumber(args[1]) ? simpleBinaryOp('/')(args, ctx) : helperCall('k_div')(args, ctx));
-  }
   rubyLib.register('div', [Types.any, Types.any], helperCall('k_div'));
   // Numeric modulo is the native (floored) operator; the unknown-type case
   // goes through a dispatcher so that a String operand is refused rather than
@@ -261,17 +257,9 @@ export function createRubyBinding(): StdLib<Ruby> {
 
   // datetime - duration uses the same operator, covered by any,any registration
 
-  // Date - Date returns a Duration (Rational in Ruby, convert to days)
-  rubyLib.register('sub', [Types.date, Types.date], (args, ctx) => {
-    const left = ctx.emit(args[0]);
-    const right = ctx.emit(args[1]);
-    return rb.method(rb.method(rb.paren(rb.op(left, '-', right)), 'to_i'), 'days');
-  });
-  rubyLib.register('sub', [Types.datetime, Types.datetime], (args, ctx) => {
-    const left = ctx.emit(args[0]);
-    const right = ctx.emit(args[1]);
-    return rb.method(rb.method(rb.paren(rb.op(rb.paren(rb.op(left, '-', right)), '*', rb.num(86400))), 'to_i'), 'seconds');
-  });
+  // A Date moved by hours is a Datetime, so two dates are no whole number of days.
+  rubyLib.register('sub', [Types.date, Types.date], helperCall('k_sub'));
+  rubyLib.register('sub', [Types.datetime, Types.datetime], helperCall('k_sub'));
 
   // Duration + Date needs the operands swapped, which k_add does, and every sum
   // of a date and a duration a check of its year.
@@ -478,21 +466,21 @@ export function createRubyBinding(): StdLib<Ruby> {
   // Duration unit conversion functions
   // Approximate units use standard conversions: 1y=365.25d, 1m=30.4375d, 1q=91.3125d
   rubyLib.register('inYears', [Types.duration], (args, ctx) =>
-    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_i'), '/', rb.num('31557600.0'))));
+    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_f'), '/', rb.num('31557600.0'))));
   rubyLib.register('inQuarters', [Types.duration], (args, ctx) =>
-    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_i'), '/', rb.num('7889400.0'))));
+    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_f'), '/', rb.num('7889400.0'))));
   rubyLib.register('inMonths', [Types.duration], (args, ctx) =>
-    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_i'), '/', rb.num('2629800.0'))));
+    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_f'), '/', rb.num('2629800.0'))));
   rubyLib.register('inWeeks', [Types.duration], (args, ctx) =>
-    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_i'), '/', rb.num('604800.0'))));
+    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_f'), '/', rb.num('604800.0'))));
   rubyLib.register('inDays', [Types.duration], (args, ctx) =>
-    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_i'), '/', rb.num('86400.0'))));
+    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_f'), '/', rb.num('86400.0'))));
   rubyLib.register('inHours', [Types.duration], (args, ctx) =>
-    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_i'), '/', rb.num('3600.0'))));
+    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_f'), '/', rb.num('3600.0'))));
   rubyLib.register('inMinutes', [Types.duration], (args, ctx) =>
-    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_i'), '/', rb.num('60.0'))));
+    rb.paren(rb.op(rb.method(receiverOf(args[0], ctx), 'to_f'), '/', rb.num('60.0'))));
   rubyLib.register('inSeconds', [Types.duration], (args, ctx) =>
-    rb.method(rb.method(receiverOf(args[0], ctx), 'to_i'), 'to_f'));
+    rb.method(receiverOf(args[0], ctx), 'to_f'));
 
   // Temporal extraction functions
   rubyLib.register('year', [Types.date], rubyMethod('year'));
@@ -637,13 +625,7 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   });
 
   // Duration(Interval) - get the length of an interval
-  // Ruby DateTime subtraction returns days as a Rational, multiply by 86400 to get seconds.
-  // Kept as seconds: `build` would make months of them, of a length no calendar has.
-  rubyLib.register('Duration', [Types.interval], (args, ctx) => {
-    const v = ctx.emit(args[0]);
-    const days = rb.op(rb.method(v, 'last'), '-', rb.method(v, 'first'));
-    return rb.globalCall('ActiveSupport::Duration.seconds', rb.method(rb.paren(rb.op(rb.paren(days), '*', rb.num(86400))), 'to_i'));
-  });
+  rubyLib.register('Duration', [Types.interval], helperCall('k_to_duration'));
 
   // Data - identity for non-strings, parse JSON for strings
   rubyLib.register('Data', [Types.array], identity());
@@ -655,7 +637,7 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   rubyLib.register('String', [Types.int], rubyMethod('to_s'));
   rubyLib.register('String', [Types.float], rubyMethod('to_s'));
   rubyLib.register('String', [Types.bool], rubyMethod('to_s'));
-  rubyLib.register('String', [Types.null], rubyMethod('to_s'));
+  rubyLib.register('String', [Types.null], helperCall('k_string'));
   rubyLib.register('String', [Types.array], (args, ctx) => {
     ctx.requireHelper('k_string');
     return rb.helperCall('k_string', ctx.emit(args[0]));
