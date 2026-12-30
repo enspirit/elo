@@ -146,7 +146,7 @@ const pyEmitter: Emitter<Python> = {
   datapath: (segments) => py.pathArray(segments),
 
   typedef: (definitions, body, ctx) => {
-    ctx.requireHelper('pUnwrap');
+    ctx.requireHelper('pRead');
     return py.typedefBlock(definitions.map(d => [d.name, d.parser] as const), body);
   },
 

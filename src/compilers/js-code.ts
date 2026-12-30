@@ -354,7 +354,7 @@ export function letBlock(bindings: ReadonlyArray<readonly [string, Js]>, body: J
 export function typedefBlock(definitions: ReadonlyArray<readonly [string, Js]>, body: Js): Js {
   const declarations = definitions.map(([defined, parser]) => {
     const safe = bindingName(defined, 'typedef name');
-    return `const _p_${safe} = ${t(parser)}; const ${safe} = (v) => ${helperName('pUnwrap')}(_p_${safe}(v, ''));`;
+    return `const _p_${safe} = ${t(parser)}; const ${safe} = (v) => ${helperName('pRead')}(_p_${safe}, v);`;
   }).join(' ');
   return make(`(() => { ${declarations} return ${t(body)}; })()`);
 }

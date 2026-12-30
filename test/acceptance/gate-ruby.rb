@@ -101,7 +101,7 @@ ALLOWED_CALLS = %w[
   k_apply k_intersection k_mod k_mul k_pad k_patch k_pow k_proc k_round_to k_str_mul
   k_string k_sub k_to_string
   k_u32 k_xor32 k_and32 k_or32 k_shl32 k_shr32 k_mul32
-  p_array p_raise p_schema p_subtype p_union p_unwrap
+  p_array p_raise p_read p_schema p_subtype p_union
   # The operations on a value whose kind nothing proved. Each names the kinds
   # it accepts and raises a typed failure for any other, so that no operand
   # reaches an overload of a Ruby operator that Elo never asked for. They take

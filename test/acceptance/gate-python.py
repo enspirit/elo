@@ -100,7 +100,7 @@ ALLOWED_NAMES = {
     # Schema-parser helpers
     'pAny', 'pArray', 'pAssert', 'pBool', 'pData', 'pDate', 'pDatetime',
     'pDuration', 'pFloat', 'pInt', 'pNull', 'pSchema', 'pString', 'pSubtype',
-    'pUnion', 'pUnwrap',
+    'pUnion', 'pRead',
     # The clock and the coercions, in the timezone of the program: each takes
     # its IANA name, a string the compiler checked. They replace the bare
     # `_dt.datetime.now()` and `_dt.date.today()`, which read the machine's.

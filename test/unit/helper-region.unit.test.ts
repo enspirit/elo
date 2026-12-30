@@ -54,9 +54,9 @@ import { isStaticallyNumericIndex } from '../support/emitted-js-grammar';
  * other helper has no access to give a reason for: it calls these.
  */
 const KERNEL: Record<string, { why: string; evidence: RegExp }> = {
-  kMember: {
-    why: 'The keyed read: an own property of a record, or null. No name reaches the prototype.',
-    evidence: /Object\.prototype\.hasOwnProperty\.call\(o, k\) \? o\[k\] : null/,
+  kOwn: {
+    why: 'The keyed read: an own property, or null. No name reaches the prototype. kMember asks first that it is a record.',
+    evidence: /^function kOwn\(o, k\) \{ return Object\.prototype\.hasOwnProperty\.call\(o, k\) \? o\[k\] : null; \}$/,
   },
   pSet: {
     why: 'The keyed write: `__proto__` is stored as data by defineProperty, anything else by assignment.',

@@ -176,7 +176,7 @@ const jsEmitter: Emitter<Js> = {
   datapath: (segments) => js.pathArray(segments),
 
   typedef: (definitions, body, ctx) => {
-    ctx.requireHelper('pUnwrap');
+    ctx.requireHelper('pRead');
     return js.typedefBlock(definitions.map(d => [d.name, d.parser] as const), body);
   },
 

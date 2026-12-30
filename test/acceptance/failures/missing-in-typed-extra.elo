@@ -1,0 +1,1 @@
+let T = { n: Int, ...: { a: { b: Int } } } in { n: 1, x: { a: { b: 2 } }, y: { a: {} } } |> T

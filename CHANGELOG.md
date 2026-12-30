@@ -35,6 +35,12 @@ enumerate what the reports kept finding by hand.
   the same and only its exit code said no.
 - **`--strip-guards` needs `--trust-input`.**
 - **`eloc` and `elo` refuse an option they do not know**, which they ignored.
+- **Schemas are faster**: 200,000 records of two numbers are read in 170 ms
+  instead of 590 on Ruby, 125 instead of 305 on Python and 45 instead of 75 on
+  JavaScript. Records with dates, unions and constraints gain less. They answer the
+  same values and the same failures. A schema counts the values it reads alike
+  on the three targets, for `maxValueSize`: Python counted a record twice, and
+  Ruby did not count an optional field that is absent.
 
 ### Fixed with them
 
