@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { compileToJavaScript } from '../../../src/compilers/javascript';
 import { literal, stringLiteral, variable, binary, unary, letExpr, memberAccess } from '../../../src/ast';
+import { resolveHelpers } from '../../../src/compilers/_emit';
 import { JS_HELPERS } from '../../../src/runtime';
 
 /**
@@ -16,7 +17,7 @@ function wrapJS(code: string): string {
  * (helpers are sorted alphabetically, output is single-line for deterministic matching)
  */
 function withHelpers(code: string, ...helpers: string[]): string {
-  const helperDefs = [...helpers].sort().map(h => JS_HELPERS[h].replace(/\n\s*/g, ' ')).join(' ');
+  const helperDefs = resolveHelpers(new Set(helpers), JS_HELPERS).map(h => JS_HELPERS[h].replace(/\n\s*/g, ' ')).join(' ');
   return `(function(_) { ${helperDefs} return ${code}; })`;
 }
 
@@ -57,12 +58,12 @@ describe('JavaScript Compiler - String Literals', () => {
 
 describe('JavaScript Compiler - Variables', () => {
   it('should compile input variable _', () => {
-    assert.strictEqual(compileToJavaScript(variable('_')), wrapJS('_'));
+    assert.strictEqual(compileToJavaScript(variable('_')), withHelpers('kResult(_)', 'kResult'));
   });
 
   it('should compile member access on _', () => {
-    assert.strictEqual(compileToJavaScript(memberAccess(variable('_'), 'price')), withHelpers('kMember(_, "price")', 'kMember'));
-    assert.strictEqual(compileToJavaScript(memberAccess(variable('_'), 'userName')), withHelpers('kMember(_, "userName")', 'kMember'));
+    assert.strictEqual(compileToJavaScript(memberAccess(variable('_'), 'price')), withHelpers('kResult(kMember(_, "price"))', 'kMember', 'kResult'));
+    assert.strictEqual(compileToJavaScript(memberAccess(variable('_'), 'userName')), withHelpers('kResult(kMember(_, "userName"))', 'kMember', 'kResult'));
   });
 });
 
@@ -105,17 +106,17 @@ describe('JavaScript Compiler - Arithmetic Operators (typed literals)', () => {
 describe('JavaScript Compiler - Arithmetic Operators (unknown types)', () => {
   it('should use kPow helper for input variable members', () => {
     const ast = binary('^', memberAccess(variable('_'), 'x'), memberAccess(variable('_'), 'y'));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kPow(kMember(_, "x"), kMember(_, "y"))', 'kPow', 'kMember'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kResult(kPow(kMember(_, "x"), kMember(_, "y")))', 'kPow', 'kMember', 'kResult'));
   });
 
   it('should use kAdd helper for input variable members', () => {
     const ast = binary('+', memberAccess(variable('_'), 'a'), memberAccess(variable('_'), 'b'));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kAdd(kMember(_, "a"), kMember(_, "b"))', 'kAdd', 'kMember'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kResult(kAdd(kMember(_, "a"), kMember(_, "b")))', 'kAdd', 'kMember', 'kResult'));
   });
 
   it('should use kMul helper for mixed known/unknown', () => {
     const ast = binary('*', literal(2), memberAccess(variable('_'), 'x'));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kMul(2, kMember(_, "x"))', 'kMul', 'kMember', 'kRepeat'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kResult(kMul(2, kMember(_, "x")))', 'kMul', 'kMember', 'kRepeat', 'kResult'));
   });
 });
 
@@ -174,10 +175,10 @@ describe('JavaScript Compiler - Logical Operators', () => {
     assert.strictEqual(compileToJavaScript(ast), wrapJS('!true'));
   });
 
-  it('should use native NOT for unknown type', () => {
-    // NOT always uses native JS ! operator
+  it('should read an operand of unknown type by the one rule of a condition', () => {
+    // Native `!` calls 0 and '' false; kTruthy calls only null and false so.
     const ast = unary('!', memberAccess(variable('_'), 'active'));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('!kMember(_, "active")', 'kMember'));
+    assert.ok(compileToJavaScript(ast).endsWith('return kResult(!kTruthy(kMember(_, "active"))); })'));
   });
 });
 
@@ -194,7 +195,7 @@ describe('JavaScript Compiler - Unary Operators', () => {
 
   it('should use kNeg helper for negated variable (unknown type)', () => {
     const ast = unary('-', memberAccess(variable('_'), 'x'));
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kNeg(kMember(_, "x"))', 'kNeg', 'kMember', 'pRaise'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kResult(kNeg(kMember(_, "x")))', 'kNeg', 'kMember', 'pRaise', 'kResult'));
   });
 });
 
@@ -228,7 +229,7 @@ describe('JavaScript Compiler - Complex Expressions (unknown types)', () => {
       binary('+', memberAccess(variable('_'), 'a'), memberAccess(variable('_'), 'b')),
       memberAccess(variable('_'), 'c')
     );
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kMul(kAdd(kMember(_, "a"), kMember(_, "b")), kMember(_, "c"))', 'kAdd', 'kMul', 'kMember', 'kRepeat'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kResult(kMul(kAdd(kMember(_, "a"), kMember(_, "b")), kMember(_, "c")))', 'kAdd', 'kMul', 'kMember', 'kRepeat', 'kResult'));
   });
 
   it('should compile _.price * _.quantity - _.discount', () => {
@@ -237,7 +238,7 @@ describe('JavaScript Compiler - Complex Expressions (unknown types)', () => {
       binary('*', memberAccess(variable('_'), 'price'), memberAccess(variable('_'), 'quantity')),
       memberAccess(variable('_'), 'discount')
     );
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kSub(kMul(kMember(_, "price"), kMember(_, "quantity")), kMember(_, "discount"))', 'kMul', 'kSub', 'kMember', 'kRepeat'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kResult(kSub(kMul(kMember(_, "price"), kMember(_, "quantity")), kMember(_, "discount")))', 'kMul', 'kSub', 'kMember', 'kRepeat', 'kResult'));
   });
 
   it('should compile _.x > 0 && _.x < 100 with native operators', () => {
@@ -260,7 +261,7 @@ describe('JavaScript Compiler - Complex Expressions (unknown types)', () => {
       ),
       literal(2)
     );
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('kDiv(kMul(kAdd(kMember(_, "x"), 5), kSub(kMember(_, "y"), 3)), 2)', 'kAdd', 'kSub', 'kMul', 'kDiv', 'kMember', 'kRepeat'));
+    assert.strictEqual(compileToJavaScript(ast), withHelpers('kResult(kDiv(kMul(kAdd(kMember(_, "x"), 5), kSub(kMember(_, "y"), 3)), 2))', 'kAdd', 'kSub', 'kMul', 'kDiv', 'kMember', 'kRepeat', 'kResult'));
   });
 
   it('should compile mixed arithmetic and boolean', () => {
@@ -295,30 +296,29 @@ describe('JavaScript Compiler - Edge Cases', () => {
 
   it('should handle multiple unary operators with unknown type', () => {
     const ast = unary('!', unary('!', memberAccess(variable('_'), 'x')));
-    // NOT uses native ! even for unknown types
-    assert.strictEqual(compileToJavaScript(ast), withHelpers('!!kMember(_, "x")', 'kMember'));
+    assert.ok(compileToJavaScript(ast).endsWith('return kResult(!kTruthy(!kTruthy(kMember(_, "x")))); })'));
   });
 });
 
 describe('JavaScript Compiler - Date Arithmetic', () => {
-  it('should compile date + duration using DateTime.plus()', () => {
+  it('should compile date + duration through kAdd, which keeps it on the calendar', () => {
     const ast = binary('+', { type: 'date', value: '2024-01-15' }, { type: 'duration', value: 'P1D' });
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15\", { zone: \"utc\" }).plus(Duration.fromISO(\"P1D\"))"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kAdd(DateTime.fromISO("2024-01-15", { zone: "utc" }), Duration.fromISO("P1D")); })`));
   });
 
-  it('should compile date - duration using DateTime.minus()', () => {
+  it('should compile date - duration through kSub, which keeps it on the calendar', () => {
     const ast = binary('-', { type: 'date', value: '2024-01-15' }, { type: 'duration', value: 'P1D' });
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15\", { zone: \"utc\" }).minus(Duration.fromISO(\"P1D\"))"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kSub(DateTime.fromISO("2024-01-15", { zone: "utc" }), Duration.fromISO("P1D")); })`));
   });
 
   it('should compile duration + datetime (commutative)', () => {
     const ast = binary('+', { type: 'duration', value: 'PT2H' }, { type: 'datetime', value: '2024-01-15T10:00:00Z' });
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15T10:00:00Z\", { zone: \"utc\" }).plus(Duration.fromISO(\"PT2H\"))"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kAdd(Duration.fromISO("PT2H"), DateTime.fromISO("2024-01-15T10:00:00Z", { zone: "utc" })); })`));
   });
 
   it('should compile datetime + duration', () => {
     const ast = binary('+', { type: 'datetime', value: '2024-01-15T10:00:00Z' }, { type: 'duration', value: 'PT1H30M' });
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15T10:00:00Z\", { zone: \"utc\" }).plus(Duration.fromISO(\"PT1H30M\"))"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kAdd(DateTime.fromISO("2024-01-15T10:00:00Z", { zone: "utc" }), Duration.fromISO("PT1H30M")); })`));
   });
 });
 

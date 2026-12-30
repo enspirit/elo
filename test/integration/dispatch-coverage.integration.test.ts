@@ -73,20 +73,15 @@ type Reason = 'dynamic' | 'widening' | 'cross-type';
 const UNREACHED: Record<string, Record<string, Reason>> = {
   javascript: {
     // dynamic
-    'Datetime:any': 'dynamic',
     'Interval:any': 'dynamic',
-    'assert:any': 'dynamic',
     'assert:any,string': 'dynamic',
     // cross-type
     'eq:bool,float': 'cross-type',
     'eq:bool,int': 'cross-type',
     'eq:bool,string': 'cross-type',
-    'eq:date,datetime': 'cross-type',
-    'eq:datetime,date': 'cross-type',
     'eq:float,bool': 'cross-type',
     'eq:float,string': 'cross-type',
     'eq:int,bool': 'cross-type',
-    'eq:int,float': 'cross-type',
     'eq:int,string': 'cross-type',
     'eq:string,bool': 'cross-type',
     'eq:string,float': 'cross-type',
@@ -94,13 +89,9 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'neq:bool,float': 'cross-type',
     'neq:bool,int': 'cross-type',
     'neq:bool,string': 'cross-type',
-    'neq:date,datetime': 'cross-type',
-    'neq:datetime,date': 'cross-type',
     'neq:float,bool': 'cross-type',
-    'neq:float,int': 'cross-type',
     'neq:float,string': 'cross-type',
     'neq:int,bool': 'cross-type',
-    'neq:int,float': 'cross-type',
     'neq:int,string': 'cross-type',
     'neq:string,bool': 'cross-type',
     'neq:string,float': 'cross-type',
@@ -121,7 +112,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
   },
   ruby: {
     // dynamic
-    'Datetime:any': 'dynamic',
     'Interval:any': 'dynamic',
     'assert:any,string': 'dynamic',
     'max:any,float': 'dynamic',
@@ -158,20 +148,12 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'min:any,int': 'dynamic',
     'min:float,any': 'dynamic',
     'min:int,any': 'dynamic',
-    'or:any,any': 'dynamic',
     // cross-type
-    'eq:int,float': 'cross-type',
-    'neq:float,int': 'cross-type',
-    'neq:int,float': 'cross-type',
     // widening
     'Interval:interval': 'widening',
     'assert:bool,string': 'widening',
     'ceil:int': 'widening',
     'floor:int': 'widening',
-    'gt:duration,duration': 'widening',
-    'gte:duration,duration': 'widening',
-    'lt:duration,duration': 'widening',
-    'lte:duration,duration': 'widening',
     'max:float,int': 'widening',
     'min:float,int': 'widening',
     'pos:float': 'widening',
@@ -185,7 +167,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'Datetime:any': 'dynamic',
     'Duration:any': 'dynamic',
     'Float:any': 'dynamic',
-    'Int:any': 'dynamic',
     'Interval:any': 'dynamic',
     'assert:any,string': 'dynamic',
     // Registered on purpose rather than left to the arity fallback (see the

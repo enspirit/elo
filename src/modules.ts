@@ -24,7 +24,10 @@
  * playground imports this and must not pull `fs` in behind it.
  */
 
+import { assertNesting } from './nesting';
 import { assertAst } from './ast-validator';
+import { spend } from './work';
+import { Limits, limitsOf, raise } from './limits';
 import {
   assertDistinctNames,
   Expr,
@@ -65,6 +68,8 @@ export interface LoadOptions {
    * compiler that recurses per module owes the host a bound.
    */
   maxImportDepth?: number;
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
 }
 
 /**
@@ -87,17 +92,6 @@ export interface LoadedProgram {
   /** The source with its header blanked out, so lines and columns still hold. */
   body: string;
 }
-
-const DEFAULT_MAX_IMPORT_DEPTH = 32;
-
-/**
- * How many modules one program may import.
- *
- * A module counts once however many importers name it, so this is reached by a
- * program that honestly reads that many distinct files — a graph's size, not
- * its shape. The depth guard does not bound it, and this does.
- */
-const MAX_MODULES = 200;
 
 /**
  * The prefix of the names module values are bound under.
@@ -163,9 +157,18 @@ interface Linking {
  * where it can see nothing of the importer, which is what makes it a module
  * rather than a macro. Its `_` is the program's input, as any `_` at that
  * level is.
+ *
+ * The expression is checked to be an AST, within `options.limits`: the limits
+ * the source was parsed with.
  */
-export function scopeProgram(program: LoadedProgram | undefined, expr: Expr): Expr {
-  assertAst(expr);
+export function scopeProgram(
+  program: LoadedProgram | undefined,
+  expr: Expr,
+  options: { limits?: Partial<Limits> } = {}
+): Expr {
+  const limits = limitsOf(options.limits);
+  assertAst(expr, { maxValues: limits.maxAstValues });
+  assertNesting(expr, limits);
   if (!program) return expr;
   return withLetBindings(program.bindings, withTypeDefs(program.typeDefs, expr));
 }
@@ -271,7 +274,7 @@ function resolveImports(
 
       for (const name of decl.names) {
         if (isTypeName(name)) {
-          typeDefs.push({ name, typeExpr: exportedType(module, name, decl) });
+          typeDefs.push({ name, typeExpr: exportedType(module, name, decl, limitsOf(options.limits)) });
           continue;
         }
         bindings.push({
@@ -297,16 +300,22 @@ function loadModule(
   if (stack.includes(id)) {
     throw new ImportError(`Import cycle: ${[...stack, id].join(' -> ')}`);
   }
-  if (++linking.read > MAX_MODULES) {
+  // A module counts once however many importers name it, so the first limit
+  // is reached by a program that reads that many distinct files: the size of
+  // a graph, which the depth does not bound.
+  const limits = limitsOf(options.limits);
+  if (++linking.read > limits.maxModules) {
     throw new ImportError(
-      `This program imports more than ${MAX_MODULES} modules, at ${[...stack, id].join(' -> ')}. ` +
-      `A module counts once however many importers name it, so this is that many distinct files.`
+      `This program imports more than ${limits.maxModules} modules, at ${[...stack, id].join(' -> ')}. ` +
+      `A module counts once however many importers name it, so this is that many distinct files. ` +
+      `This is ${raise('maxModules')}.`
     );
   }
-  const maxDepth = options.maxImportDepth ?? DEFAULT_MAX_IMPORT_DEPTH;
+  const maxDepth = options.maxImportDepth ?? limits.maxImportDepth;
   if (stack.length >= maxDepth) {
     throw new ImportError(
-      `Imports go more than ${maxDepth} modules deep: ${[...stack, id].join(' -> ')}`
+      `Imports go more than ${maxDepth} modules deep: ${[...stack, id].join(' -> ')}. ` +
+      `This is ${raise('maxImportDepth')}.`
     );
   }
 
@@ -318,7 +327,7 @@ function loadModule(
     assertDistinctNames(program.typeDefs, 'type definition');
     const value = hasNoExpression(program.body)
       ? undefined
-      : scopeProgram(program, parse(program.body, parserOptions(nested)));
+      : scopeProgram(program, parse(program.body, parserOptions(nested)), nested);
     return { id, types: program.typeDefs, value };
   } catch (error) {
     // A refusal that already names its module says it once, however many
@@ -338,24 +347,94 @@ function loadModule(
  * ordered — a type can only name one defined before it — so expanding always
  * terminates.
  */
-function exportedType(module: Module, name: string, decl: ImportDecl): TypeExpr {
-  const index = module.types.findIndex((type) => type.name === name);
-  if (index < 0) {
+function exportedType(module: Module, name: string, decl: ImportDecl, limits: Limits): TypeExpr {
+  const exported = exportedTypes(module).get(name);
+  if (exported === undefined) {
     throw new ImportError(
       `'${module.id}' defines no type '${name}', imported from '${decl.path}'`
     );
   }
-  const scope = new Map(module.types.slice(0, index).map((type) => [type.name, type.typeExpr]));
-  return expandTypeRefs(module.types[index].typeExpr, scope);
+  // Expanded, a definition that names the one before it twice is twice its
+  // size, and twenty of them a million: everything downstream reads a type as
+  // the tree it is. Sized here, where one name is to blame.
+  if (expandedSize(exported) > limits.maxTypeSize) {
+    throw new ImportError(
+      `The type '${name}' of '${module.id}' is more than ${limits.maxTypeSize} types once the ` +
+      `types it names are written out in it. This is ${raise('maxTypeSize')}.`
+    );
+  }
+  return exported;
 }
 
-function expandTypeRefs(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
-  switch (typeExpr.kind) {
-    case 'type_ref': {
-      const defined = scope.get(typeExpr.name);
-      // A name the module did not define is a built-in, and stays a reference.
-      return defined ? expandTypeRefs(defined, scope) : typeExpr;
+/**
+ * Every type of a module, expanded, by name. Made once per module, in the
+ * order of the prelude: each definition is expanded with the ones before it,
+ * already expanded, so a name is expanded once however often it is mentioned,
+ * and an import of many names does not read the module once per name. Copying
+ * a definition at each mention made a chain of thirty a tree of a billion.
+ */
+const EXPORTED_TYPES = new WeakMap<Module, Map<string, TypeExpr>>();
+function exportedTypes(module: Module): Map<string, TypeExpr> {
+  let exported = EXPORTED_TYPES.get(module);
+  if (exported === undefined) {
+    exported = new Map();
+    const scope = new Map<string, TypeExpr>();
+    for (const type of module.types) {
+      const whole = expandTypeRefs(type.typeExpr, scope);
+      if (!exported.has(type.name)) exported.set(type.name, whole);
+      scope.set(type.name, whole);
     }
+    EXPORTED_TYPES.set(module, exported);
+  }
+  return exported;
+}
+
+/**
+ * How many types a type is, counting a part once per mention. Kept per part,
+ * which expansion shares, so the count is made without the walk it measures.
+ */
+const EXPANDED_SIZE = new WeakMap<TypeExpr, number>();
+function expandedSize(typeExpr: TypeExpr): number {
+  const known = EXPANDED_SIZE.get(typeExpr);
+  if (known !== undefined) return known;
+  let size = 1;
+  switch (typeExpr.kind) {
+    case 'array_type':
+      size += expandedSize(typeExpr.elementType);
+      break;
+    case 'union_type':
+      for (const type of typeExpr.types) size += expandedSize(type);
+      break;
+    case 'subtype_constraint':
+      size += expandedSize(typeExpr.baseType);
+      break;
+    case 'type_schema':
+      for (const property of typeExpr.properties) size += expandedSize(property.typeExpr);
+      if (typeExpr.extras && typeof typeExpr.extras === 'object') size += expandedSize(typeExpr.extras);
+      break;
+    default:
+      break;
+  }
+  EXPANDED_SIZE.set(typeExpr, size);
+  return size;
+}
+
+/** `typeExpr` with each name of `scope` replaced by what it is there, which is expanded already. */
+const EXPANDED = new WeakSet<TypeExpr>();
+function expandTypeRefs(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
+  // An imported type is written out already, by the module it comes from.
+  if (EXPANDED.has(typeExpr)) return typeExpr;
+  const whole = expandParts(typeExpr, scope);
+  EXPANDED.add(whole);
+  return whole;
+}
+
+function expandParts(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
+  spend();
+  switch (typeExpr.kind) {
+    case 'type_ref':
+      // A name the module did not define is a built-in, and stays a reference.
+      return scope.get(typeExpr.name) ?? typeExpr;
     case 'array_type':
       return { ...typeExpr, elementType: expandTypeRefs(typeExpr.elementType, scope) };
     case 'union_type':
@@ -413,6 +492,7 @@ function valueOf(module: Module, decl: ImportDecl, linking: Linking): Expr {
  * expression in them and an author writes them too. Only the one expression
  * the module ends on is read, so nothing here evaluates anything.
  */
+const EXPORTED_NAMES = new WeakMap<Module, Set<string> | null>();
 function exportedNames(value: Expr): Set<string> | undefined {
   let expr = value;
   while (expr.type === 'let' || expr.type === 'typedef') expr = expr.body;
@@ -430,7 +510,12 @@ function exportedNames(value: Expr): Set<string> | undefined {
  * exists to avoid.
  */
 function assertExported(module: Module, name: string, decl: ImportDecl): string {
-  const names = module.value && exportedNames(module.value);
+  // Read once per module: an import of many names read the list for each.
+  let names = EXPORTED_NAMES.get(module);
+  if (names === undefined) {
+    names = (module.value && exportedNames(module.value)) || null;
+    EXPORTED_NAMES.set(module, names);
+  }
   if (names && !names.has(name)) {
     throw new ImportError(
       `'${module.id}' defines no name '${name}', imported from '${decl.path}'`
@@ -459,7 +544,7 @@ function refuseModuleName(name: string, decl: ImportDecl): string {
 }
 
 function parserOptions(options: LoadOptions): ParserOptions {
-  return { locations: options.locations, file: options.file };
+  return { locations: options.locations, file: options.file, limits: options.limits };
 }
 
 function isTypeName(name: string): boolean {

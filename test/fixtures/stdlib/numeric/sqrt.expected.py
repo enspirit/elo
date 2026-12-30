@@ -9,4 +9,4 @@
 (lambda _: kAssert(3.141592653589793 == 3.141592653589793))(None)
 (lambda _: kAssert(3.141592653589793 / 2 == 1.5707963267948966))(None)
 (lambda _: kAssert(3.141592653589793 * 2 == 6.283185307179586))(None)
-(lambda _: kAssert(math.floor(3.141592653589793 * 1000) == 3141))(None)
+(lambda _: kAssert(math.floor(kFinite(3.141592653589793 * 1000)) == 3141))(None)

@@ -12,12 +12,12 @@
 
 
 
-(lambda _: kAssert(-1e-20 % -1 == -1e-20))(None)
-(lambda _: kAssert(1e-20 % -1 == -1.0))(None)
+(lambda _: kAssert(kMod(-1e-20, -1) == -1e-20))(None)
+(lambda _: kAssert(kMod(1e-20, -1) == -1.0))(None)
 (lambda _: kAssert(-1e-20 % 1 == 1.0))(None)
 (lambda _: kAssert(-1e-17 % 3 == 3.0))(None)
 (lambda _: kAssert(-0.1 % 3 == 2.9))(None)
-(lambda _: kAssert(5.5 % -2 == -0.5))(None)
+(lambda _: kAssert(kMod(5.5, -2) == -0.5))(None)
 (lambda _: kAssert(7.5 % 2 == 1.5))(None)
 
 

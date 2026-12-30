@@ -3,10 +3,7 @@ import assert from 'node:assert';
 import { EloType, Types } from '../../src/types';
 import { IRExpr, irVariable, irDataPath } from '../../src/ir';
 import { StdLib, EmitContext } from '../../src/stdlib';
-import { createJavaScriptBinding } from '../../src/bindings/javascript';
-import { createRubyBinding } from '../../src/bindings/ruby';
-import { createPythonBinding } from '../../src/bindings/python';
-import { createSQLBinding } from '../../src/bindings/sql';
+import { jsBindingAsText, pythonBindingAsText, rubyBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
 
 /**
  * Every path through a bounded primitive is bounded.
@@ -40,6 +37,10 @@ import { createSQLBinding } from '../../src/bindings/sql';
 /** A bounded operation: one whose output can be disproportionate to its input. */
 const BOUNDED_OPERATIONS = [
   'mul', 'pow', 'mod', 'at', 'patch', 'padStart', 'padEnd', 'replace', 'replaceAll', 'round',
+  // What searches a text: the cost is a product of two inputs, in one host call.
+  'contains', 'indexOf', 'split', 'join',
+  // What joins two values into one: doubled thirty times it is a gigabyte.
+  'add', 'concat', 'flat',
 ];
 
 /** Either the bound lives in a helper this signature calls, or it does not need one. */
@@ -62,12 +63,8 @@ const DURATION_SCALE: Expectation = {
     + 'duration whatever the factor, so it allocates nothing proportional to it.',
 };
 
-const LITERAL_REPLACE: Expectation = {
-  native:
-    'The replacement is inserted verbatim — a function replacement on JavaScript, a '
-    + 'block on Ruby, native semantics on Python and SQL. That is the 1.2.3 fix: a '
-    + '`$\'` pattern used to expand the output superlinearly, and literal insertion '
-    + 'bounds the result at input x 1 without needing a cap.',
+const SQL_LIST_MEMBER: Expectation = {
+  native: '`x = ANY(list)`: one comparison per element, and PostgreSQL can be interrupted between two.',
 };
 
 const INLINE_GUARD: Expectation = {
@@ -127,8 +124,44 @@ const SQL_TYPED_OPERANDS: Expectation = {
  * What each signature must do. Complete: every registered signature of every
  * name in BOUNDED_OPERATIONS, on every target, appears exactly once.
  */
+const ONE_VALUE: Expectation = {
+  native:
+    'The sum of two numbers, of a time and a duration or of two durations is one '
+    + 'value whose size does not depend on the operands. Only a string and a list '
+    + 'grow when they are added, and those go through the helper.',
+};
+
+const SQL_PLUS: Expectation = {
+  native:
+    'PostgreSQL has no `+` for two texts or two arrays, so the operator on operands '
+    + 'of unknown type adds numbers, times and intervals or fails. What joins is '
+    + '`||`, which Elo writes only inside elo_cat and elo_cat_list.',
+};
+
+const SQL_FLAT: Expectation = {
+  native:
+    'On a list that is not written in place, flat is one UNNEST of it: as many '
+    + 'elements as the list holds already. A list written in place is joined part '
+    + 'by part with elo_cat_list.',
+};
+
 const EXPECTED: Record<string, Record<string, Expectation>> = {
   javascript: {
+    'add:any,any': { helper: 'kAdd' },
+    'add:array,array': { helper: 'kCat' },
+    'add:date,duration': ONE_VALUE,
+    'add:datetime,duration': ONE_VALUE,
+    'add:duration,date': ONE_VALUE,
+    'add:duration,datetime': ONE_VALUE,
+    'add:duration,duration': ONE_VALUE,
+    'add:float,float': ONE_VALUE,
+    'add:float,int': ONE_VALUE,
+    'add:int,float': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'kCat' },
+    'concat:any,string': { helper: 'kCat' },
+    'concat:string,string': { helper: 'kCat' },
+    'flat:array': { helper: 'kFlat' },
     'at:any,any': { helper: 'kAt' },
     // A bare `x[k]` is emitted only for a compile-time integer literal index,
     // which can never name a meta-property; anything else takes kAt. The test
@@ -167,12 +200,36 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'pow:float,int': { helper: 'kPow' },
     'pow:int,float': { helper: 'kPow' },
     'pow:int,int': { helper: 'kPow' },
-    'replace:any,string,string': LITERAL_REPLACE,
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:any,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:any,string,string': { helper: 'kReplace' },
+    'replace:string,string,string': { helper: 'kReplace' },
+    'replaceAll:any,string,string': { helper: 'kReplaceAll' },
+    'replaceAll:string,string,string': { helper: 'kReplaceAll' },
+    'contains:any,any': { helper: 'kContains' },
+    'contains:any,string': { helper: 'kContains' },
+    'contains:array,any': { helper: 'kContains' },
+    'contains:string,string': { helper: 'kContains' },
+    'indexOf:any,string': { helper: 'kIndexOf' },
+    'indexOf:string,string': { helper: 'kIndexOf' },
+    'split:any,string': { helper: 'kSplit' },
+    'split:string,string': { helper: 'kSplit' },
+    'join:any,string': { helper: 'kJoin' },
+    'join:array,string': { helper: 'kJoin' },
   },
   ruby: {
+    'add:any,any': { helper: 'k_add' },
+    'add:array,array': { helper: 'k_cat' },
+    'add:date,duration': ONE_VALUE,
+    'add:duration,date': ONE_VALUE,
+    'add:duration,datetime': ONE_VALUE,
+    'add:duration,duration': ONE_VALUE,
+    'add:float,float': ONE_VALUE,
+    'add:float,int': ONE_VALUE,
+    'add:int,float': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'k_cat' },
+    'concat:any,string': { helper: 'k_cat' },
+    'concat:string,string': { helper: 'k_cat' },
+    'flat:array': { helper: 'k_flat' },
     'at:any,any': INLINE_GUARD,
     'at:array,int': INLINE_GUARD,
     'mod:any,any': { helper: 'k_mod' },
@@ -193,18 +250,37 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'padStart:string,int,string': { helper: 'k_pad' },
     'patch:any,fn,any': { helper: 'k_patch' },
     'pow:any,any': { helper: 'k_pow' },
-    'replace:any,string,string': LITERAL_REPLACE,
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:any,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:any,string,string': { helper: 'k_replace' },
+    'replace:string,string,string': { helper: 'k_replace' },
+    'replaceAll:any,string,string': { helper: 'k_replace_all' },
+    'replaceAll:string,string,string': { helper: 'k_replace_all' },
     'round:any': ROUND_TO_INTEGER,
     'round:float': ROUND_TO_INTEGER,
     'round:int': ROUND_TO_INTEGER,
     'round:any,int': { helper: 'k_round_to' },
     'round:float,int': { helper: 'k_round_to' },
     'round:int,int': { helper: 'k_round_to' },
+    'contains:any,any': { helper: 'k_contains' },
+    'contains:any,string': { helper: 'k_contains' },
+    'contains:array,any': { helper: 'k_contains' },
+    'contains:string,string': { helper: 'k_contains' },
+    'indexOf:any,string': { helper: 'k_index_of' },
+    'indexOf:string,string': { helper: 'k_index_of' },
+    'split:any,string': { helper: 'k_split' },
+    'split:string,string': { helper: 'k_split' },
+    'join:any,string': { helper: 'k_join' },
+    'join:array,string': { helper: 'k_join' },
   },
   python: {
+    'add:any,any': { helper: 'kAdd' },
+    'add:array,array': { helper: 'kCat' },
+    'add:float,float': ONE_VALUE,
+    'add:float,int': ONE_VALUE,
+    'add:int,float': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'kCat' },
+    'concat:string,string': { helper: 'kCat' },
+    'flat:array': { helper: 'kFlat' },
     'at:any,any': INLINE_GUARD,
     'at:array,int': { helper: 'kAt' },
     'mod:any,any': { helper: 'kMod' },
@@ -227,16 +303,29 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'pow:float,int': { helper: 'kPow' },
     'pow:int,float': { helper: 'kPow' },
     'pow:int,int': { helper: 'kPow' },
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:string,string,string': { helper: 'kReplace' },
+    'replaceAll:string,string,string': { helper: 'kReplaceAll' },
     'round:any': { helper: 'kRound' },
     'round:float': { helper: 'kRound' },
     'round:int': ROUND_TO_INTEGER,
     'round:any,int': { helper: 'kRoundTo' },
     'round:float,int': { helper: 'kRoundTo' },
     'round:int,int': { helper: 'kRoundTo' },
+    'contains:any,any': { helper: 'kContains' },
+    'contains:array,any': { helper: 'kContains' },
+    'contains:string,string': { helper: 'kContains' },
+    'indexOf:string,string': { helper: 'kIndexOf' },
+    'split:string,string': { helper: 'kSplit' },
+    'join:array,string': { helper: 'kJoin' },
   },
   sql: {
+    'add:any,any': SQL_PLUS,
+    'add:array,array': { helper: 'elo_cat_list' },
+    'add:date,duration': ONE_VALUE,
+    'add:int,int': ONE_VALUE,
+    'add:string,string': { helper: 'elo_cat' },
+    'concat:string,string': { helper: 'elo_concat' },
+    'flat:array': SQL_FLAT,
     'at:array,int': SQL_NO_OBJECT_MODEL,
     'mod:any,any': SQL_TYPED_OPERANDS,
     'mod:float,float': { helper: 'elo_mod' },
@@ -250,21 +339,26 @@ const EXPECTED: Record<string, Record<string, Expectation>> = {
     'padStart:string,int,string': { helper: 'elo_lpad' },
     'patch:any,fn,any': { helper: 'elo_patch' },
     'pow:any,any': SQL_DOUBLE,
-    'replace:string,string,string': LITERAL_REPLACE,
-    'replaceAll:string,string,string': LITERAL_REPLACE,
+    'replace:string,string,string': { helper: 'elo_replace' },
+    'replaceAll:string,string,string': { helper: 'elo_replace_all' },
     'round:any': SQL_ROUND_NUMERIC,
     'round:float': SQL_ROUND_NUMERIC,
     'round:int': ROUND_TO_INTEGER,
     'round:float,int': SQL_DOUBLE,
     'round:int,int': SQL_DOUBLE,
+    'contains:string,string': { helper: 'elo_position' },
+    'contains:array,any': SQL_LIST_MEMBER,
+    'indexOf:string,string': { helper: 'elo_position' },
+    'split:string,string': { helper: 'elo_split' },
+    'join:array,string': { helper: 'elo_join' },
   },
 };
 
 const TARGETS: Record<string, () => StdLib<string>> = {
-  javascript: createJavaScriptBinding,
-  ruby: createRubyBinding,
-  python: createPythonBinding,
-  sql: createSQLBinding,
+  javascript: jsBindingAsText,
+  ruby: rubyBindingAsText,
+  python: pythonBindingAsText,
+  sql: sqlBindingAsText,
 };
 
 const TYPE_BY_NAME: Record<string, EloType> = {
@@ -307,7 +401,6 @@ function emitSignature(lib: StdLib<string>, key: string): { code: string; helper
   const args = typeNames.map(stubArg);
   const ctx: EmitContext<string> = {
     emit: () => 'v',
-    emitWithParens: () => 'v',
     requireHelper: h => helpers.push(h),
   };
   return { code: impl(args, ctx), helpers };

@@ -1,3 +1,5 @@
+import { assertNesting } from './nesting';
+import { Limits, limitsOf, raise } from './limits';
 import { BinaryOp, Expr, literal, nullLiteral, stringLiteral, variable, binary, unary, dateLiteral, dateTimeLiteral, durationLiteral, temporalKeyword, functionCall, memberAccess, letExpr, ifExpr, lambda, LetBinding, objectLiteral, ObjectProperty, arrayLiteral, alternative, apply, dataPath, TypeExpr, TypeSchemaProperty, typeRef, typeSchema, typeDef, subtypeConstraint, arrayType, unionType, Constraint, guardExpr, TypeBinding, withTypeDefs, ImportDecl, Located, locate, SourceLocation, formatSourceLocation } from './ast';
 
 /**
@@ -519,7 +521,10 @@ interface ParserState {
 }
 
 export interface ParserOptions {
+  /** The same as `limits.maxDepth`, which it wins over. */
   maxDepth?: number;
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /**
    * Record where each node came from in the source.
    *
@@ -547,8 +552,6 @@ export interface ParserOptions {
    */
   firstLine?: number;
 }
-
-const DEFAULT_MAX_DEPTH = 100;
 
 /**
  * The part of the message `parse` gives when a source continues after its
@@ -632,14 +635,26 @@ export class Parser {
   private failedRangeStarts: Set<number> = new Set();
   private depth: number = 0;
   private maxDepth: number;
+  private maxLetDepth: number;
+  private letDepth = 0;
   private locations: boolean;
   private file?: string;
   private firstLine: number;
 
   constructor(input: string, options: ParserOptions = {}) {
+    // Before anything reads it: the lexer, the parser and everything after
+    // them work on no more than this.
+    const limits = limitsOf(options.limits);
+    if (typeof input === 'string' && input.length > limits.maxSourceLength) {
+      throw new Error(
+        `This source is ${input.length} characters, longer than ${limits.maxSourceLength} characters, ` +
+        `so it is not read. This is ${raise('maxSourceLength')}.`
+      );
+    }
     this.lexer = new Lexer(input);
     this.currentToken = this.lexer.nextToken();
-    this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
+    this.maxDepth = options.maxDepth ?? limits.maxDepth;
+    this.maxLetDepth = limits.maxLetDepth;
     this.locations = options.locations ?? false;
     this.file = options.file;
     this.firstLine = options.firstLine ?? 1;
@@ -717,7 +732,7 @@ export class Parser {
 
   private checkDepth(): void {
     if (this.depth > this.maxDepth) {
-      throw new Error(`Maximum expression depth exceeded (${this.maxDepth})`);
+      throw new Error(`Maximum expression depth exceeded (${this.maxDepth}): ${raise('maxDepth')}`);
     }
   }
 
@@ -1293,6 +1308,21 @@ export class Parser {
    * nesting, which is why this is a list and not a recursion on the tail.
    */
   private letExpr(): Expr {
+    // Counted here as well as on the tree (`assertNesting`): a `let` too deep
+    // is refused where it is read, before the body under it is, which the
+    // range speculation reads once per `let` around it.
+    if (this.letDepth >= this.maxLetDepth) {
+      throw new Error(`Too deep: \`let\` inside \`let\`, more than ${this.maxLetDepth} times: ${raise('maxLetDepth')}`);
+    }
+    this.letDepth++;
+    try {
+      return this.letExprWithin();
+    } finally {
+      this.letDepth--;
+    }
+  }
+
+  private letExprWithin(): Expr {
     const letToken = this.here();
     this.eat('LET');
 
@@ -1973,7 +2003,9 @@ export class Parser {
  */
 export function parse(input: string, options: ParserOptions = {}): Expr {
   const parser = new Parser(input, options);
-  return parser.parse();
+  const expr = parser.parse();
+  assertNesting(expr, limitsOf(options.limits));
+  return expr;
 }
 
 /**
@@ -2004,6 +2036,7 @@ export interface ProgramHeaderSplit {
 export function splitProgramHeader(source: string, options: ParserOptions = {}): ProgramHeaderSplit {
   const parser = new Parser(source, options);
   const { imports, typeDefs, offset } = parser.parseProgramHeader();
+  assertNesting(typeDefs, limitsOf(options.limits));
   const blanked = source.slice(0, offset).replace(/[^\n]/g, ' ');
   return { imports, typeDefs, body: blanked + source.slice(offset) };
 }
@@ -2017,5 +2050,7 @@ export function splitProgramHeader(source: string, options: ParserOptions = {}):
  */
 export function parseTypeExpr(input: string, options: ParserOptions = {}): TypeExpr {
   const parser = new Parser(input, options);
-  return parser.parseTypeExpr();
+  const type = parser.parseTypeExpr();
+  assertNesting(type, limitsOf(options.limits));
+  return type;
 }

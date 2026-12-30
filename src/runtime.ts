@@ -1,3 +1,4 @@
+import { DEFAULT_LIMITS, Limits } from './limits';
 /**
  * Elo runtime helpers for JavaScript execution.
  *
@@ -11,27 +12,49 @@
  * Used for dynamically-typed operations where types aren't known at compile time.
  */
 /**
- * Maximum length, in characters, of a string the compiled code is allowed to
- * build with a single repeat (`'a' * n`) or pad operation. Repeating or padding
- * without a bound lets a short expression allocate gigabytes and OOM the host,
- * so the compiled runtime refuses to cross this ceiling.
+ * The limits of the compiled code, which the helpers below carry as numbers.
  *
- * The default is safe; it is read once, at compile time, from the
- * `ELO_MAX_STRING_LENGTH` environment variable (when running under Node) so a
- * deployment can raise or lower it. Raising it re-opens the denial-of-service
- * window — see the security page.
+ * `maxStringLength` bounds what one operation may build: a string repeated or
+ * padded, the text `replaceAll` and `join` answer, the list a `patch` grows,
+ * the bits of an exponentiation. `maxValueSize` bounds the values one operation
+ * reads when it walks a value to its leaves (`kWalk`). `maxSearchCost` bounds one search in a text
+ * (`contains`, `indexOf`, `split`, `replace`, `replaceAll`): the characters of
+ * the text times those of what is looked for, which is what the host's search
+ * costs on a chosen pattern, inside one native call that neither
+ * `worker.terminate()` nor PostgreSQL's `statement_timeout` interrupts.
+ *
+ * All are limits of the compile (`src/limits.ts`), written into the helpers
+ * of that compile: `helpersFor(limits)`. The tables exported under their old
+ * names are the ones of the default limits, and say which helpers exist.
  */
-export const DEFAULT_MAX_STRING_LENGTH = 10_000_000;
-export const MAX_STRING_LENGTH: number = (() => {
-  // Guard `process`: this module is bundled into the browser (the playground
-  // compiles Elo in-page), where `process` is undefined. A bare reference would
-  // throw ReferenceError at import time.
-  const raw = (typeof process !== 'undefined' && process.env)
-    ? process.env.ELO_MAX_STRING_LENGTH
-    : undefined;
-  const v = Number(raw);
-  return Number.isFinite(v) && v > 0 ? Math.floor(v) : DEFAULT_MAX_STRING_LENGTH;
-})();
+export const DEFAULT_MAX_STRING_LENGTH = DEFAULT_LIMITS.maxStringLength;
+export const MAX_STRING_LENGTH: number = DEFAULT_LIMITS.maxStringLength;
+export const MAX_SEARCH_COST: number = DEFAULT_LIMITS.maxSearchCost;
+
+/** The helpers of the three targets that embed them, for one pair of limits. */
+export interface Helpers {
+  js: Record<string, string>;
+  ruby: Record<string, string>;
+  python: Record<string, string>;
+}
+
+const HELPERS = new Map<string, Helpers>();
+
+/** The helpers with the limits of a compile written in them. Made once per pair of limits. */
+export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize' | 'maxValueDepth' | 'maxAnswerLength'> = DEFAULT_LIMITS): Helpers {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}/${limits.maxValueDepth}/${limits.maxAnswerLength}`;
+  let helpers = HELPERS.get(key);
+  if (helpers === undefined) {
+    const refused = `Text search limit (${limits.maxSearchCost}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones`;
+    const walked = `Value size limit (${limits.maxValueSize}) exceeded: one operation reads no more values than that, and a value built from shared parts counts as it is written out; raise the limit maxValueSize of the compiler to allow larger values`;
+    const deep = `Value depth limit (${limits.maxValueDepth}) exceeded: no more values than that may stand one inside another in a value an operation walks or the program answers; raise the limit maxValueDepth of the compiler to allow deeper values`;
+    const long = `Answer length limit (${limits.maxAnswerLength}) exceeded: the strings and the keys of the answer of a program have no more characters than that together, each counted where it stands; raise the limit maxAnswerLength of the compiler to allow a longer answer`;
+    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked, limits.maxValueDepth, deep, limits.maxAnswerLength, long] as const;
+    helpers = { js: jsHelpers(...given), ruby: rubyHelpers(...given), python: pyHelpers(...given) };
+    HELPERS.set(key, helpers);
+  }
+  return helpers;
+}
 
 /**
  * The error compiled JavaScript raises when a value is refused.
@@ -60,111 +83,150 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
-/**
- * Dependencies between helpers. If helper A uses helper B, A depends on B.
- */
-export const JS_HELPER_DEPS: Record<string, string[]> = {
-  kU32: [],
-  kXor32: ['kU32'],
-  kAnd32: ['kU32'],
-  kOr32: ['kU32'],
-  kShl32: ['kU32'],
-  kShr32: ['kU32'],
-  kMul32: ['kU32'],
-  kRepeat: [],
-  kUnion: [],
-  kSplit: [],
-  kApply: ['pRaise'],
-  kFn: ['pRaise'],
-  kNeg: ['pRaise'],
-  kPos: ['pRaise'],
-  kOrdered: ['pRaise'],
-  kLength: ['pRaise'],
-  kLt: ['kOrdered', 'pRaise'],
-  kGt: ['kOrdered', 'pRaise'],
-  kLte: ['kOrdered', 'pRaise'],
-  kGte: ['kOrdered', 'pRaise'],
-  kMul: ['kRepeat'],
-  kPad: [],
-  kMin2: [],
-  kMax2: [],
-  kAt: [],
-  kRound: [],
-  kRoundTo: ['kRound'],
-  kSqrt: [],
-  kInt: ['pInt', 'pUnwrap', 'pOk', 'pFail'],
-  kNeq: ['kEq'],
-  kToString: ['kString'],
-  kMember: [],
-  kFetch: ['kMember'],
-  kFetchObject: ['kFetch', 'kMember'],
-  kFetchAny: ['kFetch', 'kFetchObject', 'kMember'],
-  kPatch: ['kMember'],
-  kDeepMerge: ['kMember'],
-  // Parser helpers depend on pOk/pFail
-  pAny: ['pOk'],
-  pNull: ['pOk', 'pFail'],
-  pString: ['pOk', 'pFail'],
-  pInt: ['pOk', 'pFail'],
-  pBool: ['pOk', 'pFail'],
-  pDatetime: ['pOk', 'pFail'],
-  pFloat: ['pOk', 'pFail'],
-  pDate: ['pOk', 'pFail'],
-  pDuration: ['pOk', 'pFail'],
-  pData: ['pOk', 'pFail'],
-  // pSet and kMember: a schema key named `__proto__` is data on both sides.
-  pSchema: ['pOk', 'pFail', 'pSet', 'kMember'],
-  pSet: [],
-  pArray: ['pOk', 'pFail'],
-  pUnion: ['pFail'],
-  pSubtype: ['pFail'],
-};
-
-export const JS_HELPERS: Record<string, string> = {
+const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
+  kSegment: `function kSegment(seg) {
+  if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
+}`,
+  kInterval: `function kInterval(v) {
+  if (kIsInterval(v)) return v;
+  kArg(v, 'Tuple');
+  return Interval.fromDateTimes(kArg(kMember(v, 'start'), 'DateTime'), kArg(kMember(v, 'end'), 'DateTime'));
+}`,
+  /* A function replacement: a string one would read $& and $' as patterns. */
+  kReplace: `function kReplace(s, a, b) {
+  kSearch(s, a);
+  const at = s.indexOf(a);
+  if (at < 0) return s;
+  kBounded(s.length - a.length + b.length);
+  return s.slice(0, at) + b + s.slice(at + a.length);
+}`,
+  /* Two strings, or two lists, as one: what \`+\` and concat build. The size
+     is known before anything of that size exists, as for every operation
+     that builds. */
+  kCat: `function kCat(l, r) {
+  kBounded(l.length + r.length);
+  return typeof l === 'string' ? l + r : l.concat(r);
+}`,
+  kFlat: `function kFlat(a) {
+  let n = 0;
+  for (const x of a) n += Array.isArray(x) ? x.length : 1;
+  kBounded(n);
+  return a.flat();
+}`,
+  /* Called before every search in a text: see MAX_SEARCH_COST. */
+  kSearch: `function kSearch(s, x) { if ((s.length - x.length) * x.length > ${MAX_SEARCH_COST}) throw new Error("${SEARCH_REFUSED}"); }`,
+  kIndexOf: `function kIndexOf(s, x) {
+  kSearch(s, x);
+  const i = s.indexOf(x);
+  return i === -1 ? null : i;
+}`,
+  kReplaceAll: `function kReplaceAll(s, a, b) {
+  kSearch(s, a);
+  const n = a === '' ? s.length + 1 : s.split(a).length - 1;
+  kBounded(s.length + n * (b.length - a.length));
+  return s.replaceAll(a, () => b);
+}`,
+  kBounded: `function kBounded(n) { if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings"); }`,
+  kJoin: `function kJoin(a, sep) {
+  const parts = a.map(x => x === null || x === undefined ? '' : kToString(kArg(x, 'String', 'Int', 'Float', 'Bool')));
+  kBounded(parts.reduce((n, x) => n + x.length, sep.length * Math.max(0, a.length - 1)));
+  return parts.join(sep);
+}`,
+  kContains: `function kContains(s, x) {
+  if (Array.isArray(s)) { const w = [0, 0]; return s.some(y => kEq(y, x, w)); }
+  kSearch(s, kArg(x, 'String'));
+  return s.includes(x);
+}`,
+  kAvg: `function kAvg(a) { return a.length === 0 ? null : kDiv(kSum(a, 0), a.length); }`,
+  /* Texts, or lists, are put together once: one by one, each is copied again
+     for every one after it. */
+  kSum: `function kSum(a, init) {
+  const all = [init].concat(a);
+  if (all.every(x => typeof x === 'string')) { kBounded(all.reduce((n, x) => n + x.length, 0)); return all.join(''); }
+  if (all.every(x => Array.isArray(x))) { kBounded(all.reduce((n, x) => n + x.length, 0)); return all.flat(); }
+  return a.reduce((x, y) => kAdd(x, y), init);
+}`,
+  kMax: `function kMax(a) { return a.length === 0 ? null : a.reduce((x, y) => kMax2(x, y)); }`,
+  kMin: `function kMin(a) { return a.length === 0 ? null : a.reduce((x, y) => kMin2(x, y)); }`,
+  kSortBy: `function kSortBy(a, f) { return a.map(x => [f(x), x]).sort((x, y) => kCmp(x[0], y[0])).map(x => x[1]); }`,
+  kSort: `function kSort(a) { return [...a].sort(kCmp); }`,
+  kCmp: `function kCmp(l, r) { return kLt(l, r) ? -1 : kLt(r, l) ? 1 : 0; }`,
+  kNoOperator: `function kNoOperator(op, l, r) { pRaise('schema', null, kTypeOf(l) + ' ' + op + ' ' + kTypeOf(r) + ' is not an Elo operation'); }`,
+  kRefuse: `function kRefuse(expected, v) { pRaise('schema', null, 'expected ' + expected + ', got ' + kTypeOf(v)); }`,
+  /* An instant is read in UTC, whatever zone or offset the host's Luxon
+     object carries: the three targets answer the same hour for it. Asked of
+     every operand, where its kind is checked. */
+  kUtc: `function kUtc(v) { return v !== null && typeof v === 'object' && kIsDateTime(v) && v.offset !== 0 ? v.toUTC() : v; }`,
+  /* What Date(...), Datetime(...) and a field declared so take from the host
+     besides a text: a Luxon DateTime, and a Date of JavaScript, which is that
+     instant. Only there: a Date that no selector and no declared type read
+     stays the record without fields it is to Elo, so that a host says which
+     of its objects are dates. A Date is known by a method of its class that
+     only a Date answers, which data cannot carry. */
+  kHost: `function kHost(v) {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return v;
+  if (kIsDateTime(v)) return kUtc(v);
+  let ms;
+  try { ms = Date.prototype.getTime.call(v); } catch (e) { return v; }
+  return ms === ms ? DateTime.fromMillis(ms, { zone: 'utc' }) : v;
+}`,
+  kArg: `function kArg(v, ...kinds) {
+  v = kUtc(v);
+  const k = kTypeOf(v);
+  if (!kinds.includes(k)) kRefuse(kinds.join(' or '), v);
+  return v;
+}`,
+  kIsInterval: `function kIsInterval(v) { return kFlagged(v, 'isLuxonInterval') && kInherits(v, 'toDuration'); }`,
+  kIsDuration: `function kIsDuration(v) { return kFlagged(v, 'isLuxonDuration') && kInherits(v, 'toMillis'); }`,
+  /* Luxon recognises its values by a flag, which plain data can carry too. A
+     method of the class cannot come from data: data has it as its own, if at
+     all. Asked of the value and not of the library, so that a program without
+     temporal values still runs where luxon is not loaded. */
+  kFlagged: `function kFlagged(v, flag) { return v !== null && typeof v === 'object' && v[flag] === true; }`,
+  kInherits: `function kInherits(v, method) { return typeof v[method] === 'function' && !Object.prototype.hasOwnProperty.call(v, method); }`,
+  kIsDateTime: `function kIsDateTime(v) { return kFlagged(v, 'isLuxonDateTime') && kInherits(v, 'toMillis'); }`,
   kRepeat: `function kRepeat(s, n) {
   if (n <= 0) return "";
-  if (s.length * n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings");
+  if (s.length * n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings");
   return s.repeat(n);
 }`,
   kPad: `function kPad(s, n, p, atStart) {
-  if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings");
+  if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings");
   return atStart ? s.padStart(n, p) : s.padEnd(n, p);
 }`,
   kAdd: `function kAdd(l, r) {
-  if (DateTime.isDateTime(l) && Duration.isDuration(r)) return l.plus(r);
-  if (Duration.isDuration(l) && DateTime.isDateTime(r)) return r.plus(l);
-  if (Duration.isDuration(l) && Duration.isDuration(r)) return l.plus(r);
-  /* Elo's + on two lists concatenates, as add:array,array does. JavaScript's
-     native + stringifies them instead, so [1, 2] + [3, 4] came out "1,23,4" —
-     a wrong value, silently, where the typed path and the other three targets
-     answer a list. The dispatcher has to carry every overload the typed path
-     has, not the subset someone remembered. */
-  if (Array.isArray(l) && Array.isArray(r)) return l.concat(r);
-  return l + r;
+  if (typeof l === 'number' && typeof r === 'number') return l + r;
+  l = kUtc(l); r = kUtc(r);
+  if ((typeof l === 'string' && typeof r === 'string') || (Array.isArray(l) && Array.isArray(r))) return kCat(l, r);
+  if (kIsDateTime(l) && kIsDuration(r)) return kOnCalendar(l.plus(r));
+  if (kIsDuration(l) && kIsDateTime(r)) return kOnCalendar(r.plus(l));
+  if (kIsDuration(l) && kIsDuration(r)) return l.plus(r);
+  return kNoOperator('+', l, r);
 }`,
   kSub: `function kSub(l, r) {
-  if (DateTime.isDateTime(l) && Duration.isDuration(r)) return l.minus(r);
-  if (DateTime.isDateTime(l) && DateTime.isDateTime(r)) return Duration.fromMillis(l.toMillis() - r.toMillis());
-  if (Duration.isDuration(l) && Duration.isDuration(r)) return l.minus(r);
-  return l - r;
+  if (typeof l === 'number' && typeof r === 'number') return l - r;
+  l = kUtc(l); r = kUtc(r);
+  if (kIsDateTime(l) && kIsDuration(r)) return kOnCalendar(l.minus(r));
+  if (kIsDateTime(l) && kIsDateTime(r)) return Duration.fromMillis(l.toMillis() - r.toMillis());
+  if (kIsDuration(l) && kIsDuration(r)) return l.minus(r);
+  return kNoOperator('-', l, r);
 }`,
   // Applying a value that is not a function is a typed failure, not a host TypeError.
   // An absent value is not ordered: JavaScript would read null as 0 here, where
   // Ruby and Python stop. The untyped comparisons go through these.
   // length counts a text or a list. Anything else is a host object with a length of
   // its own, which Elo does not read.
-  kLength: `function kLength(x) {
-  if (typeof x === 'string' || Array.isArray(x)) return x.length;
-  pRaise('schema', null, 'expected Text or List, got ' + (x === null ? 'Null' : typeof x));
-}`,
+  kLength: `function kLength(x) { return kArg(x, 'String', 'List').length; }`,
   kOrdered: `function kOrdered(l, r) {
-  if (l === null || l === undefined || r === null || r === undefined) pRaise('schema', null, 'expected a comparable value, got Null');
-  return [l, r];
+  if (typeof l === typeof r && (typeof l === 'number' || typeof l === 'string')) return;
+  if (kIsDateTime(l) && kIsDateTime(r)) return;
+  if (kIsDuration(l) && kIsDuration(r)) return;
+  pRaise('schema', null, 'expected two comparable values, got ' + kTypeOf(l) + ' and ' + kTypeOf(r));
 }`,
-  kLt: `function kLt(l, r) { const [a, b] = kOrdered(l, r); return a < b; }`,
-  kGt: `function kGt(l, r) { const [a, b] = kOrdered(l, r); return a > b; }`,
-  kLte: `function kLte(l, r) { const [a, b] = kOrdered(l, r); return a <= b; }`,
-  kGte: `function kGte(l, r) { const [a, b] = kOrdered(l, r); return a >= b; }`,
+  kLt: `function kLt(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l < r; }`,
+  kGt: `function kGt(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l > r; }`,
+  kLte: `function kLte(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l <= r; }`,
+  kGte: `function kGte(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l >= r; }`,
   kApply: `function kApply(f, ...args) {
   if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
   return f(...args);
@@ -175,19 +237,22 @@ export const JS_HELPERS: Record<string, string> = {
   return f;
 }`,
   kMul: `function kMul(l, r) {
-  if (Array.isArray(l) || Array.isArray(r)) throw new Error("Array multiplication is not supported");
-  if (typeof l === 'string' && typeof r === 'number' && Number.isInteger(r)) return kRepeat(l, r);
-  if (typeof r === 'string' && typeof l === 'number' && Number.isInteger(l)) return kRepeat(r, l);
-  if (Duration.isDuration(l)) return Number.isInteger(r) ? l.mapUnits(u => u * r) : Duration.fromMillis(l.toMillis() * r);
-  if (Duration.isDuration(r)) return Number.isInteger(l) ? r.mapUnits(u => u * l) : Duration.fromMillis(r.toMillis() * l);
-  return l * r;
+  if (typeof l === 'number' && typeof r === 'number') return l * r;
+  if (Array.isArray(l) || Array.isArray(r)) return kNoOperator('*', l, r);
+  if (typeof l === 'string' && Number.isInteger(r)) return kRepeat(l, r);
+  if (typeof r === 'string' && Number.isInteger(l)) return kRepeat(r, l);
+  if (kIsDuration(l) && typeof r === 'number') { const ms = kFinite(l.toMillis() * r); return Number.isInteger(r) ? l.mapUnits(u => u * r) : Duration.fromMillis(ms); }
+  if (kIsDuration(r) && typeof l === 'number') return kMul(r, l);
+  return kNoOperator('*', l, r);
 }`,
   kDiv: `function kDiv(l, r) {
-  if (Duration.isDuration(l) && typeof r === 'number') return Duration.fromMillis(l.toMillis() / r);
-  return l / r;
+  if (typeof r === 'number' && (typeof l === 'number' || kIsDuration(l)) && r === 0) pRaise('schema', null, 'division by zero');
+  if (typeof r === 'number' && typeof l === 'number') return l / r;
+  if (typeof r === 'number' && kIsDuration(l)) return Duration.fromMillis(kFinite(l.toMillis() / r));
+  return kNoOperator('/', l, r);
 }`,
-  kMin2: `function kMin2(a, b) { return a < b ? a : b; }`,
-  kMax2: `function kMax2(a, b) { return a > b ? a : b; }`,
+  kMin2: `function kMin2(a, b) { return kLt(b, a) ? b : a; }`,
+  kMax2: `function kMax2(a, b) { return kLt(a, b) ? b : a; }`,
   /* at() is array indexing by an integer. The typed at(List, Int) binding
      indexes an array directly; this is the fallback for operands whose types
      are not statically known (a lambda parameter is `any`). A bare a[k] there
@@ -199,11 +264,33 @@ export const JS_HELPERS: Record<string, string> = {
   if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= a.length) return null;
   return a[i] ?? null;
 }`,
-  kRound: `function kRound(x) { return x < 0 ? -Math.round(-x) : Math.round(x); }`,
-  kRoundTo: `function kRoundTo(x, n) { const f = Math.pow(10, n); return kRound(x * f) / f; }`,
+  kRound: `function kRound(x) { kFinite(x); return x < 0 ? -Math.round(-x) : Math.round(x); }`,
+  /* A number whose digits all stay is itself: 10^n leaves the floats long
+     before n does, and Infinity / Infinity is no number. */
+  kRoundTo: `function kRoundTo(x, n) {
+  const f = Math.pow(10, n);
+  if (!Number.isFinite(x * f)) return x;
+  return f === 0 ? 0 : kRound(x * f) / f;
+}`,
+  /* What Infinity and NaN have no answer for: a whole number, a length of time. */
+  kFinite: `function kFinite(x) {
+  if (!Number.isFinite(x)) pRaise('schema', null, 'expected a finite number, got ' + x);
+  return x;
+}`,
+  /* A date is of the years a date is written in, 1 to 9999. Past them each
+     host had its own answer: an invalid date that compares as false, a year
+     of eleven digits, an error of its own. */
+  kOnCalendar: `function kOnCalendar(d) {
+  if (!(d.year >= 1 && d.year <= 9999)) pRaise('schema', null, 'a date is of the years 1 to 9999');
+  return d;
+}`,
   /* Reversing a string and reversing a list are different operations in
      JavaScript, so an unknown type has to be looked at. Ruby's `.reverse` and
      Python's `[::-1]` cover both and need no helper. */
+  kSubstring: `function kSubstring(s, start, length) {
+  const from = Math.max(0, start);
+  return s.slice(from, Math.max(from, start + length));
+}`,
   kReverse: `function kReverse(x) { return Array.isArray(x) ? [...x].reverse() : x.split('').reverse().join(''); }`,
   /* Elo's `%` is floored: the result takes the sign of the divisor, as it does
      in Ruby and Python. JavaScript's `%` is truncated like C's, so `-7 % 3` is
@@ -221,61 +308,142 @@ export const JS_HELPERS: Record<string, string> = {
   // 32-bit operations. `>>> 0` is ToUint32, exact modulo 2^32 for any finite
   // number, and Math.imul multiplies modulo 2^32, so results match the exact
   // integer arithmetic of the other targets.
-  kU32: `function kU32(a) { if (typeof a !== 'number' || !Number.isInteger(a)) throw new Error("32-bit operations require Int operands"); return a >>> 0; }`,
+  kU32: `function kU32(a) { return kArg(a, 'Int') >>> 0; }`,
   kXor32: `function kXor32(a, b) { return (kU32(a) ^ kU32(b)) >>> 0; }`,
   kAnd32: `function kAnd32(a, b) { return (kU32(a) & kU32(b)) >>> 0; }`,
   kOr32: `function kOr32(a, b) { return (kU32(a) | kU32(b)) >>> 0; }`,
   kShl32: `function kShl32(a, n) { return (kU32(a) << (kU32(n) & 31)) >>> 0; }`,
   kShr32: `function kShr32(a, n) { return kU32(a) >>> (kU32(n) & 31); }`,
   kMul32: `function kMul32(a, b) { return Math.imul(kU32(a), kU32(b)) >>> 0; }`,
-  kMod: `function kMod(l, r) { if (typeof l !== 'number' || typeof r !== 'number') throw new Error("Modulo requires numeric operands"); const m = l % r; if (m === 0) return r < 0 ? -0 : 0; return (m < 0) !== (r < 0) ? m + r : m; }`,
+  // A code point is a scalar value: not negative, not past the last plane, and
+  // not half of a surrogate pair, which Ruby cannot hold in a string.
+  kChr: `function kChr(n) {
+  kArg(n, 'Int');
+  if (n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) pRaise('schema', null, 'expected a code point, got ' + n);
+  return String.fromCodePoint(n);
+}`,
+  kMod: `function kMod(l, r) { if (typeof l !== 'number' || typeof r !== 'number') return kNoOperator('%', l, r); if (r === 0) pRaise('schema', null, 'division by zero'); const m = l % r; if (m === 0) return r < 0 ? -0 : 0; return (m < 0) !== (r < 0) ? m + r : m; }`,
   // An integer power builds an exact bignum on Ruby and Python, so a one-token
   // literal (2 ^ 1e9) allocates gigabytes there; JavaScript's float Math.pow
   // does not, but must refuse the same expression so the targets agree. The
   // result's bit length is about r*log2(|l|); cap it by the same knob as the
   // string and array bounds.
-  kPow: `function kPow(l, r) { if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > ${MAX_STRING_LENGTH}) throw new Error("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results"); return Math.pow(l, r); }`,
+  kPow: `function kPow(l, r) {
+  if (typeof l !== 'number' || typeof r !== 'number') return kNoOperator('^', l, r);
+  if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > ${MAX_STRING_LENGTH}) throw new Error("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results");
+  if (l < 0 && Number.isFinite(l) && Number.isFinite(r) && !Number.isInteger(r)) pRaise('schema', null, 'a negative number has no fractional power');
+  if (l === 0 && r < 0) pRaise('schema', null, 'division by zero');
+  return Math.pow(l, r);
+}`,
   // Math.sqrt is correctly rounded (IEEE 754), as on the other targets, but
   // answers NaN for a negative number where they raise.
-  kSqrt: `function kSqrt(x) { if (typeof x !== 'number') throw new Error("sqrt requires a numeric operand"); if (x < 0) throw new Error("sqrt of a negative number"); return Math.sqrt(x); }`,
-  kEq: `function kEq(l, r) {
-  if (Duration.isDuration(l) && Duration.isDuration(r)) return l.toMillis() === r.toMillis();
-  if (DateTime.isDateTime(l) && DateTime.isDateTime(r)) return l.toMillis() === r.toMillis();
-  if (Array.isArray(l) && Array.isArray(r)) {
-    if (l.length !== r.length) return false;
-    for (let i = 0; i < l.length; i++) if (!kEq(l[i], r[i])) return false;
-    return true;
+  kSqrt: `function kSqrt(x) { if (kArg(x, 'Int', 'Float') < 0) pRaise('schema', null, 'sqrt of a negative number'); return Math.sqrt(x); }`,
+  /* Called for every value a walk reads: see kEq, kString, kDeepMerge. A value
+     built from shared parts is thirty lines of program and a billion values
+     to walk, so a walk counts what it reads and stops at the limit. */
+  /* Called by a walk that calls itself, once per level it goes down, and
+     undone when it comes back (finally): how deep a value goes is the
+     program's choice, and the host's stack is not Elo's to run out of. */
+  kDown: `function kDown(w) { if (++w[1] > ${MAX_VALUE_DEPTH}) throw new Error("${DEPTH_REFUSED}"); }`,
+  kWalk: `function kWalk(w) { if (++w[0] > ${MAX_VALUE_SIZE}) throw new Error("${WALK_REFUSED}"); }`,
+  /* What a program answers, read as its host will write it: every value of
+     it once per place it stands, counted like any walk. Without a recursion,
+     because how deep a value goes is the program's choice too. */
+  kResult: `function kResult(v) {
+  const w = [0, 0], todo = [v], depths = [1];
+  let text = 0;
+  kWalk(w);
+  while (todo.length > 0) {
+    const x = todo.pop(), d = depths.pop();
+    if (d > ${MAX_VALUE_DEPTH}) throw new Error("${DEPTH_REFUSED}");
+    if (typeof x === 'string') text += x.length;
+    else if (typeof x === 'function' && d > 1) throw new Error("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused");
+    else if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { kWalk(w); todo.push(kAt(x, i)); depths.push(d + 1); } }
+    else if (kTypeOf(x) === 'Tuple') {
+      for (const k of Object.keys(x)) {
+        kWalk(w); text += k.length; todo.push(kMember(x, k)); depths.push(d + 1);
+      }
+    }
+    if (text > ${MAX_ANSWER_LENGTH}) throw new Error("${ANSWER_REFUSED}");
   }
-  if (typeof l === 'object' && typeof r === 'object' && l !== null && r !== null && !Array.isArray(l) && !Array.isArray(r)) {
-    const keysL = Object.keys(l);
-    const keysR = Object.keys(r);
-    if (keysL.length !== keysR.length) return false;
-    for (const key of keysL) if (!Object.prototype.hasOwnProperty.call(r, key) || !kEq(l[key], r[key])) return false;
-    return true;
+  return v;
+}`,
+  kEq: `function kEq(l, r, w = [0, 0]) {
+  kWalk(w);
+  kDown(w);
+  try {
+  if (l === null || l === undefined) return r === null || r === undefined;
+  if (l === r) return true;
+  l = kUtc(l); r = kUtc(r);
+  if (typeof l !== 'object' || typeof r !== 'object' || r === null) return false;
+  if (Array.isArray(l) || Array.isArray(r)) return Array.isArray(l) && Array.isArray(r) && l.length === r.length && l.every((x, i) => kEq(x, kAt(r, i), w));
+  const kind = kTypeOf(l);
+  if (kind !== kTypeOf(r)) return false;
+  if (kind === 'Interval') return l.equals(r);
+  if (kind !== 'Tuple') return l.toMillis() === r.toMillis();
+  const keys = Object.keys(l);
+  return keys.length === Object.keys(r).length && keys.every(k => Object.prototype.hasOwnProperty.call(r, k) && kEq(kMember(l, k), kMember(r, k), w));
+  } finally { w[1]--; }
+}`,
+  /* What two values that kEq holds equal have in common, as a text: unique
+     looks a value up by it and compares only with what shares it, where it
+     compared every element with every other. Equal values must have one key;
+     two keys for unequal values are not needed, and what has no cheap key
+     (an interval, a number that is not finite) has the name of its kind. */
+  /* A number for a text, read in one pass over at most 4,096 of its
+     characters, evenly spaced: the key of a long string holds this and not
+     the string, and what one key costs does not grow with the string. */
+  kHash: `function kHash(s) {
+  const step = s.length > 4096 ? Math.floor(s.length / 4096) : 1;
+  let h = 0;
+  for (let i = 0; i < s.length; i += step) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
+}`,
+  kKey: `function kKey(x, w) {
+  kWalk(w);
+  kDown(w);
+  try {
+  x = kUtc(x);
+  if (x === null || x === undefined) return 'N';
+  if (typeof x === 'string') return 'S' + x.length + ':' + (x.length > 64 ? x.substring(0, 32) + '#' + kHash(x) : x);
+  if (typeof x === 'boolean') return x ? 'B1' : 'B0';
+  if (typeof x === 'number') return Number.isFinite(x) ? 'F' + x : 'F?';
+  if (typeof x !== 'object') return typeof x;
+  if (Array.isArray(x)) return '[' + x.map(e => kKey(e, w)).join(',') + ']';
+  const kind = kTypeOf(x);
+  if (kind === 'Tuple') return '{' + Object.keys(x).sort().map(k => kKey(k, w) + kKey(kMember(x, k), w)).join(',') + '}';
+  return kind === 'DateTime' || kind === 'Duration' ? kind + x.toMillis() : kind;
+  } finally { w[1]--; }
+}`,
+  kUnique: `function kUnique(a) {
+  const seen = new Map(), out = [], w = [0, 0];
+  for (const x of a) {
+    const key = kKey(x, w), found = seen.get(key);
+    if (found === undefined) seen.set(key, [x]);
+    else if (found.some(y => kEq(x, y, w))) continue;
+    else found.push(x);
+    out.push(x);
   }
-  return l == r;
+  return out;
 }`,
   kNeq: `function kNeq(l, r) {
   return !kEq(l, r);
 }`,
   kNeg: `function kNeg(v) {
-  if (Duration.isDuration(v)) return Duration.fromMillis(-v.toMillis());
-  if (typeof v !== 'number') pRaise('schema', null, 'expected Int or Float, got ' + (v === null ? 'Null' : typeof v));
-  return -v;
+  if (kIsDuration(v)) return Duration.fromMillis(-v.toMillis());
+  return -kArg(v, 'Int', 'Float');
 }`,
-  kPos: `function kPos(v) {
-  if (typeof v !== 'number') pRaise('schema', null, 'expected Int or Float, got ' + (v === null ? 'Null' : typeof v));
-  return +v;
-}`,
+  kPos: `function kPos(v) { return kArg(v, 'Int', 'Float'); }`,
   kTypeOf: `function kTypeOf(v) {
   if (v === null || v === undefined) return 'Null';
-  if (Duration.isDuration(v)) return 'Duration';
-  if (DateTime.isDateTime(v)) return 'DateTime';
   if (typeof v === 'number') return Number.isInteger(v) ? 'Int' : 'Float';
   if (typeof v === 'boolean') return 'Bool';
   if (typeof v === 'string') return 'String';
   if (typeof v === 'function') return 'Function';
   if (Array.isArray(v)) return 'List';
+  if (kIsDuration(v)) return 'Duration';
+  if (kIsDateTime(v)) return 'DateTime';
+  if (kIsInterval(v)) return 'Interval';
   return 'Tuple';
 }`,
   kIsNull: `function kIsNull(v) { return v === null || v === undefined; }`,
@@ -288,7 +456,7 @@ export const JS_HELPERS: Record<string, string> = {
      on the prototype. This is the one guard; the name denylists in kFetch and
      kPatch are the older, narrower layer kept behind it. */
   kMember: `function kMember(o, k) {
-  if (o === null || typeof o !== 'object') return null;
+  if (o === null || typeof o !== 'object' || kTypeOf(o) !== 'Tuple') return null;
   return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
 }`,
   kFetch: `function kFetch(data, path) {
@@ -302,14 +470,13 @@ export const JS_HELPERS: Record<string, string> = {
   for (const segment of path) {
     if (current === null || current === undefined) return null;
     if (typeof segment === 'number') {
-      if (!Array.isArray(current)) return null;
-      current = current[segment];
+      current = kAt(current, segment);
     } else {
       if (typeof current !== 'object' || current === null) return null;
-      /* The segment coerces to a string on the read, so a non-string key (an array, or an object with a toString) must be coerced before the denylist too, or it slips past a === check and lands on the coerced name. kMember then reads an own property only, so a name the denylist does not list still cannot reach the prototype. */
-      const key = String(segment);
-      if (FORBIDDEN.indexOf(key) !== -1) return null;
-      current = kMember(current, key);
+      /* A segment is a field name or an index. Anything else names no field: made a text, it called the toString it holds. */
+      if (typeof segment !== 'string') return null;
+      if (FORBIDDEN.indexOf(segment) !== -1) return null;
+      current = kMember(current, segment);
     }
   }
   return current === undefined ? null : current;
@@ -317,10 +484,8 @@ export const JS_HELPERS: Record<string, string> = {
   kFetchObject: `function kFetchObject(data, paths) {
   const result = {};
   for (const key of Object.keys(paths)) {
-    /* Assigning result['__proto__'] directly runs the prototype setter, so a path object with a '__proto__' key would repoint the result's prototype instead of storing a value. defineProperty makes it an own data property either way. */
-    const value = kFetch(data, paths[key]);
-    if (key === '__proto__') { Object.defineProperty(result, key, { value: value, writable: true, enumerable: true, configurable: true }); }
-    else { result[key] = value; }
+    /* pSet, not result[key] = …: a path object with a '__proto__' key would repoint the result's prototype instead of storing a value. */
+    pSet(result, key, kFetch(data, kMember(paths, key)));
   }
   return result;
 }`,
@@ -332,13 +497,14 @@ export const JS_HELPERS: Record<string, string> = {
   kFetchAny: `function kFetchAny(data, path) {
   if (typeof path === 'string') return kFetch(data, [path]);
   if (Array.isArray(path)) return kFetch(data, path);
-  if (path !== null && typeof path === 'object') return kFetchObject(data, path);
+  if (kTypeOf(path) === 'Tuple') return kFetchObject(data, path);
   return null;
 }`,
   kPatch: `function kPatch(data, path, value) {
   var FORBIDDEN = ['constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__'];
   if (path.length === 0) return value;
   const seg = path[0];
+  kSegment(seg);
   const rest = path.slice(1);
   /* A meta-property name is never a valid data key; writing (or reading) one would reach the host prototype chain, so reject it however the segment was supplied. A write coerces the key to a string, so a non-string segment must be coerced before the denylist too — otherwise an array or toString-bearing key slips past and lands on the coerced name. */
   const key = typeof seg === 'number' ? seg : String(seg);
@@ -347,43 +513,45 @@ export const JS_HELPERS: Record<string, string> = {
   if (typeof key === 'number') {
     if (data !== null && data !== undefined && !Array.isArray(data)) throw new Error('cannot patch array index on non-array');
     /* A short expression (patch([], .N, 1)) must not force an N-element array:
-       bound the fill by the same limit as string repeat/pad. */
-    if (key >= ${MAX_STRING_LENGTH}) throw new Error("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays");
+       bound the fill, of all the indexes left in the path together, by the
+       same limit as string repeat/pad. */
+    if (path.reduce((n, x) => typeof x === 'number' ? n + x : n, 0) >= ${MAX_STRING_LENGTH}) throw new Error("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays");
     const arr = Array.isArray(data) ? [...data] : [];
     while (arr.length <= key) arr.push(null);
-    const existing = arr[key];
-    arr[key] = kPatch(existing === null || existing === undefined ? nextDefault : existing, rest, value);
+    const existing = kAt(arr, key);
+    /* The array is at least key + 1 long, so this replaces one element. */
+    arr.splice(key, 1, kPatch(existing === null ? nextDefault : existing, rest, value));
     return arr;
   } else {
     if (Array.isArray(data)) throw new Error('cannot patch object key on array');
-    const obj = data !== null && data !== undefined && typeof data === 'object' ? {...data} : {};
+    const obj = kTypeOf(data) === 'Tuple' ? {...data} : {};
     const existing = kMember(obj, key);
     const patched = kPatch(existing === null || existing === undefined ? nextDefault : existing, rest, value);
-    /* Assigning obj['__proto__'] runs the prototype setter; defineProperty keeps it a data property. */
-    if (key === '__proto__') { Object.defineProperty(obj, key, { value: patched, writable: true, enumerable: true, configurable: true }); }
-    else { obj[key] = patched; }
+    pSet(obj, key, patched);
     return obj;
   }
 }`,
   kMerge: `function kMerge(a, b) {
   return {...a, ...b};
 }`,
-  kDeepMerge: `function kDeepMerge(a, b) {
-  if (typeof a !== 'object' || a === null || Array.isArray(a)) return b;
-  if (typeof b !== 'object' || b === null || Array.isArray(b)) return b;
+  kDeepMerge: `function kDeepMerge(a, b, w = [0, 0]) {
+  kWalk(w);
+  kDown(w);
+  try {
+  if (kTypeOf(a) !== 'Tuple' || kTypeOf(b) !== 'Tuple') return b;
   const result = {...a};
   for (const key of Object.keys(b)) {
-    const merged = kDeepMerge(kMember(a, key), kMember(b, key));
-    /* Assigning result['__proto__'] runs the prototype setter; defineProperty keeps __proto__ a data key, as kFetchObject and kPatch do. Reads go through kMember so a __proto__ key reads its own data, not the prototype chain. */
-    if (key === '__proto__') { Object.defineProperty(result, key, { value: merged, writable: true, enumerable: true, configurable: true }); }
-    else { result[key] = merged; }
+    const merged = kDeepMerge(kMember(a, key), kMember(b, key), w);
+    /* Reads through kMember and the write through pSet, so a __proto__ key is data both ways. */
+    pSet(result, key, merged);
   }
   return result;
+  } finally { w[1]--; }
 }`,
   // Type selectors. The Int() selector on a value the compiler could not type:
   // a number truncates, as the typed Int(Float) emission does; anything else
   // goes through the schema parser, which is strict about what a String holds.
-  kInt: `function kInt(v) { return typeof v === 'number' ? Math.trunc(v) : pUnwrap(pInt(v, '')); }`,
+  kInt: `function kInt(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : pUnwrap(pInt(v, '')); }`,
   kBool: `function kBool(v) {
   if (v === null || v === undefined) return null;
   if (typeof v === 'boolean') return v;
@@ -396,40 +564,59 @@ export const JS_HELPERS: Record<string, string> = {
   // See `dateLiteral` in `src/compilers/javascript.ts`.
   kDate: `function kDate(v) {
   if (v === null || v === undefined) return null;
-  if (DateTime.isDateTime(v)) return v.setZone("utc").startOf('day');
+  v = kHost(v);
+  if (kIsDateTime(v)) return v.setZone("utc").startOf('day');
   if (typeof v === 'string') { const d = DateTime.fromISO(v, { zone: "utc" }); return d.isValid && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) ? d.startOf('day') : null; }
   return null;
 }`,
   kDatetime: `function kDatetime(v) {
   if (v === null || v === undefined) return null;
-  if (DateTime.isDateTime(v)) return v.setZone("utc");
-  if (typeof v === 'string') { const d = DateTime.fromISO(v, { zone: "utc" }); return d.isValid ? d : null; }
+  v = kHost(v);
+  if (kIsDateTime(v)) return v.setZone("utc");
+  if (typeof v === 'string' && kIsoDatetime(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); return d.isValid ? d : null; }
   return null;
+}`,
+  // The one grammar every target reads a datetime in: a date, then an hour
+  // and a minute at least. Luxon reads more of ISO 8601 than that: '12' was
+  // today at noon and '2024' the first of January, which the others refuse.
+  kIsoDatetime: `function kIsoDatetime(v) {
+  return /^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}([.]\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?$/.test(v);
 }`,
   kDuration: `function kDuration(v) {
   if (v === null || v === undefined) return null;
-  if (Duration.isDuration(v)) return v;
-  if (typeof v === 'string') { const d = Duration.fromISO(v); return d.isValid ? d : null; }
+  if (kIsDuration(v)) return v;
+  if (typeof v === 'string' && kIsoDuration(v)) { const d = Duration.fromISO(v); return d.isValid ? d : null; }
   return null;
+}`,
+  // The one grammar every target reads a duration in, which is the literal's:
+  // whole numbers of each unit, a fraction on the seconds only, no sign.
+  kIsoDuration: `function kIsoDuration(v) {
+  return /^P(?=\\d|T\\d)(\\d{1,15}Y)?(\\d{1,15}M)?(\\d{1,15}W)?(\\d{1,15}D)?(T(?=\\d)(\\d{1,15}H)?(\\d{1,15}M)?(\\d{1,15}(\\.\\d+)?S)?)?$/.test(v);
 }`,
   kData: `function kData(v) {
   if (v === null || v === undefined) return null;
   if (typeof v === 'string') { try { return JSON.parse(v); } catch { return null; } }
   return v;
 }`,
-  kString: `function kString(v) {
+  kString: `function kString(v, w = [0, 0]) {
+  kWalk(w);
+  kDown(w);
+  try {
+  v = kUtc(v);
   if (v === null || v === undefined) return 'null';
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return String(v);
   if (typeof v === 'string') return "'" + v.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, "\\\\'") + "'";
-  if (Duration.isDuration(v)) return v.toISO();
-  if (DateTime.isDateTime(v)) {
+  if (kIsDuration(v)) return v.toISO();
+  if (kIsDateTime(v)) {
     const iso = v.toISO();
-    return iso.includes('T') && !iso.endsWith('T00:00:00.000') ? 'D' + iso.substring(0, 19) : 'D' + iso.substring(0, 10);
+    return iso.substring(11, 19) !== '00:00:00' ? 'D' + iso.substring(0, 19) : 'D' + iso.substring(0, 10);
   }
-  if (Array.isArray(v)) return '[' + v.map(kString).join(', ') + ']';
-  if (typeof v === 'object') return '{' + Object.keys(v).map(k => k + ': ' + kString(v[k])).join(', ') + '}';
-  return String(v);
+  if (!Array.isArray(v) && kTypeOf(v) !== 'Tuple') return kRefuse('a value with a text form', v);
+  const parts = Array.isArray(v) ? v.map(e => kString(e, w)) : Object.keys(v).map(k => (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(k) ? k : kString(k, w)) + ': ' + kString(kMember(v, k), w));
+  kBounded(parts.reduce((n, part) => n + part.length + 2, 2));
+  return Array.isArray(v) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}';
+  } finally { w[1]--; }
 }`,
   /* `String(x)` is a *conversion*; kString is a *rendering*. They differ on
      exactly one input — a string, which kString quotes so that `[1, 'a']`
@@ -444,8 +631,32 @@ export const JS_HELPERS: Record<string, string> = {
   kUnion: `function kUnion(a, b) {
   return Interval.fromDateTimes(DateTime.min(a.start, b.start), DateTime.max(a.end, b.end));
 }`,
+  // Whether a value is true in a condition: neither null nor false.
+  kTruthy: `function kTruthy(v) {
+  return v !== null && v !== undefined && v !== false;
+}`,
   kSplit: `function kSplit(s, sep) {
+  kSearch(s, sep);
   return s === '' ? [] : s.split(sep);
+}`,
+  // The fields of an extract template, or null: each separator at its first
+  // occurrence after the one before, and the last field to the end of the
+  // text when nothing follows it. One pass, whatever the text.
+  kExtract: `function kExtract(s, seps) {
+  if (typeof s !== 'string') return null;
+  const out = [];
+  seps.forEach(sep => kSearch(s, sep));
+  let pos = s.indexOf(seps[0]);
+  if (pos < 0) return null;
+  pos += seps[0].length;
+  for (let i = 1; i < seps.length; i++) {
+    if (i === seps.length - 1 && seps[i] === '') { out.push(s.slice(pos)); break; }
+    const at = s.indexOf(seps[i], pos);
+    if (at < 0) return null;
+    out.push(s.slice(pos, at));
+    pos = at + seps[i].length;
+  }
+  return out;
 }`,
   kIntersection: `function kIntersection(a, b) {
   const s = DateTime.max(a.start, b.start);
@@ -491,26 +702,28 @@ export const JS_HELPERS: Record<string, string> = {
   return pFail(p, 'expected Bool, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pDatetime: `function pDatetime(v, p) {
-  if (DateTime.isDateTime(v)) return pOk(v.setZone("utc"), p);
-  if (typeof v === 'string') { const d = DateTime.fromISO(v, { zone: "utc" }); if (d.isValid) return pOk(d, p); }
+  v = kHost(v);
+  if (kIsDateTime(v)) return pOk(v.setZone("utc"), p);
+  if (typeof v === 'string' && kIsoDatetime(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); if (d.isValid) return pOk(d, p); }
   return pFail(p, 'expected Datetime, got ' + (v === null ? 'Null' : typeof v === 'string' ? 'invalid datetime ' + JSON.stringify(v) : typeof v));
 }`,
   pFloat: `function pFloat(v, p) {
   if (typeof v === 'number') return pOk(v, p);
-  if (typeof v === 'string' && /^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return pOk(parseFloat(v.trim()), p);
+  if (typeof v === 'string' && /^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return pOk(parseFloat(v.trim()), p);
   return pFail(p, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pDate: `function pDate(v, p) {
-  if (DateTime.isDateTime(v)) return pOk(v.setZone("utc").startOf('day'), p);
+  v = kHost(v);
+  if (kIsDateTime(v)) return pOk(v.setZone("utc").startOf('day'), p);
   if (typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); if (d.isValid) return pOk(d.startOf('day'), p); }
   return pFail(p, 'expected Date (YYYY-MM-DD), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pDuration: `function pDuration(v, p) {
-  if (Duration.isDuration(v)) return pOk(v, p);
+  if (kIsDuration(v)) return pOk(v, p);
   /* Duration(interval) is the interval's length on the typed path, so the
      unknown-type path has to answer the same rather than refuse. */
-  if (Interval.isInterval(v)) return pOk(v.end.diff(v.start), p);
-  if (typeof v === 'string') { const d = Duration.fromISO(v); if (d.isValid) return pOk(d, p); }
+  if (kIsInterval(v)) return pOk(v.end.diff(v.start), p);
+  if (typeof v === 'string' && kIsoDuration(v)) { const d = Duration.fromISO(v); if (d.isValid) return pOk(d, p); }
   return pFail(p, 'expected Duration (ISO 8601), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pData: `function pData(v, p) {
@@ -526,12 +739,13 @@ export const JS_HELPERS: Record<string, string> = {
      kFetchObject, kPatch and kDeepMerge already do. */
   pSchema: `function pSchema(props, extrasMode, extrasParser) {
   const known = props.map(pr => pr[0]);
-  return (v, p) => {
+  return (v, p, w = [0, 0]) => {
     if (typeof v !== 'object' || v === null || Array.isArray(v)) return pFail(p, 'expected object, got ' + (v === null ? 'Null' : typeof v));
     const o = {};
     for (const [key, parser, optional] of props) {
+      kWalk(w);
       if (optional && kMember(v, key) == null) continue;
-      const r = parser(kMember(v, key), p + '.' + key);
+      const r = parser(kMember(v, key), p + '.' + key, w);
       if (!r.success) return pFail(p, null, [Object.prototype.hasOwnProperty.call(v, key) ? r : { ...r, kind: 'missing' }]);
       pSet(o, key, r.value);
     }
@@ -540,7 +754,8 @@ export const JS_HELPERS: Record<string, string> = {
     } else if (extrasMode === 'typed' && extrasParser) {
       for (const k in v) {
         if (known.includes(k)) continue;
-        const re = extrasParser(kMember(v, k), p + '.' + k);
+        kWalk(w);
+        const re = extrasParser(kMember(v, k), p + '.' + k, w);
         if (!re.success) return pFail(p, null, [re]);
         pSet(o, k, re.value);
       }
@@ -549,11 +764,12 @@ export const JS_HELPERS: Record<string, string> = {
   };
 }`,
   pArray: `function pArray(elemParser) {
-  return (v, p) => {
+  return (v, p, w = [0, 0]) => {
     if (!Array.isArray(v)) return pFail(p, 'expected array, got ' + (v === null ? 'Null' : typeof v));
     const a = [];
     for (let i = 0; i < v.length; i++) {
-      const r = elemParser(v[i], p + '.' + i);
+      kWalk(w);
+      const r = elemParser(v[i], p + '.' + i, w);
       if (!r.success) return pFail(p, null, [r]);
       a.push(r.value);
     }
@@ -561,10 +777,10 @@ export const JS_HELPERS: Record<string, string> = {
   };
 }`,
   pUnion: `function pUnion(parsers) {
-  return (v, p) => {
+  return (v, p, w = [0, 0]) => {
     const causes = [];
     for (const up of parsers) {
-      const r = up(v, p);
+      const r = up(v, p, w);
       if (r.success) return r;
       causes.push(r);
     }
@@ -572,8 +788,8 @@ export const JS_HELPERS: Record<string, string> = {
   };
 }`,
   pSubtype: `function pSubtype(baseParser, checks) {
-  return (v, p) => {
-    const r = baseParser(v, p);
+  return (v, p, w = [0, 0]) => {
+    const r = baseParser(v, p, w);
     if (!r.success) return r;
     for (const [message, label, fn] of checks) {
       if (!fn(r.value)) return pFail(p, message, [], 'constraint', label);
@@ -601,59 +817,347 @@ export const JS_HELPERS: Record<string, string> = {
   if (l) e.label = l;
   throw e;
 }`,
-};
+});
 
 /**
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
  */
-export const RUBY_HELPER_DEPS: Record<string, string[]> = {
-  k_u32: [],
-  k_xor32: ['k_u32'],
-  k_and32: ['k_u32'],
-  k_or32: ['k_u32'],
-  k_shl32: ['k_u32'],
-  k_shr32: ['k_u32'],
-  k_mul32: ['k_u32'],
-  k_add: [],
-  k_sub: [],
-  k_round_to: [],
-  k_pow: [],
-  k_div: [],
-  k_union: [],
-  k_apply: ['p_raise', 'p_err'],
-  k_mul: ['k_str_mul'],
-  k_mod: [],
-  k_sqrt: [],
-  k_str_mul: [],
-  k_pad: [],
-  k_proc: ['p_raise', 'p_err'],
-  k_neg: ['p_raise', 'p_err'],
-  k_pos: ['p_raise', 'p_err'],
-  k_float: [],
-  k_fetch: [],
-  k_fetch_object: ['k_fetch'],
-  k_fetch_any: ['k_fetch', 'k_fetch_object'],
-  k_to_string: ['k_string'],
-  p_any: ['p_ok'],
-  p_null: ['p_ok', 'p_fail'],
-  p_string: ['p_ok', 'p_fail'],
-  p_int: ['p_ok', 'p_fail'],
-  p_bool: ['p_ok', 'p_fail'],
-  p_datetime: ['p_ok', 'p_fail'],
-  p_float: ['p_ok', 'p_fail', 'k_float'],
-  p_date: ['p_ok', 'p_fail'],
-  p_duration: ['p_ok', 'p_fail'],
-  p_data: ['p_ok', 'p_fail'],
-  p_schema: ['p_ok', 'p_fail'],
-  p_array: ['p_ok', 'p_fail'],
-  p_union: ['p_fail'],
-  p_subtype: ['p_fail'],
-  p_unwrap: ['p_err'],
-  p_raise: ['p_err'],
-};
-
-export const RUBY_HELPERS: Record<string, string> = {
+const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
+  // String#split drops trailing empty parts, and reads ' ' as "any whitespace".
+  k_split: `def k_split(s, sep)
+  k_search(s, sep)
+  return [] if s.empty?
+  return s.chars if sep.empty?
+  s.split(Regexp.new(Regexp.escape(sep)), -1)
+end`,
+  // The fields of an extract template, or nil: see kExtract in JavaScript.
+  k_extract: `def k_extract(s, seps)
+  return nil unless s.is_a?(String)
+  seps.each { |sep| k_search(s, sep) }
+  pos = s.index(seps[0])
+  return nil if pos.nil?
+  pos += seps[0].length
+  out = []
+  (1...seps.length).each do |i|
+    if i == seps.length - 1 && seps[i].empty?
+      out << s[pos..]
+      break
+    end
+    at = s.index(seps[i], pos)
+    return nil if at.nil?
+    out << s[pos...at]
+    pos = at + seps[i].length
+  end
+  out
+end`,
+  // Whether a value is true in a condition: neither nil nor false, as a Bool.
+  k_truthy: `def k_truthy(v)
+  v ? true : false
+end`,
+  // Called before every search in a text: see MAX_SEARCH_COST.
+  k_search: `def k_search(s, x)
+  raise "${SEARCH_REFUSED}" if (s.length - x.length) * x.length > ${MAX_SEARCH_COST}
+end`,
+  k_index_of: `def k_index_of(s, x)
+  k_search(s, x)
+  s.index(x)
+end`,
+  k_replace: `def k_replace(s, a, b)
+  k_search(s, a)
+  return s unless s.include?(a)
+  k_bounded(s.length - a.length + b.length)
+  s.sub(a) { b }
+end`,
+  // Two strings, or two lists, as one: see kCat in JavaScript.
+  k_cat: `def k_cat(l, r)
+  k_bounded(l.length + r.length)
+  l + r
+end`,
+  k_flat: `def k_flat(a)
+  k_bounded(a.sum { |x| Array === x ? x.length : 1 })
+  a.flatten(1)
+end`,
+  k_substring: `def k_substring(s, start, length)
+  from = [0, start].max
+  s[from...[from, start + length].max] || ''
+end`,
+  k_slice: `def k_slice(s, from, to)
+  from = [0, s.length + from].max if from < 0
+  to = [0, s.length + to].max if to < 0
+  s[from...[from, to].max] || ''
+end`,
+  k_datetime: `def k_datetime(v)
+  return v.to_datetime if v.instance_of?(Date)
+  return v if Date === v || Time === v
+  if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?\\z/)
+    d = (DateTime.iso8601(v) rescue nil)
+    return d.new_offset(0) if d
+  end
+  raise p_err(".: expected Datetime, got #{String === v ? 'invalid datetime ' + v.inspect : k_type_of(v)}", 'schema', '.', nil)
+end`,
+  k_date: `def k_date(v)
+  return v.to_date if Date === v || Time === v
+  return Date.iso8601(v) if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z/) && Date.valid_date?(*v.split('-').map { |part| part.to_i })
+  raise p_err(".: expected Date (YYYY-MM-DD), got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+end`,
+  k_int: `def k_int(v)
+  return v if Integer === v
+  return v.to_i if Numeric === v && !k_duration(v) && v.finite?
+  if String === v && v.match?(/\\A\\s*[+-]?[0-9]+\\s*\\z/)
+    p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if v.strip.length > 400
+    return k_whole(v.strip.to_i)
+  end
+  raise p_err(".: expected Int, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+end`,
+  k_segment: `def k_segment(seg)
+  return if String === seg || Symbol === seg || (Integer === seg && seg >= 0)
+  p_raise('schema', nil, "expected a field name or an index in a path, got #{k_type_of(seg)}")
+end`,
+  k_interval: `def k_interval(v)
+  return v if Range === v
+  k_arg(v, 'Tuple')
+  (k_arg(v[:start], 'DateTime')..k_arg(v[:end], 'DateTime'))
+end`,
+  k_replace_all: `def k_replace_all(s, a, b)
+  k_search(s, a)
+  k_bounded(s.length + (a.empty? ? s.length + 1 : s.scan(a).length) * (b.length - a.length))
+  s.gsub(a) { b }
+end`,
+  k_join: `def k_join(a, sep)
+  parts = a.map { |x| x.nil? ? '' : k_to_string(k_arg(x, 'String', 'Int', 'Float', 'Bool')) }
+  k_bounded(parts.sum { |part| part.length } + sep.length * [0, a.length - 1].max)
+  parts.join(sep)
+end`,
+  k_bounded: `def k_bounded(n)
+  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if n > ${MAX_STRING_LENGTH}
+end`,
+  k_contains: `def k_contains(s, x)
+  w = [0, 0]
+  return s.any? { |y| k_eq(y, x, w) } if Array === s
+  k_search(s, k_arg(x, 'String'))
+  s.include?(x)
+end`,
+  // What two values that k_eq holds equal have in common: see kKey in
+  // JavaScript. A Hash looks an Array up by what it holds, so the key is one;
+  // 1 and 1.0 are one number, and two times are one instant whatever their class.
+  k_key: `def k_key(x, w)
+  k_walk(w)
+  k_down(w)
+  begin
+  x = k_num(x)
+  k = k_type_of(x)
+  return [k, x.map { |e| k_key(e, w) }] if k == 'List'
+  return [k, x.map { |key, v| [key.to_s, k_key(v, w)] }.sort_by { |pair| pair[0] }] if k == 'Tuple'
+  return ['Float', x] if k == 'Int'
+  return ['Float', x.finite? && x == x.floor ? x.to_i : x] if k == 'Float'
+  return [k, x] if k == 'Null' || k == 'Bool' || k == 'String'
+  return [k, k_key(x.value, w)] if k == 'Duration'
+  return [k, (Time === x ? x.to_datetime : x).ajd] if k == 'DateTime'
+  [k]
+  ensure
+    w[1] -= 1
+  end
+end`,
+  k_unique: `def k_unique(a)
+  seen = {}
+  w = [0, 0]
+  a.select do |x|
+    key = k_key(x, w)
+    found = seen[key]
+    if found.nil?
+      seen[key] = [x]
+      true
+    elsif found.any? { |y| k_eq(x, y, w) }
+      false
+    else
+      found << x
+      true
+    end
+  end
+end`,
+  // Called for every value a walk reads: see k_eq, k_string, k_deep_merge.
+  // Called by a walk that calls itself, once per level: see kDown in JavaScript.
+  k_down: `def k_down(w)
+  w[1] += 1
+  raise "${DEPTH_REFUSED}" if w[1] > ${MAX_VALUE_DEPTH}
+end`,
+  k_walk: `def k_walk(w)
+  w[0] += 1
+  raise "${WALK_REFUSED}" if w[0] > ${MAX_VALUE_SIZE}
+end`,
+  // What a program answers, read as its host will write it: see kResult in
+  // JavaScript.
+  k_result: `def k_result(v)
+  w = [0, 0]
+  todo = [[v, 1]]
+  text = 0
+  k_walk(w)
+  until todo.empty?
+    x, d = todo.pop
+    raise "${DEPTH_REFUSED}" if d > ${MAX_VALUE_DEPTH}
+    if x.is_a?(String) then text += x.length
+    elsif Integer === x
+      raise "The answer of a program holds a whole number of more than 1024 bits, which no float holds and a host cannot write as a number: it is refused" if x.bit_length > 1024
+      text += x.bit_length / 3
+    elsif x.is_a?(Proc) && d > 1 then raise "The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused"
+    elsif x.is_a?(Array) then x.each { |e| k_walk(w); todo.push([e, d + 1]) }
+    elsif x.is_a?(Hash)
+      x.each do |k, e|
+        k_walk(w)
+        text += k.to_s.length
+        todo.push([e, d + 1])
+      end
+    end
+    raise "${ANSWER_REFUSED}" if text > ${MAX_ANSWER_LENGTH}
+  end
+  v
+end`,
+  k_eq: `def k_eq(l, r, w = [0, 0])
+  k_walk(w)
+  k_down(w)
+  begin
+  k = k_pair(l, r)
+  return false if k.nil?
+  return l.length == r.length && l.each_with_index.all? { |x, i| k_eq(x, r[i], w) } if k == 'List'
+  return l.length == r.length && l.all? { |key, x| r.key?(key) && k_eq(x, r[key], w) } if k == 'Tuple'
+  k_num(l) == k_num(r)
+  ensure
+    w[1] -= 1
+  end
+end`,
+  k_avg: `def k_avg(a)
+  a.empty? ? nil : k_div(k_sum(a, 0), a.length)
+end`,
+  // Texts, or lists, are put together once: see kSum in JavaScript.
+  k_sum: `def k_sum(a, init)
+  all = [init] + a
+  if all.all? { |x| String === x } || all.all? { |x| Array === x }
+    k_bounded(all.sum { |x| x.length })
+    return String === init ? all.join : all.flatten(1)
+  end
+  a.reduce(init) { |x, y| k_add(x, y) }
+end`,
+  k_max: `def k_max(a)
+  a.reduce { |x, y| k_max2(x, y) }
+end`,
+  k_min: `def k_min(a)
+  a.reduce { |x, y| k_min2(x, y) }
+end`,
+  k_max2: `def k_max2(a, b)
+  k_lt(a, b) ? b : a
+end`,
+  k_min2: `def k_min2(a, b)
+  k_lt(b, a) ? b : a
+end`,
+  // The keys are held to one comparable kind in one pass, and Ruby orders them
+  // then: checking each pair as it is compared made a sort of 100,000 numbers
+  // take seconds. A list of one is never compared, and never was.
+  k_sort_by: `def k_sort_by(a, f)
+  keyed = a.each_with_index.map { |x, i| [f.call(x), i, x] }
+  keyed.each { |k| k_ordered(keyed[0][0], k[0]) } if keyed.length > 1
+  keyed.sort { |x, y| c = (x[0] <=> y[0]) || 0; c == 0 ? x[1] <=> y[1] : c }.map { |pair| pair.last }
+end`,
+  k_sort: `def k_sort(a)
+  k_sort_by(a, ->(x) { x })
+end`,
+  k_cmp: `def k_cmp(l, r)
+  return -1 if k_lt(l, r)
+  k_lt(r, l) ? 1 : 0
+end`,
+  k_gte: `def k_gte(l, r)
+  k_ordered(l, r)
+  k_num(l) >= k_num(r)
+end`,
+  k_lte: `def k_lte(l, r)
+  k_ordered(l, r)
+  k_num(l) <= k_num(r)
+end`,
+  k_gt: `def k_gt(l, r)
+  k_ordered(l, r)
+  k_num(l) > k_num(r)
+end`,
+  k_lt: `def k_lt(l, r)
+  k_ordered(l, r)
+  k_num(l) < k_num(r)
+end`,
+  k_ordered: `def k_ordered(l, r)
+  return if ['Float', 'String', 'DateTime', 'Duration'].include?(k_pair(l, r))
+  p_raise('schema', nil, "expected two comparable values, got #{k_type_of(l)} and #{k_type_of(r)}")
+end`,
+  k_pair: `def k_pair(l, r)
+  a = k_type_of(l)
+  b = k_type_of(r)
+  a = 'Float' if a == 'Int'
+  b = 'Float' if b == 'Int'
+  a == b ? a : nil
+end`,
+  k_no_operator: `def k_no_operator(op, l, r)
+  p_raise('schema', nil, "#{k_type_of(l)} #{op} #{k_type_of(r)} is not an Elo operation")
+end`,
+  k_refuse: `def k_refuse(expected, v)
+  p_raise('schema', nil, "expected #{expected}, got #{k_type_of(v)}")
+end`,
+  // A BigDecimal is what a database driver hands the host for a numeric
+  // column, and a Float to Elo, as a Rational is: the helpers that ask Float
+  // its own questions (finite?, Math) take the float of it first.
+  // A whole number is one a float holds. Ruby and Python have no end to one,
+  // JavaScript computes in floats, and past a float Python raises its own
+  // OverflowError as soon as one meets a float. Every whole number Elo makes
+  // or is given passes here: k_num for an operand, and what ^, *, + and -
+  // answer.
+  k_whole: `def k_whole(n)
+  return n unless Integer === n && n.bit_length >= 1024
+  p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if n.bit_length > 1024 || n.abs > ((1 << 53) - 1) << 971
+  n
+end`,
+  k_plus: `def k_plus(l, r)
+  k_whole(l + r)
+end`,
+  k_minus: `def k_minus(l, r)
+  k_whole(l - r)
+end`,
+  k_num: `def k_num(v)
+  return v.getutc if Time === v && v.utc_offset != 0
+  return v.new_offset(0) if defined?(DateTime) && DateTime === v && v.offset != 0
+  Numeric === v && !(Integer === v) && !(Float === v) ? v.to_f : k_whole(v)
+end`,
+  k_arg: `def k_arg(v, *kinds)
+  v = k_num(v)
+  k = k_type_of(v)
+  return v if kinds.include?(k)
+  return v.to_i if k == 'Float' && kinds.include?('Int') && v.finite? && v == v.floor
+  k_refuse(kinds.join(' or '), v)
+end`,
+  // A Date is a DateTime to Elo and another class to Ruby, without the hour
+  // and the minute: where the compiler holds a value for a Datetime without
+  // having seen it built, a Date is not one.
+  k_held_datetime: `def k_held_datetime(v, *kinds)
+  k_arg(v, *kinds)
+  k_refuse('Datetime', v) if v.instance_of?(Date)
+  v
+end`,
+  // Asked without naming the constant when it is not there: a program without
+  // temporal values runs on plain Ruby, and no value of it can be a Duration.
+  k_duration: `def k_duration(v)
+  defined?(ActiveSupport::Duration) ? ActiveSupport::Duration.===(v) : false
+end`,
+  k_type_of: `def k_type_of(v)
+  return 'Duration' if k_duration(v)
+  return 'DateTime' if Time === v || (defined?(Date) ? Date.===(v) : false)
+  case v
+  when nil then 'Null'
+  when Integer then 'Int'
+  when Float, Numeric then 'Float'
+  when true, false then 'Bool'
+  when String then 'String'
+  when Proc then 'Function'
+  when Array then 'List'
+  when Range then 'Interval'
+  when Hash then 'Tuple'
+  else 'Unknown'
+  end
+end`,
   // A class test in a helper is written `Klass === v`, never `v.is_a?(Klass)`.
   //
   // `ActiveSupport::Duration#is_a?` delegates to the Duration's numeric value,
@@ -669,15 +1173,42 @@ export const RUBY_HELPERS: Record<string, string> = {
   // question: it answers 1.0 for "1." on Ruby 3.4 and raises on 3.2, so the
   // same Elo program would mean two things depending on the host's Ruby. The
   // grammar is the one the other three targets accept.
+  // The one grammar every target reads a duration in. ActiveSupport refuses
+  // weeks beside another unit, so those are counted in days.
+  k_parse_duration: `def k_parse_duration(s)
+  m = String === s ? s.match(/\\AP(?=\\d|T\\d)(?:(\\d{1,15})Y)?(?:(\\d{1,15})M)?(?:(\\d{1,15})W)?(?:(\\d{1,15})D)?(?:T(?=\\d)(?:(\\d{1,15})H)?(?:(\\d{1,15})M)?(?:(\\d{1,15}(?:\\.\\d+)?)S)?)?\\z/) : nil
+  return nil unless m
+  return ActiveSupport::Duration.parse(s) if m[3].nil? || m.captures.compact.length == 1
+  ActiveSupport::Duration.parse("P#{m[1].to_i}Y#{m[2].to_i}M#{m[3].to_i * 7 + m[4].to_i}DT#{m[5].to_i}H#{m[6].to_i}M#{m[7] || 0}S")
+end`,
+  k_to_duration: `def k_to_duration(v)
+  return v if k_duration(v)
+  return ActiveSupport::Duration.build(((v.last - v.first) * 86400).to_i) if Range === v
+  d = k_parse_duration(v)
+  return d if d
+  raise p_err(".: expected Duration (ISO 8601), got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+end`,
+  k_to_bool: `def k_to_bool(v)
+  return v if true == v || false == v
+  return true if v == 'true'
+  return false if v == 'false'
+  raise p_err(".: expected Bool, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+end`,
+  // Ruby's to_f stops at a dot no digit follows, so `1.e2` was 1: the dot goes first.
+  k_to_float: `def k_to_float(v)
+  return k_whole(v).to_f if Numeric === v
+  return v.strip.sub(/[.](?=[eE]|\\z)/, '').to_f if String === v && v.strip.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
+  raise p_err(".: expected Float, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+end`,
   k_float: `def k_float(v)
-  return v.to_f if v.is_a?(Numeric)
+  return k_whole(v).to_f if Numeric === v
   s = v.to_s.strip
-  raise ArgumentError, "not a Float: #{s.inspect}" unless s.match?(/\\A[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?\\z/)
-  s.to_f
+  raise ArgumentError, "not a Float: #{s.inspect}" unless s.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
+  s.sub(/[.](?=[eE]|\\z)/, '').to_f
 end`,
   k_str_mul: `def k_str_mul(s, n)
   return '' if n <= 0
-  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > ${MAX_STRING_LENGTH}
+  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if s.length * n > ${MAX_STRING_LENGTH}
   s * n
 end`,
   // A function reaches a list function's block only as a Proc. A Symbol would
@@ -687,15 +1218,14 @@ end`,
   f
 end`,
   k_neg: `def k_neg(v)
-  return -v if v.is_a?(Numeric) || v.is_a?(ActiveSupport::Duration)
-  p_raise('schema', nil, "expected Int or Float, got #{v.nil? ? 'Null' : v.class}")
+  -(k_duration(v) ? v : k_arg(v, 'Int', 'Float'))
 end`,
   k_pos: `def k_pos(v)
-  return +v if v.is_a?(Numeric) || v.is_a?(ActiveSupport::Duration)
-  p_raise('schema', nil, "expected Int or Float, got #{v.nil? ? 'Null' : v.class}")
+  k_arg(v, 'Int', 'Float')
 end`,
   k_pad: `def k_pad(s, n, p, at_start)
-  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if n > ${MAX_STRING_LENGTH}
+  raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if n > ${MAX_STRING_LENGTH}
+  return s if p.empty?
   at_start ? s.rjust(n, p) : s.ljust(n, p)
 end`,
   /* Ruby answers a Rational for an Integer base and a negative Integer
@@ -703,9 +1233,14 @@ end`,
      Rational compares equal to the Float, so only typeOf and formatting show
      it — typeOf said 'Tuple', having no case for one. */
   k_pow: `def k_pow(l, r)
-  raise "Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > ${MAX_STRING_LENGTH}
+  l = k_num(l)
+  r = k_num(r)
+  k_no_operator('^', l, r) unless k_pair(l, r) == 'Float'
+  p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 1025
+  p_raise('schema', nil, 'a negative number has no fractional power') if l < 0 && Float === r && r.finite? && r != r.floor
+  p_raise('schema', nil, 'division by zero') if l == 0 && r < 0
   v = l ** r
-  Rational === v ? v.to_f : v
+  Rational === v ? v.to_f : k_whole(v)
 end`,
   // Elo's `*` on a String is a length-bounded repeat; on the dynamic path the
   // operands are not statically typed, so route a String here rather than let
@@ -716,18 +1251,30 @@ end`,
   p_raise('schema', nil, "expected Function, got #{f.nil? ? 'Null' : f.class}") unless Proc === f
   f.call(*args)
 end`,
+  // The product of two numbers. A whole number has no end in Ruby and two of
+  // them multiply to twice their length, so the size is checked first, as
+  // k_pow checks its own. Typed and dynamic: a type does not prove the value.
+  k_times: `def k_times(l, r)
+  p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if Integer === l && Integer === r && l.bit_length + r.bit_length > 1025
+  k_whole(l * r)
+end`,
   k_mul: `def k_mul(l, r)
-  raise "Array multiplication is not supported" if Array === l || Array === r
+  l = k_num(l)
+  r = k_num(r)
+  k_no_operator('*', l, r) if Array === l || Array === r
+  return k_times(l, r) if k_pair(l, r) == 'Float'
   return k_str_mul(l, r) if String === l && Integer === r
   return k_str_mul(r, l) if String === r && Integer === l
-  l * r
+  return l * r if k_duration(l) && Numeric === r && k_finite(l.to_f * r)
+  return k_mul(r, l) if k_duration(r) && Numeric === l
+  k_no_operator('*', l, r)
 end`,
   // Elo's `%` is numeric modulo; Ruby's `String#%` is sprintf, so a String
   // operand on the dynamic path must be refused rather than formatted.
   // 32-bit operations. Integer === refuses true/false, for which Ruby's `^`
   // and `&` are boolean operators.
   k_u32: `def k_u32(a)
-  raise "32-bit operations require Int operands" unless Integer === a
+  k_refuse('Int', a) unless Integer === a
   a & 0xFFFFFFFF
 end`,
   k_xor32: `def k_xor32(a, b)
@@ -748,17 +1295,45 @@ end`,
   k_mul32: `def k_mul32(a, b)
   (k_u32(a) * k_u32(b)) & 0xFFFFFFFF
 end`,
+  k_chr: `def k_chr(n)
+  k_refuse('Int', n) unless Integer === n
+  p_raise('schema', nil, "expected a code point, got #{n}") if n < 0 || n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)
+  n.chr(Encoding::UTF_8)
+end`,
+  k_data: `def k_data(v)
+  return v unless String === v
+  begin
+    JSON.parse(v, symbolize_names: true)
+  rescue JSON::ParserError
+    raise p_err(".: invalid JSON: #{v.inspect}", 'schema', '.', nil)
+  end
+end`,
   k_mod: `def k_mod(l, r)
-  raise "Modulo requires numeric operands" unless Numeric === l && Numeric === r
+  l = k_num(l)
+  r = k_num(r)
+  k_no_operator('%', l, r) unless k_pair(l, r) == 'Float'
+  p_raise('schema', nil, 'division by zero') if r == 0
   l % r
 end`,
   k_round_to: `def k_round_to(x, n)
   f = 10.0 ** n
-  (x * f).round.fdiv(f)
+  return x unless (x * f).finite?
+  f == 0 ? 0.0 : (x * f).round.fdiv(f)
+end`,
+  // Ruby's own error for a whole number of Infinity or NaN is not Elo's.
+  k_finite: `def k_finite(x)
+  p_raise('schema', nil, "expected a finite number, got #{x}") unless x.finite?
+  x
+end`,
+  // The years a date is written in: see kOnCalendar in JavaScript.
+  k_on_calendar: `def k_on_calendar(d)
+  p_raise('schema', nil, 'a date is of the years 1 to 9999') unless d.year >= 1 && d.year <= 9999
+  d
 end`,
   k_sqrt: `def k_sqrt(x)
-  raise "sqrt requires a numeric operand" unless Integer === x || Float === x
-  raise "sqrt of a negative number" if x < 0
+  x = k_num(x)
+  k_refuse('Int or Float', x) unless Integer === x || Float === x
+  p_raise('schema', nil, 'sqrt of a negative number') if x < 0
   Math.sqrt(x)
 end`,
   // Subtracting two dates/datetimes yields a Rational number of days in Ruby,
@@ -766,10 +1341,14 @@ end`,
   // must too or the two disagree. Kept comment-free: helper bodies are inlined
   // onto one line, where a `#` would swallow the rest of the program.
   k_sub: `def k_sub(l, r)
-  if (Date === l || Time === l) && (Date === r || Time === r)
-    return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds
-  end
-  l - r
+  l = k_num(l)
+  r = k_num(r)
+  k = k_pair(l, r)
+  return k_whole(l - r) if k == 'Float'
+  return l - r if k == 'Duration'
+  return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds if k == 'DateTime'
+  return k_on_calendar(l - r) if k_type_of(l) == 'DateTime' && k_duration(r)
+  k_no_operator('-', l, r)
 end`,
   // Elo's `+` on a Duration and a Date reads the same either way round, but
   // ActiveSupport only defines Date + Duration — `P1D + D2024-01-15` raised
@@ -778,32 +1357,50 @@ end`,
   // not, which is the shape CLAUDE.md warns about: a native operator on an
   // `any` operand reaching overloads Elo never asked for.
   k_add: `def k_add(l, r)
-  return r + l if ActiveSupport::Duration === l && (Date === r || Time === r)
-  l + r
+  l = k_num(l)
+  r = k_num(r)
+  k = k_pair(l, r)
+  return k_cat(l, r) if k == 'String' || k == 'List'
+  return k_whole(l + r) if k == 'Float'
+  return l + r if k == 'Duration'
+  return k_on_calendar(l + r) if k_type_of(l) == 'DateTime' && k_duration(r)
+  return k_on_calendar(r + l) if k_duration(l) && k_type_of(r) == 'DateTime'
+  k_no_operator('+', l, r)
 end`,
   // Durations are tested first and by class: see the note at the top. With
   // `is_a?` and the Integer branch first, `P2D / 2` answered the Float
   // 86400.0 where the typed path and the other three targets answer P1D, so
   // typeOf said 'Float'. `Duration#/` already returns a Duration.
   k_div: `def k_div(l, r)
-  return l / r if ActiveSupport::Duration === l
-  return l.fdiv(r) if Integer === l && Integer === r
-  l / r
+  l = k_num(l)
+  r = k_num(r)
+  p_raise('schema', nil, 'division by zero') if (Integer === r || Float === r) && r == 0 && (k_duration(l) || k_pair(l, r) == 'Float')
+  return l / r if k_duration(l) && Numeric === r && k_finite(l.to_f / r)
+  return l.fdiv(r) if k_pair(l, r) == 'Float'
+  k_no_operator('/', l, r)
 end`,
-  k_deep_merge: `def k_deep_merge(a, b)
+  k_deep_merge: `def k_deep_merge(a, b, w = [0, 0])
+  k_walk(w)
+  k_down(w)
+  begin
   return b unless a.is_a?(Hash) && b.is_a?(Hash)
   result = a.dup
-  b.each { |k, v| result[k] = k_deep_merge(a[k], v) }
+  b.each { |k, v| result[k] = k_deep_merge(a[k], v, w) }
   result
+  ensure
+    w[1] -= 1
+  end
 end`,
   k_patch: `def k_patch(d, p, v)
   return v if p.empty?
   seg = p[0]
+  k_segment(seg)
+  seg = seg.to_sym if String === seg
   rest = p[1..]
-  next_default = rest.empty? ? nil : (rest[0].is_a?(Integer) ? [] : {})
-  if seg.is_a?(Integer)
+  next_default = rest.empty? ? nil : (Integer === rest[0] ? [] : {})
+  if Integer === seg
     raise 'cannot patch array index on non-array' if !d.nil? && !d.is_a?(Array)
-    raise "Array length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays" if seg >= ${MAX_STRING_LENGTH}
+    raise "Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays" if p.sum { |x| Integer === x ? x : 0 } >= ${MAX_STRING_LENGTH}
     arr = d.is_a?(Array) ? d.dup : []
     arr[seg] = nil while arr.length <= seg
     existing = arr[seg]
@@ -829,7 +1426,7 @@ end`,
   // "Why JavaScript only").
   k_fetch: `def k_fetch(d, p)
   return nil unless p.is_a?(Array)
-  p.reduce(d) { |cur, seg| break nil if cur.nil?; seg.is_a?(Integer) ? (cur.is_a?(Array) ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg.is_a?(String) ? seg.to_sym : seg] : nil) }
+  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg.is_a?(String) ? seg.to_sym : seg] : nil) }
 end`,
   k_fetch_object: `def k_fetch_object(d, ps)
   return nil unless ps.is_a?(Hash)
@@ -869,12 +1466,13 @@ end`,
 end`,
   p_schema: `def p_schema(props, extras_mode, extras_parser = nil)
   known = props.map { |pr| pr[0] }
-  lambda do |v, p|
+  lambda do |v, p, w = [0, 0]|
     return p_fail(p, "expected object, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Hash)
     o = {}
     props.each do |key, parser, optional|
       next if optional && v[key].nil?
-      r = parser.call(v[key], "#{p}.#{key}")
+      k_walk(w)
+      r = parser.call(v[key], "#{p}.#{key}", w)
       return p_fail(p, nil, [v.key?(key) ? r : r.merge(kind: 'missing')]) unless r[:success]
       o[key] = r[:value]
     end
@@ -885,7 +1483,8 @@ end`,
     elsif extras_mode == 'typed' && !extras_parser.nil?
       v.each_key do |k|
         next if known.include?(k)
-        re = extras_parser.call(v[k], "#{p}.#{k}")
+        k_walk(w)
+        re = extras_parser.call(v[k], "#{p}.#{k}", w)
         return p_fail(p, nil, [re]) unless re[:success]
         o[k] = re[:value]
       end
@@ -894,11 +1493,12 @@ end`,
   end
 end`,
   p_array: `def p_array(elem_parser)
-  lambda do |v, p|
+  lambda do |v, p, w = [0, 0]|
     return p_fail(p, "expected array, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Array)
     a = []
     v.each_with_index do |e, i|
-      r = elem_parser.call(e, "#{p}.#{i}")
+      k_walk(w)
+      r = elem_parser.call(e, "#{p}.#{i}", w)
       return p_fail(p, nil, [r]) unless r[:success]
       a << r[:value]
     end
@@ -906,10 +1506,10 @@ end`,
   end
 end`,
   p_union: `def p_union(parsers)
-  lambda do |v, p|
+  lambda do |v, p, w = [0, 0]|
     causes = []
     parsers.each do |up|
-      r = up.call(v, p)
+      r = up.call(v, p, w)
       return r if r[:success]
       causes << r
     end
@@ -917,8 +1517,8 @@ end`,
   end
 end`,
   p_subtype: `def p_subtype(base_parser, checks)
-  lambda do |v, p|
-    r = base_parser.call(v, p)
+  lambda do |v, p, w = [0, 0]|
+    r = base_parser.call(v, p, w)
     return r unless r[:success]
     val = r[:value]
     checks.each do |message, label, fn|
@@ -930,48 +1530,47 @@ end`,
   p_raise: `def p_raise(k, l, m)
   raise p_err(m, k, nil, l)
 end`,
-  p_any: `def p_any(v, p) p_ok(v, p) end`,
-  p_null: `def p_null(v, p)
+  p_any: `def p_any(v, p, _w = nil) p_ok(v, p) end`,
+  p_null: `def p_null(v, p, _w = nil)
   return p_ok(nil, p) if v.nil?
   p_fail(p, "expected Null, got #{v.class}")
 end`,
-  p_string: `def p_string(v, p)
+  p_string: `def p_string(v, p, _w = nil)
   return p_ok(v, p) if v.is_a?(String)
   p_fail(p, "expected String, got #{v.nil? ? 'Null' : v.class}")
 end`,
-  p_int: `def p_int(v, p)
-  return p_ok(v, p) if v.is_a?(Integer)
-  return p_ok(Integer(v, 10), p) if v.is_a?(String) rescue nil
+  p_int: `def p_int(v, p, _w = nil)
+  return p_ok(v, p) if Integer === v
+  return p_ok(k_int(v), p) if String === v rescue nil
   p_fail(p, "expected Int, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_bool: `def p_bool(v, p)
+  p_bool: `def p_bool(v, p, _w = nil)
   return p_ok(v, p) if v == true || v == false
   return p_ok(true, p) if v == 'true'
   return p_ok(false, p) if v == 'false'
   p_fail(p, "expected Bool, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_datetime: `def p_datetime(v, p)
-  return p_ok(v, p) if v.is_a?(DateTime) || v.is_a?(Time)
-  return p_ok(DateTime.parse(v), p) if v.is_a?(String) rescue nil
+  p_datetime: `def p_datetime(v, p, _w = nil)
+  return p_ok(k_num(v), p) if DateTime === v || Time === v
+  return p_ok(k_datetime(v), p) if String === v rescue nil
   p_fail(p, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + v.inspect : v.class}")
 end`,
-  p_float: `def p_float(v, p)
-  return p_ok(v, p) if v.is_a?(Numeric)
+  p_float: `def p_float(v, p, _w = nil)
+  return p_ok(k_num(v), p) if Numeric === v
   return p_ok(k_float(v), p) if v.is_a?(String) rescue nil
   p_fail(p, "expected Float, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_date: `def p_date(v, p)
-  return p_ok(v.to_date, p) if v.is_a?(DateTime) || v.is_a?(Time)
-  return p_ok(v, p) if v.is_a?(Date)
-  return p_ok(Date.parse(v), p) if v.is_a?(String) && v.match?(/^\\d{4}-\\d{2}-\\d{2}$/) rescue nil
+  p_date: `def p_date(v, p, _w = nil)
+  return p_ok(k_date(v), p) if Date === v || Time === v || String === v rescue nil
   p_fail(p, "expected Date (YYYY-MM-DD), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_duration: `def p_duration(v, p)
+  p_duration: `def p_duration(v, p, _w = nil)
   return p_ok(v, p) if v.is_a?(ActiveSupport::Duration)
-  return p_ok(ActiveSupport::Duration.parse(v), p) if v.is_a?(String) rescue nil
+  d = k_parse_duration(v)
+  return p_ok(d, p) if d
   p_fail(p, "expected Duration (ISO 8601), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_data: `def p_data(v, p)
+  p_data: `def p_data(v, p, _w = nil)
   if v.is_a?(String)
     begin
       return p_ok(JSON.parse(v, symbolize_names: true), p)
@@ -1000,103 +1599,178 @@ end`,
   raise p_err("#{path}: #{given.call(err[:message], 'type error')}", given.call(err[:kind], 'schema'), path, err[:label])
 end`,
   // Block forms: a replacement string would read \\' and \\\\ as back-references.
-  k_string: `def k_string(v)
+  k_string: `def k_string(v, w = [0, 0])
+  k_walk(w)
+  k_down(w)
+  begin
+  v = k_num(v)
   return 'null' if v.nil?
   return v ? 'true' : 'false' if v == true || v == false
-  return v.to_s if v.is_a?(Numeric)
+  return v.to_s if Numeric === v
   return "'" + v.gsub("\\\\") { "\\\\\\\\" }.gsub("'") { "\\\\'" } + "'" if v.is_a?(String)
-  return v.iso8601 if v.is_a?(ActiveSupport::Duration)
+  return v.iso8601 if k_duration(v)
   return v.strftime(v.to_time == v.to_date.to_time ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
-  return '[' + v.map { |e| k_string(e) }.join(', ') + ']' if v.is_a?(Array)
-  return '{' + v.map { |k, val| k.to_s + ': ' + k_string(val) }.join(', ') + '}' if v.is_a?(Hash)
-  v.to_s
+  k_refuse('a value with a text form', v) unless v.is_a?(Array) || v.is_a?(Hash)
+  parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| (k.to_s.match?(/\\A[a-zA-Z_][a-zA-Z0-9_]*\\z/) ? k.to_s : k_string(k.to_s, w)) + ': ' + k_string(val, w) }
+  k_bounded(parts.sum { |part| part.length + 2 } + 2)
+  v.is_a?(Array) ? '[' + parts.join(', ') + ']' : '{' + parts.join(', ') + '}'
+  ensure
+    w[1] -= 1
+  end
 end`,
-};
+});
 
 /**
  * Python helper function snippets.
  * These are embedded in compiled Python output when needed.
  * Special entries starting with _ are import statements, not functions.
  */
-export const PY_HELPER_DEPS: Record<string, string[]> = {
-  kU32: [],
-  kXor32: ['kU32'],
-  kAnd32: ['kU32'],
-  kOr32: ['kU32'],
-  kShl32: ['kU32'],
-  kShr32: ['kU32'],
-  kMul32: ['kU32'],
-  kStrMul: [],
-  kPad: [],
-  kRound: ['_import_math'],
-  kRoundTo: ['kRound'],
-  kEq: [],
-  kNeq: ['kEq'],
-  kUnion: ['_EloInterval'],
-  kIntersection: ['_EloInterval'],
-  kFetch: [],
-  kFetchObject: ['kFetch'],
-  kFetchAny: ['kFetch', 'kFetchObject'],
-  kToString: ['kString'],
-  kDeepMerge: [],
-  kPatch: [],
-  kMember: [],
-  kTypeOf: [],
-  kAssert: [],
-  kFail: [],
-  kAssertFails: [],
-  kAdd: [],
-  kSub: [],
-  kApply: ['EloFailure', '_import_types'],
-  kFn: ['EloFailure'],
-  kMul: ['kStrMul'],
-  kSubstring: [],
-  kDiv: [],
-  kMod: [],
-  kSqrt: ['_import_math'],
-  kPow: [],
-  kNeg: ['EloFailure'],
-  kPos: ['EloFailure'],
-  kBool: [],
-  kString: ['_elo_dur_to_iso'],
-  kParseDate: ['_elo_dt_helpers'],
-  kParseDatetime: ['_elo_dt_helpers'],
-  kParseDuration: ['_elo_duration', '_EloInterval'],
-  _elo_dt_helpers: ['_import_datetime', '_elo_duration'],
-  _EloInterval: ['_import_collections'],
-  _elo_duration: ['_import_re'],
-  // Parser helpers
-  pAny: ['pOk'],
-  pNull: ['pOk', 'pFail'],
-  pString: ['pOk', 'pFail'],
-  pInt: ['pOk', 'pFail'],
-  pFloat: ['pOk', 'pFail'],
-  pBool: ['pOk', 'pFail'],
-  pDate: ['pOk', 'pFail', 'kParseDate'],
-  pDatetime: ['pOk', 'pFail', 'kParseDatetime'],
-  pDuration: ['pOk', 'pFail', '_elo_duration'],
-  pData: ['pOk', 'pFail'],
-  pSchema: ['pOk', 'pFail'],
-  pArray: ['pOk', 'pFail'],
-  pUnion: ['pFail'],
-  pSubtype: ['pOk', 'pFail'],
-  pUnwrap: ['EloFailure'],
-  pAssert: ['EloFailure'],
-};
-
-export const PY_HELPERS: Record<string, string> = {
+const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
+  kFloat: `def kFloat(v):
+    k = kTypeOf(v)
+    if k in ('Int', 'Float'): return float(kNum(v))
+    if k == 'String' and re.fullmatch('[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?', v.strip()): return float(v.strip())
+    raise EloFailure('.: expected Float, got ' + (repr(v) if k == 'String' else k), 'schema', '.')`,
+  kInt: `def kInt(v):
+    k = kTypeOf(v)
+    if k == 'Int': return v
+    if k == 'Float' and math.isfinite(v): return int(v)
+    if k == 'String' and re.fullmatch('[+-]?[0-9]+', v.strip()):
+        if len(v.strip()) > 400: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
+        return kWhole(int(v.strip()))
+    raise EloFailure('.: expected Int, got ' + (repr(v) if k == 'String' else k), 'schema', '.')`,
+  kSegment: `def kSegment(seg):
+    if isinstance(seg, str) or (kTypeOf(seg) == 'Int' and seg >= 0): return
+    raise EloFailure('expected a field name or an index in a path, got ' + kTypeOf(seg), 'schema')`,
+  kInterval: `def kInterval(v):
+    if isinstance(v, EloInterval): return v
+    kArg(v, 'Tuple')
+    return EloInterval(kArg(v.get('start'), 'DateTime'), kArg(v.get('end'), 'DateTime'))`,
+  // Called before every search in a text: see MAX_SEARCH_COST.
+  kSearch: `def kSearch(s, x):
+    if (len(s) - len(x)) * len(x) > ${MAX_SEARCH_COST}: raise ValueError("${SEARCH_REFUSED}")`,
+  kReplace: `def kReplace(s, a, b):
+    kSearch(s, a)
+    if a not in s: return s
+    kBounded(len(s) - len(a) + len(b))
+    return s.replace(a, b, 1)`,
+  // Two strings, or two lists, as one: see kCat in JavaScript.
+  kCat: `def kCat(l, r):
+    kBounded(len(l) + len(r))
+    return l + r`,
+  kFlat: `def kFlat(a):
+    kBounded(sum(len(x) if isinstance(x, list) else 1 for x in a))
+    return [x for sub in a for x in (sub if isinstance(sub, list) else [sub])]`,
+  kReplaceAll: `def kReplaceAll(s, a, b):
+    kSearch(s, a)
+    kBounded(len(s) + s.count(a) * (len(b) - len(a)))
+    return s.replace(a, b)`,
+  kJoin: `def kJoin(a, sep):
+    parts = ['' if x is None else kToString(kArg(x, 'String', 'Int', 'Float', 'Bool')) for x in a]
+    kBounded(functools.reduce(lambda n, x: n + len(x), parts, len(sep) * max(0, len(a) - 1)))
+    return sep.join(parts)`,
+  kBounded: `def kBounded(n):
+    if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")`,
+  kContains: `def kContains(s, x):
+    if isinstance(s, list): return (lambda w: any(kEq(y, x, w) for y in s))([0, 0])
+    kSearch(s, kArg(x, 'String'))
+    return x in s`,
+  kAvg: `def kAvg(a):
+    return None if len(a) == 0 else kDiv(kSum(a, 0), len(a))`,
+  // Texts, or lists, are put together once: see kSum in JavaScript.
+  kSum: `def kSum(a, init):
+    for kind in (str, list):
+        if isinstance(init, kind) and all(isinstance(x, kind) for x in a):
+            kBounded(len(init) + sum(len(x) for x in a))
+            return init + ''.join(a) if kind is str else init + [y for x in a for y in x]
+    return functools.reduce(kAdd, a, init)`,
+  kMax: `def kMax(a):
+    return functools.reduce(kMax2, a) if len(a) > 0 else None`,
+  kMin: `def kMin(a):
+    return functools.reduce(kMin2, a) if len(a) > 0 else None`,
+  kMax2: `def kMax2(a, b):
+    return b if kLt(a, b) else a`,
+  kMin2: `def kMin2(a, b):
+    return b if kLt(b, a) else a`,
+  // The keys are held to one comparable kind in one pass, and Python orders
+  // them then. A list of one is never compared, and never was.
+  kSortBy: `def kSortBy(a, f):
+    keyed = [(kNum(f(x)), x) for x in a]
+    if len(keyed) > 1:
+        for k in keyed: kOrdered(keyed[0][0], k[0])
+    return [x[1] for x in sorted(keyed, key=lambda x: x[0])]`,
+  kSort: `def kSort(a):
+    return kSortBy(a, lambda x: x)`,
+  kCmp: `def kCmp(l, r):
+    return -1 if kLt(l, r) else 1 if kLt(r, l) else 0`,
+  kGte: `def kGte(l, r):
+    kOrdered(l, r)
+    return kNum(l) >= kNum(r)`,
+  kLte: `def kLte(l, r):
+    kOrdered(l, r)
+    return kNum(l) <= kNum(r)`,
+  kGt: `def kGt(l, r):
+    kOrdered(l, r)
+    return kNum(l) > kNum(r)`,
+  kLt: `def kLt(l, r):
+    kOrdered(l, r)
+    return kNum(l) < kNum(r)`,
+  kOrdered: `def kOrdered(l, r):
+    if kPair(l, r) in ('Float', 'String', 'DateTime', 'Duration'): return
+    raise EloFailure('expected two comparable values, got ' + kTypeOf(l) + ' and ' + kTypeOf(r), 'schema')`,
+  kPair: `def kPair(l, r):
+    a = kTypeOf(l)
+    b = kTypeOf(r)
+    if a == 'Int': a = 'Float'
+    if b == 'Int': b = 'Float'
+    return a if a == b else None`,
+  kNoOperator: `def kNoOperator(op, l, r):
+    raise EloFailure(kTypeOf(l) + ' ' + op + ' ' + kTypeOf(r) + ' is not an Elo operation', 'schema')`,
+  kRefuse: `def kRefuse(expected, v):
+    raise EloFailure('expected ' + expected + ', got ' + kTypeOf(v), 'schema')`,
+  // A decimal is what a database driver hands the host for a numeric column.
+  // It is a Float to Elo, and Python refuses to add one to a float: every
+  // helper that computes takes the float of it first.
+  // A whole number is one a float holds: see k_whole in Ruby.
+  kWhole: `def kWhole(n):
+    if not isinstance(n, int) or n.bit_length() < 1024: return n
+    if n.bit_length() > 1024 or abs(n) > ((1 << 53) - 1) << 971: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
+    return n`,
+  kPlus: `def kPlus(l, r):
+    return kWhole(l + r)`,
+  kMinus: `def kMinus(l, r):
+    return kWhole(l - r)`,
+  // What the host hands in, as the value of Elo it is: a Decimal is the Float
+  // it says, a date (what a driver gives for a date column) is that day, and
+  // an instant with an offset is that instant in UTC.
+  kNum: `def kNum(v):
+    if type(v) is _dt.date: return _dt.datetime(v.year, v.month, v.day)
+    if isinstance(v, _dt.datetime) and v.tzinfo is not None:
+        try: return v.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+        except (OverflowError, ValueError): raise EloFailure('a date is of the years 1 to 9999', 'schema')
+    return float(v) if isinstance(v, _Decimal) else kWhole(v)`,
+  kArg: `def kArg(v, *kinds):
+    v = kNum(v)
+    k = kTypeOf(v)
+    if k in kinds: return v
+    if k == 'Float' and 'Int' in kinds and v.is_integer(): return int(v)
+    kRefuse(' or '.join(kinds), v)`,
   kStrMul: `def kStrMul(s, n):
     if n <= 0: return ""
-    if len(s) * n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings")
+    if len(s) * n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")
     return s * n`,
   kPad: `def kPad(s, n, p, at_start):
-    if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings")
-    return s.rjust(n, p) if at_start else s.ljust(n, p)`,
+    if n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")
+    missing = n - len(s)
+    if missing <= 0 or p == '': return s
+    fill = (p * (missing // len(p) + 1))[0:missing]
+    return fill + s if at_start else s + fill`,
   _import_math: `import math`,
   _import_functools: `import functools`,
   _import_datetime: `import datetime as _dt`,
   _import_re: `import re`,
   _import_types: `import types as _types`,
+  _import_decimal: `from decimal import Decimal as _Decimal`,
   _import_collections: `from collections import namedtuple`,
   _EloInterval: `EloInterval = namedtuple('EloInterval', ['start', 'end'])`,
   // A duration keeps its year and month components apart from its time
@@ -1122,8 +1796,8 @@ export const PY_HELPERS: Record<string, string> = {
         self._months = months
     @staticmethod
     def from_iso(s):
-        m = re.match(r'^P(?:(\\d+)Y)?(?:(\\d+)M)?(?:(\\d+)W)?(?:(\\d+)D)?(?:T(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+(?:\\.\\d+)?)S)?)?$', s)
-        if not m: raise Exception('Invalid ISO duration: ' + s)
+        m = re.fullmatch('P(?=[0-9]|T[0-9])(?:([0-9]{1,15})Y)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15})W)?(?:([0-9]{1,15})D)?(?:T(?=[0-9])(?:([0-9]{1,15})H)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15}(?:[.][0-9]+)?)S)?)?', s) if isinstance(s, str) else None
+        if not m: raise EloFailure('.: expected Duration (ISO 8601), got ' + (repr(s) if isinstance(s, str) else kTypeOf(s)), 'schema', '.')
         yrs = int(m.group(1) or 0)
         mos = int(m.group(2) or 0)
         wks = int(m.group(3) or 0)
@@ -1150,9 +1824,10 @@ export const PY_HELPERS: Record<string, string> = {
         # An integer scales each component, so P1M * 2 is two calendar months.
         # A non-integer cannot — half a calendar month is not a thing — so it
         # collapses to the nominal length, which is what division gives.
+        kFinite(self.to_ms() * kFinite(n))
         if float(n).is_integer(): return EloDuration(self._ms * n, self._years * int(n), self._months * int(n))
         return EloDuration(self.to_ms() * n)
-    def divide(self, n): return EloDuration(self.to_ms() / n)
+    def divide(self, n): return EloDuration(kFinite(self.to_ms() / n))
     def negate(self): return EloDuration(-self._ms, -self._years, -self._months)
     def __eq__(self, other): return isinstance(other, EloDuration) and self.to_ms() == other.to_ms()
     def __ne__(self, other): return not self.__eq__(other)
@@ -1178,10 +1853,12 @@ export const PY_HELPERS: Record<string, string> = {
     return dt.replace(year=y, month=m, day=min(dt.day, calendar.monthrange(y, m)[1]))
 def _elo_dt_plus(dt, dur):
     from datetime import timedelta
-    return _elo_shift_months(dt, dur.calendar_months()) + timedelta(milliseconds=dur.time_ms())
+    try: return _elo_shift_months(dt, dur.calendar_months()) + timedelta(milliseconds=dur.time_ms())
+    except (OverflowError, ValueError): raise EloFailure('a date is of the years 1 to 9999', 'schema')
 def _elo_dt_minus_dur(dt, dur):
     from datetime import timedelta
-    return _elo_shift_months(dt, -dur.calendar_months()) - timedelta(milliseconds=dur.time_ms())
+    try: return _elo_shift_months(dt, -dur.calendar_months()) - timedelta(milliseconds=dur.time_ms())
+    except (OverflowError, ValueError): raise EloFailure('a date is of the years 1 to 9999', 'schema')
 def _elo_dt_diff(a, b):
     diff = a - b
     return EloDuration(diff.total_seconds() * 1000)
@@ -1215,8 +1892,10 @@ def _elo_start_of_year(dt):
     return dt.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
 def _elo_end_of_year(dt):
     return dt.replace(month=12, day=31, hour=23, minute=59, second=59, microsecond=999000)`,
-  kAssert: `def kAssert(cond, msg="Assertion failed"):
-    if not cond: raise Exception(msg)
+  // The message is a thunk: it is read when the assertion fails, as on the
+  // other targets, so a message that is not a text fails only then.
+  kAssert: `def kAssert(cond, msg=None):
+    if not cond: raise Exception("Assertion failed" if msg is None else msg())
     return True`,
   kFail: `def kFail(msg):
     raise Exception(msg)`,
@@ -1227,16 +1906,84 @@ def _elo_end_of_year(dt):
     except Exception as e:
         if str(e) == "Expected function to fail but it did not": raise
         return True`,
-  kEq: `def kEq(l, r):
-    if isinstance(l, EloDuration) and isinstance(r, EloDuration): return l == r
-    if isinstance(l, _dt.datetime) and isinstance(r, _dt.datetime): return l == r
-    if isinstance(l, list) and isinstance(r, list):
-        if len(l) != len(r): return False
-        return all(kEq(a, b) for a, b in zip(l, r))
-    if isinstance(l, dict) and isinstance(r, dict):
-        if set(l.keys()) != set(r.keys()): return False
-        return all(kEq(l[k], r[k]) for k in l)
-    return l == r`,
+  // Called for every value a walk reads: see kEq, kString, kDeepMerge.
+  // Called by a walk that calls itself, once per level: see kDown in JavaScript.
+  kDown: `def kDown(w):
+    w[1] += 1
+    if w[1] > ${MAX_VALUE_DEPTH}: raise ValueError("${DEPTH_REFUSED}")`,
+  kWalk: `def kWalk(w):
+    if w is None: w = [0, 0]
+    w[0] += 1
+    if w[0] > ${MAX_VALUE_SIZE}: raise ValueError("${WALK_REFUSED}")
+    return w`,
+  // What two values that kEq holds equal have in common: see kKey in
+  // JavaScript. A tuple is looked up by what it holds, and 1 and 1.0 are one
+  // key to Python already; True is not 1, so the kind is in the key.
+  kKey: `def kKey(x, w):
+    kWalk(w)
+    kDown(w)
+    try:
+        x = kNum(x)
+        k = kTypeOf(x)
+        if k == 'List': return (k, tuple(kKey(e, w) for e in x))
+        if k == 'Tuple': return (k, tuple(sorted(((str(key), kKey(x[key], w)) for key in x), key=lambda pair: pair[0])))
+        if k == 'Int': return ('Float', x)
+        if k == 'Float': return (k, x) if x == x else (k,)
+        if k in ('Null', 'Bool', 'String'): return (k, x)
+        if k == 'Duration': return (k, x.to_ms())
+        try:
+            hash(x)
+            return (k, x)
+        except TypeError:
+            return (k,)
+    finally: w[1] -= 1`,
+  // What a program answers, read as its host will write it: see kResult in
+  // JavaScript.
+  kResult: `def kResult(v):
+    w = kWalk(None)
+    todo = [(v, 1)]
+    text = 0
+    while todo:
+        x, d = todo.pop()
+        if d > ${MAX_VALUE_DEPTH}: raise ValueError("${DEPTH_REFUSED}")
+        if isinstance(x, str): text += len(x)
+        elif isinstance(x, int):
+            if x.bit_length() > 1024: raise ValueError("The answer of a program holds a whole number of more than 1024 bits, which no float holds and a host cannot write as a number: it is refused")
+            text += x.bit_length() // 3
+        elif isinstance(x, _types.FunctionType) and d > 1: raise ValueError("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused")
+        elif isinstance(x, list):
+            for e in x:
+                kWalk(w)
+                todo.append((e, d + 1))
+        elif isinstance(x, dict):
+            for k in x:
+                kWalk(w)
+                text += len(str(k))
+                todo.append((x[k], d + 1))
+        if text > ${MAX_ANSWER_LENGTH}: raise ValueError("${ANSWER_REFUSED}")
+    return v`,
+  kUnique: `def kUnique(a):
+    seen = {}
+    out = []
+    w = [0, 0]
+    for x in a:
+        key = kKey(x, w)
+        found = seen.get(key)
+        if found is None: seen[key] = [x]
+        elif any(kEq(x, y, w) for y in found): continue
+        else: found.append(x)
+        out.append(x)
+    return out`,
+  kEq: `def kEq(l, r, w=None):
+    w = kWalk(w)
+    kDown(w)
+    try:
+        k = kPair(l, r)
+        if k is None: return False
+        if k == 'List': return len(l) == len(r) and all(kEq(a, b, w) for a, b in zip(l, r))
+        if k == 'Tuple': return set(l.keys()) == set(r.keys()) and all(kEq(l[x], r[x], w) for x in l)
+        return kNum(l) == kNum(r)
+    finally: w[1] -= 1`,
   kNeq: `def kNeq(l, r):
     return not kEq(l, r)`,
   kUnion: `def kUnion(a, b):
@@ -1247,15 +1994,16 @@ def _elo_end_of_year(dt):
     return EloInterval(s, s) if s >= e else EloInterval(s, e)`,
   kTypeOf: `def kTypeOf(v):
     if v is None: return 'Null'
-    if isinstance(v, EloDuration): return 'Duration'
-    if isinstance(v, _dt.datetime): return 'DateTime'
     if isinstance(v, bool): return 'Bool'
     if isinstance(v, int): return 'Int'
-    if isinstance(v, float): return 'Float'
+    if isinstance(v, (float, _Decimal)): return 'Float'
     if isinstance(v, str): return 'String'
     if isinstance(v, list): return 'List'
     if isinstance(v, dict): return 'Tuple'
-    if callable(v): return 'Function'
+    if isinstance(v, EloDuration): return 'Duration'
+    if isinstance(v, _dt.date): return 'DateTime'
+    if isinstance(v, EloInterval): return 'Interval'
+    if isinstance(v, _types.FunctionType): return 'Function'
     return 'Unknown'`,
   kFetch: `def kFetch(data, path):
     # A path that is not a list of segments has nothing to walk; without this
@@ -1265,8 +2013,9 @@ def _elo_end_of_year(dt):
     current = data
     for segment in path:
         if current is None: return None
+        if isinstance(segment, bool) or not isinstance(segment, (int, str)): return None
         if isinstance(segment, int):
-            if not isinstance(current, list): return None
+            if not isinstance(current, list) or segment < 0: return None
             if segment >= len(current): return None
             current = current[segment]
         else:
@@ -1289,11 +2038,12 @@ def _elo_end_of_year(dt):
   kPatch: `def kPatch(data, path, value):
     if len(path) == 0: return value
     seg = path[0]
+    kSegment(seg)
     rest = path[1:]
     next_default = None if len(rest) == 0 else ([] if isinstance(rest[0], int) else {})
     if isinstance(seg, int):
         if data is not None and not isinstance(data, list): raise Exception('cannot patch array index on non-array')
-        if seg >= ${MAX_STRING_LENGTH}: raise Exception("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays")
+        if sum(x for x in path if isinstance(x, int)) >= ${MAX_STRING_LENGTH}: raise Exception("Array length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays")
         arr = list(data) if isinstance(data, list) else []
         while len(arr) <= seg: arr.append(None)
         existing = arr[seg]
@@ -1305,12 +2055,16 @@ def _elo_end_of_year(dt):
         existing = obj.get(seg)
         obj[seg] = kPatch(next_default if existing is None else existing, rest, value)
         return obj`,
-  kDeepMerge: `def kDeepMerge(a, b):
-    if not isinstance(a, dict) or not isinstance(b, dict): return b
-    result = dict(a)
-    for key in b:
-        result[key] = kDeepMerge(a.get(key), b[key])
-    return result`,
+  kDeepMerge: `def kDeepMerge(a, b, w=None):
+    w = kWalk(w)
+    kDown(w)
+    try:
+        if not isinstance(a, dict) or not isinstance(b, dict): return b
+        result = dict(a)
+        for key in b:
+            result[key] = kDeepMerge(a.get(key), b[key], w)
+        return result
+    finally: w[1] -= 1`,
   kFirst: `def kFirst(arr):
     return arr[0] if len(arr) > 0 else None`,
   kLast: `def kLast(arr):
@@ -1322,32 +2076,59 @@ def _elo_end_of_year(dt):
     if idx < 0 or idx >= len(arr): return None
     return arr[idx]`,
   kIndexOf: `def kIndexOf(s, sub):
+    kSearch(s, sub)
     idx = s.find(sub)
     return None if idx == -1 else idx`,
+  kTruthy: `def kTruthy(v):
+    return v is not None and v is not False`,
   kSplit: `def kSplit(s, sep):
+    kSearch(s, sep)
     if s == '': return []
     if sep == '': return list(s)
     return s.split(sep)`,
+  // The fields of an extract template, or None: see kExtract in JavaScript.
+  kExtract: `def kExtract(s, seps):
+    if not isinstance(s, str): return None
+    for sep in seps: kSearch(s, sep)
+    pos = s.find(seps[0])
+    if pos < 0: return None
+    pos += len(seps[0])
+    out = []
+    for i in range(1, len(seps)):
+        if i == len(seps) - 1 and seps[i] == '':
+            out.append(s[pos:])
+            break
+        at = s.find(seps[i], pos)
+        if at < 0: return None
+        out.append(s[pos:at])
+        pos = at + len(seps[i])
+    return out`,
   kData: `def kData(v):
     import json
     if v is None: return None
     if isinstance(v, str):
         try: return json.loads(v)
-        except: raise Exception('invalid JSON: ' + repr(v))
+        except (ValueError, RecursionError): raise EloFailure('.: invalid JSON: ' + repr(v)[:80], 'schema', '.')
     return v`,
-  kString: `def kString(v):
-    if v is None: return 'null'
-    if isinstance(v, bool): return 'true' if v else 'false'
-    if isinstance(v, int): return str(v)
-    if isinstance(v, float): return str(v)
-    if isinstance(v, str): return "'" + v.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "'"
-    if isinstance(v, EloDuration): return _elo_dur_to_iso(v)
-    if isinstance(v, _dt.datetime):
-        if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
-        return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
-    if isinstance(v, list): return '[' + ', '.join(kString(e) for e in v) + ']'
-    if isinstance(v, dict): return '{' + ', '.join(k + ': ' + kString(v[k]) for k in v) + '}'
-    return str(v)`,
+  kString: `def kString(v, w=None):
+    w = kWalk(w)
+    kDown(w)
+    try:
+        v = kNum(v)
+        if v is None: return 'null'
+        if isinstance(v, bool): return 'true' if v else 'false'
+        if isinstance(v, int): return str(v)
+        if isinstance(v, float): return str(v)
+        if isinstance(v, str): return "'" + v.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "'"
+        if isinstance(v, EloDuration): return _elo_dur_to_iso(v)
+        if isinstance(v, _dt.datetime):
+            if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
+            return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
+        if not isinstance(v, (list, dict)): kRefuse('a value with a text form', v)
+        parts = [kString(e, w) for e in v] if isinstance(v, list) else [(k if re.fullmatch('[a-zA-Z_][a-zA-Z0-9_]*', k) else kString(k, w)) + ': ' + kString(v[k], w) for k in v]
+        kBounded(sum(len(part) + 2 for part in parts) + 2)
+        return '[' + ', '.join(parts) + ']' if isinstance(v, list) else '{' + ', '.join(parts) + '}'
+    finally: w[1] -= 1`,
   _elo_dur_to_iso: `def _elo_dur_to_iso(d):
     mos = d.calendar_months()
     ms = d.time_ms()
@@ -1370,15 +2151,24 @@ def _elo_end_of_year(dt):
     if secs: s += str(int(secs) if secs == int(secs) else secs) + 'S'
     return s`,
   kAdd: `def kAdd(l, r):
+    l = kNum(l)
+    r = kNum(r)
+    k = kPair(l, r)
+    if k in ('String', 'List'): return kCat(l, r)
+    if k == 'Float': return kWhole(l + r)
+    if k == 'Duration': return l.plus(r)
     if isinstance(l, _dt.datetime) and isinstance(r, EloDuration): return _elo_dt_plus(l, r)
     if isinstance(l, EloDuration) and isinstance(r, _dt.datetime): return _elo_dt_plus(r, l)
-    if isinstance(l, EloDuration) and isinstance(r, EloDuration): return l.plus(r)
-    return l + r`,
+    kNoOperator('+', l, r)`,
   kSub: `def kSub(l, r):
+    l = kNum(l)
+    r = kNum(r)
+    k = kPair(l, r)
+    if k == 'Float': return kWhole(l - r)
+    if k == 'Duration': return l.minus(r)
+    if k == 'DateTime': return _elo_dt_diff(l, r)
     if isinstance(l, _dt.datetime) and isinstance(r, EloDuration): return _elo_dt_minus_dur(l, r)
-    if isinstance(l, _dt.datetime) and isinstance(r, _dt.datetime): return _elo_dt_diff(l, r)
-    if isinstance(l, EloDuration) and isinstance(r, EloDuration): return l.minus(r)
-    return l - r`,
+    kNoOperator('-', l, r)`,
   // Applying a value that is not an Elo function is a typed failure. `callable`
   // is too wide: it accepts a host class or a bound method of a host object.
   kApply: `def kApply(f, *args):
@@ -1393,25 +2183,48 @@ def _elo_end_of_year(dt):
   // Each argument is written once: a substring nested in an index is no longer
   // written twice per level.
   kSubstring: `def kSubstring(s, a, n):
-    return s[a:a + n]`,
+    start = max(0, a)
+    return s[start:max(start, a + n)]`,
+  // The product of two numbers: see k_times in Ruby.
+  kTimes: `def kTimes(l, r):
+    if isinstance(l, int) and isinstance(r, int) and l.bit_length() + r.bit_length() > 1025: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
+    return kWhole(l * r)`,
   kMul: `def kMul(l, r):
-    if isinstance(l, list) or isinstance(r, list): raise ValueError("Array multiplication is not supported")
-    if isinstance(l, str) and isinstance(r, int) and not isinstance(r, bool): return kStrMul(l, r)
-    if isinstance(r, str) and isinstance(l, int) and not isinstance(l, bool): return kStrMul(r, l)
-    if isinstance(l, EloDuration): return l.scale(r)
-    if isinstance(r, EloDuration): return r.scale(l)
-    return l * r`,
+    l = kNum(l)
+    r = kNum(r)
+    if isinstance(l, list) or isinstance(r, list): kNoOperator('*', l, r)
+    if kPair(l, r) == 'Float': return kTimes(l, r)
+    a = kTypeOf(l)
+    b = kTypeOf(r)
+    if a == 'String' and b == 'Int': return kStrMul(l, r)
+    if b == 'String' and a == 'Int': return kStrMul(r, l)
+    if a == 'Duration' and b in ('Int', 'Float'): return l.scale(r)
+    if b == 'Duration' and a in ('Int', 'Float'): return r.scale(l)
+    kNoOperator('*', l, r)`,
   kRound: `def kRound(x):
+    kFinite(x)
     return math.floor(x + 0.5) if x >= 0 else math.ceil(x - 0.5)`,
   kRoundTo: `def kRoundTo(x, n):
-    f = 10.0 ** n
-    return kRound(x * f) / f`,
+    f = 10.0 ** n if n <= 308 else math.inf
+    if not math.isfinite(x * f): return x
+    return 0.0 if f == 0 else kRound(x * f) / f`,
+  // Infinity, NaN and a whole number past the floats raise Python's own
+  // errors in floor, in int and in a timedelta.
+  kFinite: `def kFinite(x):
+    try: ok = math.isfinite(x)
+    except OverflowError: ok = False
+    if not ok: raise EloFailure('expected a finite number', 'schema')
+    return x`,
   kDiv: `def kDiv(l, r):
-    if isinstance(l, EloDuration) and isinstance(r, (int, float)): return l.divide(r)
-    return l / r`,
+    l = kNum(l)
+    r = kNum(r)
+    if kTypeOf(r) in ('Int', 'Float') and r == 0 and (isinstance(l, EloDuration) or kPair(l, r) == 'Float'): raise EloFailure('division by zero', 'schema')
+    if kPair(l, r) == 'Float': return l / r
+    if isinstance(l, EloDuration) and kTypeOf(r) in ('Int', 'Float'): return l.divide(r)
+    kNoOperator('/', l, r)`,
   // 32-bit operations. bool is a subclass of int in Python, refused here.
   kU32: `def kU32(a):
-    if isinstance(a, bool) or not isinstance(a, int): raise ValueError("32-bit operations require Int operands")
+    if isinstance(a, bool) or not isinstance(a, int): kRefuse('Int', a)
     return a & 0xFFFFFFFF`,
   kXor32: `def kXor32(a, b):
     return kU32(a) ^ kU32(b)`,
@@ -1425,40 +2238,49 @@ def _elo_end_of_year(dt):
     return kU32(a) >> (kU32(n) & 31)`,
   kMul32: `def kMul32(a, b):
     return (kU32(a) * kU32(b)) & 0xFFFFFFFF`,
+  kChr: `def kChr(n):
+    kArg(n, 'Int')
+    if n < 0 or n > 0x10FFFF or 0xD800 <= n <= 0xDFFF: raise EloFailure('expected a code point, got ' + str(n), 'schema')
+    return chr(n)`,
   kMod: `def kMod(l, r):
-    if not isinstance(l, (int, float)) or not isinstance(r, (int, float)): raise ValueError("Modulo requires numeric operands")
+    l = kNum(l)
+    r = kNum(r)
+    if kPair(l, r) != 'Float': kNoOperator('%', l, r)
+    if r == 0: raise EloFailure('division by zero', 'schema')
     return l % r`,
   kPow: `def kPow(l, r):
-    import math
-    if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise ELO_MAX_STRING_LENGTH to allow larger results")
-    return l ** r`,
+    l = kNum(l)
+    r = kNum(r)
+    if kPair(l, r) != 'Float': kNoOperator('^', l, r)
+    if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > 1025: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
+    if l < 0 and isinstance(r, float) and math.isfinite(r) and not r.is_integer(): raise EloFailure('a negative number has no fractional power', 'schema')
+    if l == 0 and r < 0: raise EloFailure('division by zero', 'schema')
+    try: return kWhole(l ** r)
+    except OverflowError: return 0.0 if (abs(l) > 1) != (r > 0) else -math.inf if l < 0 and r % 2 == 1 else math.inf`,
   // math.sqrt would take True as 1, and raises ValueError on a negative number.
   kSqrt: `def kSqrt(x):
-    if isinstance(x, bool) or not isinstance(x, (int, float)): raise ValueError("sqrt requires a numeric operand")
-    if x < 0: raise ValueError("sqrt of a negative number")
+    x = kNum(x)
+    if isinstance(x, bool) or not isinstance(x, (int, float)): kRefuse('Int or Float', x)
+    if x < 0: raise EloFailure('sqrt of a negative number', 'schema')
     return math.sqrt(x)`,
   kNeg: `def kNeg(v):
     if isinstance(v, EloDuration): return v.negate()
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise EloFailure('expected Int or Float, got ' + ('Null' if v is None else type(v).__name__), 'schema')
-    return -v`,
+    return -kArg(v, 'Int', 'Float')`,
   kPos: `def kPos(v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise EloFailure('expected Int or Float, got ' + ('Null' if v is None else type(v).__name__), 'schema')
-    return +v`,
+    return kArg(v, 'Int', 'Float')`,
   kBool: `def kBool(v):
     if isinstance(v, bool): return v
     if isinstance(v, str):
         if v == 'true': return True
         if v == 'false': return False
-        raise Exception('Cannot convert to Bool: ' + repr(v))
-    raise Exception('Cannot convert to Bool: ' + repr(v))`,
+    raise EloFailure('.: expected Bool, got ' + (repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   kParseDate: `def kParseDate(v):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return _elo_dt(v.year, v.month, v.day)
-    if isinstance(v, str):
-        parts = v.split('-')
-        if len(parts) == 3: return _elo_dt(int(parts[0]), int(parts[1]), int(parts[2]))
-    raise Exception('Cannot parse date: ' + repr(v))`,
+    if isinstance(v, str) and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', v):
+        try: return _elo_dt(*[int(x) for x in v.split('-')])
+        except ValueError: pass
+    raise EloFailure('.: expected Date (YYYY-MM-DD), got ' + (repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   // `Duration:duration` is the identity, so `Duration:any` has to accept a
   // Duration too — `EloDuration.from_iso` alone fed one to `re.match` and
   // raised a host TypeError. kParseDate and kParseDatetime already did this;
@@ -1468,19 +2290,19 @@ def _elo_end_of_year(dt):
     if isinstance(v, str): return EloDuration.from_iso(v)
     # Duration(interval) is the interval's length on the typed path.
     if isinstance(v, EloInterval): return EloDuration.from_timedelta(v.end - v.start)
-    raise Exception('Cannot parse duration: ' + repr(v))`,
+    return EloDuration.from_iso(v)`,
   kParseDatetime: `def kParseDatetime(v):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return v
-    if isinstance(v, str):
-        v2 = v.replace('Z', '')
-        if 'T' in v2:
-            dp, tp = v2.split('T')
-            dy, dm, dd = dp.split('-')
-            tps = tp.split(':')
-            return _elo_dt(int(dy), int(dm), int(dd), int(tps[0]), int(tps[1]), int(tps[2]) if len(tps) > 2 else 0)
-        parts = v2.split('-')
-        if len(parts) == 3: return _elo_dt(int(parts[0]), int(parts[1]), int(parts[2]))
-    raise Exception('Cannot parse datetime: ' + repr(v))`,
+    m = re.fullmatch('([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:[.]([0-9]+))?)?(?:Z|([+-])([0-9]{2}):([0-9]{2}))?)?', v) if isinstance(v, str) else None
+    if m:
+        try:
+            d = _elo_dt(int(m[1]), int(m[2]), int(m[3]), int(m[4] or 0), int(m[5] or 0), int(m[6] or 0))
+            d = d + _dt.timedelta(milliseconds=int(((m[7] or '') + '000')[0:3]))
+            if m[8]: d = d - _dt.timedelta(minutes=(int(m[9]) * 60 + int(m[10])) * (1 if m[8] == '+' else -1))
+            return d
+        except (ValueError, OverflowError): pass
+    raise EloFailure('.: expected Datetime, got ' + ('invalid datetime ' + repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   // Parser helpers - return Result: { "success": bool, "path": str, "message": str, "value": any, "cause": list }
   pOk: `def pOk(v, p):
     return {"success": True, "path": p, "message": "", "value": v, "cause": []}`,
@@ -1514,52 +2336,54 @@ def _elo_end_of_year(dt):
   pAssert: `def pAssert(cond, k, l, m):
     if not cond: raise EloFailure(m, k, None, l)
     return True`,
-  pAny: `def pAny(v, p):
+  pAny: `def pAny(v, p, w=None):
     return pOk(v, p)`,
-  pNull: `def pNull(v, p):
+  pNull: `def pNull(v, p, w=None):
     if v is None: return pOk(None, p)
     return pFail(p, "expected Null, got " + type(v).__name__)`,
-  pString: `def pString(v, p):
+  pString: `def pString(v, p, w=None):
     if isinstance(v, str): return pOk(v, p)
     return pFail(p, "expected String, got " + ("Null" if v is None else type(v).__name__))`,
-  pInt: `def pInt(v, p):
+  pInt: `def pInt(v, p, w=None):
     if isinstance(v, bool): return pFail(p, "expected Int, got Bool")
     if isinstance(v, int): return pOk(v, p)
     if isinstance(v, str):
-        try: return pOk(int(v), p)
+        try: return pOk(kInt(v), p)
         except: pass
     return pFail(p, "expected Int, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pFloat: `def pFloat(v, p):
+  pFloat: `def pFloat(v, p, w=None):
     if isinstance(v, bool): return pFail(p, "expected Float, got Bool")
-    if isinstance(v, (int, float)): return pOk(float(v), p)
+    if isinstance(v, (int, float, _Decimal)): return pOk(float(kNum(v)), p)
     if isinstance(v, str):
-        try: return pOk(float(v), p)
+        try: return pOk(kFloat(v), p)
         except: pass
     return pFail(p, "expected Float, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pBool: `def pBool(v, p):
+  pBool: `def pBool(v, p, w=None):
     if isinstance(v, bool): return pOk(v, p)
     if v == "true": return pOk(True, p)
     if v == "false": return pOk(False, p)
     return pFail(p, "expected Bool, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pDuration: `def pDuration(v, p):
+  pDuration: `def pDuration(v, p, w=None):
     if isinstance(v, EloDuration): return pOk(v, p)
     if isinstance(v, str):
         try: return pOk(EloDuration.from_iso(v), p)
         except: pass
     return pFail(p, "expected Duration (ISO 8601), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pData: `def pData(v, p):
+  pData: `def pData(v, p, w=None):
     import json
     if isinstance(v, str):
         try: return pOk(json.loads(v), p)
         except: return pFail(p, "invalid JSON: " + repr(v))
     return pOk(v, p)`,
-  pDate: `def pDate(v, p):
+  pDate: `def pDate(v, p, w=None):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return pOk(kParseDate(v), p)
     if isinstance(v, str):
         try: return pOk(kParseDate(v), p)
         except: pass
     return pFail(p, "expected Date (YYYY-MM-DD), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pDatetime: `def pDatetime(v, p):
+  pDatetime: `def pDatetime(v, p, w=None):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return pOk(v, p)
     if isinstance(v, str):
         try: return pOk(kParseDatetime(v), p)
@@ -1567,14 +2391,16 @@ def _elo_end_of_year(dt):
     return pFail(p, "expected Datetime, got " + ("Null" if v is None else "invalid datetime " + repr(v) if isinstance(v, str) else type(v).__name__))`,
   pSchema: `def pSchema(props, extras_mode, extras_parser=None):
     known_keys = [p[0] for p in props]
-    def parser(v, p):
+    def parser(v, p, w=None):
+        w = kWalk(w)
         if not isinstance(v, dict): return pFail(p, "expected object, got " + ("Null" if v is None else type(v).__name__))
         o = {}
         for key, prop_parser, optional in props:
             val = v.get(key)
             if optional and val is None:
                 continue
-            r = prop_parser(val, p + "." + key)
+            kWalk(w)
+            r = prop_parser(val, p + "." + key, w)
             if not r["success"]:
                 # A key that never arrived is a different event from one that
                 # arrived and was refused, and only the schema can tell them
@@ -1587,37 +2413,46 @@ def _elo_end_of_year(dt):
         elif extras_mode == "typed" and extras_parser is not None:
             for k in v:
                 if k not in known_keys:
-                    re = extras_parser(v[k], p + "." + k)
+                    kWalk(w)
+                    re = extras_parser(v[k], p + "." + k, w)
                     if not re["success"]: return pFail(p, None, [re])
                     o[k] = re["value"]
         return pOk(o, p)
     return parser`,
   pArray: `def pArray(elem_parser):
-    def parser(v, p):
+    def parser(v, p, w=None):
+        w = kWalk(w)
         if not isinstance(v, list): return pFail(p, "expected array, got " + ("Null" if v is None else type(v).__name__))
         a = []
         for i, e in enumerate(v):
-            r = elem_parser(e, p + "." + str(i))
+            kWalk(w)
+            r = elem_parser(e, p + "." + str(i), w)
             if not r["success"]: return pFail(p, None, [r])
             a.append(r["value"])
         return pOk(a, p)
     return parser`,
   pUnion: `def pUnion(parsers):
-    def parser(v, p):
+    def parser(v, p, w=None):
+        w = kWalk(w)
         causes = []
         for up in parsers:
-            r = up(v, p)
+            r = up(v, p, w)
             if r["success"]: return r
             causes.append(r)
         return pFail(p, "no union alternative matched", causes)
     return parser`,
   pSubtype: `def pSubtype(base_parser, checks):
-    def parser(v, p):
-        r = base_parser(v, p)
+    def parser(v, p, w=None):
+        w = kWalk(w)
+        r = base_parser(v, p, w)
         if not r["success"]: return r
         val = r["value"]
         for message, label, check in checks:
             if not check(val): return pFail(p, message, [], "constraint", label)
         return r
     return parser`,
-};
+});
+
+export const JS_HELPERS: Record<string, string> = helpersFor().js;
+export const RUBY_HELPERS: Record<string, string> = helpersFor().ruby;
+export const PY_HELPERS: Record<string, string> = helpersFor().python;

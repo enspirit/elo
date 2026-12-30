@@ -1,0 +1,1 @@
+let f = fn( d, p ~> d - p ) in f(D2024-01-01, Duration('P9999Y'))

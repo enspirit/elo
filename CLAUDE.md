@@ -31,6 +31,7 @@ Elo currently has the following components :
 * Import resolution, by inlining (`src/modules.ts`, filesystem part in `src/node-loader.ts`)
 * Standard library abstraction for type-based dispatch (`src/stdlib.ts`)
 * One compiler per target language (`src/compilers/*.ts`)
+* The code Elo can write, as constructors: `src/compilers/code.ts` (shared), `sql-code.ts`, `js-code.ts`, `ruby-code.ts`, `python-code.ts`
 * A binary command (`bin/eloc` and `src/cli.ts`)
 * A try-elo website to demonstrate Elo (`web/`)
 
@@ -55,16 +56,39 @@ person reading a section called security.
 **When you add or touch an emitter that embeds a value in target syntax**
 (a literal, a key, a label, a regex, an identifier):
 
-* Use the target's escaper. **Never `JSON.stringify` for Ruby** — a Ruby
-  double-quoted string interpolates `#{...}`, `#@ivar`, `#@@cvar` and `#$gvar`,
-  and `JSON.stringify` does not escape `#`. Use `escapeRubyDQ`. For SQL use
-  `sqlStringConstant` (the quote *and* the backslash), never a hand-written
-  `'${...}'`. For an identifier position use `assertSafeIdentifier` — SQL has no
-  identifier escaper, only the whitelist.
+* Use the target's escaper, which is the `str` of its code file. **Never
+  `JSON.stringify` for Ruby** — a Ruby double-quoted string interpolates
+  `#{...}`, `#@ivar`, `#@@cvar` and `#$gvar`, and `JSON.stringify` does not
+  escape `#`. For an identifier position use `assertSafeIdentifier`.
+* **No target is written as text.** Every compiler and binding builds `Code`
+  values with the constructors of its code file — `src/compilers/sql-code.ts`,
+  `js-code.ts`, `ruby-code.ts`, `python-code.ts` — and each file is the whole
+  of what an emission may contain: its lists of functions, operators, types,
+  methods, properties and names, one string writer, and no form for a field of
+  an SQL expression, for a computed member access in JavaScript, for `send` in
+  Ruby or for a dunder in Python. A string
+  cannot become code, at build time (`Code<'sql'>` is its own type) or at run
+  time (the constructors check, and `src/compilers/code.ts` issues the one
+  function that makes a `Code` to one file per target). If the code you need
+  has no constructor, add one in the target's file, with its names in a list —
+  that is the decision about what Elo may write. Do not add one that takes
+  code as a string: `code-contract.unit.test.ts` feeds every constructor of
+  every target hostile text, and scans the emitters for text and for casts.
+* In SQL, a field whose type nothing says is read as text, and two texts are
+  ordered as text: `'10' < '9.5'`. The read is marked (`textOfUnknownType`) and
+  `<`, `>`, `<=`, `>=`, `LEAST`, `GREATEST` and `ordered` refuse two marked
+  operands. A new form that orders its operands asks the same.
+* In SQL, `x.name` is `name(x)` whenever `x` has no such column, quoted or
+  not. Never emit a member of a parameter or of an expression: read the field
+  from `to_jsonb(x)`. How `$1` is bound is the host's choice, not something an
+  emitter may assume.
 * The threat model covers values arriving through the **compiler AST API**, not
   only through the parser. "The lexer cannot produce that character" is not a
   defence; it is a reason the bug is quiet.
-* A JS regex literal is closed by U+2028/U+2029 as well as by `/`.
+* No target writes a regex literal: a pattern is a string literal, which
+  `match` reads as a regular expression. A literal is closed by `/` after an
+  escaped backslash, in JavaScript by U+2028/U+2029 too, and in Ruby it
+  interpolates.
 
 **When you add a stdlib binding**: register the `any` signature too, and make
 the two paths agree.
@@ -73,6 +97,10 @@ the two paths agree.
   Ruby/Python `String * Int` repeats unbounded, `String % x` is `sprintf`,
   `Int ** Int` is an exact bignum. If a bound lives in a prelude helper, **every**
   path must call it — typed, dynamic, and all four targets.
+* A bound is not only about `any`. `/` and `%` by zero are Infinity, NaN or
+  the host's own error depending on the target, with both operands typed: the
+  typed binding calls the helper too, unless the divisor is a number written
+  in the program and not zero (`isNonZeroNumber`).
 * A native accessor on an `any` operand reaches the host object model: the JS
   prototype chain (`constructor`, `__proto__`), Python dunders. Index through
   the guard helper, not `x[k]`. The rule, measured over the whole emitted
@@ -81,11 +109,103 @@ the two paths agree.
   your emitter would break that, it is the bug, not the exception.
 * Assert both paths, as "Testing the dynamic dispatch path" below requires.
 
-**When the checker's type is what makes an emission safe**: it is not enough.
-A declared `--input-type` is a promise, not a runtime check — `_.i` reads the
-raw value uncoerced — so under `--optimize` an attacker can hand a program a
-value its declared type forbids. A bare operation is safe only on a
-**compile-time literal**, never on a runtime-supplied value of a declared type.
+**When an operand's type is not known**, the check is not yours to write, and
+forgetting it does not compile. The walk marks an operand typed `any` that
+`kArg` does not check, and a constructor that applies the target's own
+operator, method or property to an operand asks for it with `proven`
+(`src/compilers/code.ts`), which refuses a marked one. When you add a
+constructor, read with `proven` every operand the target's semantics apply to,
+and with `text` only what is passed along; `unknown-kind.unit.test.ts` lists
+which operand of which constructor accepts an unknown kind, and a new entry is
+a decision.
+`src/operands.ts` derives, from the signatures in `src/typedefs.ts`, the kinds
+each position of each function takes, and the emitter wraps an `any` operand in
+`kArg` / `k_arg` before the binding sees it, and an operand of a known type
+the function does not take as well: known is why nobody looked at it, and with
+another operand unknown the call takes the implementation written for anything.
+A helper that takes two operands
+together (`kAdd`, `kLt`, `kEq`) checks them itself and is listed in
+`CHECKED_TOGETHER`. So: give a new function its signatures, and do not emit a
+native operator on an `any` operand "because the helper would be overkill".
+A type the table declares is a promise about the value: a function that can
+answer null declares `any` (`avg`, `indexOf`, `first`).
+
+**When you write a string parser** (a selector, a schema type): match the one
+grammar first, then hand the string to the target's parser. `Date.parse`,
+`::timestamp`, `float()` and `Duration.fromISO` each read a different language.
+
+**A type chooses the implementation; it never proves the value.** The type of
+a field comes from a model of the record, the type of the input from a
+declaration nobody checks, the type of a lambda parameter from the checker,
+and each has been wrong with a bare operator written on it. So the walk
+(`builtProven` in `src/compilers/_emit.ts`) keeps the two apart: an operand is
+proven when it is a literal, the answer of one of Elo's functions, a name bound
+to one, or a choice between proven values. Any other typed operand is wrapped
+in `kArg` / `k_arg` with the kinds of its type before the typed implementation
+sees it, and a value that breaks its type is a failure of kind `schema`. Do
+not make a new node kind proven because its type "cannot be wrong": that
+sentence is the bug. `test-matrix.sh` compiles every function once per
+signature with its operands declared, hands it every kind of value, and asks
+for the untyped answer or an Elo failure; `proven-operands.unit.test.ts` pins
+where the line is.
+
+**A condition is read by one rule: neither null nor false.** A target's
+native `if`, `&&` or `not` on a value of unknown type is that target's idea of
+true. The walk hands the target a Bool: `emitCondition` for the condition of
+`if`, of a guard and of a type constraint, and the operands of the functions
+in `CONDITIONS` (`src/operands.ts`), each wrapped in the truth helper
+(`kTruthy` / `k_truthy`) unless it is a Bool by how it was built. A new form
+that branches on a value emits its condition with `ctx.emitCondition`, never
+with `ctx.emit`.
+
+**A call is written only on a function of the program.** Elo terminates
+because a function cannot reach itself, and the only way round is to receive
+oneself and call what was received. `src/known.ts` reads off the shape of the
+program what is a lambda, a name bound to one, or a field of an object written
+in place; the transform refuses any other callee, and any other function
+handed to a standard function that calls (`calledOperands`), and refuses a
+number of operands the callee does not take (`GIVEN`). It is not a type, and
+must not become one: do not make a value callable because its type "is a
+function". A new standard function that calls an operand declares it `fn` in
+`typedefs.ts` and says in `GIVEN` how many operands it gives; a new node kind
+through which a function may flow is a case in `knownOf`, which the transform
+and the checker both ask, and `transform.unit.test.ts` lists the doors.
+
+**A stage reads a node a bounded number of times.** Every slow compile was
+one node read once per level of something around it. The emission keeps the
+text of every node for the whole compile (`memo` in `_emit.ts`), so an emitter
+may ask for an operand twice and pay once; the checker, the transform and the
+emission count their visits against the distinct nodes they visited (`Work`,
+`src/work.ts`) and refuse past a multiple. So: do not make a new node each
+time one is asked for (cache it per node, as `asRaised` does), or the count
+sees a node it never saw; a loop inside one visit whose length the program
+chooses (the members of a union, the fields of a record, the names of a type)
+calls `spend` (`src/work.ts`) per item, and is held to the nodes as visits are; and a table kept per value (`SHARED` in `known.ts`,
+`exportedTypes` in `modules.ts`) is how a pass over many uses of one thing
+stays linear. `walk-once.unit.test.ts` holds the shapes.
+
+**A limit of the compiler is an option, with a default made for an expression
+a person wrote.** `src/limits.ts` is the list: the length of a source, the
+depth, the values of an AST, the length of the output, the modules, the depth
+of imports, the size of a named type, the reads per node, how deep a `let`, a literal, a
+function, a call, a guard or a type is written inside itself and how wide a union is
+(`src/nesting.ts`, low on purpose), how wide a union the compiler forms
+(`maxInferredUnionMembers`, which `join` in `src/types.ts` refuses past), and the three the
+compiled code meets when it runs (`maxStringLength`, `maxSearchCost`,
+`maxValueSize`, `maxValueDepth`, `maxAnswerLength`), which
+are written into the helpers and preludes of the compile (`helpersFor`,
+`getPrelude(target, { limits })`). A helper that walks a value to its leaves
+takes the walk's count as its last operand and calls `kWalk` / `k_walk` per
+value read, and `kDown` / `k_down` per level when it calls itself, undone in
+a `finally`: a value built from shared parts is thirty lines of program and a
+billion values. Every entry
+point takes `limits` and resolves it with `limitsOf`, which refuses a name
+that is not a limit. A new bound that can refuse a program is a field there,
+with a default that errs on the small side, a refusal that names it
+(`raise`), and its three cases in `limits.unit.test.ts`: the default refuses,
+lowered refuses sooner, raised accepts. Do not write it as a constant beside
+the code that needs it. A test that compiles a very large program on purpose
+says so with `LARGE` (`test/support/large.ts`).
 
 **When you add a recursive walk over the AST or IR in `src/`**: make it
 iterative or depth-bounded. The per-node depth guard (100) does not protect a
@@ -115,7 +235,14 @@ review. Elo's output is a tiny sub-grammar of each target, written down in:
   `gate-grammar.sh` from `test-all.sh`, in both the plain and `ELO_OPTIMIZE`
   passes
 
-All three targets are gated; SQL is not, for want of a parser in reach.
+JavaScript, Ruby and Python are gated. SQL needs no gate: its compiler cannot
+write SQL outside `src/compilers/sql-code.ts` (see the security invariants), and
+`sql-replay.unit.test.ts` replays every past SQL security bug against that.
+`emission-replay.unit.test.ts` does the same for the three other targets, and
+lists the reports that constructors do not stop with what does. A new report
+goes in one of the two lists. The
+SQL prelude, which the constructors do not cover, is enumerated in
+`sql-prelude-consistency.unit.test.ts`.
 
 If your change makes one of these fail, the emitter is the suspect, not the
 gate. The allowlists are lists someone edits **on purpose**, like
@@ -126,10 +253,37 @@ make a test pass without saying why in the same commit.
 **The gates exempt the prelude helpers**, because helpers are where the
 guarded reads and the `defineProperty` writes live. That exemption is the
 harness's biggest blind spot — six of the security issues fixed since 1.0 are
-inside one — so `test/unit/helper-region.unit.test.ts` enumerates it instead:
-every helper that indexes by a computed key must be classified with what stops
-that key being `__proto__`, and the claim is checked against the source. Add a
-helper that indexes by a runtime key and it fails until you say why it is safe.
+inside one — so `test/unit/helper-region.unit.test.ts` holds the JavaScript
+helpers to one rule: **only the kernel reads or writes by a runtime key** —
+`kMember` (a field), `pSet` (a keyed write), `kAt` (an element), and
+`kFlagged` / `kInherits`, called with a name written in source. Every other
+helper indexes by a number written in its source or a loop counter, and calls
+the kernel for the rest. What a helper may reach is a list on the three targets:
+the globals of JavaScript in the same test, and every method, function,
+constant, attribute and module in `test/acceptance/gate-helpers.rb` and
+`gate-helpers.py`. Do not give a new helper its own `o[k]` with a reason
+why it is safe: a reason is what was wrong six times.
+
+**What the reports kept finding by hand is enumerated**, so that a variation
+fails the build before it is a report:
+
+* `test/acceptance/test-matrix.sh` — every function and operator on every kind
+  of value, on JavaScript, Ruby and Python: a value or an Elo failure, never a
+  host error; the same on the three; of the declared type. `OPEN` (empty today) in
+  `matrix/compare.js` is a to-do list that fails when an entry is stale.
+* `test/acceptance/test-grouping.sh` — every operator inside every operator,
+  on each side, on the four targets, against its fully parenthesised form. A
+  constructor gives its result a level and reads its operands with `at` or
+  `provenAt`: the parentheses of an operand are never the caller's to write,
+  a new operator is enumerated from the target's list, and a new unary form
+  goes in `grouping/generate.js`.
+* `test/acceptance/sql-refusals.elo` — what PostgreSQL must refuse.
+  `assertFails` is `TRUE` on SQL, so a fixture cannot assert a refusal there:
+  write it in this file.
+* `test/unit/compile-cost.unit.test.ts` — every function nested in each of its
+  operands on every target, and declarations times uses. An emitter may ask
+  for an operand's text twice; the walk memoises it. Environments are extended
+  with `Scope` (`src/scope.ts`), never copied.
 
 Also machine-checked, in the same spirit: `bounded-primitives.unit.test.ts`
 (every path through a bounded operation names its helper or is native with a

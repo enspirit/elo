@@ -15,7 +15,7 @@
 (lambda _: kAssert(kEq(kAt([1, "two"], 0), 1)))(None)
 (lambda _: kAssert(kEq(kAt([1, "two"], 1), "two")))(None)
 (lambda _: kAssert(kEq([1, "two"], [1, "two"])))(None)
-(lambda _: kAssert(("two" in [1, "two"]) == True))(None)
+(lambda _: kAssert(kContains([1, "two"], "two") == True))(None)
 
 
 (lambda _: kAssert(kEq([[1], [2, 3]], [[1], [2, 3]])))(None)

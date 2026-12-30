@@ -1,0 +1,7 @@
+assert((let T = { a: Int, ...: Int } in (({ a: 1, b: '2' } |> T).b | 0) * 4) == 8)
+assert((let T = { a: Int, ...: Int } in ({ a: 1, b: '2' } |> T).a * 4) == 4)
+assert(isNull((let T = { a: Int, ...: Int } in ({ a: 1 } |> T).b)))
+assert((let T = { a: Int, ...: Int } in (({ a: 1 } |> T).b | 5) * 4) == 20)
+assert((let T = { a: Int, ...: String } in upper(({ a: 1, b: 'x' } |> T).b | '')) == 'X')
+assert((let T = { a: Int, ...: String } in upper(({ a: 1 } |> T).b | 'none')) == 'NONE')
+assert((let T = { ...: Int } in ({ b: '2' } |> T).b) == 2)

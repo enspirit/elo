@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { compileToSQL } from '../../../src/compilers/sql';
 import { literal, stringLiteral, variable, binary, unary, letExpr } from '../../../src/ast';
-import { parse } from '../../../src/parser';
+import { parse, parseTypeExpr } from '../../../src/parser';
+import { typecheckWithAnnotations } from '../../../src/typecheck';
 
 describe('SQL Compiler - Literals', () => {
   it('should compile numeric literals', () => {
@@ -43,9 +44,26 @@ describe('SQL Compiler - String Literals', () => {
 
 describe('SQL Compiler - Variables', () => {
   it('should compile variables as column names', () => {
-    assert.strictEqual(compileToSQL(variable('x')), 'x');
-    assert.strictEqual(compileToSQL(variable('price')), 'price');
-    assert.strictEqual(compileToSQL(variable('user_name')), 'user_name');
+    assert.strictEqual(compileToSQL(variable('x')), '"x"');
+    assert.strictEqual(compileToSQL(variable('price')), '"price"');
+    assert.strictEqual(compileToSQL(variable('user_name')), '"user_name"');
+  });
+
+  it('a column name is quoted, so that it is never a keyword', () => {
+    // Bare, these are values PostgreSQL computes, not columns of the data.
+    for (const name of ['current_user', 'session_user', 'user', 'current_date', 'localtime', 'current_schema']) {
+      assert.strictEqual(compileToSQL(variable(name)), `"${name}"`);
+    }
+  });
+
+  it('a column name keeps the case folding of a bare one', () => {
+    assert.strictEqual(compileToSQL(variable('Price')), '"price"');
+  });
+
+  it('a column name that is not an identifier is refused, quoted or not', () => {
+    for (const name of ['a"b', 'a b', 'a";select 1;--', '']) {
+      assert.throws(() => compileToSQL(variable(name)), /expected an identifier|Invalid variable name/);
+    }
   });
 });
 
@@ -93,7 +111,7 @@ describe('SQL Compiler - Arithmetic Operators', () => {
 
   it('should compile power with variables', () => {
     const ast = binary('^', variable('x'), variable('y'));
-    assert.strictEqual(compileToSQL(ast), 'POWER(CAST(x AS double precision), y)');
+    assert.strictEqual(compileToSQL(ast), 'POWER(CAST("x" AS double precision), "y")');
   });
 
   it('should compile power with expressions', () => {
@@ -109,32 +127,32 @@ describe('SQL Compiler - Arithmetic Operators', () => {
 describe('SQL Compiler - Comparison Operators', () => {
   it('should compile less than', () => {
     const ast = binary('<', variable('x'), literal(10));
-    assert.strictEqual(compileToSQL(ast), 'x < 10');
+    assert.strictEqual(compileToSQL(ast), '"x" < 10');
   });
 
   it('should compile greater than', () => {
     const ast = binary('>', variable('x'), literal(10));
-    assert.strictEqual(compileToSQL(ast), 'x > 10');
+    assert.strictEqual(compileToSQL(ast), '"x" > 10');
   });
 
   it('should compile less than or equal', () => {
     const ast = binary('<=', variable('x'), literal(10));
-    assert.strictEqual(compileToSQL(ast), 'x <= 10');
+    assert.strictEqual(compileToSQL(ast), '"x" <= 10');
   });
 
   it('should compile greater than or equal', () => {
     const ast = binary('>=', variable('x'), literal(10));
-    assert.strictEqual(compileToSQL(ast), 'x >= 10');
+    assert.strictEqual(compileToSQL(ast), '"x" >= 10');
   });
 
   it('should compile equality to =', () => {
     const ast = binary('==', variable('x'), literal(10));
-    assert.strictEqual(compileToSQL(ast), 'x = 10');
+    assert.strictEqual(compileToSQL(ast), '"x" = 10');
   });
 
   it('should compile inequality to <>', () => {
     const ast = binary('!=', variable('x'), literal(10));
-    assert.strictEqual(compileToSQL(ast), 'x <> 10');
+    assert.strictEqual(compileToSQL(ast), '"x" <> 10');
   });
 });
 
@@ -151,17 +169,17 @@ describe('SQL Compiler - Logical Operators', () => {
 
   it('should compile NOT', () => {
     const ast = unary('!', variable('active'));
-    assert.strictEqual(compileToSQL(ast), 'NOT active');
+    assert.strictEqual(compileToSQL(ast), 'NOT "active"');
   });
 
   it('should compile AND with variables', () => {
     const ast = binary('&&', variable('a'), variable('b'));
-    assert.strictEqual(compileToSQL(ast), 'a AND b');
+    assert.strictEqual(compileToSQL(ast), '"a" AND "b"');
   });
 
   it('should compile OR with variables', () => {
     const ast = binary('||', variable('a'), variable('b'));
-    assert.strictEqual(compileToSQL(ast), 'a OR b');
+    assert.strictEqual(compileToSQL(ast), '"a" OR "b"');
   });
 
   it('should compile NOT with boolean literal', () => {
@@ -183,7 +201,7 @@ describe('SQL Compiler - Unary Operators', () => {
 
   it('should compile negated variable', () => {
     const ast = unary('-', variable('x'));
-    assert.strictEqual(compileToSQL(ast), '-x');
+    assert.strictEqual(compileToSQL(ast), '-"x"');
   });
 });
 
@@ -211,7 +229,7 @@ describe('SQL Compiler - Complex Expressions', () => {
       binary('+', variable('a'), variable('b')),
       variable('c')
     );
-    assert.strictEqual(compileToSQL(ast), '(a + b) * c');
+    assert.strictEqual(compileToSQL(ast), '("a" + "b") * "c"');
   });
 
   it('should compile price * quantity - discount', () => {
@@ -220,7 +238,7 @@ describe('SQL Compiler - Complex Expressions', () => {
       binary('*', variable('price'), variable('quantity')),
       variable('discount')
     );
-    assert.strictEqual(compileToSQL(ast), 'price * quantity - discount');
+    assert.strictEqual(compileToSQL(ast), '"price" * "quantity" - "discount"');
   });
 
   it('should compile x > 0 AND x < 100', () => {
@@ -229,7 +247,7 @@ describe('SQL Compiler - Complex Expressions', () => {
       binary('>', variable('x'), literal(0)),
       binary('<', variable('x'), literal(100))
     );
-    assert.strictEqual(compileToSQL(ast), 'x > 0 AND x < 100');
+    assert.strictEqual(compileToSQL(ast), '"x" > 0 AND "x" < 100');
   });
 
   it('should compile (x + 5) * (y - 3) / 2', () => {
@@ -242,7 +260,7 @@ describe('SQL Compiler - Complex Expressions', () => {
       ),
       literal(2)
     );
-    assert.strictEqual(compileToSQL(ast), '(x + 5) * (y - 3) / 2');
+    assert.strictEqual(compileToSQL(ast), '("x" + 5) * ("y" - 3) / 2');
   });
 
   it('should compile complex boolean expression', () => {
@@ -255,7 +273,7 @@ describe('SQL Compiler - Complex Expressions', () => {
       ),
       binary('==', variable('vip'), literal(true))
     );
-    assert.strictEqual(compileToSQL(ast), 'price > 100 AND discount >= 10 OR vip = TRUE');
+    assert.strictEqual(compileToSQL(ast), '"price" > 100 AND "discount" >= 10 OR "vip" = TRUE');
   });
 
   it('should compile mixed arithmetic and boolean', () => {
@@ -264,7 +282,7 @@ describe('SQL Compiler - Complex Expressions', () => {
       binary('*', variable('total'), literal(1.1)),
       literal(1000)
     );
-    assert.strictEqual(compileToSQL(ast), 'total * 1.1::double precision > 1000');
+    assert.strictEqual(compileToSQL(ast), '"total" * 1.1::double precision > 1000');
   });
 });
 
@@ -275,7 +293,7 @@ describe('SQL Compiler - WHERE clause scenarios', () => {
       binary('>=', variable('age'), literal(18)),
       binary('<', variable('age'), literal(65))
     );
-    assert.strictEqual(compileToSQL(ast), 'age >= 18 AND age < 65');
+    assert.strictEqual(compileToSQL(ast), '"age" >= 18 AND "age" < 65');
   });
 
   it('should compile status check with OR', () => {
@@ -284,12 +302,12 @@ describe('SQL Compiler - WHERE clause scenarios', () => {
       binary('==', variable('status'), literal(1)),
       binary('==', variable('status'), literal(2))
     );
-    assert.strictEqual(compileToSQL(ast), 'status = 1 OR status = 2');
+    assert.strictEqual(compileToSQL(ast), '"status" = 1 OR "status" = 2');
   });
 
   it('should compile NOT NULL check simulation', () => {
     const ast = unary('!', variable('deleted'));
-    assert.strictEqual(compileToSQL(ast), 'NOT deleted');
+    assert.strictEqual(compileToSQL(ast), 'NOT "deleted"');
   });
 
   it('should compile complex business rule', () => {
@@ -302,7 +320,7 @@ describe('SQL Compiler - WHERE clause scenarios', () => {
         binary('<', variable('amount'), literal(1000))
       )
     );
-    assert.strictEqual(compileToSQL(ast), 'amount > 0 AND (approved OR amount < 1000)');
+    assert.strictEqual(compileToSQL(ast), '"amount" > 0 AND ("approved" OR "amount" < 1000)');
   });
 });
 
@@ -318,7 +336,7 @@ describe('SQL Compiler - Edge Cases', () => {
 
   it('should handle multiple NOT operators', () => {
     const ast = unary('!', unary('!', variable('x')));
-    assert.strictEqual(compileToSQL(ast), 'NOT NOT x');
+    assert.strictEqual(compileToSQL(ast), 'NOT NOT "x"');
   });
 
   it('should handle deeply nested boolean logic', () => {
@@ -327,7 +345,7 @@ describe('SQL Compiler - Edge Cases', () => {
       binary('||', variable('a'), variable('b')),
       binary('||', variable('c'), variable('d'))
     );
-    assert.strictEqual(compileToSQL(ast), '(a OR b) AND (c OR d)');
+    assert.strictEqual(compileToSQL(ast), '("a" OR "b") AND ("c" OR "d")');
   });
 });
 
@@ -410,10 +428,36 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
     assert.strictEqual(sql('[[1, 2], [3, 4]]'), 'ARRAY[ARRAY[1, 2], ARRAY[3, 4]]');
   });
 
+  it('refuses a free name that is not a column the host declared', () => {
+    const columns = ['price', 'title'];
+    assert.strictEqual(compileToSQL(parse('upper(title)'), { columns }), 'UPPER("title")');
+    assert.strictEqual(compileToSQL(parse('let x = 2 in price * x'), { columns }), '(SELECT "price" * v_x FROM (SELECT 2 AS v_x) AS _let)');
+    // The name of a table of the host's query is a whole row to PostgreSQL
+    assert.throws(() => compileToSQL(parse('users'), { columns }), /'users' is not a column of the query: the host declared price, title/);
+    assert.throws(() => compileToSQL(parse('length(String(orders)) + price'), { columns }), /'orders' is not a column/);
+    assert.throws(() => compileToSQL(parse('price'), { columns: [] }), /'price' is not a column of the query: the host declared none/);
+    // Nothing declared: any name is read where the host puts the expression
+    assert.strictEqual(compileToSQL(parse('users')), '"users"');
+    // A name bound by the program is not a column, whatever is declared
+    assert.doesNotThrow(() => compileToSQL(parse('let users = 1 in users'), { columns }));
+    assert.throws(() => compileToSQL(parse('1'), { columns: 'price' as unknown as string[] }), /columns must be a list of names/);
+  });
+
+  it('reads a declared list field of the input as an array of its elements', () => {
+    const declared = (source: string, inputType: string) => {
+      const ast = parse(source);
+      const { types } = typecheckWithAnnotations(ast, { inputType: parseTypeExpr(inputType) });
+      return compileToSQL(ast, { types });
+    };
+    assert.strictEqual(declared('length(_.tags)', '{tags: [String]}'), "COALESCE(CARDINALITY(elo_list(to_jsonb($1) #> ARRAY['tags'])), 0)");
+    assert.match(declared('sum(_.nums)', '{nums: [Int]}'), /elo_list\(to_jsonb\(\$1\) #> ARRAY\['nums'\]\)::numeric\[\]/);
+    assert.match(declared('_.o.flags', '{o: {flags: [Bool]}}'), /elo_list\(to_jsonb\(\$1\) #> ARRAY\['o', 'flags'\]\)::boolean\[\]/);
+  });
+
   it('still flattens a ragged list, because flat() never builds it', () => {
     // flat() concatenates the parts, so the nested array is never constructed
     // and the restriction does not apply.
-    assert.strictEqual(sql('flat([[1], [2, 3]])'), '(ARRAY[1] || ARRAY[2, 3])');
-    assert.strictEqual(sql('flat([[], [1, 2]])'), "('{}'::integer[] || ARRAY[1, 2])");
+    assert.strictEqual(sql('flat([[1], [2, 3]])'), 'elo_cat_list(ARRAY[1], ARRAY[2, 3])');
+    assert.strictEqual(sql('flat([[], [1, 2]])'), "elo_cat_list('{}'::integer[], ARRAY[1, 2])");
   });
 });

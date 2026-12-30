@@ -24,6 +24,7 @@ export interface ExtractTemplate {
 export function parseExtractTemplate(template: string): ExtractTemplate {
   const literals: string[] = [];
   const fields: string[] = [];
+  const seen = new Set<string>();
   let pos = 0;
 
   while (pos < template.length) {
@@ -53,10 +54,11 @@ export function parseExtractTemplate(template: string): ExtractTemplate {
       throw new Error("Field name '__proto__' is reserved in extract templates");
     }
 
-    if (fields.includes(field)) {
+    if (seen.has(field)) {
       throw new Error(`Duplicate field name '{{${field}}}' in extract template`);
     }
 
+    seen.add(field);
     fields.push(field);
     pos = end + 2;
   }

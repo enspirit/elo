@@ -1,15 +1,22 @@
 import { Expr } from '../ast';
-import { IRExpr, IRCall, IRArrayLiteral, inferType, usesInput } from '../ir';
+import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } from '../ir';
 import { transform } from '../transform';
-import { Types, TypeAnnotations } from '../types';
+import { Limits, limitsOf } from '../limits';
+import { EloType, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
-import { createSQLBinding, isNativeBinaryOp, SQL_OP_MAP, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
-import { assertSafeDatapathSegment, assertSafeIdentifier, bindingName } from './_validate';
+import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
+import { assertSafeIdentifier } from './_validate';
+import {
+  Sql, PgType, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
+  parameter, pathArray, str, toText, typedConstant,
+} from './sql-code';
 
 /**
  * SQL compilation options
  */
 export interface SQLCompileOptions {
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /** If true, always mark as using input (even if _ is not used) */
   asFunction?: boolean;
   /**
@@ -23,6 +30,14 @@ export interface SQLCompileOptions {
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
+  /**
+   * The columns of the query the expression is put in. A name the program
+   * does not bind is read as a column, and PostgreSQL resolves it in the
+   * host's query: the name of a table or of an alias there is the whole row.
+   * The compiler cannot know that query, so the host says what its columns
+   * are, and any other free name is refused. Not given, any name compiles.
+   */
+  columns?: readonly string[];
 }
 
 /**
@@ -33,49 +48,6 @@ export interface SQLCompileResult {
   code: string;
   /** Whether the code uses the input parameter $1 */
   usesInput: boolean;
-}
-
-/**
- * SQL operator precedence (higher = binds tighter)
- */
-const SQL_PRECEDENCE: Record<string, number> = {
-  'OR': 0,
-  'AND': 1,
-  '=': 2, '<>': 2,
-  '<': 3, '>': 3, '<=': 3, '>=': 3,
-  '+': 4, '-': 4,
-  '*': 5, '/': 5, '%': 5,
-};
-
-/** The operators PostgreSQL refuses to associate. */
-const COMPARISONS = ['=', '<>', '<', '>', '<=', '>='];
-
-/**
- * Check if an IR expression needs parentheses when used as child of a binary op
- */
-function needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean {
-  if (!isNativeBinaryOp(child)) return false;
-
-  const call = child as IRCall;
-  const childOp = SQL_OP_MAP[call.fn];
-  if (!childOp) return false;
-
-  const parentPrec = SQL_PRECEDENCE[parentOp] || 0;
-  const childPrec = SQL_PRECEDENCE[childOp] || 0;
-
-  if (childPrec < parentPrec) return true;
-  if (childPrec === parentPrec && side === 'right' && (parentOp === '-' || parentOp === '/')) {
-    return true;
-  }
-  // PostgreSQL's comparison operators are non-associative: `1 = 1 = TRUE` is
-  // a syntax error on either side, and so is `1 < 2 = TRUE` even though `<`
-  // binds tighter. A comparison inside a comparison is therefore always
-  // parenthesised, whatever the precedences say.
-  if (COMPARISONS.includes(parentOp) && COMPARISONS.includes(childOp)) {
-    return true;
-  }
-
-  return false;
 }
 
 /**
@@ -174,11 +146,11 @@ export function compileToSQL(expr: Expr, options?: SQLCompileOptions): string {
  */
 export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): SQLCompileResult {
   // SQL allows undefined variables since they represent column names
-  const ir = transform(expr, new Map(), new Set(), { allowUndefinedVariables: true, types: options?.types, forceDynamic: options?.forceDynamic });
+  const ir = transform(expr, new Map(), new Set(), { allowUndefinedVariables: true, types: options?.types, forceDynamic: options?.forceDynamic, limits: options?.limits });
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = emit(ir, sqlEmitter, { stripGuards: false, memo: new Map() }, new Set());
+  const code = toText(emit(ir, emitterFor(options?.columns), { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits) }, new Set()));
 
   return { code, usesInput: needsInput || false };
 }
@@ -192,27 +164,12 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
  * `member_access`, `array_literal` and `alternative`. See `_emit.ts`.
  */
 /**
- * A PostgreSQL string constant for an arbitrary value. The single quote is
- * doubled and the backslash is doubled with an `E'...'` prefix, so the literal
- * cannot be escaped under either `standard_conforming_strings` setting. The
- * prefix is added only when it is needed, so a plain value keeps its bare
- * `'...'` form.
+ * A field read as text. Marked when nothing says its type: a String field is
+ * text and orders as one, and a field of unknown type may be a number that
+ * would order as text.
  */
-function sqlStringConstant(value: string): string {
-  const escaped = value
-    .replace(/\\/g, '\\\\').replace(/'/g, "''")
-    .replace(/\n/g, '\\n').replace(/\t/g, '\\t').replace(/\r/g, '\\r');
-  const prefix = escaped !== value.replace(/'/g, "''") ? 'E' : '';
-  return `${prefix}'${escaped}'`;
-}
-
-/**
- * Whether a member read is directly on the input row (`_.f`). Only that read is a
- * column reference: a read through a column (`_.person.age`) is a function call to
- * PostgreSQL when the column's value is text, so it goes through the JSON form.
- */
-function isInputRowField(node: IRExpr): boolean {
-  return node.type === 'variable' && node.name === '_';
+function textRead(read: Sql, ir: IRMemberAccess): Sql {
+  return ir.inferredType.kind === 'any' ? textOfUnknownType(read) : read;
 }
 
 /** Whether a member chain starts at the input row (`_`), and only goes through fields. */
@@ -226,44 +183,105 @@ function rootedAtInputRow(node: IRExpr): boolean {
   return false;
 }
 
-export const sqlEmitter: Emitter = {
-  lib: sqlLib,
-  needsParens,
+/**
+ * The text of a field, as the type it is declared.
+ *
+ * A datetime goes through the selector, not a cast: the JSON form of a
+ * `timestamptz` column carries its offset, which `::timestamp` drops, leaving
+ * the wall time of the session's time zone. `elo_datetime` reads the offset
+ * and answers the instant, in UTC, as `Datetime('...')` does.
+ */
+function fieldAs(read: Sql, pg: PgType): Sql {
+  return pg === 'timestamp' ? call('elo_datetime', read) : cast(read, pg);
+}
 
-  boolLiteral: (value) => (value ? 'TRUE' : 'FALSE'),
+/**
+ * What a declared list field is cast to, by the type of its elements, or
+ * nothing when the declaration does not say a type an array can have here.
+ */
+function listFieldPgType(type: EloType): 'text[]' | 'numeric[]' | 'boolean[]' | 'date[]' | undefined {
+  if (type.kind !== 'array' || !('element' in type) || type.element === undefined) return undefined;
+  switch (type.element.kind) {
+    case 'string': return 'text[]';
+    case 'int': case 'float': return 'numeric[]';
+    case 'bool': return 'boolean[]';
+    case 'date': return 'date[]';
+    default: return undefined;
+  }
+}
+
+/**
+ * A declared list field, read as the array it is. The text of a field is no
+ * list to PostgreSQL: `elo_list` reads the JSON array, whether the host bound
+ * a row with an array column or a jsonb value, and the cast gives the
+ * elements their type.
+ */
+function listRead(json: Sql, pg: 'text[]' | 'numeric[]' | 'boolean[]' | 'date[]'): Sql {
+  const texts = call('elo_list', json);
+  return pg === 'text[]' ? texts : cast(texts, pg);
+}
+
+/** A call of `fail`, which answers nothing. */
+function isFail(ir: IRExpr): ir is IRCall {
+  return ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1;
+}
+
+/** The emitter, with a free name held to the columns the host declared. */
+function emitterFor(columns: readonly string[] | undefined): Emitter<Sql> {
+  if (columns === undefined) return sqlEmitter;
+  if (!Array.isArray(columns) || !columns.every(name => typeof name === 'string')) {
+    throw new Error('columns must be a list of names');
+  }
+  const declared = new Set<string>(columns);
+  return {
+    ...sqlEmitter,
+    variable: (name, bound) => {
+      if (name !== '_' && !bound && !declared.has(name)) {
+        const said = columns.length === 0 ? 'none' : columns.slice(0, 20).join(', ') + (columns.length > 20 ? ', …' : '');
+        throw new Error(`'${name.slice(0, 80)}' is not a column of the query: the host declared ${said}`);
+      }
+      return sqlEmitter.variable(name, bound);
+    },
+  };
+}
+
+export const sqlEmitter: Emitter<Sql> = {
+  lib: sqlLib,
+  // The walk writes a number and a pair of parentheses itself. It has no
+  // operand helper to call: PostgreSQL types every expression.
+  code: { length: code => code.length, number: num, paren },
+
+  boolLiteral: (value) => keyword(value ? 'TRUE' : 'FALSE'),
   // An Elo Float is an IEEE double on every target, and a Float column is
   // already `double precision` here (PG_TYPE). PostgreSQL reads the bare
   // digits `0.1` as an exact `numeric`, which made `0.1 + 0.2 == 0.3` true in
   // SQL and false everywhere else; the cast makes the literal what it is in
   // the other three.
-  floatLiteral: (digits) => `${digits}::double precision`,
-  nullLiteral: 'NULL',
+  floatLiteral: (digits) => cast(num(digits), 'double precision'),
+  nullLiteral: keyword('NULL'),
 
   // Single quotes, with a quote escaped by doubling. E'...' only when the
   // string really holds an escape sequence.
-  stringLiteral: (value) => sqlStringConstant(value),
+  stringLiteral: (value) => str(value),
 
   // A typed temporal literal is `DATE <string constant>`: the value must be
   // escaped exactly like any other string constant, backslash included.
   // Doubling the quote alone left a backslash raw, so under
   // standard_conforming_strings=off a value ending in `\` escaped the closing
   // quote and let trailing bytes become SQL (AST-API injection).
-  dateLiteral: (value) => `DATE ${sqlStringConstant(value)}`,
+  dateLiteral: (value) => typedConstant('DATE', value),
 
   // ISO8601 to the PostgreSQL TIMESTAMP format
   datetimeLiteral: (value) => {
     const formatted = value.replace('T', ' ').replace('Z', '').split('.')[0];
-    return `TIMESTAMP ${sqlStringConstant(formatted)}`;
+    return typedConstant('TIMESTAMP', formatted);
   },
 
-  durationLiteral: (value) => `INTERVAL ${sqlStringConstant(value)}`,
+  durationLiteral: (value) => typedConstant('INTERVAL', value),
 
   objectLiteral: (properties) => {
-    if (properties.length === 0) return `'{}'::jsonb`;
-    const args = properties
-      .map(p => `'${assertSafeIdentifier(p.key, 'object_literal key')}', ${p.value}`)
-      .join(', ');
-    return `jsonb_build_object(${args})`;
+    if (properties.length === 0) return cast(str('{}'), 'jsonb');
+    return jsonObject(properties.map(p => [p.key, p.value] as const), 'object_literal key');
   },
 
   arrayLiteral: (elements, ir) => {
@@ -273,19 +291,18 @@ export const sqlEmitter: Emitter = {
     // Reached where nothing else supplies one — `typeOf([])` — so the fallback
     // only has to be *an* array.
     if (ir.elements.length === 0) {
-      return `'{}'::${PG_TYPE[ir.elementType.kind] ?? 'text'}[]`;
+      return cast(str('{}'), `${PG_TYPE[ir.elementType.kind] ?? 'text'}[]`);
     }
     assertRepresentableList(ir.elements);
-    return `ARRAY[${elements.join(', ')}]`;
+    return array(elements);
   },
 
   // _ is the input, which is a parameter placeholder
   // A bound name is a let alias and is renamed; a free name is a column of the
-  // data and is written as it is, which is what lets `upper(name)` mean the
-  // column `name`.
+  // data, which is what lets `upper(name)` mean the column `name`.
   variable: (name, bound) => {
-    if (name === '_') return '$1';
-    return bound ? bindingName(name, 'variable name') : assertSafeIdentifier(name, 'variable name');
+    if (name === '_') return parameter();
+    return bound ? binding(name, 'variable name') : column(name, 'variable name');
   },
 
   memberAccess: (object, property, ir, ctx) => {
@@ -297,15 +314,20 @@ export const sqlEmitter: Emitter = {
       // `ir.object`, so this emits the root itself rather than using the
       // object the walk already emitted.
       const root = ctx.emitOnce ? ctx.emitOnce(resolved.root) : ctx.emit(resolved.root);
-      const rootExpr = isNativeBinaryOp(resolved.root) ? `(${root})` : root;
-      const keys = resolved.path.map(
-        key => sqlStringConstant(assertSafeIdentifier(key, 'member_access property'))
-      );
+      // The type of the root says what its fields are, not what PostgreSQL
+      // holds it as: the input is a jsonb value or a row of a table, as the
+      // host binds `$1`, and a name bound to it is the same. `->>` reads the
+      // first only, so anything not built as jsonb here is read from its JSON
+      // form, as it is when nothing is declared.
+      const rootExpr = isJsonb(resolved.root) ? root : call('to_jsonb', root);
+      const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
+      const list = listFieldPgType(ir.inferredType);
+      if (list) return listRead(op(rootExpr, '#>', array(keys)), list);
       // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
       // *text* and reading `.name` off that is not a json operation at all.
       const read = keys.length === 1
-        ? `${rootExpr}->>${keys[0]}`
-        : `${rootExpr} #>> ARRAY[${keys.join(', ')}]`;
+        ? jsonText(rootExpr, keys[0])
+        : op(rootExpr, '#>>', array(keys));
       // Parenthesised whether or not it is cast: PostgreSQL binds `||` tighter
       // than `->>`, so a bare `a->>'x' || b->>'y'` parses as
       // `a ->> ('x' || b) ->> 'y'` and fails with "operator does not exist:
@@ -316,19 +338,20 @@ export const sqlEmitter: Emitter = {
       // type is known the cast says so and the value composes like any other;
       // a String field needs none, since text is what the read already is.
       const pg = jsonFieldPgType(ir.inferredType);
-      return pg ? `(${read})::${pg}` : `(${read})`;
+      return pg ? fieldAs(paren(read), pg) : textRead(paren(read), ir);
     }
 
-    // A field of the input row is a column reference: `_.person` is what a host
-    // passing a record expects, and PostgreSQL resolves it as a column.
-    if (isInputRowField(ir.object)) {
-      const objectExpr = isNativeBinaryOp(ir.object) ? `(${object})` : object;
-      return `${objectExpr}.${prop}`;
-    }
+    // A field of the input is read from the input's JSON form, like a field of
+    // anything else, and never written `$1.name`. That is a column only when
+    // the host binds `$1` as a row that has it: bound as a text, a number or a
+    // row without it, PostgreSQL reads it as name($1), and `_.ts_stat` ran the
+    // input string as a query. Nothing here knows how `$1` will be bound, so
+    // no name is safe to write that way. The read is text unless the input's
+    // declared type says more.
     // A field of a column of the input row has no type here (only --optimize
     // carries the declared input type), and its JSON text would not compare with
-    // a number. Refuse it rather than guess; a flat column is still a column.
-    if (rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
+    // a number. Refuse it rather than guess.
+    if (ir.object.type === 'member_access' && rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
       throw new Error(
         `The field '${prop}' of a column of the input cannot be compiled to SQL ` +
         `without a type: PostgreSQL would read it as a function call on the column. ` +
@@ -338,53 +361,61 @@ export const sqlEmitter: Emitter = {
     // Anything else may be a text or a number, where `x.name` is a function call
     // to PostgreSQL: `.ts_stat` on a text ran the text as a query. Read the field
     // from the JSON form, which answers NULL for a value with no fields.
+    const list = listFieldPgType(ir.inferredType);
+    if (list) return listRead(op(call('to_jsonb', object), '#>', array([str(prop)])), list);
     const pg = jsonFieldPgType(ir.inferredType);
-    const read = `(to_jsonb(${object}) ->> ${sqlStringConstant(prop)})`;
-    return pg ? `(${read})::${pg}` : read;
+    const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
+    return pg ? fieldAs(paren(read), pg) : textRead(read, ir);
   },
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot
   // reference an alias within the same SELECT list, so each binding gets its
   // own scope and they are nested here — the other targets emit a flat
   // sequence from the same flattened list.
-  letExpr: (bindings, body) => {
-    const nest = (index: number): string => {
-      const binding = bindings[index];
-      const column = `${binding.value} AS ${bindingName(binding.name, 'let binding name')}`;
-      const inner = index === bindings.length - 1 ? body : nest(index + 1);
-      return `(SELECT ${inner} FROM (SELECT ${column}) AS _let)`;
-    };
-    return nest(0);
-  },
+  letExpr: (bindings, body) => letChain(bindings.map(({ name, value }) => [name, value] as const), body),
 
-  ifExpr: (condition, then, otherwise) =>
-    `CASE WHEN ${condition} THEN ${then} ELSE ${otherwise} END`,
+  // A branch that is `fail(...)` has no type, and PostgreSQL gives a CASE one
+  // type: with elo_fail, which is VOID, the CASE was VOID next to a string
+  // and answered an empty value, and did not compile next to a number. The
+  // failure is written as a condition instead, and the CASE has the type of
+  // its other branch.
+  ifExpr: (condition, then, otherwise, ir, ctx) => {
+    const thenFails = asRaised(ir.then);
+    const elseFails = asRaised(ir.else);
+    if (elseFails && !thenFails) {
+      return caseWhen([[condition, then], [ctx.emit(elseFails), keyword('NULL')]], keyword('NULL'));
+    }
+    if (thenFails && !elseFails) {
+      return caseWhen([[caseWhen([[condition, ctx.emit(thenFails)]], keyword('FALSE')), keyword('NULL')]], otherwise);
+    }
+    return caseWhen([[condition, then]], otherwise);
+  },
 
   // COALESCE returns the first non-NULL value, but needs one type for all its
   // arguments where Elo does not: `tuple.x | 0` is a String with an Int
   // default, and a json field read is text, so PostgreSQL refuses to match
   // them. The alternative's value is the first one's, so that is the type the
   // rest are brought to.
-  alternative: (alternatives) => {
+  alternative: (alternatives, _ir, ctx) => {
     const target = pgTypeOf(alternatives[0].node);
     const conflict = target !== null && alternatives.some(({ node }) => {
       const type = pgTypeOf(node);
       return type !== null && type !== target;
     });
-    const alts = alternatives
-      .map(({ code, node }) =>
-        !conflict || pgTypeOf(node) === target ? code : `(${code})::${target}`)
-      .join(', ');
-    return `COALESCE(${alts})`;
+    const alts = alternatives.map(({ code, node }) =>
+      !conflict || target === null || pgTypeOf(node) === target ? code : cast(paren(code), target));
+    // `x | fail(...)`: a function that answers its operand or fails, so that
+    // the operand is written once and the answer has its type.
+    const last = alternatives[alternatives.length - 1].node;
+    if (alternatives.length > 1 && isFail(last) && !alternatives.slice(0, -1).some(({ node }) => isFail(node))) {
+      const values = alts.slice(0, -1);
+      const value = values.length === 1 ? values[0] : call('COALESCE', ...values);
+      return call('elo_or_fail', value, ctx.emit(last.args[0]));
+    }
+    return call('COALESCE', ...alts);
   },
 
-  datapath: (segments) => {
-    const emitted = segments.map(s => {
-      const safe = assertSafeDatapathSegment(s);
-      return typeof safe === 'string' ? `'${safe}'` : safe.toString();
-    });
-    return `ARRAY[${emitted.join(', ')}]`;
-  },
+  datapath: (segments) => pathArray(segments),
 
   // A type definition and a guard have no SQL at all, which is a restriction
   // Elo accepts in exchange for being portable.

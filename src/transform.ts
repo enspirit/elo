@@ -9,6 +9,7 @@
  * - Tracks variable types through let bindings
  */
 
+import { assertNesting } from './nesting';
 import { Expr, locate } from './ast';
 import {
   IRExpr,
@@ -44,10 +45,26 @@ import {
   typeExprType,
 } from './ir';
 import { TypeExpr } from './ast';
-import { EloType, Types, TypeKind, TypeAnnotations, fnOf, propertyType } from './types';
+import { Bindings, NameScope, Names, Scope } from './scope';
+import { EloType, Types, branchType, TypeKind, TypeAnnotations, distinctKeys, fnOf, propertyType, unionsOf } from './types';
 import { eloTypeDefs } from './typedefs';
+import {
+  Known,
+  calledOperands,
+  GIVEN,
+  isKnownFunction,
+  isSortPath,
+  miscounted,
+  isStandardFunction,
+  knownFunction,
+  knownOf,
+  refusalToCall,
+  unknownFunction,
+} from './known';
 import { refuseMissingSignature } from './typecheck';
 import { parseExtractTemplate } from './extract';
+import { Work } from './work';
+import { Limits, limitsOf, raise } from './limits';
 import { assertAst } from './ast-validator';
 
 const FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set([
@@ -63,18 +80,21 @@ const FORBIDDEN_MEMBERS: ReadonlySet<string> = new Set([
 /**
  * Type environment: maps variable names to their inferred types
  */
-export type TypeEnv = Map<string, EloType>;
+export type TypeEnv = Bindings<EloType>;
 
 /**
  * Set of function names currently being defined (to detect recursion)
  */
-type DefiningSet = Set<string>;
+type DefiningSet = Names;
 
 /**
  * Options for the transform function
  */
 export interface TransformOptions {
+  /** The same as `limits.maxDepth`, which it wins over. */
   maxDepth?: number;
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /**
    * If true, allow undefined variables (for SQL where they represent column names).
    * If false (default), undefined variables throw an error to prevent access to host globals.
@@ -132,17 +152,10 @@ interface TransformContext {
   renames: Map<string, string[]>;
   /** Emitted names in scope, each mapped to the Elo name it stands for. */
   inScope: Map<string, string>;
-  /**
-   * Emitted names bound to a field read — `let f = r.double in …`.
-   *
-   * A field read is opaque to inference, so such a name is typed `any`, and
-   * calling it would otherwise look like a call to a stdlib function nobody
-   * defined. A function stored in data may be applied — `r.double(2)` already
-   * is — so one reached through a binding may be too. The set is kept narrow
-   * on purpose: applying an arbitrary `any` would let a lambda parameter be
-   * applied to itself, which is how Elo's termination guarantee breaks.
-   */
-  fieldBound: Set<string>;
+  /** Emitted names in scope that are bound to a function or to an object holding one. */
+  knownNames: Map<string, Known>;
+  /** The visits of this transform, counted: see `Work`. */
+  work: Work;
   /**
    * Every name a type definition has been emitted under *anywhere* in the
    * program, including scopes already closed.
@@ -174,9 +187,10 @@ interface TransformContext {
    * resolve a definition that builds on an earlier one.
    */
   typeShapes: Map<string, EloType>;
+  /** How many types each type of the program is, written out: see `typeSize`. */
+  typeSizes: Map<string, number>;
+  limits: Limits;
 }
-
-const DEFAULT_MAX_DEPTH = 100;
 
 /**
  * Transform an AST expression into IR
@@ -195,23 +209,31 @@ export function transform(
   // The one place an AST enters the compiler. A value that is not an Elo AST
   // (a programmatic AST can carry anything where the parser would put a
   // string) is refused here, before anything reads it. See src/ast-validator.
-  assertAst(expr);
+  const limits = limitsOf(options.limits);
+  unionsOf(limits);
+  assertAst(expr, { maxValues: limits.maxAstValues });
+  assertNesting(expr, limits);
   refuseMissingSignature(expr, {
+    limits: options.limits,
+    maxDepth: options.maxDepth,
     // A bare name is a column reference in SQL, so the checker must not be
     // stricter than the compiler about it. Same flag, same reason.
     allowUndefinedVariables: options.allowUndefinedVariables ?? false,
   });
   const ctx: TransformContext = {
-    maxDepth: options.maxDepth ?? DEFAULT_MAX_DEPTH,
+    maxDepth: options.maxDepth ?? limits.maxDepth,
     allowUndefinedVariables: options.allowUndefinedVariables ?? false,
     types: options.types,
     forceDynamic: options.forceDynamic ?? false,
     renames: new Map(),
     inScope: new Map(),
-    fieldBound: new Set(),
+    knownNames: new Map(),
     typeNames: new Set(),
     nextSuffix: new Map(),
     typeShapes: new Map(),
+    typeSizes: new Map(),
+    limits,
+    work: new Work('the transform', limits.maxWorkPerNode),
   };
   return transformWithDepth(expr, env, defining, 0, ctx);
 }
@@ -304,13 +326,30 @@ function openBinding(name: string, emitted: string, ctx: TransformContext): void
   ctx.inScope.set(emitted, name);
 }
 
+const KNOWN = new WeakMap<IRExpr, Known>();
+
+/**
+ * Records what a node just built is known to be, from what its operands were
+ * recorded as. One step per node, as the node is built: nothing here walks.
+ */
+function noteKnown(ir: IRExpr, ctx: TransformContext): void {
+  const known = knownOf(ir, (operand) => KNOWN.get(operand), (name) => ctx.knownNames.get(name));
+  if (known !== undefined) KNOWN.set(ir, known);
+}
+
+/** Refuses a callee, or a function handed to the standard library, that is not known. */
+function assertKnownFunction(ir: IRExpr, what: string, given: number): void {
+  const refusal = refusalToCall(KNOWN.get(ir), what, given);
+  if (refusal !== null) throw new Error(refusal);
+}
+
 /** Closes what `openBinding` opened, innermost first. */
 function closeBindings(opened: Array<[string, string]>, ctx: TransformContext): void {
   for (let i = opened.length - 1; i >= 0; i--) {
     const [name, emitted] = opened[i];
     ctx.renames.get(name)?.pop();
     ctx.inScope.delete(emitted);
-    ctx.fieldBound.delete(emitted);
+    ctx.knownNames.delete(emitted);
   }
 }
 
@@ -342,7 +381,9 @@ function transformWithDepth(
   ctx: TransformContext
 ): IRExpr {
   try {
+    ctx.work.visit(expr);
     const ir = transformNode(expr, env, defining, depth, ctx);
+    noteKnown(ir, ctx);
     // The position travels with the node, so a refusal raised later — while
     // emitting, where a target may have no implementation of a signature —
     // can say where in the source it is about.
@@ -361,7 +402,7 @@ function transformNode(
   ctx: TransformContext
 ): IRExpr {
   if (depth > ctx.maxDepth) {
-    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth})`);
+    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth}): ${raise('maxDepth')}`);
   }
   const nextDepth = depth + 1;
   const recurse = (e: Expr, newEnv: TypeEnv = env, newDefining: DefiningSet = defining) =>
@@ -455,6 +496,7 @@ function transformNode(
       return transformLambda(expr.params, expr.body, env, defining, nextDepth, ctx);
 
     case 'object':
+      distinctKeys(expr.properties.map((prop) => prop.key));
       return irObject(
         expr.properties.map((prop) => ({
           key: prop.key,
@@ -475,21 +517,10 @@ function transformNode(
       const argsIR = expr.args.map((arg) => recurse(arg));
       const argTypes = dispatchTypes(argsIR, ctx);
 
-      // Reject applying a plain variable that is not known to hold a function.
-      // A lambda parameter is typed `any`, so applying one to itself — the
-      // Y-combinator shape (x)(x) — would otherwise compile to an unbounded
-      // self-call and break Elo's termination guarantee. Immediately-invoked
-      // lambdas (callee is a lambda), functions stored in data (member_access,
-      // handled below) and let-bound functions (variable inferred as `fn`)
-      // remain allowed.
-      if (fnIR.type === 'variable' && inferType(fnIR).kind !== 'fn') {
-        throw new Error(
-          `'${fnIR.name}' cannot be called as a function: only lambdas, ` +
-          `let-bound functions and functions stored in data may be applied. ` +
-          `Applying an arbitrary value (such as a lambda parameter) is not ` +
-          `allowed because it could build non-terminating recursion.`
-        );
-      }
+      // The callee is a function the program wrote, whatever form reaches
+      // it: see `Known`. A parameter applied to itself — (x)(x) — is the
+      // shortest of the refused forms, a field of one — x.f(x) — the next.
+      assertKnownFunction(fnIR, fnIR.type === 'variable' ? `'${fnIR.name}'` : 'This value', argsIR.length);
 
       // Reject method-call syntax on member access unless it's a function stored in data
       // This prevents calling runtime methods like DateTime.diff() or String.toUpperCase()
@@ -521,7 +552,7 @@ function transformNode(
     case 'typedef': {
       // Transform the type definitions, each in scope for the ones after it,
       // as the names were when one definition was one nested node
-      const newEnv = new Map(env);
+      const newEnv = new Scope(env);
       const opened: Array<[string, string]> = [];
       const definitions = expr.definitions.map((definition) => {
         const emitted = typeDefName(definition.name, newEnv, ctx);
@@ -534,11 +565,24 @@ function transformNode(
         // The shape is what the author wrote, and the walk above has it in
         // hand. Recording it is what makes `_ |> T` more than `any`, and
         // every read off it more than `any` in turn.
+        // A value is checked against each member of a union in turn, and against
+        // a name by checking what it names: what a value costs to check is the
+        // type written out, which doubles per definition that names the one
+        // before it twice. Sized here, where one name is to blame.
+        const size = typeSize(irTypeExpr, ctx.typeSizes);
+        if (size > ctx.limits.maxTypeSize) {
+          throw new Error(
+            `The type '${definition.name}' is more than ${ctx.limits.maxTypeSize} types once the ` +
+            `types it names are written out in it. This is ${raise('maxTypeSize')}.`
+          );
+        }
+        ctx.typeSizes.set(emitted, size);
         const shape = typeExprType(irTypeExpr, (name) => ctx.typeShapes.get(name));
         ctx.typeShapes.set(emitted, shape);
         // The type name is a parser function returning that shape.
         newEnv.set(definition.name, fnOf(shape));
         openBinding(definition.name, emitted, ctx);
+        ctx.knownNames.set(emitted, knownFunction(1, undefined));
         opened.push([definition.name, emitted]);
         return { name: emitted, typeExpr: irTypeExpr };
       });
@@ -590,7 +634,7 @@ export const BUILTIN_TYPE_SELECTORS = new Set([
 function transformTypeExprWithContext(
   typeExpr: TypeExpr,
   env: TypeEnv,
-  defining: Set<string>,
+  defining: DefiningSet,
   depth: number,
   ctx: TransformContext
 ): IRTypeExpr {
@@ -598,7 +642,7 @@ function transformTypeExprWithContext(
   // schemas, unions). Count each level against the same guard so deeply nested
   // types raise a typed error rather than overflowing the host call stack.
   if (depth > ctx.maxDepth) {
-    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth})`);
+    throw new Error(`Maximum transform depth exceeded (${ctx.maxDepth}): ${raise('maxDepth')}`);
   }
   const nextDepth = depth + 1;
   switch (typeExpr.kind) {
@@ -619,6 +663,7 @@ function transformTypeExprWithContext(
     }
 
     case 'type_schema': {
+      distinctKeys(typeExpr.properties.map((prop) => prop.key));
       const props = typeExpr.properties.map(prop => ({
         key: prop.key,
         typeExpr: transformTypeExprWithContext(prop.typeExpr, env, defining, nextDepth, ctx),
@@ -641,7 +686,7 @@ function transformTypeExprWithContext(
       // a local, not a parameter: Ruby assigns it inside the parser lambda,
       // which captures the enclosing locals, so `let i = 100 in let T = Int(i
       // | i > 0) in …` would leave `i` holding the value the type checked.
-      const constraintEnv = new Map(env);
+      const constraintEnv = new Scope(env);
       const emitted = localName(typeExpr.variable, constraintEnv, ctx);
       constraintEnv.set(typeExpr.variable, Types.any);
       openBinding(typeExpr.variable, emitted, ctx);
@@ -859,19 +904,29 @@ function transformFunctionCall(
   // Check if the name is a variable holding a lambda
   const varType = env.get(name);
   const emitted = emittedName(name, ctx);
-  if (varType && varType.kind === 'fn') {
-    // Lambda application: emit irApply. A type selector knows what it
-    // produces — `_ |> Order` is an Order — and a let-bound lambda does not,
-    // so `result` is absent there and the answer stays `any`.
-    const fnVar = irVariable(emitted, varType);
-    return irApply(fnVar, argsIR, argTypes, varType.result ?? Types.any);
+  if (varType) {
+    const known = ctx.knownNames.get(emitted);
+    if (isKnownFunction(known)) {
+      const refusal = miscounted(`'${name}'`, known, argsIR.length);
+      if (refusal !== null) throw new Error(refusal);
+      // Lambda application: emit irApply. A type selector knows what it
+      // produces — `_ |> Order` is an Order — and a let-bound lambda does not,
+      // so `result` is absent there and the answer stays `any`.
+      const fnVar = irVariable(emitted, varType);
+      KNOWN.set(fnVar, known);
+      const applied = irApply(fnVar, argsIR, argTypes, (varType.kind === 'fn' && varType.result) || Types.any);
+      return applied;
+    }
+    // A name in scope that is not a function the program wrote. It is only a
+    // call if the standard library has a function of that name.
+    if (!isStandardFunction(name)) {
+      throw new Error(unknownFunction(`'${name}'`));
+    }
   }
 
-  // A name bound to a field read — what `import { double } from './m'` is —
-  // holds whatever the data holds, and the data may hold a function. Calling
-  // it is the same application as calling the field directly.
-  if (varType && ctx.fieldBound.has(emitted)) {
-    return irApply(irVariable(emitted, varType), argsIR, argTypes, Types.any);
+  for (const index of calledOperands(name, argsIR.length)) {
+    if (isSortPath(name, argsIR[index])) continue;
+    assertKnownFunction(argsIR[index], `Operand ${index + 1} of ${name}()`, GIVEN[name]);
   }
 
   // stdlib function call
@@ -891,7 +946,7 @@ function transformLet(
   ctx: TransformContext
 ): IRExpr {
   // Build a new environment with the bindings
-  const newEnv = new Map(env);
+  const newEnv = new Scope(env);
   const opened: Array<[string, string]> = [];
   const irBindings = bindings.map((binding) => {
     // What the binding is emitted as is settled before its value is walked,
@@ -906,16 +961,14 @@ function transformLet(
     // If the value is a lambda, add the binding name to the defining set
     // to detect recursive calls within the lambda body
     const isLambda = binding.value.type === 'lambda';
-    const newDefining = isLambda ? new Set([...defining, emitted]) : defining;
+    const newDefining = isLambda ? new NameScope(defining, [emitted]) : defining;
 
     const valueIR = transformWithDepth(binding.value, newEnv, newDefining, depth, ctx);
     const valueType = inferType(valueIR);
-    // A field read is opaque, so remember that this name may hold a function.
-    if (valueIR.type === 'member_access' || valueIR.type === 'datapath') {
-      ctx.fieldBound.add(emitted);
-    }
     newEnv.set(binding.name, valueType);
     openBinding(binding.name, emitted, ctx);
+    const known = KNOWN.get(valueIR);
+    if (known !== undefined) ctx.knownNames.set(emitted, known);
     opened.push([binding.name, emitted]);
     return { name: emitted, value: valueIR };
   });
@@ -937,18 +990,27 @@ function transformLambda(
   ctx: TransformContext
 ): IRExpr {
   // Build a new environment with params as 'any' type
-  const newEnv = new Map(env);
+  const newEnv = new Scope(env);
   const opened: Array<[string, string]> = [];
+  const shadowed: Array<[string, Known]> = [];
   const irParams = params.map((name) => {
     const emitted = paramName(name, newEnv, ctx);
     newEnv.set(name, Types.any);
     openBinding(name, emitted, ctx);
     opened.push([name, emitted]);
+    // A parameter may be emitted under the name of a binding around it, and
+    // what it holds is not what that binding held.
+    const hidden = ctx.knownNames.get(emitted);
+    if (hidden !== undefined) {
+      shadowed.push([emitted, hidden]);
+      ctx.knownNames.delete(emitted);
+    }
     return { name: emitted, inferredType: Types.any };
   });
 
   const bodyIR = transformWithDepth(body, newEnv, defining, depth, ctx);
   closeBindings(opened, ctx);
+  for (const [emitted, hidden] of shadowed) ctx.knownNames.set(emitted, hidden);
   const resultType = inferType(bodyIR);
   return irLambda(irParams, bodyIR, resultType);
 }
@@ -956,9 +1018,8 @@ function transformLambda(
 /**
  * Transform an alternative expression: a | b | c
  *
- * The result type is inferred as:
- * - If all alternatives have the same type, that type
- * - Otherwise, 'any'
+ * The result type is the alternatives' one where they agree, and `any`
+ * otherwise. A null alternative does not count: it is skipped at run time.
  */
 function transformAlternative(
   alternatives: Expr[],
@@ -971,23 +1032,10 @@ function transformAlternative(
     transformWithDepth(alt, env, defining, depth, ctx)
   );
 
-  // Infer result type: if first alternative is any, result is any (runtime value is opaque).
-  // Otherwise, use first non-any type, or any if all are any.
-  const firstType = inferType(irAlts[0]);
-  let resultType: EloType = firstType;
-  if (firstType.kind === 'any') {
-    // First alternative is any, result must be any (we can't assume fallback types)
-    resultType = Types.any;
-  } else {
-    // Use first non-any type
-    for (const alt of irAlts) {
-      const altType = inferType(alt);
-      if (altType.kind !== 'any') {
-        resultType = altType;
-        break;
-      }
-    }
-  }
+  // The result is any of the alternatives that can be there. A `null` never is,
+  // unless they all are.
+  const types = irAlts.map(inferType).filter((type) => type.kind !== 'null');
+  const resultType = types.length === 0 ? Types.null : branchType(types);
 
   return irAlternative(irAlts, resultType);
 }
@@ -1017,3 +1065,27 @@ const unaryOpNameMap: Record<string, string> = {
   '+': 'pos',
   '!': 'not',
 };
+
+/**
+ * How many types `typeExpr` is once the names in it are written out, given
+ * the sizes of the types defined before it. One step per type written in the
+ * program: a name costs what was counted for it, and is not walked again.
+ */
+function typeSize(typeExpr: IRTypeExpr, sizes: Map<string, number>): number {
+  switch (typeExpr.kind) {
+    case 'type_ref':
+      return sizes.get(typeExpr.name) ?? 1;
+    case 'array_type':
+      return 1 + typeSize(typeExpr.elementType, sizes);
+    case 'union_type':
+      return typeExpr.types.reduce((size, type) => size + typeSize(type, sizes), 1);
+    case 'subtype_constraint':
+      return 1 + typeSize(typeExpr.baseType, sizes);
+    case 'type_schema': {
+      let size = 1;
+      for (const property of typeExpr.properties) size += typeSize(property.typeExpr, sizes);
+      if (typeExpr.extras !== undefined && typeof typeExpr.extras === 'object') size += typeSize(typeExpr.extras, sizes);
+      return size;
+    }
+  }
+}

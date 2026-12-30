@@ -62,7 +62,7 @@ ALLOWED_INTERPOLATION_METHODS = %w[inspect class].freeze
 
 # Every method the emitted code may call on a receiver, outside the helpers.
 #
-# 74, measured over the corpus. The security value is the absence: `send`,
+# 72, measured over the corpus. The security value is the absence: `send`,
 # `__send__`, `public_send`, `instance_eval`, `instance_exec`, `eval`,
 # `method`, `const_get`, `instance_variable_get`, `define_singleton_method`,
 # `binding`, `tap` and `then` are all excluded by not being on the list. A
@@ -70,7 +70,7 @@ ALLOWED_INTERPOLATION_METHODS = %w[inspect class].freeze
 # emitted language may reach.
 ALLOWED_METHODS = %w[
   abs all? any? build call ceil chr class concat downcase empty? end_with?
-  fdiv find first flatten floor gsub include? index inspect is_a? join last
+  fdiv find first flatten floor gsub inspect is_a? join last
   length lstrip map match max merge message min new nil? parse reduce reverse
   round rstrip select sort sort_by split start_with? strip sub sum to_f to_i
   to_s to_sym transform_values uniq upcase
@@ -91,7 +91,7 @@ ALLOWED_CALLS = %w[
   # a non-function; it calls nothing the expression can name.
   Integer lambda method
   k_sqrt
-  k_add k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
+  k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
   # k_union: the hull of two intervals, each operand written once; it only reads
   # .first and .last of its arguments.
   k_union
@@ -102,6 +102,22 @@ ALLOWED_CALLS = %w[
   k_string k_sub k_to_string
   k_u32 k_xor32 k_and32 k_or32 k_shl32 k_shr32 k_mul32
   p_array p_raise p_schema p_subtype p_union p_unwrap
+  # The operations on a value whose kind nothing proved. Each names the kinds
+  # it accepts and raises a typed failure for any other, so that no operand
+  # reaches an overload of a Ruby operator that Elo never asked for. They take
+  # values and call no method the expression can name.
+  # k_arg: the check in front of one operand; it returns the value or refuses.
+  # k_held_datetime: the same for an operand held for a Datetime, which a Ruby
+  # Date is not.
+  # k_type_of: the name of a value's kind, a constant string.
+  k_arg k_held_datetime k_type_of
+  k_eq k_lt k_gt k_lte k_gte
+  k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains k_result k_times k_plus k_minus
+  k_extract k_finite k_index_of k_truthy k_join k_replace k_replace_all k_slice k_split k_substring
+  # The selectors: a value of the kind, or a string in the one grammar Elo reads.
+  k_int k_date k_datetime k_to_float k_to_bool k_to_duration
+  # k_chr: a code point checked to be one. k_data: JSON read, or a typed failure.
+  k_chr k_data
 ].freeze
 
 # Walk a Ripper s-expression, yielding every node that has a symbol head.

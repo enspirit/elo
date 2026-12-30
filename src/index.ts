@@ -28,6 +28,9 @@
 export { compile } from './compile';
 export type { CompileOptions, EloRuntime } from './compile';
 
+export { DEFAULT_LIMITS } from './limits';
+export type { Limits } from './limits';
+
 export { parse } from './parser';
 export type { ParserOptions } from './parser';
 

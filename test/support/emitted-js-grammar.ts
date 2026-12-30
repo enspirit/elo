@@ -103,10 +103,12 @@ export const ALLOWED_PROPERTIES = new Set([
   'plus', 'minus', 'diff', 'startOf', 'endOf', 'toMillis', 'toUTC', 'mapUnits',
   'year', 'month', 'day', 'hour', 'minute', 'start', 'end',
   // Array
+  // No search in a text: a host's costs text times pattern in one call that
+  // cannot be interrupted, so it is behind the helpers that bound it.
   'length', 'map', 'filter', 'reduce', 'find', 'some', 'every', 'sort',
-  'join', 'includes', 'indexOf', 'concat', 'flat', 'reverse', 'slice',
+  'join', 'concat', 'flat', 'reverse', 'slice',
   // String
-  'split', 'substring', 'replace', 'replaceAll', 'match',
+  'split' /* of `reverse`, by '' */, 'substring', 'match',
   'toUpperCase', 'toLowerCase', 'trim', 'trimStart', 'trimEnd',
   'startsWith', 'endsWith',
   // Math

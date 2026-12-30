@@ -22,6 +22,19 @@ export function bindingName(name: unknown, context: string): string {
   return safe === '_' ? safe : BINDING_PREFIX + safe;
 }
 
+/**
+ * A column of the data in SQL, as a quoted identifier.
+ *
+ * Written bare, `current_user`, `session_user`, `current_date` and their kind
+ * are not columns to PostgreSQL but values it computes: a name is a keyword
+ * first. Quoted, a name can only be a column. It is folded to lower case
+ * first, which is what PostgreSQL does to a bare name, so `Price` still means
+ * the column `price`. The whitelist leaves no quote to escape.
+ */
+export function sqlColumnName(name: unknown, context: string): string {
+  return `"${assertSafeIdentifier(name, context).toLowerCase()}"`;
+}
+
 export function assertNumericLiteral(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new Error(

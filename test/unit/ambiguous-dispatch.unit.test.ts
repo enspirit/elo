@@ -4,10 +4,7 @@ import { StdLib, EmitContext, signatureKey } from '../../src/stdlib';
 import { parseSignatureKey } from '../../src/typedefs';
 import { Types } from '../../src/types';
 import { IRExpr, irVariable } from '../../src/ir';
-import { createJavaScriptBinding } from '../../src/bindings/javascript';
-import { createRubyBinding } from '../../src/bindings/ruby';
-import { createSQLBinding } from '../../src/bindings/sql';
-import { createPythonBinding } from '../../src/bindings/python';
+import { jsBindingAsText, pythonBindingAsText, rubyBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
 
 /**
  * Ambiguous arity fallback.
@@ -37,10 +34,10 @@ import { createPythonBinding } from '../../src/bindings/python';
  */
 
 const targets: Array<[string, StdLib<string>]> = [
-  ['javascript', createJavaScriptBinding()],
-  ['ruby', createRubyBinding()],
-  ['sql', createSQLBinding()],
-  ['python', createPythonBinding()],
+  ['javascript', jsBindingAsText()],
+  ['ruby', rubyBindingAsText()],
+  ['sql', sqlBindingAsText()],
+  ['python', pythonBindingAsText()],
 ];
 
 /**
@@ -75,7 +72,7 @@ const AMBIGUOUS: Record<string, Record<string, string>> = {
 function standInContext(): EmitContext<string> {
   const emit = (ir: IRExpr): string =>
     ir.type === 'variable' ? ir.name : `<${ir.type}>`;
-  return { emit, emitWithParens: emit, requireHelper: () => {} };
+  return { emit, requireHelper: () => {} };
 }
 
 /** Emit one candidate signature with stand-in arguments. */

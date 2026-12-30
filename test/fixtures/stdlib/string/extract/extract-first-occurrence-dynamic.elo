@@ -1,0 +1,5 @@
+# The same through a lambda, where nothing is known of the text: see extract-first-occurrence.elo.
+assert((let f = fn( s ~> extract(s, 'Name: {{name}}') ) in f('Name: A\nB')).name == 'A\nB')
+assert((let f = fn( s ~> extract(s, '{{k}}: {{v}}') ) in f('a\nb: c')).k == 'a\nb')
+assert(isNull((let f = fn( s ~> extract(s, '{{k}}: {{v}}') ) in f(12)).k))
+assert(isNull((let f = fn( s ~> extract(s, '{{a}}a{{b}}a{{c}}a{{d}}a{{e}}a{{f}}a{{g}}a{{h}}q') ) in f('a' * 200)).a))

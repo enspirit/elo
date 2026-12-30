@@ -12,11 +12,26 @@
 //
 // If an expression uses dates, make luxon's DateTime/Duration available inside
 // the worker (importScripts a bundle, or inline them into the worker source).
-export function runElo(code, input, { timeoutMs = 500 } = {}) {
+export function runElo(code, input, { timeoutMs = 500, maxAnswerLength = 10_000_000 } = {}) {
   const workerSource = `
+    // The answer as JSON text, refused past \`max\` characters while it is written.
+    // The count is taken as it goes: a thousand references to one long string are a
+    // small value and gigabytes of text, and neither the heap cap nor terminate()
+    // holds a copy of that size on its way to the host.
+    function answerOf(value, max) {
+      let written = 0;
+      const text = JSON.stringify(value === undefined ? null : value, (key, x) => {
+        written += key.length + (typeof x === 'string' ? x.length : 1);
+        if (written > max) throw new Error(\`Elo: the answer is longer than \${max} characters\`);
+        return x;
+      });
+      if (text === undefined) throw new Error('Elo: the answer is not data');
+      return text;
+    }
+
     self.onmessage = (e) => {
       const fn = (0, eval)(e.data.code);
-      self.postMessage(fn(e.data.input));
+      self.postMessage(answerOf(fn(e.data.input), e.data.maxAnswerLength));
     };
   `;
   const url = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
@@ -25,8 +40,8 @@ export function runElo(code, input, { timeoutMs = 500 } = {}) {
   return new Promise((resolve, reject) => {
     const done = (fn) => { clearTimeout(timer); worker.terminate(); URL.revokeObjectURL(url); fn(); };
     const timer = setTimeout(() => done(() => reject(new Error(`Elo: evaluation timed out after ${timeoutMs}ms`))), timeoutMs);
-    worker.onmessage = (e) => done(() => resolve(e.data));
+    worker.onmessage = (e) => done(() => resolve(JSON.parse(e.data)));
     worker.onerror = (e) => done(() => reject(e.error || new Error(e.message)));
-    worker.postMessage({ code, input });
+    worker.postMessage({ code, input, maxAnswerLength });
   });
 }

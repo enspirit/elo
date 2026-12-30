@@ -1,0 +1,13 @@
+# A field holds any text, line breaks included; each separator is found at its first occurrence after the one before; the last field runs to the end.
+assert(extract('Name: A\nB', 'Name: {{name}}').name == 'A\nB')
+assert(extract('a\nb: c', '{{k}}: {{v}}').k == 'a\nb')
+assert(extract('a\nb: c', '{{k}}: {{v}}').v == 'c')
+assert(extract('x=1;y=2;z', '{{a}};{{b}}').b == 'y=2;z')
+assert(extract('x=1;y=2;z', '{{a}};{{b}};').b == 'y=2')
+assert(extract('pre [a] [b]', '[{{x}}]').x == 'a')
+assert(extract('k: ', 'k: {{v}}').v == '')
+assert(isNull(extract('k:', 'k: {{v}}').v))
+assert(isNull(extract('a;b', '{{a}};{{b}};{{c}}').a))
+# What a backtracking pattern took years to refuse: every way of placing seven separators among 200.
+assert(isNull(extract('a' * 200, '{{a}}a{{b}}a{{c}}a{{d}}a{{e}}a{{f}}a{{g}}a{{h}}q').a))
+assert(extract('a' * 200 + '\nz', '{{a}}a{{b}}a{{c}}a{{d}}a{{e}}a{{f}}a{{g}}a{{h}}').h == 'a' * 193 + '\nz')

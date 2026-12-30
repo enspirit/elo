@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""What the Python helpers may reach.
+
+gate-python.py holds the emitted expression to a grammar and exempts the
+helpers. The helpers are where a value somebody else chose meets Python's own
+objects, so what they name is a list too: no eval, exec, open, getattr or
+__import__, no dunder but these three, no module but these. Adding a name is a
+decision about what a helper may reach.
+
+Usage: gate-helpers.py <file>, the source of every helper.
+"""
+import ast
+import sys
+
+ATTRIBUTES = set("""
+FunctionType __init__ __name__ __eq__ _months _ms _years append astimezone bit_length calendar_months ceil count date datetime day
+divide end find floor from_iso from_timedelta fullmatch get group hour inf is_integer isfinite join keys
+kind label loads log2 minus minute month monthrange negate path plus pop reduce replace scale second
+split sqrt start strftime strip time_ms timedelta timezone to_ms total_seconds tzinfo utc values weekday year
+""".split())
+NAMES = set("""
+Exception OverflowError RecursionError TypeError ValueError _Decimal _dt _types abs all any bool calendar
+chr dict enumerate float functools hash int isinstance json len list math max min namedtuple range re
+repr set sorted staticmethod str sum super timedelta tuple type zip
+""".split())
+MODULES = {'math', 'functools', 'datetime', 're', 'types', 'decimal', 'collections', 'calendar', 'json'}
+
+
+def violations(source):
+    tree = ast.parse(source)
+    nodes = list(ast.walk(tree))
+    bound = {n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    bound |= {n.arg for n in nodes if isinstance(n, ast.arg)}
+    bound |= {n.name for n in nodes if isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.ExceptHandler)) and n.name}
+    found = []
+    for n in nodes:
+        if isinstance(n, ast.Attribute) and n.attr not in ATTRIBUTES:
+            found.append('attribute ' + n.attr)
+        elif isinstance(n, ast.Name) and n.id not in NAMES and n.id not in bound:
+            found.append('name ' + n.id)
+        elif isinstance(n, ast.Import):
+            found += ['module ' + a.name for a in n.names if a.name not in MODULES]
+        elif isinstance(n, ast.ImportFrom) and n.module not in MODULES:
+            found.append('module ' + str(n.module))
+        elif isinstance(n, (ast.Global, ast.Nonlocal, ast.Await, ast.Yield, ast.With)):
+            found.append(type(n).__name__)
+    return sorted(set(found))
+
+
+BAD = [
+    'def k(x): return eval(x)', 'def k(x): exec(x)', 'def k(x): return getattr(x, "y")', 'import os',
+    'from subprocess import run', 'def k(x): return x.__class__', 'def k(x): return __import__(x)',
+    'def k(x): return open(x)', 'def k(x): return x.format(x)', 'def k(x): return globals()',
+    'def k(x): return x.__globals__', 'def k(x):\n    with x: pass',
+]
+missed = [source for source in BAD if not violations(source)]
+if missed:
+    sys.exit('Python helpers gate: accepts ' + ' | '.join(missed))
+
+with open(sys.argv[1], encoding='utf-8') as f:
+    found = violations(f.read())
+for v in found:
+    print('  ✗ ' + v + ' is not on the list of what a Python helper may reach')
+print('Python helpers: %d self-tests passed, %d violations' % (len(BAD), len(found)))
+sys.exit(1 if found else 0)

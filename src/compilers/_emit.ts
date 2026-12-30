@@ -29,40 +29,48 @@
  */
 
 import { locate } from '../ast';
+import { ownEntry } from '../lookup';
 import {
+  inferType,
   IRAlternative,
   IRApply,
   IRArrayLiteral,
   IRExpr,
+  IRIf,
   IRMemberAccess,
   IRObjectLiteral,
   IRTypeExpr,
 } from '../ir';
+import { CONDITIONS, kindsOfType, operandKinds, ValueKind } from '../operands';
+import { Work } from '../work';
+import { DEFAULT_LIMITS, Limits, raise } from '../limits';
+import { NameScope } from '../scope';
+import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
 import { assertNumericLiteral, formatFloatLiteral } from './_validate';
 
 /** One `let` binding, its value already emitted. */
-export interface EmittedBinding {
+export interface EmittedBinding<T = string> {
   name: string;
-  value: string;
+  value: T;
 }
 
 /** One object property, its value already emitted. */
-export interface EmittedProperty {
+export interface EmittedProperty<T = string> {
   key: string;
-  value: string;
+  value: T;
 }
 
 /** One type definition of a `typedef`, its parser already emitted. */
-export interface EmittedDefinition {
+export interface EmittedDefinition<T = string> {
   name: string;
-  parser: string;
+  parser: T;
 }
 
 /** One constraint of a `guard` or `check`, its condition already emitted. */
-export interface EmittedConstraint {
+export interface EmittedConstraint<T = string> {
   label?: string;
-  condition: string;
+  condition: T;
   /**
    * What to say when it does not hold. Built here rather than per target: the
    * wording is the same in all of them, and a label written as a sentence *is*
@@ -72,44 +80,61 @@ export interface EmittedConstraint {
 }
 
 /** One branch of an `alternative`, emitted and with the node it came from. */
-export interface EmittedAlternative {
-  code: string;
+export interface EmittedAlternative<T = string> {
+  code: T;
   node: IRExpr;
 }
 
-/** How a target spells each kind of IR node. */
-export interface Emitter {
-  /** The stdlib binding: how a `call` is emitted, by name and argument types. */
-  lib: StdLib<string>;
-
+/**
+ * The few things the walk writes itself, given by each target from the
+ * constructors of its code file: no target's code is text.
+ */
+export interface CodeOps<T> {
+  /** How many characters a piece of code prints to. */
+  length(code: T): number;
+  /** A number, from the digits every target spells the same way. */
+  number(digits: string): T;
+  paren(code: T): T;
+  /** `helper(code, 'kind', …)`: the check of an operand of unknown kind. */
+  checked?(helper: string, code: T, kinds: readonly string[]): T;
   /**
-   * Whether a child needs parentheses inside a native binary operator.
-   * Target-specific because the precedence tables are.
+   * The same code, marked as a value whose kind is not known: the constructors
+   * of the target then refuse to apply a native operation to it. Absent on
+   * SQL, where PostgreSQL types every expression before it runs it.
    */
-  needsParens(child: IRExpr, parentOp: string, side: 'left' | 'right'): boolean;
+  unproven?(code: T): T;
+}
 
-  boolLiteral(value: boolean): string;
+/** How a target spells each kind of IR node. */
+export interface Emitter<T = string> {
+  /** The stdlib binding: how a `call` is emitted, by name and argument types. */
+  lib: StdLib<T>;
+
+  /** What the walk itself has to write, whatever the target. */
+  code: CodeOps<T>;
+
+  boolLiteral(value: boolean): T;
   /**
    * A Float literal, given as the digits every target spells the same way.
    * Absent where those digits already denote an IEEE double. SQL has it:
    * PostgreSQL reads `0.1` as an exact `numeric`, not a double.
    */
-  floatLiteral?(digits: string): string;
-  nullLiteral: string;
-  stringLiteral(value: string): string;
-  dateLiteral(value: string): string;
-  datetimeLiteral(value: string): string;
-  durationLiteral(value: string): string;
+  floatLiteral?(digits: string): T;
+  nullLiteral: T;
+  stringLiteral(value: string): T;
+  dateLiteral(value: string): T;
+  datetimeLiteral(value: string): T;
+  durationLiteral(value: string): T;
 
-  objectLiteral(properties: EmittedProperty[]): string;
-  arrayLiteral(elements: string[], ir: IRArrayLiteral, ctx: EmitContext<string>): string;
+  objectLiteral(properties: EmittedProperty<T>[]): T;
+  arrayLiteral(elements: T[], ir: IRArrayLiteral, ctx: EmitContext<T>): T;
   /**
    * A variable reference. `bound` is true when an enclosing `let` (or lambda)
    * binds the name; false when it is free. Only SQL distinguishes the two: a
    * free name there is a column of the data, and is not renamed.
    */
-  variable(name: string, bound: boolean): string;
-  memberAccess(object: string, property: string, ir: IRMemberAccess, ctx: EmitContext<string>): string;
+  variable(name: string, bound: boolean): T;
+  memberAccess(object: T, property: string, ir: IRMemberAccess, ctx: EmitContext<T>): T;
 
   /**
    * A `let`, its bindings flattened. A chain of them is one scope: the walk
@@ -117,81 +142,126 @@ export interface Emitter {
    * is unnested. A binding that shadows another cannot arrive here — the
    * transform emits it under a name of its own.
    */
-  letExpr(bindings: EmittedBinding[], body: string): string;
+  letExpr(bindings: EmittedBinding<T>[], body: T): T;
 
-  ifExpr(condition: string, then: string, otherwise: string): string;
+  ifExpr(condition: T, then: T, otherwise: T, ir: IRIf, ctx: EmitContext<T>): T;
   /** A lambda. Absent when the target has none — SQL. */
-  lambda?(params: string[], body: string): string;
+  lambda?(params: string[], body: T): T;
   /** Applying one. Absent when the target has none — SQL. */
-  apply?(fn: string, args: string[], ir: IRApply): string;
+  apply?(fn: T, args: T[], ir: IRApply): T;
   /** The helper `apply` calls through, which the shared emitter must require. */
   applyHelper?: string;
-  alternative(alternatives: EmittedAlternative[], ir: IRAlternative, ctx: EmitContext<string>): string;
-  datapath(segments: Array<string | number>): string;
+  alternative(alternatives: EmittedAlternative<T>[], ir: IRAlternative, ctx: EmitContext<T>): T;
+  datapath(segments: Array<string | number>): T;
 
   /** A type definition. Absent when the target has none — SQL. */
-  typedef?(definitions: EmittedDefinition[], body: string, ctx: EmitContext<string>): string;
+  typedef?(definitions: EmittedDefinition<T>[], body: T, ctx: EmitContext<T>): T;
   /** A parser for one type expression, for `typedef` to bind. */
-  typeParser?(typeExpr: IRTypeExpr, ctx: EmitContext<string>): string;
+  typeParser?(typeExpr: IRTypeExpr, ctx: EmitContext<T>): T;
   /** A `guard` or `check`. Absent when the target has none — SQL. */
-  guard?(constraints: EmittedConstraint[], body: string, guardType: 'guard' | 'check', ctx: EmitContext<string>): string;
+  guard?(constraints: EmittedConstraint<T>[], body: T, guardType: 'guard' | 'check', ctx: EmitContext<T>): T;
+
+  /**
+   * The helper that checks the kind of an operand the compiler could not type,
+   * called as `helper(value, kind, ...)`. Absent when the target types every
+   * expression itself: SQL.
+   */
+  operandHelper?: string;
+  /**
+   * The helper that answers whether a value is true in a condition: neither
+   * null nor false. Absent on SQL, where a condition is a boolean or refused.
+   */
+  truthHelper?: string;
+  /**
+   * The helper that reads what the program answers before its host has it,
+   * and refuses a value larger than a walk may read. Absent on SQL, which
+   * holds a value as the tree it is.
+   */
+  resultHelper?: string;
+  /**
+   * The helper that checks an operand held for a type, where the target tells
+   * apart values that are one kind to Elo: a Date and a Datetime in Ruby.
+   * `operandHelper` for every other type.
+   */
+  claimHelpers?: Partial<Record<TypeKind, string>>;
 
   /** What to say when the target cannot express a node at all. */
   unsupported: Partial<Record<IRExpr['type'], string>>;
 }
 
 /** What the walk is told about the run, as opposed to about the target. */
-export interface WalkOptions {
+export interface WalkOptions<T = string> {
   /** Drop `guard`/`check` assertions, for `--strip-guards`. */
   stripGuards: boolean;
   /**
-   * The text `emitOnce` reuses. Created per compile, so nothing outlives it.
-   * An entry is reused only under the same scope and helper set it was made
-   * with, because the text depends on both.
+   * The text of every node written so far, so that no node is walked twice.
+   * Created per compile: a node has one place in one program, and so one scope.
    */
-  memo: Map<IRExpr, EmittedMemo>;
-}
-
-interface EmittedMemo {
-  text: string;
-  scope: ReadonlySet<string>;
-  requiredHelpers: Set<string>;
-}
-
-function sameNames(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  return a.size === b.size && [...a].every(name => b.has(name));
+  memo: Map<IRExpr, T>;
+  /** The visits of this emission, counted: see `Work`. Made by the walk. */
+  work?: Work;
+  /** The limits of this compile; the defaults when absent. */
+  limits?: Limits;
 }
 
 /**
  * Emit `ir` for `emitter`, collecting the helpers it needs along the way.
  */
-export function emit(
+export function emit<T = string>(
   ir: IRExpr,
-  emitter: Emitter,
-  options: WalkOptions,
+  emitter: Emitter<T>,
+  options: WalkOptions<T>,
   requiredHelpers: Set<string>,
-  scope: ReadonlySet<string> = new Set()
-): string {
+  scope: NameScope = new NameScope()
+): T {
   // The position travels with the node, so a refusal — a signature the target
   // has no implementation of, a list SQL cannot hold — says where in the
   // source it is about. Positioned here rather than at each throw site:
   // emission is a recursion, so the node in hand is always the piece of source
   // the refusal is about, and a refusal added later is positioned the same way.
   try {
+    // A node stands at one place in the program, so its text is the same however
+    // many times an emission asks for it: the second time is a lookup.
+    const limits = (options.limits ??= DEFAULT_LIMITS);
+    (options.work ??= new Work('the emission', limits.maxWorkPerNode)).visit(ir);
+    const written = options.memo.get(ir);
+    if (written !== undefined) return written;
     const text = emitNode(ir, emitter, options, requiredHelpers, scope);
-    // Checked at every node, so no node returns more than the limit. A parent
-    // joins its children after they are checked, so its own text is bounded by
-    // the limit times its width, not by the whole output.
-    if (text.length > MAX_OUTPUT_LENGTH) {
-      throw new Error(
-        `The compiled code for this expression is longer than ${MAX_OUTPUT_LENGTH} characters, ` +
-        'so it is refused. Split the expression, or reduce its nesting.'
-      );
-    }
+    options.memo.set(ir, text);
+    PROVEN.set(ir, builtProven(ir, scope));
+    // Checked at every node, and `emitNode` checks what the children add up to
+    // before it joins them, so nothing much longer than the limit is ever built.
+    assertOutputLength(emitter.code.length(text), limits.maxOutputLength);
     return text;
   } catch (error) {
     throw locate(error, ir.loc);
   }
+}
+
+/** The kinds of value that hold no other value: nothing to walk. */
+const LEAVES: ReadonlySet<TypeKind> = new Set<TypeKind>([
+  'int', 'float', 'bool', 'null', 'string', 'date', 'datetime', 'duration', 'interval', 'fn',
+]);
+
+/**
+ * A whole program: its expression, and its answer read before the host has it.
+ *
+ * A host writes the answer out, as the tree it stands for, and a value built
+ * from shared parts is thirty names of program and a billion values of JSON.
+ * So the answer is walked once, counted like any walk (`maxValueSize`), unless
+ * it was built by Elo as a value that holds no other.
+ */
+export function emitProgram<T = string>(
+  ir: IRExpr,
+  emitter: Emitter<T>,
+  options: WalkOptions<T>,
+  requiredHelpers: Set<string>
+): T {
+  const text = emit(ir, emitter, options, requiredHelpers);
+  if (!emitter.resultHelper || !emitter.code.checked) return text;
+  if (PROVEN.get(ir) === true && LEAVES.has(inferType(ir).kind)) return text;
+  requiredHelpers.add(emitter.resultHelper);
+  return emitter.code.checked(emitter.resultHelper, text, []);
 }
 
 /**
@@ -201,31 +271,176 @@ export function emit(
  * near this; a refusal is an Elo error, where a host would otherwise get a
  * RangeError or a process that runs out of memory.
  */
-export const MAX_OUTPUT_LENGTH = 10_000_000;
+export const MAX_OUTPUT_LENGTH = DEFAULT_LIMITS.maxOutputLength;
 
-function emitNode(
+function assertOutputLength(length: number, max: number): void {
+  if (length <= max) return;
+  throw new Error(
+    `The compiled code for this expression is longer than ${max} characters, ` +
+    `so it is refused. Split the expression, or reduce its nesting. This is ${raise('maxOutputLength')}.`
+  );
+}
+
+/**
+ * The operands of a call whose kind has to be checked when it runs, with the
+ * kinds they may have. This is the one place it is decided: a binding asks for
+ * the text of an operand and gets it checked, so no binding can leave it out.
+ */
+const FUNCTION: readonly ValueKind[] = ['Function'];
+
+function unprovenOperands<T>(ir: IRExpr, emitter: Emitter<T>): ReadonlyMap<IRExpr, readonly string[]> {
+  const unproven = new Map<IRExpr, readonly string[]>();
+  if (ir.type !== 'call' || !emitter.operandHelper) return unproven;
+  const kinds = operandKinds(ir.fn, ir.args.length);
+  ir.args.forEach((arg, i) => {
+    const accepted = kinds[i];
+    if (!accepted) return;
+    const type = ir.argTypes[i].kind;
+    // An operand of a type the function does not take is checked as well, and
+    // refused when it runs. Its type is known, which is why nobody looked: with
+    // another operand unknown the call takes the implementation written for
+    // anything, and that one hands each operand to the target.
+    const own = type === 'fn' ? FUNCTION : kindsOfType(type);
+    if (type === 'any' || (own !== null && !own.every((kind) => accepted.includes(kind)))) {
+      unproven.set(arg, accepted);
+    }
+  });
+  return unproven;
+}
+
+/**
+ * Whether the kind of what a node answers is known from how it is built.
+ *
+ * A type is what the compiler worked out, and the implementation of a call is
+ * chosen from it. It is not a proof: the type of a field comes from a model of
+ * the record, the type of the input from a declaration nobody checks, the type
+ * of a lambda's parameter from the checker. Each of those has been wrong, and
+ * a bare operator of the target was written on it.
+ *
+ * So the walk keeps the two apart. Proven is a literal, the answer of one of
+ * Elo's own functions (the matrix holds each to the type the table declares),
+ * a name bound to one, and a choice between proven values. A field read, an
+ * application and a name bound to anything else are not, whatever their type:
+ * `emitOperand` has them checked when they run.
+ *
+ * Read off the children, which the walk has emitted first, so nothing here
+ * recurses.
+ */
+const PROVEN = new WeakMap<IRExpr, boolean>();
+
+function builtProven(ir: IRExpr, scope: NameScope): boolean {
+  const known = (child: IRExpr): boolean => PROVEN.get(child) === true;
+  switch (ir.type) {
+    case 'int_literal':
+    case 'float_literal':
+    case 'bool_literal':
+    case 'null_literal':
+    case 'string_literal':
+    case 'date_literal':
+    case 'datetime_literal':
+    case 'duration_literal':
+    case 'object_literal':
+    case 'array_literal':
+    case 'lambda':
+    case 'datapath':
+      return true;
+    case 'variable':
+      return scope.proves(ir.name);
+    case 'call':
+      return ir.resultType.kind !== 'any';
+    case 'let': {
+      // A chain of `let`s is emitted as one scope, and its body once.
+      let body: IRExpr = ir;
+      while (body.type === 'let') body = body.body;
+      return known(body);
+    }
+    case 'if':
+      return known(ir.then) && known(ir.else);
+    case 'alternative':
+      return ir.alternatives.every(known);
+    case 'typedef':
+    case 'guard':
+      return known(ir.body);
+    case 'member_access':
+    case 'apply':
+      return false;
+  }
+}
+
+function emitNode<T>(
   ir: IRExpr,
-  emitter: Emitter,
-  options: WalkOptions,
+  emitter: Emitter<T>,
+  options: WalkOptions<T>,
   requiredHelpers: Set<string>,
-  scope: ReadonlySet<string>
-): string {
-  const recurse = (child: IRExpr) => emit(child, emitter, options, requiredHelpers, scope);
-  const withNames = (names: string[]): ReadonlySet<string> => new Set([...scope, ...names]);
+  scope: NameScope
+): T {
+  const { code } = emitter;
+  // What this node's children add up to. Refused as soon as it passes the limit,
+  // before they are joined: a wide node of large children would otherwise build
+  // many times the limit before its own text was checked.
+  let produced = 0;
+  const emitIn = (child: IRExpr, childScope: NameScope): T => {
+    const text = emit(child, emitter, options, requiredHelpers, childScope);
+    produced += code.length(text);
+    assertOutputLength(produced, (options.limits ?? DEFAULT_LIMITS).maxOutputLength);
+    return text;
+  };
+  const recurse = (child: IRExpr) => emitIn(child, scope);
 
-  const ctx: EmitContext<string> = {
-    emit: recurse,
-    emitOnce: (child) => {
-      const known = options.memo.get(child);
-      if (known && known.requiredHelpers === requiredHelpers && sameNames(known.scope, scope)) return known.text;
-      const text = recurse(child);
-      options.memo.set(child, { text, scope, requiredHelpers });
-      return text;
-    },
-    emitWithParens: (child, parentOp, side) => {
-      const emitted = recurse(child);
-      return emitter.needsParens(child, parentOp, side) ? `(${emitted})` : emitted;
-    },
+  // A stdlib emission may write an operand more than once, and asks for its text
+  // each time. The operand is walked once: walked again, it would double the
+  // work at every level of nesting.
+  const operands = new Map<IRExpr, T>();
+  const unproven = unprovenOperands(ir, emitter);
+  const emitOperand = (child: IRExpr): T => {
+    let text = operands.get(child);
+    if (text === undefined) {
+      text = recurse(child);
+      const kinds = unproven.get(child);
+      if (ir.type === 'call' && CONDITIONS.has(ir.fn) && (ir.fn !== 'assert' || ir.args.indexOf(child) === 0)) {
+        // The operands of `and`, `or` and `not`, and the first of `assert`.
+        text = asCondition(child, text);
+      } else if (kinds) {
+        if (!code.checked) throw new Error('This target names an operand helper and cannot write its call');
+        requiredHelpers.add(emitter.operandHelper!);
+        text = code.checked(emitter.operandHelper!, text, kinds);
+      } else if (ir.type === 'call' && emitter.operandHelper) {
+        const type = ir.argTypes[ir.args.indexOf(child)];
+        const claimed = type === undefined ? null : kindsOfType(type.kind);
+        if (type?.kind === 'any') {
+          if (code.unproven) text = code.unproven(text);
+        } else if (claimed && PROVEN.get(child) !== true) {
+          // Typed and not proven: the implementation was chosen from the type,
+          // so the value is held to it before that implementation sees it.
+          if (!code.checked) throw new Error('This target names an operand helper and cannot write its call');
+          const helper = emitter.claimHelpers?.[type.kind] ?? emitter.operandHelper;
+          requiredHelpers.add(helper);
+          text = code.checked(helper, text, claimed);
+        }
+      }
+      operands.set(child, text);
+    }
+    return text;
+  };
+
+  // In a condition, null and false are false and every other value is true.
+  // That is Ruby's own rule and nobody else's: '' and [] are false on Python,
+  // 0 on JavaScript and Python. So a condition is handed to the target as a
+  // Bool: one by how it was built, or made one by the truth helper. SQL names
+  // no helper: PostgreSQL refuses a condition that is not a boolean.
+  const asCondition = (child: IRExpr, text: T): T => {
+    if (!emitter.truthHelper) return text;
+    if (PROVEN.get(child) === true && inferType(child).kind === 'bool') return text;
+    if (!code.checked) throw new Error('This target names a truth helper and cannot write its call');
+    requiredHelpers.add(emitter.truthHelper);
+    return code.checked(emitter.truthHelper, text, []);
+  };
+  const emitCondition = (child: IRExpr): T => asCondition(child, recurse(child));
+
+  const ctx: EmitContext<T> = {
+    emit: emitOperand,
+    emitCondition,
+    emitOnce: recurse,
     requireHelper: (name) => requiredHelpers.add(name),
   };
 
@@ -237,11 +452,11 @@ function emitNode(
     // Numbers are spelled the same by every target, down to how a float that
     // happens to be integral is written.
     case 'int_literal':
-      return assertNumericLiteral(ir.value).toString();
+      return code.number(assertNumericLiteral(ir.value).toString());
 
     case 'float_literal': {
       const digits = formatFloatLiteral(ir.value);
-      return emitter.floatLiteral ? emitter.floatLiteral(digits) : digits;
+      return emitter.floatLiteral ? emitter.floatLiteral(digits) : code.number(digits);
     }
 
     case 'bool_literal':
@@ -284,28 +499,28 @@ function emitNode(
       // Each value sees the names bound before it, and the body sees all of
       // them: the scope the variable emitter needs to tell a bound name from a
       // free one.
-      const bindings: EmittedBinding[] = [];
+      const bindings: EmittedBinding<T>[] = [];
       let current: IRExpr = ir;
-      let inScope = scope;
+      const inScope = new NameScope(scope);
       while (current.type === 'let') {
         for (const binding of current.bindings) {
-          bindings.push({ name: binding.name, value: emit(binding.value, emitter, options, requiredHelpers, inScope) });
-          inScope = new Set([...inScope, binding.name]);
+          bindings.push({ name: binding.name, value: emitIn(binding.value, inScope) });
+          inScope.add(binding.name, PROVEN.get(binding.value) === true);
         }
         current = current.body;
       }
-      return emitter.letExpr(bindings, emit(current, emitter, options, requiredHelpers, inScope));
+      return emitter.letExpr(bindings, emitIn(current, inScope));
     }
 
     case 'call':
       return emitter.lib.emit(ir.fn, ir.args, ir.argTypes, ctx);
 
     case 'if':
-      return emitter.ifExpr(recurse(ir.condition), recurse(ir.then), recurse(ir.else));
+      return emitter.ifExpr(emitCondition(ir.condition), recurse(ir.then), recurse(ir.else), ir, ctx);
 
     case 'lambda':
       if (!emitter.lambda) return refuse();
-      return emitter.lambda(ir.params.map(p => p.name), emit(ir.body, emitter, options, requiredHelpers, withNames(ir.params.map(p => p.name))));
+      return emitter.lambda(ir.params.map(p => p.name), emitIn(ir.body, new NameScope(scope, ir.params.map(p => p.name))));
 
     case 'apply':
       if (!emitter.apply) return refuse();
@@ -340,7 +555,7 @@ function emitNode(
         const label = c.label;
         return {
           label,
-          condition: recurse(c.condition),
+          condition: emitCondition(c.condition),
           message: constraintMessage(ir.guardType, label),
         };
       });
@@ -361,17 +576,22 @@ export function constraintMessage(what: string, label?: string): string {
 }
 
 /**
- * The helpers an emission needs, with their dependencies pulled in, sorted so
- * that the same expression always emits the same bytes.
+ * The helpers an emission needs, and the ones those call, sorted so that the
+ * same expression always emits the same bytes.
+ *
+ * What a helper calls is read off its source, so a helper cannot be emitted
+ * without one it uses.
  */
 export function resolveHelpers(
-  required: Set<string>,
-  deps: Record<string, string[]>
+  required: ReadonlySet<string>,
+  helpers: Readonly<Record<string, string>>
 ): string[] {
   const all = new Set(required);
-  for (const helper of required) {
-    for (const dep of deps[helper] ?? []) {
-      all.add(dep);
+  // A Set visits what is added to it while it is walked, so this is transitive.
+  for (const helper of all) {
+    const source = (ownEntry(helpers, helper) ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const [name] of source.matchAll(/\b[kp]_?[A-Za-z]\w*/g)) {
+      if (ownEntry(helpers, name) !== undefined) all.add(name);
     }
   }
   return [...all].sort();

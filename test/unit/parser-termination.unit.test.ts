@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { parse } from '../../src/parser';
@@ -106,13 +107,13 @@ describe('Compiler - termination on deep member chains', () => {
   }
 
   it('transform refuses a deep member chain via the depth guard, not a stack overflow', () => {
-    const err = rejection(() => transform(parse(deepChain), new Map(), new Set(), {}));
+    const err = rejection(() => transform(parse(deepChain, { limits: LARGE }), new Map(), new Set(), { limits: LARGE }));
     assert.ok(!(err instanceof RangeError), `stack overflow instead of a controlled rejection: ${err.message}`);
     assert.match(err.message, /depth exceeded/i);
   });
 
   it('the checker refuses a deep member chain via the depth guard, not a stack overflow', () => {
-    const { diagnostics } = typecheckWithType(parse(deepChain), {});
+    const { diagnostics } = typecheckWithType(parse(deepChain, { limits: LARGE }), { limits: LARGE });
     // The checker reports rather than throws; it must report the depth guard
     // and must not have crashed on the way.
     assert.ok(
@@ -128,13 +129,13 @@ describe('Compiler - termination on deep member chains', () => {
   const deepAnd = 'if ' + 'isNotNull(_.a) and '.repeat(40000) + 'isNotNull(_.b) then 1 else 2';
 
   it('transform refuses a deep && condition via the depth guard, not a stack overflow', () => {
-    const err = rejection(() => transform(parse(deepAnd), new Map(), new Set(), {}));
+    const err = rejection(() => transform(parse(deepAnd, { limits: LARGE }), new Map(), new Set(), { limits: LARGE }));
     assert.ok(!(err instanceof RangeError), `stack overflow instead of a controlled rejection: ${err.message}`);
     assert.match(err.message, /depth exceeded/i);
   });
 
   it('the checker refuses a deep && condition via the depth guard, not a stack overflow', () => {
-    const { diagnostics } = typecheckWithType(parse(deepAnd), {});
+    const { diagnostics } = typecheckWithType(parse(deepAnd, { limits: LARGE }), { limits: LARGE });
     assert.ok(
       diagnostics.some(d => /depth exceeded/i.test(d.message)),
       `expected a depth-guard diagnostic, got: ${diagnostics.map(d => d.message).join('; ')}`
@@ -217,7 +218,7 @@ describe('Parser - termination after a non-keyword start of a binding body', () 
   for (const [name, build] of shapes) {
     it(`parses ${levels} nested bindings with a ${name} body promptly`, () => {
       const started = Date.now();
-      parse(build(levels));
+      parse(build(levels), { limits: LARGE });
       const elapsed = Date.now() - started;
       assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
     });
@@ -250,3 +251,35 @@ describe('Parser - reported shapes of the nested-binding issue (duplicates of 05
     });
   }
 });
+
+/**
+ * `in` after a value is the end of a binding or the start of a range test, and
+ * the parser tries the range first. With `let a = 1 in (…)` at every level, a
+ * level reads its whole body once to find no range, and then for real: the
+ * body is read once per `let` around it. The memo of failed starts keeps that
+ * from doubling, and the depth of `let` keeps it small: it is refused where
+ * the `let` is read, not after the whole source was.
+ */
+describe('Parser termination - a let nested too deep is refused where it is read', () => {
+  const body = Array.from({ length: 4000 }, (_, i) => `f(x${i}, ${i} + 1)`).join(' + ');
+  const nested = (depth: number) => 'let a = 1 in ('.repeat(depth) + body + ')'.repeat(depth);
+
+  it('refuses forty nested let around a large body without reading the body forty times', () => {
+    const started = performance.now();
+    assert.throws(() => parse(nested(40)), /`let` inside `let`.*'maxLetDepth'/s);
+    const took = performance.now() - started;
+    assert.ok(took < 100, `${Math.round(took)}ms`);
+  });
+
+  it('reads a body under the deepest let allowed in the time of a few plain reads', () => {
+    parse(body);
+    const plain = performance.now();
+    parse(body);
+    const one = performance.now() - plain;
+    const started = performance.now();
+    parse(nested(8));
+    const took = performance.now() - started;
+    assert.ok(took < 20 * one + 50, `${Math.round(took)}ms against ${Math.round(one)}ms`);
+  });
+});
+

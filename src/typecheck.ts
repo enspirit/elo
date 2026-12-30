@@ -44,9 +44,25 @@
  * overloaded signature table is all that is needed — unification would be the
  * wrong tool, not a more powerful one.
  */
+import { assertNesting } from './nesting';
+import {
+  Known,
+  calledOperands,
+  isSortPath,
+  GIVEN,
+  isKnownFunction,
+  isStandardFunction,
+  knownFunction,
+  knownOf,
+  refusalToCall,
+  unknownFunction,
+} from './known';
 import { ownEntry } from './lookup';
+import { Work, spend } from './work';
+import { Limits, limitsOf, raise } from './limits';
 
 import { assertAst } from './ast-validator';
+import { Bindings, NameScope, Names, Scope } from './scope';
 import { Constraint, Expr, Lambda, locate, SourceLocation, TypeExpr } from './ast';
 import {
   BUILTIN_TYPES,
@@ -56,6 +72,8 @@ import {
   TypeAnnotations,
   Types,
   arrayOf,
+  branchType,
+  declaresProperty,
   describeType,
   fnOf,
   isNullable,
@@ -66,6 +84,8 @@ import {
   propertyType,
   stripNull,
   structurallyEquals,
+  releaseTypeTable,
+  unionsOf,
 } from './types';
 import { eloTypeDefs } from './typedefs';
 import { formatSignature } from './stdlib';
@@ -139,8 +159,11 @@ export interface TypecheckOptions {
    * Maximum expression nesting the checker will walk. Matches the transform's
    * guard: the checker runs at compile time, so it carries the same obligation
    * to terminate on hostile input rather than overflow the host stack.
+   * The same as `limits.maxDepth`, which it wins over.
    */
   maxDepth?: number;
+  /** The limits of this compile, where they differ from the defaults: see `Limits`. */
+  limits?: Partial<Limits>;
   /**
    * Declare the type of the input `_`.
    *
@@ -164,8 +187,6 @@ export interface TypecheckOptions {
   strict?: boolean;
 }
 
-const DEFAULT_MAX_DEPTH = 100;
-
 /**
  * How many member combinations the checker will try when resolving a call on
  * union-typed arguments. A union is small in practice; the cap is there so a
@@ -173,11 +194,14 @@ const DEFAULT_MAX_DEPTH = 100;
  */
 const MAX_UNION_COMBINATIONS = 32;
 
+/** Most declared fields an `unknown-field` message lists. */
+const MAX_LISTED_FIELDS = 20;
+
 /** Variable name to type. */
-type TypeEnv = Map<string, EloType>;
+type TypeEnv = Bindings<EloType>;
 
 /** Type name to the structure it stands for. */
-type TypeNameEnv = Map<string, EloType>;
+type TypeNameEnv = Bindings<EloType>;
 
 /**
  * Access paths a null check has established something about, keyed by their
@@ -188,7 +212,7 @@ type TypeNameEnv = Map<string, EloType>;
  * operator. No negation algebra, no general path sensitivity — that is where
  * this kind of thing stops being simple, and `|` covers the rest.
  */
-type Narrowing = ReadonlySet<string>;
+type Narrowing = Names;
 
 /**
  * Check an expression and return everything that could not be justified.
@@ -208,6 +232,27 @@ const MISSING_SIGNATURE: ReadonlySet<DiagnosticCode> = new Set([
   'no-matching-signature',
   'operator-type-mismatch',
 ]);
+
+/** Most diagnostics of one code a check keeps. */
+const MAX_REPORTED_PER_CODE = 1000;
+
+/**
+ * The fields a type declares, as a diagnostic lists them. Made once per type:
+ * every read of a field it does not have named them again, which was uses
+ * times the length of the names.
+ */
+const DECLARED_FIELDS = new WeakMap<EloType, string>();
+function declaredFields(object: EloType): string {
+  let listed = DECLARED_FIELDS.get(object);
+  if (listed === undefined) {
+    const props = object.props ?? [];
+    const names = props.slice(0, MAX_LISTED_FIELDS).map((p) => p.key);
+    if (props.length > names.length) names.push('…');
+    listed = names.length > 0 ? ` Declared: ${names.join(', ')}.` : '';
+    DECLARED_FIELDS.set(object, listed);
+  }
+  return listed;
+}
 
 /**
  * Refuse a call whose argument types are known and match no declared signature.
@@ -298,10 +343,25 @@ class Checker {
   private readonly inputType?: TypeExpr;
   /** Paths a surrounding null check has established are not null. */
   private narrowed: Narrowing = new Set();
+  /**
+   * What each expression is known to be, as the transform has it (`known.ts`):
+   * a call on a function the program did not write is refused there, and
+   * reported here.
+   */
+  private known = new WeakMap<Expr, Known>();
+  private knownNames = new Map<string, Array<Known | undefined>>();
+  private reported = new Map<DiagnosticCode, number>();
+  private readonly work: Work;
+  private readonly limits: Limits;
+  private readonly unionFields = new WeakMap<EloType, Map<string, EloType>>();
+  private reportsMade = 0;
 
   constructor(options: TypecheckOptions) {
     this.allowUndefinedVariables = options.allowUndefinedVariables ?? false;
-    this.maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
+    this.limits = limitsOf(options.limits);
+    unionsOf(this.limits);
+    this.maxDepth = options.maxDepth ?? this.limits.maxDepth;
+    this.work = new Work('the type checker', this.limits.maxWorkPerNode);
     this.strict = options.strict ?? false;
     this.inputType = options.inputType;
   }
@@ -309,9 +369,16 @@ class Checker {
   run(expr: Expr): { type: EloType; diagnostics: Diagnostic[]; types: TypeAnnotations } {
     // Every typecheck entry point reaches this: the AST is validated before it
     // is read (see src/ast-validator).
-    assertAst(expr);
-    const env: TypeEnv = new Map();
+    assertAst(expr, { maxValues: this.limits.maxAstValues });
+    assertNesting(expr, this.limits);
+    releaseTypeTable();
+    const env = new Scope<EloType>();
     if (this.inputType) {
+      // Given by the host, and not through the parser: checked to be a type,
+      // and counted, as the expression is. A type built by hand may share its
+      // parts, and is read as the tree it stands for.
+      assertAst(this.inputType, { root: 'typeExpr', maxValues: this.limits.maxAstValues });
+      assertNesting(this.inputType, this.limits);
       env.set('_', this.typeExprToCheckType(this.inputType, env, new Map(), 0));
     }
     const type = this.check(expr, env, new Map(), 0);
@@ -344,7 +411,9 @@ class Checker {
    * has to not have.
    */
   private check(expr: Expr, env: TypeEnv, types: TypeNameEnv, depth: number): EloType {
+    this.work.visit(expr);
     const type = this.checkNode(expr, env, types, depth);
+    this.noteKnown(expr);
     if (!this.annotations.has(expr)) {
       this.annotations.set(expr, type);
     } else {
@@ -356,13 +425,44 @@ class Checker {
     return type;
   }
 
+  private noteKnown(expr: Expr): void {
+    const known = knownOf(expr, (operand) => this.known.get(operand), (name) => {
+      const bound = this.knownNames.get(name);
+      return bound && bound[bound.length - 1];
+    });
+    if (known !== undefined) this.known.set(expr, known);
+    else this.known.delete(expr);
+  }
+
+  /** Reports a callee that is not a function of the program, or is given a number of operands it does not take. */
+  private reportUnknownFunction(
+    known: Known | undefined,
+    what: string,
+    given: number,
+    loc: SourceLocation | undefined
+  ): boolean {
+    const refusal = refusalToCall(known, what, given);
+    if (refusal !== null) this.report('not-allowed', refusal, loc);
+    return refusal === null;
+  }
+
+  private bindKnown(name: string, known: Known | undefined): void {
+    const bound = this.knownNames.get(name);
+    if (bound) bound.push(known);
+    else this.knownNames.set(name, [known]);
+  }
+
+  private unbindKnown(names: readonly string[]): void {
+    for (const name of names) this.knownNames.get(name)?.pop();
+  }
+
   /**
    * Always returns a type: on failure that type is `any`, which stops one
    * mistake from cascading into a diagnostic at every enclosing node.
    */
   private checkNode(expr: Expr, env: TypeEnv, types: TypeNameEnv, depth: number): EloType {
     if (depth > this.maxDepth) {
-      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth})`, expr.loc);
+      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth}): ${raise('maxDepth')}`, expr.loc);
       return Types.any;
     }
     const next = depth + 1;
@@ -432,6 +532,12 @@ class Checker {
       case 'apply':
         this.check(expr.fn, env, types, next);
         for (const arg of expr.args) this.check(arg, env, types, next);
+        this.reportUnknownFunction(
+          this.known.get(expr.fn),
+          expr.fn.type === 'variable' ? `'${expr.fn.name}'` : 'This value',
+          expr.args.length,
+          expr.loc
+        );
         return Types.any;
 
       case 'member_access': {
@@ -443,11 +549,16 @@ class Checker {
 
       case 'let': {
         // Bindings see the ones before them, so the environment grows as we go.
-        const scope = new Map(env);
+        const scope = new Scope(env);
+        const bound: string[] = [];
         for (const binding of expr.bindings) {
           scope.set(binding.name, this.check(binding.value, scope, types, next));
+          this.bindKnown(binding.name, this.known.get(binding.value));
+          bound.push(binding.name);
         }
-        return this.check(expr.body, scope, types, next);
+        const body = this.check(expr.body, scope, types, next);
+        this.unbindKnown(bound);
+        return body;
       }
 
       case 'if': {
@@ -458,12 +569,13 @@ class Checker {
         const thenType = this.withNarrowing(nonNullPaths(expr.condition, true), () =>
           this.check(expr.then, env, types, next)
         );
-        this.withNarrowing(nonNullPaths(expr.condition, false), () =>
+        const elseType = this.withNarrowing(nonNullPaths(expr.condition, false), () =>
           this.check(expr.else, env, types, next)
         );
-        // The transform takes the `then` branch's type; mirror it rather than
-        // computing a join, so the two never disagree.
-        return thenType;
+        // Either branch may be the value. The transform has the same rule, so
+        // the two never disagree: the `then` branch's type alone let an
+        // operation on the `else` branch's value be emitted unchecked.
+        return branchType([thenType, elseType]);
       }
 
       case 'lambda':
@@ -498,10 +610,12 @@ class Checker {
         const alternatives = expr.alternatives
           .map((alt) => this.check(alt, env, types, next))
           .map(stripNull);
-        // If the first alternative is opaque the result is opaque; otherwise
-        // the first known type wins, as the transform has it.
-        if (isUnknown(alternatives[0])) return Types.any;
-        return alternatives.find((t) => !isUnknown(t)) ?? Types.any;
+        // Any alternative that can be there may be the value, as the transform
+        // has it: `k.a | 0` is an Int when `a` is one, and unknown when `a` is
+        // a String. The first known type alone let an operation on a later
+        // alternative's value be emitted unchecked.
+        const possible = alternatives.filter((t) => t.kind !== 'null');
+        return possible.length === 0 ? Types.null : branchType(possible);
       }
 
       case 'datapath':
@@ -509,8 +623,8 @@ class Checker {
         return fnOf(Types.any);
 
       case 'typedef': {
-        const scope = new Map(env);
-        const typeScope = new Map(types);
+        const scope = new Scope(env);
+        const typeScope = new Scope(types);
         for (const definition of expr.definitions) {
           // Each definition sees the ones before it, so `People = [Person]`
           // resolves `Person`.
@@ -518,8 +632,11 @@ class Checker {
           // A type name is callable as a coercion, and it names a structure.
           scope.set(definition.name, fnOf(declared));
           typeScope.set(definition.name, declared);
+          this.bindKnown(definition.name, knownFunction(1, undefined));
         }
-        return this.check(expr.body, scope, typeScope, next);
+        const body = this.check(expr.body, scope, typeScope, next);
+        this.unbindKnown(expr.definitions.map((definition) => definition.name));
+        return body;
       }
 
       case 'guard': {
@@ -560,10 +677,22 @@ class Checker {
       return declared;
     }
 
-    // A let-bound lambda: its result is whatever its body produced.
-    if (bound && bound.kind === 'fn') {
-      for (const arg of args) this.check(arg, env, types, depth);
-      return bound.result ?? Types.any;
+    // A name in scope: a function of the program, whose result is whatever
+    // its body produced, or a name that is only a call if the standard
+    // library has a function called that.
+    if (bound) {
+      const names = this.knownNames.get(name);
+      const known = names && names[names.length - 1];
+      if (isKnownFunction(known)) {
+        for (const arg of args) this.check(arg, env, types, depth);
+        this.reportUnknownFunction(known, `'${name}'`, args.length, loc);
+        return (bound.kind === 'fn' && bound.result) || Types.any;
+      }
+      if (!isStandardFunction(name)) {
+        for (const arg of args) this.check(arg, env, types, depth);
+        this.report('not-allowed', unknownFunction(`'${name}'`), loc);
+        return Types.any;
+      }
     }
 
     // `extract` is validated structurally by the transform, not by its
@@ -594,9 +723,16 @@ class Checker {
       if (arg.type === 'lambda') {
         const params = lambdaParamTypes(name, argTypes, arg.params.length);
         argTypes.push(this.checkLambda(arg, params, env, types, depth));
+        this.noteKnown(arg);
       } else {
         argTypes.push(this.check(arg, env, types, depth));
       }
+    }
+
+    for (const index of calledOperands(name, args.length)) {
+      if (isSortPath(name, args[index])) continue;
+      const what = `Operand ${index + 1} of ${name}()`;
+      if (!this.reportUnknownFunction(this.known.get(args[index]), what, GIVEN[name], loc)) return Types.any;
     }
 
     const resolved = this.resolve(name, argTypes, 'no-matching-signature', loc);
@@ -616,11 +752,13 @@ class Checker {
     types: TypeNameEnv,
     depth: number
   ): EloType {
-    const scope = new Map(env);
+    const scope = new Scope(env);
     lambda.params.forEach((param, index) => {
       scope.set(param, paramTypes[index] ?? Types.any);
     });
+    for (const param of lambda.params) this.bindKnown(param, undefined);
     const result = this.check(lambda.body, scope, types, depth + 1);
+    this.unbindKnown(lambda.params);
     return fnOf(result);
   }
 
@@ -637,7 +775,20 @@ class Checker {
   private fieldOf(object: EloType, property: string, loc?: SourceLocation): EloType {
     // A union is readable only if every member can be read.
     if (object.members !== undefined) {
-      return join(object.members.map((member) => this.fieldOf(member, property, loc)));
+      // One answer per union and field: a read costs every member, and a program
+      // reads the same field as often as it is long. A read that reports is not
+      // kept, so that each place is reported.
+      const kept = this.unionFields.get(object)?.get(property);
+      if (kept !== undefined) return kept;
+      const before = this.reportsMade;
+      spend(object.members.length);
+      const read = join(object.members.map((member) => this.fieldOf(member, property, loc)));
+      if (this.reportsMade === before) {
+        let row = this.unionFields.get(object);
+        if (row === undefined) this.unionFields.set(object, (row = new Map()));
+        row.set(property, read);
+      }
+      return read;
     }
 
     if (isUnknown(object)) {
@@ -653,13 +804,11 @@ class Checker {
       // `propertyType` answers what a read produces — including the `T|Null`
       // of an optional field, which is the author's own statement that it may
       // be absent, and the type of a typed extra.
-      const declared = object.props.find((p) => p.key === property);
-      if (declared || (object.extras !== undefined && typeof object.extras !== 'string')) {
+      if (declaresProperty(object, property) || (object.extras !== undefined && typeof object.extras !== 'string')) {
         return propertyType(object, property);
       }
 
-      const names = object.props.map((p) => p.key);
-      const known = names.length > 0 ? ` Declared: ${names.join(', ')}.` : '';
+      const known = declaredFields(object);
       const why =
         object.extras === 'ignored'
           ? 'extra attributes are allowed in but stripped from the coerced value'
@@ -823,7 +972,7 @@ class Checker {
     // be nested arbitrarily deep. Count each level against the same guard so a
     // hostile declaration raises rather than overflowing the host stack.
     if (depth > this.maxDepth) {
-      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth})`, loc);
+      this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth}): ${raise('maxDepth')}`, loc);
       return Types.any;
     }
     const next = depth + 1;
@@ -862,7 +1011,7 @@ class Checker {
         // The constrained variable has the base type, so a predicate that
         // misuses it is reportable — `Int(i | upper(i))` is not a valid
         // constraint.
-        const scope = new Map(env);
+        const scope = new Scope(env);
         scope.set(typeExpr.variable, base);
         this.checkConstraints(typeExpr.constraints, scope, types, next);
         return base;
@@ -900,7 +1049,7 @@ class Checker {
   private withNarrowing<T>(paths: ReadonlySet<string>, run: () => T): T {
     if (paths.size === 0) return run();
     const previous = this.narrowed;
-    this.narrowed = new Set([...previous, ...paths]);
+    this.narrowed = new NameScope(previous, paths);
     try {
       return run();
     } finally {
@@ -923,6 +1072,14 @@ class Checker {
   }
 
   private report(code: DiagnosticCode, message: string, loc?: SourceLocation): void {
+    // A program can be wrong in the same way as often as it is long, and on a
+    // union once per member each time: the list was uses times members, each
+    // with its text. Nobody reads past the first thousand of a kind, and a
+    // compile reads the first.
+    this.reportsMade++;
+    const reported = (this.reported.get(code) ?? 0) + 1;
+    this.reported.set(code, reported);
+    if (reported > MAX_REPORTED_PER_CODE) return;
     this.diagnostics.push(loc ? { severity: 'error', code, message, loc }
                               : { severity: 'error', code, message });
   }

@@ -1,0 +1,6 @@
+assert(padStart('abc', 2, 'x') == 'abc')
+assert(padEnd('abc', 2, 'x') == 'abc')
+assert(padStart('abc', 0, 'x') == 'abc')
+assert(padEnd('abc', 0, 'x') == 'abc')
+assert(padStart('abc', 5, 'xy') == 'xyabc')
+assert(padEnd('abc', 5, 'xy') == 'abcxy')

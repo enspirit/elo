@@ -11,7 +11,7 @@
 import { ownEntry } from './lookup';
 
 import { Located } from './ast';
-import { BUILTIN_TYPES, EloType, Types, arrayOf, join, objectOf } from './types';
+import { BUILTIN_TYPES, EloType, Types, arrayOf, branchType, join, objectOf } from './types';
 
 /**
  * IR expression types.
@@ -498,6 +498,20 @@ export function irGuard(constraints: IRConstraint[], body: IRExpr, guardType: 'g
 }
 
 /**
+ * A number written in the program that is not zero. Dividing by one is the
+ * target's own operator; by anything else it is the helper, which refuses
+ * zero: the targets answer Infinity, NaN or an error of their own.
+ */
+export function isNonZeroNumber(ir: IRExpr): boolean {
+  return (ir.type === 'int_literal' || ir.type === 'float_literal') && ir.value !== 0;
+}
+
+/** A number written in the program. */
+export function isNumber(ir: IRExpr): boolean {
+  return ir.type === 'int_literal' || ir.type === 'float_literal';
+}
+
+/**
  * Infer the type of an IR expression
  */
 /**
@@ -587,7 +601,7 @@ export function inferType(ir: IRExpr): EloType {
     case 'member_access':
       return ir.inferredType;
     case 'if':
-      return inferType(ir.then);
+      return branchType([inferType(ir.then), inferType(ir.else)]);
     case 'lambda':
       return Types.fn;
     case 'alternative':
@@ -608,7 +622,12 @@ export function inferType(ir: IRExpr): EloType {
  * This is used to determine if the compiled output needs to be wrapped
  * as a function taking `_` as a parameter.
  */
-export function usesInput(ir: IRExpr, boundVars: Set<string> = new Set()): boolean {
+export function usesInput(ir: IRExpr): boolean {
+  return readsInput(ir, false);
+}
+
+/** `shadowed` says that a binding around `ir` is named `_`, so `_` is not the input. */
+function readsInput(ir: IRExpr, shadowed: boolean): boolean {
   switch (ir.type) {
     case 'int_literal':
     case 'float_literal':
@@ -621,60 +640,57 @@ export function usesInput(ir: IRExpr, boundVars: Set<string> = new Set()): boole
       return false;
 
     case 'variable':
-      return ir.name === '_' && !boundVars.has('_');
+      return ir.name === '_' && !shadowed;
 
     case 'object_literal':
-      return ir.properties.some(p => usesInput(p.value, boundVars));
+      return ir.properties.some(p => readsInput(p.value, shadowed));
 
     case 'array_literal':
-      return ir.elements.some(e => usesInput(e, boundVars));
+      return ir.elements.some(e => readsInput(e, shadowed));
 
     case 'member_access':
-      return usesInput(ir.object, boundVars);
+      return readsInput(ir.object, shadowed);
 
     case 'call':
-      return ir.args.some(arg => usesInput(arg, boundVars));
+      return ir.args.some(arg => readsInput(arg, shadowed));
 
     case 'apply':
-      return usesInput(ir.fn, boundVars) || ir.args.some(arg => usesInput(arg, boundVars));
+      return readsInput(ir.fn, shadowed) || ir.args.some(arg => readsInput(arg, shadowed));
 
     case 'let': {
       // Check binding values with current bound vars
-      const bindingsUseInput = ir.bindings.some(b => usesInput(b.value, boundVars));
+      const bindingsUseInput = ir.bindings.some(b => readsInput(b.value, shadowed));
       // Add bound names for body check
-      const newBound = new Set(boundVars);
-      ir.bindings.forEach(b => newBound.add(b.name));
-      return bindingsUseInput || usesInput(ir.body, newBound);
+      const newBound = shadowed || ir.bindings.some(b => b.name === '_');
+      return bindingsUseInput || readsInput(ir.body, newBound);
     }
 
     case 'if':
-      return usesInput(ir.condition, boundVars) ||
-             usesInput(ir.then, boundVars) ||
-             usesInput(ir.else, boundVars);
+      return readsInput(ir.condition, shadowed) ||
+             readsInput(ir.then, shadowed) ||
+             readsInput(ir.else, shadowed);
 
     case 'lambda': {
       // Lambda params shadow outer variables
-      const newBound = new Set(boundVars);
-      ir.params.forEach(p => newBound.add(p.name));
-      return usesInput(ir.body, newBound);
+      const newBound = shadowed || ir.params.some(p => p.name === '_');
+      return readsInput(ir.body, newBound);
     }
 
     case 'alternative':
-      return ir.alternatives.some(alt => usesInput(alt, boundVars));
+      return ir.alternatives.some(alt => readsInput(alt, shadowed));
 
     case 'datapath':
       return false;  // DataPath is a pure value, doesn't reference variables
 
     case 'typedef': {
       // Type definitions add the type names to bound vars for the body
-      const newBound = new Set(boundVars);
-      ir.definitions.forEach(d => newBound.add(d.name));
-      return usesInput(ir.body, newBound);
+      const newBound = shadowed || ir.definitions.some(d => d.name === '_');
+      return readsInput(ir.body, newBound);
     }
 
     case 'guard':
       // Check constraints and body for input usage
-      return ir.constraints.some(c => usesInput(c.condition, boundVars)) ||
-             usesInput(ir.body, boundVars);
+      return ir.constraints.some(c => readsInput(c.condition, shadowed)) ||
+             readsInput(ir.body, shadowed);
   }
 }

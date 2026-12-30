@@ -434,7 +434,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">sortBy</div>
             <div class="fn-sig">(list: List, fn | DataPath) → List</div>
-            <p class="fn-desc">Returns a new list sorted by the value of the given function or path. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Returns a new list sorted by the value of the given function or path, as in <code>sortBy(items, .price)</code>. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">sortBy(['banana', 'apple', 'cherry'], fn(x ~> length(x)))</code><span class="fn-result">→ ['apple', 'banana', 'cherry']</span></div>
           </div>
         </div>
@@ -445,7 +445,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">join</div>
             <div class="fn-sig">(list: List, sep: String) → String</div>
-            <p class="fn-desc">Joins list elements into a string using the separator.</p>
+            <p class="fn-desc">Joins list elements into a string using the separator. The result length is capped (the limit <code>maxStringLength</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">join(['a', 'b', 'c'], ',')</code><span class="fn-result">→ 'a,b,c'</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -569,7 +569,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">round</div>
             <div class="fn-sig">(n: Float) → Int</div>
-            <p class="fn-desc">Rounds a number to the nearest integer. Half-way values round away from zero, in every target.</p>
+            <p class="fn-desc">Rounds a number to the nearest integer. A number that is not finite is refused, as by <code>floor</code>, <code>ceil</code> and <code>Int</code>. Half-way values round away from zero, in every target.</p>
             <div class="fn-example"><code class="language-elo">round(3.7)</code><span class="fn-result">→ 4</span></div>
             <div class="fn-example"><code class="language-elo">round(2.5)</code><span class="fn-result">→ 3</span></div>
             <div class="fn-example"><code class="language-elo">round(-2.5)</code><span class="fn-result">→ -3</span></div>
@@ -659,7 +659,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">*</div>
             <div class="fn-sig">(String, Int) → String</div>
-            <p class="fn-desc">Repeats a string n times. The result length is capped (<code>ELO_MAX_STRING_LENGTH</code>, default 10M) to prevent runaway allocation — see <a href="/running-safely">Running Elo safely</a>.</p>
+            <p class="fn-desc">Repeats a string n times. The result length is capped (the limit <code>maxStringLength</code>, default 1M) to prevent runaway allocation — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">'hi' * 3</code><span class="fn-result">→ 'hihihi'</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -712,19 +712,19 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">replaceAll</div>
             <div class="fn-sig">(s: String, search: String, repl: String) → String</div>
-            <p class="fn-desc">Replaces all occurrences of <code>search</code> with <code>repl</code>. <code>search</code> is matched literally, not as a pattern.</p>
+            <p class="fn-desc">Replaces all occurrences of <code>search</code> with <code>repl</code>. <code>search</code> is matched literally, not as a pattern. The result length is capped (the limit <code>maxStringLength</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">replaceAll('abab', 'ab', 'x')</code><span class="fn-result">→ 'xx'</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">padStart</div>
             <div class="fn-sig">(s: String, len: Int, pad: String) → String</div>
-            <p class="fn-desc">Pads the start of the string to reach the target length. The length is capped (<code>ELO_MAX_STRING_LENGTH</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
+            <p class="fn-desc">Pads the start of the string to reach the target length. The length is capped (the limit <code>maxStringLength</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">padStart('42', 5, '0')</code><span class="fn-result">→ '00042'</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">padEnd</div>
             <div class="fn-sig">(s: String, len: Int, pad: String) → String</div>
-            <p class="fn-desc">Pads the end of the string to reach the target length. The length is capped (<code>ELO_MAX_STRING_LENGTH</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
+            <p class="fn-desc">Pads the end of the string to reach the target length. The length is capped (the limit <code>maxStringLength</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">padEnd('hi', 5, '.')</code><span class="fn-result">→ 'hi...'</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -794,7 +794,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">contains</div>
             <div class="fn-sig">(s: String, sub: String) → Bool</div>
-            <p class="fn-desc">Returns true if the string contains the given substring.</p>
+            <p class="fn-desc">Returns true if the string contains the given substring. As in every search in a text (<code>indexOf</code>, <code>split</code>, <code>replace</code>, <code>replaceAll</code>), the length of the text times that of what is looked for is capped (the limit <code>maxSearchCost</code>) — see <a href="/running-safely">Running Elo safely</a>.</p>
             <div class="fn-example"><code class="language-elo">contains('hello', 'ell')</code><span class="fn-result">→ true</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -806,7 +806,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">extract</div>
             <div class="fn-sig">(s: String, template: String) → Tuple</div>
-            <p class="fn-desc">Extracts named fields from a string using a mustache-style template. Returns a tuple with the extracted values, or a tuple with <code>null</code> fields if the pattern does not match. The template must be a string literal with <code>&#123;&#123;field&#125;&#125;</code> placeholders.</p>
+            <p class="fn-desc">Extracts named fields from a string using a mustache-style template. Returns a tuple with the extracted values, or a tuple with <code>null</code> fields if the pattern does not match. The template must be a string literal with <code>&#123;&#123;field&#125;&#125;</code> placeholders. Each piece of text between two fields is found at its first occurrence after the one before; a field holds any text, line breaks included, and the last one runs to the end when nothing follows it.</p>
             <div class="fn-example"><code class="language-elo">extract('Dear Bob, order #42', 'Dear &#123;&#123;name&#125;&#125;, order #&#123;&#123;id&#125;&#125;').name</code><span class="fn-result">→ 'Bob'</span></div>
           </div>
         </div>

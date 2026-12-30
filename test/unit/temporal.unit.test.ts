@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
+import { resolveHelpers } from '../../src/compilers/_emit';
+import { RUBY_HELPERS } from '../../src/runtime';
 import { parse, compileToRuby, compileToJavaScript, compileToSQL } from '../../src/index';
 import { dateLiteral, dateTimeLiteral, durationLiteral } from '../../src/ast';
 
@@ -17,10 +19,10 @@ function wrapRuby(code: string): string {
   return `->(_) { ${code} }`;
 }
 
-// Ruby has no typed mul(Int, Duration); duration scaling dispatches through
-// k_mul, which routes a String operand to the bounded repeat and otherwise
-// uses the native `*` (so durations keep ActiveSupport's overload).
-const RUBY_MUL = 'def k_mul(l, r); raise "Array multiplication is not supported" if Array === l || Array === r; return k_str_mul(l, r) if String === l && Integer === r; return k_str_mul(r, l) if String === r && Integer === l; l * r end; def k_str_mul(s, n); return \'\' if n <= 0; raise "String length limit (10000000) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings" if s.length * n > 10000000; s * n end; ';
+/** Ruby has no typed mul(Int, Duration): scaling a duration goes through k_mul. */
+const RUBY_MUL = resolveHelpers(new Set(['k_mul']), RUBY_HELPERS)
+  .map(name => `${RUBY_HELPERS[name].replace(/\n\s*/g, '; ').replace(/; end/, ' end')}; `)
+  .join('');
 
 describe('Temporal - Date Literals', () => {
   it('should parse date literal', () => {
@@ -134,15 +136,9 @@ describe('Temporal - Date Arithmetic', () => {
 
   it('should compile date + duration', () => {
     const ast = parse('D2024-01-15 + P1D');
-    assert.strictEqual(
-      compileToRuby(ast),
-      wrapRuby("Date.parse(\"2024-01-15\") + ActiveSupport::Duration.parse(\"P1D\")")
-    );
-    // JavaScript uses type-aware DateTime.plus() method
-    assert.strictEqual(
-      compileToJavaScript(ast),
-      wrapJS("DateTime.fromISO(\"2024-01-15\", { zone: \"utc\" }).plus(Duration.fromISO(\"P1D\"))")
-    );
+    // Through a helper on both: a sum past the year 9999 is refused.
+    assert.ok(compileToRuby(ast).endsWith('k_add(Date.parse("2024-01-15"), ActiveSupport::Duration.parse("P1D")) }'));
+    assert.ok(compileToJavaScript(ast).endsWith('return kAdd(DateTime.fromISO("2024-01-15", { zone: "utc" }), Duration.fromISO("P1D")); })'));
     assert.strictEqual(
       compileToSQL(ast),
       "DATE '2024-01-15' + INTERVAL 'P1D'"
@@ -312,14 +308,14 @@ describe('Temporal - Temporal Keywords', () => {
 
   it('should compile TOMORROW to JavaScript', () => {
     const ast = parse('TOMORROW');
-    // IR transforms TOMORROW to today() + P1D, emitted as luxon method chain
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('day').plus(Duration.fromISO(\"P1D\"))"));
+    // IR transforms TOMORROW to today() + P1D
+    assert.ok(compileToJavaScript(ast).endsWith(`return kAdd(DateTime.now().startOf('day'), Duration.fromISO("P1D")); })`));
   });
 
   it('should compile YESTERDAY to JavaScript', () => {
     const ast = parse('YESTERDAY');
-    // IR transforms YESTERDAY to today() - P1D, emitted as luxon method chain
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('day').minus(Duration.fromISO(\"P1D\"))"));
+    // IR transforms YESTERDAY to today() - P1D
+    assert.ok(compileToJavaScript(ast).endsWith(`return kSub(DateTime.now().startOf('day'), Duration.fromISO("P1D")); })`));
   });
 
   it('should compile NOW to Ruby', () => {

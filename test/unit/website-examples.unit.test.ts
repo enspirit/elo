@@ -45,16 +45,13 @@ function getBlogFiles(): string[] {
   return fs.readdirSync(blogDir).filter(f => f.endsWith('.md'));
 }
 
-// Decode HTML entities
+// Decode HTML entities, in one pass: decoded one after the other, `&amp;lt;`
+// would become `&lt;` and then `<`.
+const ENTITIES: Record<string, string> = {
+  '&#123;': '{', '&#125;': '}', '&lt;': '<', '&gt;': '>', '&amp;': '&', '&quot;': '"', '&#39;': "'",
+};
 function decodeHtml(html: string): string {
-  return html
-    .replace(/&#123;/g, '{')
-    .replace(/&#125;/g, '}')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'");
+  return html.replace(/&(?:#123|#125|lt|gt|amp|quot|#39);/g, entity => ENTITIES[entity]);
 }
 
 // Strip Astro template wrapper {`...`}
@@ -235,11 +232,11 @@ function extractAstroExamples(content: string, source: string): Example[] {
 
     // Find the last data-input attribute in the context before this element
     // This handles the parent div pattern: <div data-input='...'><pre>...</pre></div>
-    const inputMatches = [...contextBefore.matchAll(/data-input='([^']+)'/g)];
+    const inputMatches = [...contextBefore.matchAll(/data-input=(?:'([^']+)'|"([^"]+)")/g)];
     if (inputMatches.length > 0) {
       const lastMatch = inputMatches[inputMatches.length - 1];
       try {
-        input = JSON.parse(decodeHtml(lastMatch[1]));
+        input = JSON.parse(decodeHtml(lastMatch[1] ?? lastMatch[2]));
       } catch {
         // Try as number
         const num = Number(lastMatch[1]);
@@ -292,10 +289,10 @@ function extractStdlibExamples(content: string): Example[] {
     const context = content.slice(contextStart, matchIndex);
 
     let input: unknown = null;
-    const inputMatch = context.match(/data-input='([^']+)'/);
+    const inputMatch = context.match(/data-input=(?:'([^']+)'|"([^"]+)")/);
     if (inputMatch) {
       try {
-        input = JSON.parse(decodeHtml(inputMatch[1]));
+        input = JSON.parse(decodeHtml(inputMatch[1] ?? inputMatch[2]));
       } catch {
         // Ignore
       }

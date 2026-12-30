@@ -35,4 +35,4 @@
 (lambda _: kAssert(((1 == 1) == True) == True))(None)
 (lambda _: kAssert(("a" == "a") == True))(None)
 (lambda _: kAssert(((None is None) == True) == True))(None)
-(lambda _: kAssert((kEq(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 15))) == True))(None)
+(lambda _: kAssert(kEq(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 15)) == True))(None)

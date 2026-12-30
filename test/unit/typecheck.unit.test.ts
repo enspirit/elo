@@ -145,6 +145,13 @@ describe('Typecheck - operators', () => {
     });
   }
 
+  it('still reports a condition it knows is not a Bool, which is a mistake more often than a test', () => {
+    // At run time a value of unknown type is read by one rule: null and false
+    // are false. What is written as a text or a number is reported.
+    assert.strictEqual(check("if 'a' then 1 else 2")[0].code, 'non-bool-condition');
+    assert.deepStrictEqual(check('if _.a then 1 else 2'), []);
+  });
+
   it('names the operator the author wrote, not the function it becomes', () => {
     const diagnostics = check("'hello' - 5");
     assert.match(diagnostics[0].message, /operator '-'/);
@@ -270,7 +277,11 @@ describe('Typecheck - inferred types', () => {
     ["String(42)", 'string'],
     ['_', 'any'],
     ['_.a', 'any'],
-    ['avg([1, 2])', 'float'],
+    // A Float, or null for an empty list: not a type an operation can be emitted from.
+    ['avg([1, 2])', 'any'],
+    ["if true then 'a' else 1", 'any'],
+    ["_.a | 'x'", 'any'],
+    ["'a' | 'x'", 'string'],
     ['round(1.5)', 'int'],
     ['round(1.5, 2)', 'float'],
   ];
@@ -397,8 +408,9 @@ describe('Typecheck - robustness', () => {
   });
 
   it('guards deeply nested type expressions too', () => {
-    const nested = parse(`let X = ${'['.repeat(20)}Int${']'.repeat(20)} in 1`);
-    assert.doesNotThrow(() => typecheck(nested, { maxDepth: 5 }));
+    const limits = { maxTypeDepth: 100 };
+    const nested = parse(`let X = ${'['.repeat(20)}Int${']'.repeat(20)} in 1`, { limits });
+    assert.doesNotThrow(() => typecheck(nested, { maxDepth: 5, limits }));
   });
 
   it('reports an empty diagnostic list rather than null for a clean program', () => {
@@ -655,8 +667,17 @@ describe('Typecheck - declared schemas', () => {
   });
 
   it('accepts an undeclared field when extras are typed', () => {
-    // `...: Int` allows extras and says what they are.
-    assert.deepStrictEqual(check('let X = { foo: Int, ...: Int }, k = _ |> X in k.bar + 1'), []);
+    // `...: Int` allows extras and says what they are when they are there.
+    assert.deepStrictEqual(check('let X = { foo: Int, ...: Int }, k = _ |> X in (k.bar | 0) + 1'), []);
+    assert.deepStrictEqual(check('let X = { foo: Int, ...: Int }, k = _ |> X in isNull(k.bar)'), []);
+  });
+
+  it('treats an undeclared field as possibly absent', () => {
+    // Nothing says `bar` is there, and a read of what is not there is null.
+    assert.deepStrictEqual(
+      codes('let X = { foo: Int, ...: Int }, k = _ |> X in k.bar + 1'),
+      ['nullable-misuse']
+    );
   });
 
   it('types extras at the declared extras type', () => {

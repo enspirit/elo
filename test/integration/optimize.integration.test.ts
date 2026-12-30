@@ -59,8 +59,12 @@ function plain(source: string, target: 'js' | 'ruby' | 'python' | 'sql'): string
   }
 }
 
-/** Dynamic dispatchers, which a fully typed program has no use for. */
-const DISPATCHERS = /\b(kAdd|kSub|kMul|kDiv|kEq|kNeq|k_add|k_sub|k_mul|k_div|k_eq|k_neq)\b/g;
+/**
+ * Dynamic dispatchers, which a fully typed program has no use for. Division
+ * is not one of them: by anything but a number written in the program it is
+ * `kDiv` / `k_div` whatever the types, because that is where zero is refused.
+ */
+const DISPATCHERS = /\b(kAdd|kSub|kMul|kEq|kNeq|k_add|k_sub|k_mul|k_eq|k_neq)\b/g;
 
 function dispatchersIn(code: string): string[] {
   return [...new Set(code.match(DISPATCHERS) ?? [])].sort();
@@ -150,17 +154,18 @@ describe('Compiling with the checker\'s types', () => {
   describe('what the annotation reaches', () => {
     it('types a field of a declared schema', () => {
       const code = optimized("let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b", 'ruby');
-      assert.match(code, /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
+      assert.match(code, /k_minus\(.*, k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)\)/);
     });
 
     it('types a lambda parameter from the element type of a declared list', () => {
       const code = optimized("let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))", 'python');
-      assert.match(code, /x \* 2/);
+      // Typed from the checker and not proven: a bare `*`, on a value held to Int.
+      assert.match(code, /kTimes\(kArg\(v_x, 'Int'\), 2\)/);
     });
 
     it('types a let-bound value carrying a schema field through', () => {
       const code = optimized("let T = { a: Int }, k = _ |> T, v = k.a in v - 1", 'ruby');
-      assert.match(code, /v - 1/);
+      assert.match(code, /k_minus\(k_arg\(v_v, 'Int'\), 1\)/);
     });
 
     it('leaves an undeclared input exactly as it was', () => {

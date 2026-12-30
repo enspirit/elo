@@ -1,0 +1,13 @@
+# A call is written only on a function of the program: a lambda, a name bound
+# to one, a field of an object written in the program, what such a function
+# answers, or a choice between those. The forms that are refused do not
+# compile, so they are in transform.unit.test.ts.
+assert((let f = fn( x ~> x + 1 ), g = f in g(1)) == 2)
+assert((let o = {f: fn( x ~> x + 1 )} in o.f(1)) == 2)
+assert((let o = {f: fn( x ~> x + 1 )}, g = o.f in g(1)) == 2)
+assert((let o = {m: {f: fn( x ~> x + 1 )}} in o.m.f(1)) == 2)
+assert((let mk = fn( a ~> fn( b ~> a + b ) ) in mk(1)(2)) == 3)
+assert((let mk = fn( a ~> {add: fn( b ~> a + b )} ) in mk(1).add(2)) == 3)
+assert((let o = {f: fn( x ~> x + 1 )} in map([1, 2], o.f)) == [2, 3])
+assert((let f = if 1 < 2 then fn( x ~> x + 1 ) else fn( x ~> x + 2 ) in f(1)) == 2)
+assert((let f = fn( g ~> 1 ) in f(f)) == 1)

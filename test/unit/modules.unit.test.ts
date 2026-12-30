@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadProgram, scopeProgram, hasNoExpression } from '../../src/modules';
@@ -270,13 +271,13 @@ describe('loadProgram - a module of its own', () => {
     // reached by a program that honestly reads that many distinct files.
     const files: Record<string, string> = {};
     const imports: string[] = [];
-    for (let index = 0; index <= 200; index++) {
+    for (let index = 0; index <= 50; index++) {
       files[`m${index}.elo`] = '{ v: 1 }';
       imports.push(`import './m${index}' as m${index}`);
     }
     assert.throws(
       () => loadProgram(`${imports.join('\n')}\nm0.v`, { loader: mapLoader(files) }),
-      /imports more than 200 modules/
+      /imports more than 50 modules/
     );
   });
 
@@ -291,7 +292,7 @@ describe('loadProgram - a module of its own', () => {
       files[`b${level}.elo`] = `import './${below}' as b\n{ v: b.v }`;
       files[`m${level}.elo`] = `import './a${level}' as x\nimport './b${level}' as y\n{ v: x.v + y.v }`;
     }
-    const program = loadProgram("import './m12' as m\nm.v", { loader: mapLoader(files) });
+    const program = loadProgram("import './m12' as m\nm.v", { loader: mapLoader(files), limits: LARGE });
     assert.strictEqual(moduleBindings(program), 37);
   });
 

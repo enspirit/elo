@@ -22,7 +22,9 @@ describe('runtime - browser safety (no process global)', () => {
     const moduleObj: { exports: Record<string, unknown> } = { exports: {} };
     // Context intentionally omits `process` to mimic the browser. `require` is
     // provided for any CommonJS interop; `process` is NOT.
-    const sandbox = { module: moduleObj, exports: moduleObj.exports, require, console };
+    // It requires its sibling `limits`, which must load without `process` too.
+    const sibling = (id: string) => require(path.join(__dirname, '../../src', id));
+    const sandbox = { module: moduleObj, exports: moduleObj.exports, require: sibling, console };
 
     assert.doesNotThrow(
       () => vm.runInNewContext(src, sandbox),

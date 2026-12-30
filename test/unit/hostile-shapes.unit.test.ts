@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { parse } from '../../src/parser';
@@ -115,15 +116,21 @@ function isUncontrolled(error: unknown): boolean {
   return /call stack|too much recursion|stack overflow/i.test(message);
 }
 
+/**
+ * The shapes are far longer than a source may be by default, and are meant to
+ * reach every stage: the limits on size are raised, the one on depth is not.
+ */
+const LIMITS = { limits: LARGE };
+
 /** Every stage a source passes through, in order. */
 const STAGES: Array<[string, (source: string) => unknown]> = [
-  ['parse', source => parse(source)],
-  ['typecheck', source => typecheckWithAnnotations(parse(source))],
-  ['transform', source => transform(parse(source))],
-  ['javascript', source => compileToJavaScript(parse(source))],
-  ['ruby', source => compileToRuby(parse(source))],
-  ['python', source => compileToPython(parse(source))],
-  ['sql', source => compileToSQL(parse(source))],
+  ['parse', source => parse(source, LIMITS)],
+  ['typecheck', source => typecheckWithAnnotations(parse(source, LIMITS), LIMITS)],
+  ['transform', source => transform(parse(source, LIMITS), undefined, undefined, LIMITS)],
+  ['javascript', source => compileToJavaScript(parse(source, LIMITS), LIMITS)],
+  ['ruby', source => compileToRuby(parse(source, LIMITS), LIMITS)],
+  ['python', source => compileToPython(parse(source, LIMITS), LIMITS)],
+  ['sql', source => compileToSQL(parse(source, LIMITS), LIMITS)],
 ];
 
 describe('A hostile shape is refused, not survived', () => {

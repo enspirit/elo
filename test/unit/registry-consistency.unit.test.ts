@@ -3,10 +3,7 @@ import assert from 'node:assert';
 import { eloTypeDefs, parseSignatureKey } from '../../src/typedefs';
 import { signatureKey } from '../../src/stdlib';
 import { StdLib } from '../../src/stdlib';
-import { createJavaScriptBinding } from '../../src/bindings/javascript';
-import { createRubyBinding } from '../../src/bindings/ruby';
-import { createSQLBinding } from '../../src/bindings/sql';
-import { createPythonBinding } from '../../src/bindings/python';
+import { jsBindingAsText, pythonBindingAsText, rubyBindingAsText, sqlBindingAsText } from '../support/sql-text-binding';
 
 /**
  * Consistency between the language-agnostic type table and the per-target
@@ -32,10 +29,10 @@ import { createPythonBinding } from '../../src/bindings/python';
  */
 
 const targets: Array<[string, StdLib<string>]> = [
-  ['javascript', createJavaScriptBinding()],
-  ['ruby', createRubyBinding()],
-  ['sql', createSQLBinding()],
-  ['python', createPythonBinding()],
+  ['javascript', jsBindingAsText()],
+  ['ruby', rubyBindingAsText()],
+  ['sql', sqlBindingAsText()],
+  ['python', pythonBindingAsText()],
 ];
 
 /**

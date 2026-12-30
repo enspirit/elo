@@ -33,6 +33,7 @@ export class TypeDefs {
     assertSignatureArity(name, argTypes);
     const key = signatureKey(name, argTypes);
     this.signatures.set(key, resultType);
+    this.byName = undefined;
     return this;
   }
 
@@ -97,12 +98,31 @@ export class TypeDefs {
    * language-agnostic table rather than from a target's bindings.
    */
   signaturesOf(name: string): EloType[][] {
-    const found: EloType[][] = [];
-    for (const key of this.signatures.keys()) {
-      const parsed = parseSignatureKey(key);
-      if (parsed.name === name) found.push(parsed.argTypes);
+    return this.signaturesByName().get(name) ?? [];
+  }
+
+  /**
+   * The signatures of every function, read off the table once: the checker
+   * asks at every call of the program, and reading the whole table each time
+   * was most of the time a large program took to compile.
+   */
+  private byName: Map<string, EloType[][]> | undefined;
+  private signaturesByName(): Map<string, EloType[][]> {
+    if (this.byName === undefined) {
+      this.byName = new Map();
+      for (const key of this.signatures.keys()) {
+        const parsed = parseSignatureKey(key);
+        const found = this.byName.get(parsed.name);
+        if (found) found.push(parsed.argTypes);
+        else this.byName.set(parsed.name, [parsed.argTypes]);
+      }
     }
-    return found;
+    return this.byName;
+  }
+
+  /** The name of every function and operator that has a signature. */
+  functionNames(): string[] {
+    return [...this.signaturesByName().keys()];
   }
 }
 
@@ -253,6 +273,11 @@ export function createTypeDefs(): TypeDefs {
   // ============================================
   // Logical operators -> bool
   // ============================================
+  // `a && b` answers a Bool: each operand is read by the one rule of a
+  // condition (neither null nor false) before the target's operator sees it,
+  // which answered one of its operands, by the target's own idea of true.
+  defs.register('and', [Types.bool, Types.bool], Types.bool);
+  defs.register('or', [Types.bool, Types.bool], Types.bool);
   defs.register('and', [Types.any, Types.any], Types.bool);
   defs.register('or', [Types.any, Types.any], Types.bool);
 
@@ -370,7 +395,7 @@ export function createTypeDefs(): TypeDefs {
   defs.register('join', [Types.array, Types.string], Types.string);
   defs.register('contains', [Types.array, Types.any], Types.bool);
   // Mean of a numeric list: Float even for a list of Ints (avg([1,2]) is 1.5)
-  defs.register('avg', [Types.array], Types.float);
+  defs.register('avg', [Types.array], Types.any); // Float, or null for an empty list
   // Element types are unknown, so the extremum of a list is too
   defs.register('min', [Types.array], Types.any);
   defs.register('max', [Types.array], Types.any);

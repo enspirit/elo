@@ -1,7 +1,7 @@
-CASE WHEN (SELECT CASE WHEN POSITION(_r.q IN _r.s) > 0 THEN LEFT(_r.s, POSITION(_r.q IN _r.s) - 1) || _r.p || SUBSTRING(_r.s FROM POSITION(_r.q IN _r.s) + LENGTH(_r.q)) ELSE _r.s END FROM (SELECT 'hello world' AS s, 'world' AS q, 'there' AS p) AS _r) = 'hello there' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (SELECT CASE WHEN POSITION(_r.q IN _r.s) > 0 THEN LEFT(_r.s, POSITION(_r.q IN _r.s) - 1) || _r.p || SUBSTRING(_r.s FROM POSITION(_r.q IN _r.s) + LENGTH(_r.q)) ELSE _r.s END FROM (SELECT 'abab' AS s, 'ab' AS q, 'x' AS p) AS _r) = 'xab' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN REPLACE('abab', 'ab', 'x') = 'xx' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (SELECT CASE WHEN POSITION(_r.q IN _r.s) > 0 THEN LEFT(_r.s, POSITION(_r.q IN _r.s) - 1) || _r.p || SUBSTRING(_r.s FROM POSITION(_r.q IN _r.s) + LENGTH(_r.q)) ELSE _r.s END FROM (SELECT 'a.b.c' AS s, '.' AS q, 'X' AS p) AS _r) = 'aXb.c' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN REPLACE('a.b.c', '.', 'X') = 'aXbXc' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN (SELECT CASE WHEN POSITION(_r.q IN _r.s) > 0 THEN LEFT(_r.s, POSITION(_r.q IN _r.s) - 1) || _r.p || SUBSTRING(_r.s FROM POSITION(_r.q IN _r.s) + LENGTH(_r.q)) ELSE _r.s END FROM (SELECT '1+1' AS s, '+' AS q, '-' AS p) AS _r) = '1-1' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
-CASE WHEN REPLACE('a(b)c', '(', '[') = 'a[b)c' THEN TRUE ELSE (SELECT pg_terminate_backend(pg_backend_pid())) END
+CASE WHEN elo_replace('hello world', 'world', 'there') = 'hello there' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace('abab', 'ab', 'x') = 'xab' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace_all('abab', 'ab', 'x') = 'xx' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace('a.b.c', '.', 'X') = 'aXb.c' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace_all('a.b.c', '.', 'X') = 'aXbXc' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace('1+1', '+', '-') = '1-1' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace_all('a(b)c', '(', '[') = 'a[b)c' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

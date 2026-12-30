@@ -1,3 +1,3 @@
-->(_) { (raise "Assertion failed" unless 2 + 3 * 4 == 14; true) }.call(nil);
+->(_) { def k_plus(l, r); k_whole(l + r) end; def k_whole(n); return n unless Integer === n && n.bit_length >= 1024; p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if n.bit_length > 1024 || n.abs > ((1 << 53) - 1) << 971; n end; def p_err(m, k, pa, l); e = StandardError.new(m); e.define_singleton_method(:kind) { k }; e.define_singleton_method(:path) { pa }; e.define_singleton_method(:label) { l }; e end; def p_raise(k, l, m); raise p_err(m, k, nil, l) end; (raise "Assertion failed" unless k_plus(2, 3 * 4) == 14; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 2 + 3 == 5; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless 10 > 5; true) }.call(nil);

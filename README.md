@@ -48,7 +48,7 @@ See also the Related work section below.
     dividing cannot — half a calendar month is not a thing — so those collapse
     the duration to its nominal length, where a month is 30 days.
 - **Comparison operators**: `<`, `>`, `<=`, `>=`, `==`, `!=`
-- **Logical operators**: `&&`, `||`, `!`
+- **Logical operators**: `&&`, `||`, `!`, which answer a Bool. In a condition, `null` and `false` are false and every other value is true, on every target
 - **Unary operators**: `-`, `+`, `!`
 - **Pipe operator**: `|>` for function chaining (Elixir-style), parentheses optional
 - **Alternative operator**: `|` for fallback chains (returns first defined value)
@@ -56,7 +56,7 @@ See also the Related work section below.
 - **Type definitions**: Finitio-like schema validation with `let Person = { name: String, age: Int } in data |> Person`. Schema field types are `Int`, `Float`, `Bool`, `String`, `Null`, `Date`, `Datetime`, `Duration`, `Data`, and `.` for any value
 - **Type prelude**: a `.elo` file may open with type definitions — `Person = { name: String, age: Int }` on their own lines — which scope the expression that follows. A file of definitions only is a valid file
 - **Imports**: a `.elo` file may open with imports — `import { Person, double } from './shared'` and `import './shared' as s` — which bring in the types and the value another file declares. Resolved at compile time, so the emitted code stays self-contained
-- **Lambdas**: `fn(x ~> x * 2)` or `x ~> x * 2` (sugar) for anonymous functions
+- **Lambdas**: `fn(x ~> x * 2)` or `x ~> x * 2` (sugar) for anonymous functions. A call is written only on a function of the program — a lambda, a name bound to one, a field of an object written in the program — and with the number of operands it takes, which is why no expression can recurse
 - **Guards**: `guard condition in body` for runtime validation with `check` for postconditions
 - **Input variable**: `_` for accessing external data passed to expressions
 - **Array iteration**: `map`, `filter`, `reduce`, `any`, `all` (JS/Ruby only)
@@ -113,6 +113,12 @@ timeout, and pass it plain data (not live host objects). See the
 [security page](https://elo-lang.org/security), the
 [Running Elo safely](https://elo-lang.org/running-safely) guide, and the
 copy-paste reference sandboxes in [`contrib/sandboxes/`](contrib/sandboxes).
+
+**Do not compile untrusted programs to SQL.** A query runs inside your database
+server, and PostgreSQL has no memory ceiling per query: there is no sandbox to
+put it in, and a backend killed for memory drops every connection of the
+server. Use the SQL target for programs written by people you trust, and
+JavaScript, Ruby or Python, sandboxed, for the others.
 
 Found a security issue? The security page says how to report it
 (the bug bounty program is currently paused).
@@ -313,11 +319,15 @@ statements no host can run as an expression.
   non-zero if any (a call with no matching signature is refused anyway)
 - `--strict` - Also report anything the checker cannot type (implies `--typecheck`)
 - `--input-type <type>` - Declare the type of `_` (implies `--typecheck`)
+- `--columns <a,b,c>` - With `-t sql`: the columns of the query the expression is put in. Any other name the program does not bind is refused (the option `columns` of `compileToSQL`)
 - `--optimize` - Compile with the checker's types (implies `--typecheck`)
 - `--force-dynamic` - The opposite of `--optimize`: compile as though no
   operand type were known, so every call takes the runtime dispatcher. The two
   must answer the same; a difference is a bug in Elo, and Elo's own suite runs
   the whole corpus through both
+- `--limit <name>=<number>` - Change a limit of the compiler, as in
+  `--limit maxDepth=200`; may be given more than once (see
+  [The limits of a compile](#the-limits-of-a-compile))
 - `-f, --file <path>` - Output to file instead of stdout
 - `-h, --help` - Show help message
 
@@ -412,8 +422,13 @@ field of a declared schema is emitted as the type it was declared to be.
 
 ```bash
 ./bin/eloc -t ruby -e "let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b"
-# ... k[:a] - k[:b]
+# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')
 ```
+
+A type chooses the operation and is not taken on trust. Where a value was not
+built in front of the operation that uses it (a field, the input, a lambda
+parameter), its kind is checked once, and a value that breaks its declaration
+raises a failure of kind `schema` on every target.
 
 What the flag adds is what the checker works out and the compiler does not —
 chiefly a lambda parameter typed from the element type of a declared list,
@@ -424,7 +439,7 @@ which is inference about a *call* rather than the shape of a declaration:
 # ... s.xs.map((x) => kMul(x, 2))
 
 ./bin/eloc -t js --optimize -e "let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))"
-# ... s.xs.map((x) => x * 2)
+# ... s.xs.map((x) => kArg(x, 'Int') * 2)
 ```
 
 So the gain is a real operation instead of a function call per operation, and a
@@ -597,6 +612,60 @@ const run = compile<(input: null) => unknown>(readFileSync('main.elo', 'utf-8'),
 itself must stay importable in a browser, where there are no files to read.
 A host may pass its own `ModuleLoader` instead — over a map of sources, a
 database, or a bundler's virtual filesystem — which is sometimes what it wants.
+
+### The limits of a compile
+
+Elo compiles programs somebody else wrote, so everything the compiler does for
+one is bounded, and a program past a limit is refused with an error that names
+the limit. The defaults are deliberately small: they are made for an expression
+a person wrote, not for a generated program. A host that needs more raises the
+limit it met, and only that one, with the `limits` option that `compile`,
+`parse`, `loadProgram`, `typecheck` and every `compileTo...` take:
+
+```typescript
+import { compile, DEFAULT_LIMITS } from '@enspirit/elo';
+
+compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
+```
+
+| Limit | Default | What it bounds |
+|---|---|---|
+| `maxSourceLength` | 100,000 | Characters of a source: a program, a module it imports, a type given as text. Refused before it is read |
+| `maxDepth` | 100 | How deep an expression nests |
+| `maxAstValues` | 100,000 | Values of an AST: nodes, lists and leaves, also for an AST handed to the API |
+| `maxOutputLength` | 1,000,000 | Characters of code one expression compiles to |
+| `maxModules` | 50 | Distinct modules a program imports, directly or not |
+| `maxImportDepth` | 8 | How deep a chain of imports goes |
+| `maxTypeSize` | 10,000 | Types a named type is, once the types it names are written out in it: what one value may cost to check against it |
+| `maxWorkPerNode` | 16 | Times a stage of the compiler may read each part of the program, on average |
+| `maxLetDepth` | 8 | `let` written inside `let`. The names of one `let` are not nested |
+| `maxLiteralDepth` | 8 | Records and lists written inside one another |
+| `maxLambdaDepth` | 4 | Functions written inside one another |
+| `maxCallDepth` | 256 | Calls written inside one another: a call in an operand of a call, which each step of a pipe is. `maxDepth` is met first unless it is raised |
+| `maxGuardDepth` | 8 | Guards and checks written inside one another |
+| `maxTypeDepth` | 8 | Types written inside one another: a record, a list, a constraint |
+| `maxUnionMembers` | 8 | Types one union names |
+| `maxInferredUnionMembers` | 32 | Types a value may be one of, in a union the compiler forms: the branches of an `if`, the elements of a list, unions written through names |
+| `maxStringLength` | 1,000,000 | When the code runs: the most one operation builds, in characters of a string or elements of a list (`+`, repeat, pad, `concat`, `replace`, `replaceAll`, `join`, `flat`, `patch`), and the bits of `^` on JavaScript. Not a limit on the strings a program is given, nor on what a whole run builds |
+| `maxSearchCost` | 100,000,000 | When the code runs: one search in a text (`contains`, `indexOf`, `split`, `replace`, `replaceAll`), its length times that of what is looked for |
+| `maxAnswerLength` | 10,000,000 | When the code runs: the characters the strings and the keys of the answer of the program may have together, each counted where it stands |
+| `maxValueDepth` | 100 | When the code runs: the values that may stand one inside another in a value such an operation walks, and in the answer of the program |
+| `maxValueSize` | 1,000,000 | When the code runs: the values one operation reads when it walks a value to its leaves (`==`, `String`, `deepMerge`, `unique`, `contains` on a list, a value checked against a type), and the answer of the program, read once before the host has it. A value built from shared parts counts as it is written out |
+
+The last five are met by the compiled code, so they are written into it: into
+the helpers JavaScript and Ruby embed, and into the Python and SQL preludes.
+Make the prelude with the limits you compile with
+(`getPrelude('sql', { limits })`, or
+`eloc --prelude-only -t sql --limit maxStringLength=5000000`). No environment
+variable is read: `ELO_MAX_STRING_LENGTH` is gone, and `--limit
+maxStringLength=…` is how a command line says it.
+
+A name that is not a limit, or a value that is not a whole number of at least
+one, is refused: a limit misspelled would be a limit not applied. Give the same
+limits to every call of one compile. Apart from the last five, these bound the
+*compiler*; what the compiled code may cost in all when it runs is the host's
+to bound, see
+[Security](#security).
 
 ### Reading a file of one-line expressions
 

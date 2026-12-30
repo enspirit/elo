@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { Limits, limitFromText } from './limits';
 import { readFileSync } from 'fs';
 import { parse, TRAILING_INPUT } from './parser';
 import { isLocated } from './ast';
@@ -17,6 +18,8 @@ type InputFormat = 'json' | 'csv' | 'elo';
 type OutputFormat = 'json' | 'elo' | 'csv';
 
 interface Options {
+  /** The limits of the compiler given with --limit. */
+  limits?: Partial<Limits>;
   expression?: string;
   inputFile?: string;
   /** Input data to pass as _ (can be JSON/CSV string or @file path) */
@@ -73,6 +76,15 @@ function parseArgs(args: string[]): Options {
         }
         break;
 
+      case '--limit':
+        try {
+          options.limits = limitFromText(args[++i] ?? '', options.limits);
+        } catch (error) {
+          console.error(`Error: ${error instanceof Error ? error.message : error}`);
+          process.exit(1);
+        }
+        break;
+
       case '--lines':
         options.lines = true;
         break;
@@ -124,6 +136,7 @@ Options:
   -o, --output-format <fmt> Output format: json (default), elo, or csv
   --lines                   Evaluate each line as its own expression, instead
                             of the whole source as one program
+  --limit <name>=<number>   Change a limit of the compiler (see eloc --help)
   -v, --version             Show version number
   -h, --help                Show this help message
 
@@ -221,12 +234,12 @@ function evaluate(
   source: string,
   inputValue: unknown,
   scope?: LoadedProgram,
-  where: { file?: string; firstLine?: number } = {}
+  where: { file?: string; firstLine?: number; limits?: Partial<Limits> } = {}
 ): unknown {
   // Positions are recorded so that a refusal says which line of which file it
   // is about, which is the only thing an author can act on.
-  const ast = scopeProgram(scope, parse(source, { locations: true, ...where }));
-  const result = compileToJavaScriptWithMeta(ast);
+  const ast = scopeProgram(scope, parse(source, { locations: true, ...where }), where);
+  const result = compileToJavaScriptWithMeta(ast, { limits: where.limits });
 
   // Create function with luxon DateTime, Duration, and Interval in scope
   // The compiled code is always a function that takes _ as input
@@ -281,6 +294,7 @@ function main() {
       loader: nodeLoader(),
       file: fileOf(options),
       locations: true,
+      limits: options.limits,
     });
     sources = readProgram(scope.body, options.lines);
   } catch (error) {
@@ -322,6 +336,7 @@ function main() {
       const result = evaluate(source, inputValue, scope, {
         file: fileOf(options),
         firstLine: options.lines ? i + 1 : 1,
+        limits: options.limits,
       });
       outputs.push(outputAdapter.serialize(result));
     } catch (error) {

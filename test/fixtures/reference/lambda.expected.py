@@ -9,7 +9,7 @@
 (lambda _: kAssert(kTypeOf(lambda _: kMul(kMember(_, "budget"), 1.21)) == "Function"))(None)
 (lambda _: kAssert(kTypeOf(lambda v_item: kAdd(kMember(v_item, "price"), kMember(v_item, "tax"))) == "Function"))(None)
 (lambda _: kAssert(kTypeOf(lambda v_x: (v_doubled := kMul(v_x, 2), kAdd(v_doubled, 1))[-1]) == "Function"))(None)
-(lambda _: kAssert(kTypeOf(lambda v_x: ((v_x) if ((v_x > 0)) else (kSub(0, v_x)))) == "Function"))(None)
+(lambda _: kAssert(kTypeOf(lambda v_x: ((v_x) if (kGt(v_x, 0)) else (kSub(0, v_x)))) == "Function"))(None)
 (lambda _: kAssert(kEq((v_double := lambda v_x: kMul(v_x, 2), kApply(v_double, 5))[-1], 10)))(None)
 (lambda _: kAssert(kEq((v_add := lambda v_x, v_y: kAdd(v_x, v_y), kApply(v_add, 3, 4))[-1], 7)))(None)
 (lambda _: kAssert(kEq((v_double := lambda v_x: kMul(v_x, 2), kApply(v_double, 2))[-1], 4)))(None)

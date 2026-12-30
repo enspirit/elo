@@ -18,7 +18,7 @@
 
 (lambda _: kAssert(kEq((v_i := 1, kAt([10, 20, 30], v_i))[-1], 20)))(None)
 (lambda _: kAssert(kEq((v_i := 2, kAt(["a", "b", "c"], v_i))[-1], "c")))(None)
-(lambda _: kAssert(kEq((v_i := 1, kAt([10, 20, 30], v_i + 1))[-1], 30)))(None)
+(lambda _: kAssert(kEq((v_i := 1, kAt([10, 20, 30], kPlus(v_i, 1)))[-1], 30)))(None)
 (lambda _: kAssert((v_i := 99, (kAt([10, 20, 30], v_i) is None))[-1] == True))(None)
 
 

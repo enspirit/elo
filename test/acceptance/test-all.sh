@@ -62,10 +62,48 @@ fi
 
 echo ""
 
+# Every function on every kind of value, with nothing known about the operands.
+echo "Matrix Tests:"
+if ! "$SCRIPTS_DIR/test-matrix.sh"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
+# Every operator inside every operator: the parentheses the constructors write.
+echo "Grouping Tests:"
+if ! "$SCRIPTS_DIR/test-grouping.sh"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
 # Resource bounds that must be observed running, not read. A bound that the
 # emitted code does not reach is only visible by executing it under a budget.
 echo "Resource Bound Tests:"
 if ! node "$SCRIPTS_DIR/test-round-bound.js"; then
+    EXIT_CODE=1
+fi
+if ! node "$SCRIPTS_DIR/test-search-bound.js"; then
+    EXIT_CODE=1
+fi
+if ! node "$SCRIPTS_DIR/test-runtime-limits.js"; then
+    EXIT_CODE=1
+fi
+if ! node "$SCRIPTS_DIR/test-value-walk.js"; then
+    EXIT_CODE=1
+fi
+if ! node "$SCRIPTS_DIR/test-host-decimals.js"; then
+    EXIT_CODE=1
+fi
+if ! node "$SCRIPTS_DIR/test-host-values.js"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
+echo "Sandbox Tests:"
+if ! "$SCRIPTS_DIR/test-sandboxes.sh"; then
     EXIT_CODE=1
 fi
 

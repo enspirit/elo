@@ -78,6 +78,7 @@ import Footer from '../components/Footer.astro';
         <h3>At compile time</h3>
         <ul>
           <li><strong>It always finishes.</strong> No expression — however deeply nested or malformed — makes the compiler hang or overflow its stack.</li>
+          <li><strong>It works within limits you set.</strong> How long a source may be, how deep it nests, how large its tree and its compiled code may get, how many modules it imports: each is a <a href="/reference#limits">limit of the compile</a> with a deliberately small default, and a program past one is refused with an error that names it.</li>
           <li><strong>It can't be turned against the compiler.</strong> Compiling an expression never executes attacker code <em>inside the compiler process</em>: no <code>eval</code>, no loading of host code, no attacker-controlled method firing during compilation.</li>
           <li><strong>An import reads a file, and only reads it.</strong> An <code>import</code> is the one capability compilation has: the compiler reads the <code>.elo</code> file the expression names, parses it as Elo and inlines it. Nothing in it runs at compile time. The loader is an argument, not a built-in — a host that compiles expressions it does not trust gives none, and an import is then refused. The playground and the <code>parse()</code> API do exactly that; <code>eloc</code> and <code>elo</code> read the filesystem, as the tools of whoever runs them.</li>
           <li><strong>It never crashes uncontrollably.</strong> Bad input yields a typed Elo error, not an uncaught native exception.</li>
@@ -88,6 +89,7 @@ import Footer from '../components/Footer.astro';
         <p>The code Elo emits is a pure function of its input. By construction it <strong>cannot</strong>:</p>
         <ul>
           <li>call <code>eval</code> or build code at runtime — what you see is what runs;</li>
+          <li>recurse — a call is only written on a function the program itself wrote, with the number of operands it takes, so no function can reach itself, through a parameter, a record, a list or the input;</li>
           <li>read files, open sockets, read environment variables, or reach host globals (<code>window</code>, <code>process</code>, …);</li>
           <li>reach host-runtime internals, such as the JavaScript prototype chain or the <code>Function</code> constructor.</li>
         </ul>
@@ -103,28 +105,46 @@ import Footer from '../components/Footer.astro';
           → Read <a href="/running-safely"><strong>Running Elo safely</strong></a> — a practical guide with
           copy-paste reference sandboxes for Node, the browser, Ruby, Python, and PostgreSQL.
         </p>
+        <p class="safe-callout">
+          <strong>The SQL target is not for programs you do not trust.</strong> A resource sandbox needs a
+          process you can cap and kill. A query runs inside your database server, PostgreSQL has no memory
+          ceiling per query, and a backend killed for memory takes every connection of the server down with
+          it. We advise against compiling untrusted programs to SQL: compile them to JavaScript, Ruby or
+          Python and run them sandboxed. The hardening of the SQL target described on this page stays, as
+          defence in depth for programs you do trust.
+        </p>
 
         <h3>Run compiled Elo under a memory limit and a timeout</h3>
         <p>
           An Elo expression has no loops, but it can still be <em>expensive</em>: it can build a large value from the
           data you give it, or chain enough work to take real CPU. We make a best effort to minimize this — the
           primitives that let a <em>short</em> expression allocate out of proportion are bounded (array repeat is
-          rejected; string repeat and padding, the array a <code>patch</code> grows to reach an index, and the bit
-          length of an exponentiation are capped by the <code>ELO_MAX_STRING_LENGTH</code> environment variable,
-          default 10,000,000) — but bounding
+          rejected; what one operation builds is checked before it is built: <code>+</code> and <code>concat</code>, string repeat, padding, <code>replace</code>, <code>replaceAll</code>, <code>join</code>, <code>flat</code>, the array a <code>patch</code> grows to reach an index are capped by the limit <code>maxStringLength</code> of the compile,
+          default 1,000,000, which is the most one operation builds and not a limit on what a whole run builds; a whole number is one a float holds, on Ruby and Python too, where it would otherwise have no end), and no single call may run for long (a search in a text is refused when the length of
+          the text times that of what is looked for passes the limit <code>maxSearchCost</code>, default
+          100,000,000, and a comparison, a conversion to text, a deep merge or a check against a type is refused, and the answer of the program too,
+          past the limit <code>maxValueSize</code>, default 1,000,000 values, where a value built from shared
+          parts counts as it is written out, or when values stand more than <code>maxValueDepth</code>, default 100, one inside another; see <a href="/reference#limits">the limits of a compile</a>) — but bounding
           primitives does not bound total cost, and we will
           never claim it does. <strong>Run compiled Elo the way you would run any untrusted computation: in an
           isolated context, under a memory ceiling and a wall-clock timeout.</strong> See
           <a href="/running-safely">Running Elo safely</a> for copy-paste reference sandboxes for every target.
         </p>
-
-        <h3>Declare input types only with typed compilation and validated input</h3>
         <p>
-          An input type declared with <code>--input-type</code> is a promise about the data, not a check on it. With
-          <code>--optimize</code>, the compiler trusts that promise and emits the operation for the declared type,
-          so a value that breaks the declaration can reach an operation the type did not allow. If you compile with
-          <code>--optimize</code>, validate the input against its declared type before you evaluate the expression.
-          Operands of unknown type go through run-time checks in every mode.
+          Elo's bounds and your timeout need each other. <code>worker.terminate()</code> and PostgreSQL's
+          <code>statement_timeout</code> stop a program <em>between</em> operations, not <em>inside</em> one: a
+          single long call into the host runs to its end first. Elo bounds the cost of each operation; your timeout
+          bounds how many of them run. Killing a separate process from outside has no such delay, which is
+          why the Ruby and Python sandboxes do that.
+        </p>
+
+        <h3>A declared input type is checked where it is used</h3>
+        <p>
+          An input type declared with <code>--input-type</code> is a promise about the data, and nothing validates
+          the input on entry. The compiled code does not take the promise as proof: with or without
+          <code>--optimize</code>, a value read from the input is held to its declared type before an operation
+          uses it, and one that breaks the declaration raises a failure of kind <code>schema</code>. Validating the
+          input against its type before you evaluate the expression gives that error earlier, and in one place.
         </p>
 
         <h3>Compile untrusted expressions without a filesystem</h3>
@@ -194,7 +214,7 @@ import Footer from '../components/Footer.astro';
           <li><strong>Runtime capability escape</strong> — emitted code that reaches <code>eval</code>, I/O, host globals, or host internals. <em>High.</em></li>
           <li><strong>Compile-time denial of service</strong> — input that hangs or crashes the compiler. <em>High.</em></li>
           <li><strong>Disproportionate allocation not contained by a sandbox</strong> — a <em>short</em> expression that forces allocation grossly out of proportion to its input, via a stdlib primitive we failed to bound, where the memory ceiling and timeout recommended below would not contain it. <em>High.</em></li>
-          <li>Any of the above that needs a recommended condition broken (for example, untyped input under <code>--optimize</code>, or a filesystem loader on untrusted code). <em>Low.</em></li>
+          <li>Any of the above that needs a recommended condition broken (for example, a filesystem loader on untrusted code). <em>Low.</em></li>
         </ul>
 
         <h3>Out of scope</h3>

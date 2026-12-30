@@ -5,6 +5,7 @@
  * runtime dependency injection.
  */
 
+import { Limits } from './limits';
 import { parse } from './parser';
 import { compileToJavaScript } from './compilers/javascript';
 import { loadProgram, scopeProgram } from './modules';
@@ -51,6 +52,13 @@ export interface CompileOptions {
    * header of its own.
    */
   scope?: LoadedProgram;
+  /**
+   * The limits of this compile, where they differ from the defaults.
+   *
+   * Everything the compiler does for a program is bounded, and the defaults
+   * are for an expression a person wrote. See `Limits`.
+   */
+  limits?: Partial<Limits>;
 }
 
 /**
@@ -98,20 +106,21 @@ export function compile<T = unknown>(
   options?: CompileOptions
 ): T {
   const { file } = options ?? {};
+  const limits = options?.limits;
   // Positions are recorded so that a refusal says which line of which file it
   // is about — including the file, when the source came from one or from a
   // module it imported.
-  const parserOptions = { locations: true, file };
+  const parserOptions = { locations: true, file, limits };
 
   // A scope already resolved is a program whose header was read once, for a
   // source read one expression per line; otherwise this source is the program
   // and its own header is read here.
   const scope = options?.scope
-    ?? loadProgram(source, { loader: options?.loader, file, locations: true });
+    ?? loadProgram(source, { loader: options?.loader, file, locations: true, limits });
   const body = options?.scope ? source : scope.body;
-  const ast = scopeProgram(scope, parse(body, parserOptions));
+  const ast = scopeProgram(scope, parse(body, parserOptions), { limits });
 
-  const jsCode = compileToJavaScript(ast);
+  const jsCode = compileToJavaScript(ast, { limits });
 
   // Extract runtime dependencies
   const runtime = options?.runtime ?? {};

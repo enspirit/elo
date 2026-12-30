@@ -50,10 +50,21 @@ import Footer from '../components/Footer.astro';
           it with <code>worker.terminate()</code> on a timeout.
         </p>
         <p>
+          <code>terminate()</code> takes effect between two steps of JavaScript, not inside one native call, such as
+          a search in a long text. Elo refuses the calls it knows can run long, so the delay stays short; if you
+          raise the limit <code>maxSearchCost</code> of the compile, it grows with it. When the kill must be immediate, run a child
+          process and kill that. PostgreSQL's <code>statement_timeout</code> has the same limit.
+        </p>
+        <p>
           A common in-house shortcut is to evaluate with the <code>vm</code> module and its <code>timeout</code>
           option. That interrupts synchronous CPU-bound work (useful!), but it does <strong>not</strong> cap
           memory, it runs on the main event loop (one bad expression stalls the whole process), and <code>vm</code>
           is explicitly not an isolation boundary. Prefer a worker for untrusted expressions.
+        </p>
+        <p>
+          Do not start the host with <code>--max-old-space-size</code>, on its command line or in
+          <code>NODE_OPTIONS</code>: it silently replaces the heap cap of every worker. The reference worker checks
+          that its cap is in force, and refuses to run without it.
         </p>
         <p>Reference: <code>contrib/sandboxes/node/</code>.</p>
       </section>
@@ -93,6 +104,16 @@ import Footer from '../components/Footer.astro';
 
       <section class="about-section">
         <h2>PostgreSQL</h2>
+        <p class="safe-callout">
+          <strong>Do not compile programs you do not trust to SQL.</strong> The three other targets run in a
+          process of their own, which you can give a memory ceiling and kill. A query runs inside your database
+          server, and PostgreSQL has no memory ceiling per query: <code>work_mem</code> is a hint for sorts
+          and hashes, not a limit on what an expression builds. Elo bounds each operation, not what a whole
+          query holds at once, and when the system kills a backend for memory PostgreSQL restarts and drops
+          every connection, yours included. Use the SQL target for programs written by people you trust
+          (your own rules, your team's), and JavaScript, Ruby or Python in a sandbox for the others. What
+          follows is how to run trusted SQL carefully; it does not make untrusted SQL safe.
+        </p>
         <p>
           The emitted SQL is a pure expression over supplied values and columns. Run it as a dedicated
           <strong>low-privilege, read-only role</strong> (no writes, no superuser, restricted
@@ -107,11 +128,30 @@ import Footer from '../components/Footer.astro';
           deploy is safe. The role that <em>runs</em> expressions needs only <code>EXECUTE</code> on those
           functions, not the right to create them.
         </p>
+        <p>
+          A name the expression does not bind is read as a <strong>column of the query you put it in</strong>,
+          and PostgreSQL resolves it there: any column of your <code>FROM</code>, and the whole row when the
+          name is that of a table or of an alias. Elo refuses the system columns (<code>ctid</code>,
+          <code>xmin</code>, …) and cannot know your tables, so <strong>say what your columns are</strong>:
+          compile with <code>compileToSQL(ast, &#123; columns: ['price', 'title'] &#125;)</code>, or
+          <code>eloc -t sql --columns price,title</code>, and any other name the program does not bind is
+          refused when it is compiled. Without it, select from a view or a subquery that holds only
+          what an expression may read, under an alias that is not a word an author would write.
+        </p>
+        <p>
+          A failed <code>assert</code> raises an error of the statement, as a failed type check does; the
+          connection stays open.
+        </p>
         <p>Reference: <code>contrib/sandboxes/postgres/</code>.</p>
       </section>
 
       <section class="about-section">
         <h2>What the sandbox is, and isn't, for</h2>
+        <p>
+          Treat the answer as you treat parsed JSON. A record may have a field named <code>__proto__</code>,
+          which is data to Elo and to <code>JSON.parse</code>, and which <code>Object.assign(&#123;&#125;, answer)</code>
+          reads as a prototype. The reference sandboxes hand you the answer as JSON text for that reason.
+        </p>
         <p>
           The resource sandbox bounds <em>cost</em> — time and memory. It is not where Elo's <em>capability</em>
           guarantees live: those are by construction in the emitted code. If you ever find emitted code reaching a

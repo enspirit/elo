@@ -58,13 +58,42 @@ ALLOWED_NAMES = {
     # kSqrt: the guard on sqrt, a typed failure for a non-number or a negative one.
     'kSqrt',
     'kAdd', 'kApply', 'kAssert', 'kAssertFails', 'kAt', 'kBool', 'kData', 'kDeepMerge', 'kFn', 'kSubstring',
-    'kDiv', 'kEq', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFirst', 'kIndexOf',
+    'kDiv', 'kEq', 'kExtract', 'kFetch', 'kFetchAny', 'kFetchObject', 'kFinite', 'kFirst', 'kIndexOf',
     'kIntersection', 'kLast', 'kMember', 'kMod', 'kMul', 'kNeg', 'kPad', 'kParseDate', 'kPos',
     'kParseDatetime', 'kParseDuration', 'kPatch', 'kPow', 'kRound', 'kRoundTo',
+    # kCat, kFlat: two strings or two lists as one, and a list of lists as one,
+    # with the size checked before it is built. They were a bare `+` and an
+    # inline comprehension.
+    'kCat', 'kFlat',
+    # kUnique: a list without its repetitions. It looks a value up by a key
+    # and compares with kEq, where the emission compared every pair inline.
+    'kUnique',
+    # kResult: what the program answers, walked and counted before the host
+    # has it. It reads its argument and gives it back.
+    'kResult',
+    # kTimes: the product of two numbers, with the size of a whole result
+    # checked before it is computed. It was a bare `*`.
+    'kTimes',
+    # kPlus, kMinus: a sum and a difference of two numbers, held to a whole
+    # number a float holds. They were a bare `+` and `-`.
+    'kPlus', 'kMinus',
     # kUnion: the hull of two intervals, with each operand written once; it only
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',
-    'kSplit', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
+    'kSplit', 'kTruthy', 'kStrMul', 'kString', 'kSub', 'kToString', 'kTypeOf',
+    # The operations on a value whose kind nothing proved. Each names the kinds
+    # it accepts and raises a typed failure for any other, so that no operand
+    # reaches an overload of a Python operator that Elo never asked for. They
+    # take values and read no attribute the expression can name.
+    # kArg: the check in front of one operand; it returns the value or refuses.
+    'kArg',
+    'kLt', 'kGt', 'kLte', 'kGte',
+    'kMin', 'kMax', 'kMin2', 'kMax2', 'kSum', 'kAvg', 'kSort', 'kSortBy', 'kContains',
+    'kJoin', 'kReplace', 'kReplaceAll',
+    # The selectors: a value of the kind, or a string in the one grammar Elo reads.
+    'kInt', 'kFloat',
+    # kChr: a code point checked to be one.
+    'kChr',
     # 32-bit operations: they take Int operands only and refuse bool
     'kU32', 'kXor32', 'kAnd32', 'kOr32', 'kShl32', 'kShr32', 'kMul32',
     # Schema-parser helpers
@@ -100,7 +129,7 @@ ALLOWED_ATTRIBUTES = {
     'in_seconds', 'in_weeks', 'in_years',
     # str
     'upper', 'lower', 'strip', 'lstrip', 'rstrip', 'startswith', 'endswith',
-    'replace', 'join',
+    'join',
     # dict / re / math / functools
     'get', 'group', 'search', 'ceil', 'floor', 'reduce',
 }

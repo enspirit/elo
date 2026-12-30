@@ -1,0 +1,77 @@
+# One expression per line. Each must be refused: by the compiler, or by
+# PostgreSQL when the emitted expression is selected. `assertFails` cannot be
+# written in SQL, so this file is where a refusal on that target is asserted.
+# See test-sql.sh.
+
+# A type selector reads one grammar, the same on every target: not everything PostgreSQL's cast does.
+Int('1_0')
+Int('0x10')
+Int('1.5')
+Int('abc')
+Float('NaN')
+Float('Infinity')
+Float('1_0.5')
+Bool('yes')
+Bool('t')
+Bool('1')
+Date('2024-1-1')
+Date('today')
+Datetime('now')
+Datetime('today')
+Datetime('epoch')
+Datetime('infinity')
+Datetime('January 5, 2024')
+Datetime('2024-01-01 10:00')
+Duration('1 day')
+Duration('-P1D')
+Duration('P1.5D')
+Duration('PT')
+Duration('1')
+Duration('@ 1 minute')
+
+# A free name is a column of the data, never one of the values SQL names without parentheses.
+current_user
+session_user
+user
+current_role
+current_catalog
+current_schema
+current_date
+current_time
+current_timestamp
+localtime
+localtimestamp
+
+# PostgreSQL cuts a name at 63 bytes without a word: two long names became one, and the inner binding answered for the outer.
+let xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa = 1, xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxb = 2 in xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa == 1
+let xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa = 1 in xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxa
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+# A free name is a column of the data. These are columns of every table, which nobody declared: where the row is stored and which transactions wrote it.
+ctid
+xmin
+xmax
+cmin
+cmax
+tableoid
+CTID
+
+# Dividing by zero is a failure on every target: PostgreSQL raises its own error, the others one of Elo's.
+1 / 0
+1.5 / 0
+1 % 0
+0 ^ -1
+P1D / 0
+
+# A search inside one host call is not interrupted by statement_timeout: refused past a product of the two lengths.
+contains('a' * 100000, 'b' * 50000)
+indexOf('a' * 100000, 'b' * 50000)
+split('a' * 100000, 'b' * 50000)
+replace('a' * 100000, 'b' * 50000, 'x')
+replaceAll('a' * 100000, 'b' * 50000, 'x')
+
+# The size of what replaceAll and join build is bounded, as on the other targets.
+replaceAll('a' * 1000, 'a', 'b' * 10001)
+join(['a', 'b'], 'x' * 9999999)
+join(['a' * 9000000, 'b' * 9000000], '')
+patch({a: []}, .a.600000.600000, 1)

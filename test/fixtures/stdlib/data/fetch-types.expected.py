@@ -23,7 +23,7 @@
 (lambda _: kAssert(kEq(kFetch({"a": {"b": {"c": "deep"}}}, ["a", "b", "c"]), "deep")))(None)
 
 
-(lambda _: kAssert(kMember({"v": 42}, "v") == 42))(None)
+(lambda _: kAssert(kArg(kMember({"v": 42}, "v"), 'Int') == 42))(None)
 (lambda _: kAssert(kEq(kMember(kData("{\"v\": 42}"), "v"), 42)))(None)
 (lambda _: kAssert(kEq(kMember(kData("{\"v\": \"x\"}"), "v"), "x")))(None)
 (lambda _: kAssert(kEq(kMember(kData("{\"v\": true}"), "v"), True)))(None)

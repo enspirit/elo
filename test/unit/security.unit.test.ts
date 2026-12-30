@@ -1,3 +1,4 @@
+import { LARGE } from '../support/large';
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
 import { compileToRuby, compileToJavaScript, compileToSQL, compileToPython, compile } from '../../src/index';
@@ -208,8 +209,10 @@ describe('Security - Ruby temporal literal interpolation (RCE)', () => {
 });
 
 /**
- * Security: extract() builds a Ruby regex *literal* `/.../`, and `escapeRegex`
- * must neutralize `#` so the `#`-interpolation family cannot fire inside it.
+ * Security: extract() built a Ruby regex *literal* `/.../`, and `escapeRegex`
+ * had to neutralize `#` so the `#`-interpolation family could not fire inside
+ * it. The pattern is a string literal since task 0265, written by the one
+ * string writer, which escapes `#` itself; what follows is the history.
  *
  * `#{code}` was already blocked (escapeRegex escapes `{`, so `#{` becomes `#\{`),
  * but `#@ivar` / `#@@cvar` need no brace and `@` was left unescaped — so
@@ -225,7 +228,11 @@ describe('Security - extract regex # interpolation (Ruby)', () => {
 
   it('#{...} in an extract template cannot interpolate', () => {
     const code = compileToRuby(parse(`extract(_, 'a#{1}b {{name}}')`));
-    assert.doesNotMatch(code, /[^\\]#\{/, `#{} interpolation survived: ${code}`);
+    // The helpers interpolate on purpose: the literal is in the body after them.
+    const body = code.slice(code.lastIndexOf('; end') + 1);
+    // There is no pattern any more: the separators are string literals, `#` escaped.
+    assert.ok(body.includes('k_extract(s, ["a\\#{1}b ", ""])'), `the template is not in: ${body}`);
+    assert.doesNotMatch(body, /[^\\]#\{/, `#{} interpolation survived: ${body}`);
   });
 
   it('still extracts normally from a plain template', () => {
@@ -330,9 +337,11 @@ describe('Security - JavaScript runtime sandbox escape via fetch (c0rydoras)', (
     assert.strictEqual(run(`fetch({}, [{toString: fn(~> 'constructor')}])`), null);
   });
 
-  it('a legitimate list-shaped key still reads through', () => {
-    // The fix must not break a segment that merely coerces to an ordinary key.
-    assert.strictEqual(run(`fetch({ a: 7 }, [['a']])`), 7);
+  it('a segment that is no name and no index reads nothing, and is not made a text', () => {
+    // It read as the name it coerces to, on JavaScript only, and coercing it
+    // called the toString the program put in it.
+    assert.strictEqual(run(`fetch({ a: 7 }, [['a']])`), null);
+    assert.strictEqual(run(`fetch({ a: 7 }, [{toString: fn(~> 'a')}])`), null);
   });
 
   it('an object literal key `__proto__` is a data property, not the prototype', () => {
@@ -366,13 +375,13 @@ describe('Security - JavaScript runtime sandbox escape via fetch (c0rydoras)', (
   });
 
   it('the full escape chain no longer reaches the Function constructor', () => {
-    // After the fix, fetch returns null, so the subsequent call throws a
-    // TypeError instead of constructing and running a function. The assertion
-    // is that it does NOT execute — a thrown TypeError is the safe outcome.
+    // After the fix, fetch returns null. Since 0273 the chain does not
+    // compile at all: what fetch answers is not a function of the program,
+    // so it is not called. The assertion is that it does NOT execute.
     (globalThis as Record<string, unknown>).__eloPwned = undefined;
     assert.throws(
       () => run(`fetch({__proto__: [].map}, [['constructor']])('globalThis.__eloPwned = 1')()`),
-      /is not a function|null/i
+      /cannot be called as a function/
     );
     assert.strictEqual(
       (globalThis as Record<string, unknown>).__eloPwned, undefined,
@@ -601,7 +610,7 @@ describe('Security - fetch() prototype-chain bypass (JS runtime)', () => {
 describe('Security - array multiplication runtime guard', () => {
   it('rejects multiplying an any-typed array (JS runtime)', () => {
     const fn = compile<any>('_ * 1000000000', {});
-    assert.throws(() => fn([1, 2, 3]), /Array multiplication is not supported/);
+    assert.throws(() => fn([1, 2, 3]), (e: Error & { kind?: string }) => e.kind === 'schema' && /List \* Int is not an Elo operation/.test(e.message));
   });
 });
 
@@ -729,24 +738,18 @@ describe('Security - typed at() sandbox escape under --optimize (type confusion)
     return new Function('DateTime', 'Duration', `return (${code});`)()(input);
   }
 
-  it('at(_.xs, _.i) with a string index reads no host member', () => {
-    assert.strictEqual(
-      run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: 'constructor' }),
-      null,
-    );
-    assert.strictEqual(
-      run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: {}, i: 'constructor' }),
-      null,
-    );
-    assert.strictEqual(
-      run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: '__proto__' }),
-      null,
-    );
-  });
+  /** A broken promise about the input is one of Elo's failures, of kind `schema`. */
+  function refused(source: string, inputType: string, input: unknown): void {
+    assert.throws(() => run(source, inputType, input), (e: Error & { kind?: string }) => e.kind === 'schema');
+  }
 
-  it('the typed at() never leaks a function value', () => {
-    const leaked = run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: 'constructor' });
-    assert.notStrictEqual(typeof leaked, 'function', 'typed at() leaked a host constructor');
+  it('at(_.xs, _.i) with a string index reads no host member', () => {
+    // The index is declared Int and is not proven to be one: it is held to it.
+    refused('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: 'constructor' });
+    refused('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: {}, i: 'constructor' });
+    refused('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [], i: '__proto__' });
+    assert.strictEqual(run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [7], i: 0 }), 7);
+    assert.strictEqual(run('at(_.xs, _.i)', '{xs: [Int], i: Int}', { xs: [7], i: 5 }), null);
   });
 
   it('the typed at() emits no bare bracket read of a runtime-supplied index', () => {
@@ -818,7 +821,7 @@ describe('Security - deepMerge __proto__ is a data key (JS)', () => {
  *
  * Disproportionate allocation (Medium/High per the security page). Ruby and
  * Python spell `*`, `%` and `^` with native operators whose *string / bignum*
- * overloads both diverge from JavaScript and skip the ELO_MAX_STRING_LENGTH
+ * overloads both diverge from JavaScript and skip the maxStringLength
  * guards the typed string path enforces:
  *
  *   - `x * n` with x a String repeats it, unbounded, on the dynamic
@@ -850,7 +853,7 @@ describe('Security - dynamic arithmetic allocation bounds (JS)', () => {
   });
 
   it('dynamic modulo on a string is refused, not formatted', () => {
-    assert.throws(() => run(`let f = fn( x ~> x % 1 ) in f('%5d')`), /[Mm]odulo|numeric/);
+    assert.throws(() => run(`let f = fn( x ~> x % 1 ) in f('%5d')`), /String % Int is not an Elo operation/);
   });
 
   it('dynamic modulo on numbers still floors', () => {
@@ -1042,7 +1045,7 @@ describe('Security - guard type AST-API injection (Ruby)', () => {
 /**
  * [Medium] SQL string repeat / padding not bounded.
  *
- * `s * n`, `padStart`, `padEnd` are capped by ELO_MAX_STRING_LENGTH on JS,
+ * `s * n`, `padStart`, `padEnd` are capped by maxStringLength on JS,
  * Ruby and Python (kRepeat / kPad), and the security page says so. The SQL
  * target emitted bare REPEAT / LPAD / RPAD, so a short expression could build
  * an arbitrarily large string on the database backend — the same unbounded
@@ -1057,15 +1060,15 @@ describe('Security - SQL string repeat/pad allocation bound', () => {
   });
 
   it('padStart/padEnd go through bounded helpers, not bare LPAD/RPAD', () => {
-    const lpad = compileToSQL(parse(`padStart('a', 1000000000, 'x')`));
-    const rpad = compileToSQL(parse(`padEnd('a', 1000000000, 'x')`));
+    const lpad = compileToSQL(parse(`padStart('a', 1000000000, '"x"')`));
+    const rpad = compileToSQL(parse(`padEnd('a', 1000000000, '"x"')`));
     assert.match(lpad, /elo_lpad\(/);
     assert.doesNotMatch(lpad, /\bLPAD\(/);
     assert.match(rpad, /elo_rpad\(/);
     assert.doesNotMatch(rpad, /\bRPAD\(/);
   });
 
-  it('the prelude bounds repeat/pad by ELO_MAX_STRING_LENGTH', () => {
+  it('the prelude bounds repeat/pad by maxStringLength', () => {
     assert.match(sqlPrelude, /FUNCTION elo_repeat/);
     assert.match(sqlPrelude, /FUNCTION elo_lpad/);
     assert.match(sqlPrelude, /FUNCTION elo_rpad/);
@@ -1224,7 +1227,7 @@ describe('Security - compile time is not exponential in call arity (GHSA-g6vp)',
   it('registration refuses a signature wider than the cap', () => {
     const lib = createJavaScriptBinding();
     assert.throws(
-      () => lib.register('wide', Array(MAX_SIGNATURE_ARITY + 1).fill(Types.int), () => 'x'),
+      () => lib.register('wide', Array(MAX_SIGNATURE_ARITY + 1).fill(Types.int), (args, ctx) => ctx.emit(args[0])),
       /maximum is 8/,
     );
   });
@@ -1256,7 +1259,7 @@ describe('Security - lambda-sugar chains hit the depth guard, not the stack (GHS
     try { parse(src); } catch (e) { err = e; }
     assert.ok(err instanceof Error, 'expected the nesting to be refused');
     assert.ok(!(err instanceof RangeError), `stack overflow: ${(err as Error).message}`);
-    assert.match((err as Error).message, /Maximum expression depth exceeded/);
+    assert.match((err as Error).message, /Maximum expression depth exceeded|`let` inside `let`/);
   });
 });
 
@@ -1366,9 +1369,9 @@ describe('Security - many sibling type definitions sharing one name stay linear'
   const source = '[' + Array(20000).fill('let T = Int in 1').join(', ') + ']';
 
   it('compiles 20,000 same-name type definitions within the budget', () => {
-    const ast = parse(source);
+    const ast = parse(source, { limits: LARGE });
     const started = Date.now();
-    compileToJavaScript(ast);
+    compileToJavaScript(ast, { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });
@@ -1385,9 +1388,9 @@ describe('Security - a union of many distinct record members stays linear', () =
   const members = Array.from({ length: 20000 }, (_, i) => `{a${i}: Int}`).join(' | ');
 
   it('compiles a 20,000-member union of distinct records within the budget', () => {
-    const ast = parse(`let T = ${members} in 1`);
+    const ast = parse(`let T = ${members} in 1`, { limits: LARGE });
     const started = Date.now();
-    compileToJavaScript(ast);
+    compileToJavaScript(ast, { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });
@@ -1408,7 +1411,7 @@ describe('Security - a shared type graph is walked once, not as a tree', () => {
 
   it(`compiles ${levels} definitions that share their predecessor within the budget`, () => {
     const started = Date.now();
-    compileToJavaScript(parse(source));
+    compileToJavaScript(parse(source), { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < BUDGET_MS, `took ${elapsed}ms, budget ${BUDGET_MS}ms`);
   });
@@ -1458,14 +1461,14 @@ describe('Security - an operand is written once, so nested calls stay linear in 
     // (report 15): 22 levels took over a second, 24 about five.
     const src = '{a: '.repeat(24) + '1' + '}.a'.repeat(24);
     const started = Date.now();
-    compileToSQL(parse(src));
+    compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     const elapsed = Date.now() - started;
     assert.ok(elapsed < 2000, `took ${elapsed}ms, budget 2000ms`);
   });
 
   it('a nested replace is written once per operand (SQL)', () => {
     const src = nested('replace', 10, ", 'a', 'b'");
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested replace calls`);
   });
 
@@ -1473,14 +1476,14 @@ describe('Security - an operand is written once, so nested calls stay linear in 
     // Each level sits in an index, which the emitter writes twice.
     let src = "'abcdef'";
     for (let i = 0; i < 20; i++) src = `slice('abcdef', length(${src}), 4)`;
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 20 nested slice calls`);
   });
 
   it('a nested substring is written once per argument (Python)', () => {
     let src = "'abcdef'";
     for (let i = 0; i < 20; i++) src = `substring('abcdef', length(${src}), 4)`;
-    const py = compileToPython(parse(src));
+    const py = compileToPython(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(py.length < MAX_OUTPUT, `Python is ${py.length} characters for 20 nested substring calls`);
   });
 });
@@ -1500,22 +1503,22 @@ describe('Security - union, intersection, typeOf and sum write each operand once
   };
 
   it('a nested union stays linear on JavaScript', () => {
-    const js = compileToJavaScript(parse(nestedUnion(12)));
+    const js = compileToJavaScript(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(js.length < MAX_OUTPUT, `JavaScript is ${js.length} characters for 12 nested union calls`);
   });
 
   it('a nested union stays linear on Ruby', () => {
-    const rb = compileToRuby(parse(nestedUnion(12)));
+    const rb = compileToRuby(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(rb.length < MAX_OUTPUT, `Ruby is ${rb.length} characters for 12 nested union calls`);
   });
 
   it('a nested union stays linear on Python', () => {
-    const py = compileToPython(parse(nestedUnion(12)));
+    const py = compileToPython(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(py.length < MAX_OUTPUT, `Python is ${py.length} characters for 12 nested union calls`);
   });
 
   it('a nested union stays linear on SQL', () => {
-    const sql = compileToSQL(parse(nestedUnion(12)));
+    const sql = compileToSQL(parse(nestedUnion(12), { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 12 nested union calls`);
   });
 
@@ -1523,21 +1526,21 @@ describe('Security - union, intersection, typeOf and sum write each operand once
     let src = '_.x';
     for (let i = 0; i < 12; i++) src = `intersection(${src}, _.x)`;
     const started = Date.now();
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(Date.now() - started < 2000 && sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters`);
   });
 
   it('a nested typeOf is written once per operand on SQL', () => {
     let src = '_.x';
     for (let i = 0; i < 10; i++) src = `typeOf(${src})`;
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested typeOf calls`);
   });
 
   it('a nested sum init is written once on SQL', () => {
     let src = '0';
     for (let i = 0; i < 10; i++) src = `sum([1], ${src})`;
-    const sql = compileToSQL(parse(src));
+    const sql = compileToSQL(parse(src, { limits: LARGE }), { limits: LARGE });
     assert.ok(sql.length < MAX_OUTPUT, `SQL is ${sql.length} characters for 10 nested sum calls`);
   });
 });
@@ -1553,25 +1556,25 @@ describe('Security - union, intersection, typeOf and sum write each operand once
  * the compiler from building hundreds of megabytes of code for a short program.
  */
 describe('Security - emitted code is limited in size, and the refusal is an Elo error', () => {
-  // 1000 lists of 97 nested replace calls: about 2 MB of source, which compiles to
-  // more than the limit.
-  const wideReplace = (chains: number, depth: number) => {
+  // 400 lists of 97 nested typeOf calls: about 300 KB of source, which compiles to
+  // more than the limit. (It was replace, which SQL now writes as one call.)
+  const wideTypeOf = (chains: number, depth: number) => {
     const chain = (() => {
       let src = '_.x';
-      for (let i = 0; i < depth; i++) src = `replace(${src}, 'a', 'b')`;
+      for (let i = 0; i < depth; i++) src = `typeOf(${src})`;
       return src;
     })();
     return `[${Array.from({ length: chains }, () => chain).join(', ')}]`;
   };
 
-  it('the limit is ten million characters', () => {
-    assert.strictEqual(MAX_OUTPUT_LENGTH, 10_000_000);
+  it('the limit is a million characters, unless the host says otherwise', () => {
+    assert.strictEqual(MAX_OUTPUT_LENGTH, 1_000_000);
   });
 
   it('refuses code longer than the limit with an Elo error, not a RangeError', () => {
     const started = Date.now();
     assert.throws(
-      () => compileToSQL(parse(wideReplace(1000, 97))),
+      () => compileToSQL(parse(wideTypeOf(400, 97), { limits: LARGE }), { limits: LARGE }),
       (e: Error) => !(e instanceof RangeError) && /longer than 10000000 characters/.test(e.message),
     );
     const elapsed = Date.now() - started;
@@ -1579,8 +1582,8 @@ describe('Security - emitted code is limited in size, and the refusal is an Elo 
   });
 
   it('compiles code under the limit as before', () => {
-    const sql = compileToSQL(parse(wideReplace(200, 97)));
-    assert.ok(sql.length < MAX_OUTPUT_LENGTH && sql.length > 1_000_000, `SQL is ${sql.length} characters`);
+    const sql = compileToSQL(parse(wideTypeOf(50, 97), { limits: LARGE }), { limits: LARGE });
+    assert.ok(sql.length < LARGE.maxOutputLength! && sql.length > 1_000_000, `SQL is ${sql.length} characters`);
   });
 });
 
@@ -1608,9 +1611,19 @@ describe('Security - field reads through the input row (SQL)', () => {
     assert.throws(() => compileToSQL(parse('_.title.ts_stat')), /cannot be compiled to SQL/);
   });
 
-  it('keeps a flat input column as a column reference', () => {
-    const sql = compileToSQL(parse("_.title == 'a'"));
-    assert.match(sql, /\$1\.title/);
-    assert.doesNotMatch(sql, /to_jsonb/);
+  it('reads a field of the input from its JSON form, never as $1.name', () => {
+    // `$1.name` is name($1) to PostgreSQL when $1 is bound as a text: `_.ts_stat`
+    // ran the input string as a query.
+    for (const name of ['title', 'ts_stat', 'lo_create', 'length', 'pg_sleep']) {
+      const sql = compileToSQL(parse(`_.${name} == 'a'`));
+      assert.strictEqual(sql, `(to_jsonb($1) ->> '${name}') = 'a'`);
+    }
   });
+
+  it('writes no member of the input parameter, whatever the expression', () => {
+    for (const source of ['_.a', 'upper(_.a)', '_.a + _.b', 'if _.a then _.b else _.c', '[_.a, {k: _.b}]', 'let x = _.a in x']) {
+      assert.doesNotMatch(compileToSQL(parse(source)), /\$1\s*\.\s*["a-zA-Z_]/, source);
+    }
+  });
+
 });

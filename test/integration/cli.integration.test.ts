@@ -4,6 +4,9 @@ import { execSync } from 'child_process';
 import { writeFileSync, unlinkSync, mkdtempSync, rmSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
+import { parse } from '../../src/parser';
+import { compileToJavaScript } from '../../src/compilers/javascript';
+import { compileToRuby } from '../../src/compilers/ruby';
 
 /**
  * CLI integration tests for the eloc and elo commands
@@ -74,15 +77,15 @@ describe('CLI - Basic compilation', () => {
 
   it('should handle power operator in JavaScript', () => {
     const result = eloc('-e "2 ^ 3" -t js');
-    // Type inference uses Math.pow for known numeric types
-    assert.strictEqual(result, '(function(_) { function kPow(l, r) { if (Number.isInteger(l) && Number.isInteger(r) && r > 1 && Math.abs(l) > 1 && r * Math.log2(Math.abs(l)) > 10000000) throw new Error("Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results"); return Math.pow(l, r); } return kPow(2, 3); })');
+    // The command prints what the library compiles: the bound on a power lives in a helper
+    assert.strictEqual(result, compileToJavaScript(parse('2 ^ 3')));
   });
 
   it('should handle power operator in Ruby', () => {
     // Through a helper: Ruby's `**` answers a Rational for a negative Integer
     // exponent, where every other target answers a Float.
     const result = eloc('-e "2 ^ 3" -t ruby');
-    assert.strictEqual(result, '->(_) { def k_pow(l, r); raise "Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 10000000; v = l ** r; Rational === v ? v.to_f : v end; k_pow(2, 3) }');
+    assert.strictEqual(result, compileToRuby(parse('2 ^ 3')));
   });
 
   it('should handle power operator in SQL', () => {
@@ -179,7 +182,7 @@ describe('CLI - File input', () => {
 
     try {
       const result = eloc(`${inputFile} -t ruby`);
-      assert.strictEqual(result, '->(_) { def k_pow(l, r); raise "Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 10000000; v = l ** r; Rational === v ? v.to_f : v end; k_pow(2, 3) }');
+      assert.strictEqual(result, compileToRuby(parse('2 ^ 3')));
     } finally {
       unlinkSync(inputFile);
     }
@@ -567,7 +570,7 @@ describe('CLI - Long options', () => {
 
   it('should accept --target', () => {
     const result = eloc('-e "2 ^ 3" --target ruby');
-    assert.strictEqual(result, '->(_) { def k_pow(l, r); raise "Exponentiation result exceeds the size limit (10000000 bits); raise ELO_MAX_STRING_LENGTH to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 10000000; v = l ** r; Rational === v ? v.to_f : v end; k_pow(2, 3) }');
+    assert.strictEqual(result, compileToRuby(parse('2 ^ 3')));
   });
 
   it('should accept --prelude', () => {
@@ -655,7 +658,7 @@ describe('CLI - --typecheck', () => {
     // than the compiler there.
     const result = elocWithError('--typecheck -t sql -e "upper(name)"');
     assert.strictEqual(result.exitCode, 0);
-    assert.strictEqual(result.stdout, 'UPPER(name)');
+    assert.strictEqual(result.stdout, 'UPPER("name")');
   });
 
   it('is listed in the help output', () => {
@@ -738,13 +741,13 @@ describe('CLI - --optimize', () => {
   it('emits a typed operation where the schema declares the types', () => {
     const result = elocWithError(`--optimize -t ruby -e "${DECLARED}"`);
     assert.strictEqual(result.exitCode, 0);
-    assert.match(result.stdout, /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
+    assert.match(result.stdout, /k_minus\(.*, k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)\)/);
     assert.doesNotMatch(result.stdout, /k_sub/);
   });
 
   it('needs no flag for a declared schema, which the transform reads itself', () => {
     const plain = eloc(`-t ruby -e "${DECLARED}"`);
-    assert.match(plain, /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
+    assert.match(plain, /k_minus\(.*, k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)\)/);
     assert.doesNotMatch(plain, /k_sub/);
   });
 
@@ -789,7 +792,7 @@ describe('CLI - --optimize', () => {
       const result = elocWithError(`--optimize --lines -t ruby ${file}`);
       assert.strictEqual(result.exitCode, 0);
       const lines = result.stdout.split('\n');
-      assert.match(lines[0], /- \(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\)/);
+      assert.match(lines[0], /k_minus\(.*, k_arg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:b\] : nil \}\)\.call\(v_k\), 'Int'\)\)/);
       assert.strictEqual(lines[1], '');
       assert.match(lines[2], /k_sub\(_, 1\)/);
     } finally {
@@ -1033,5 +1036,82 @@ describe('CLI - a diagnostic says where it is', () => {
 
   it('cleans up', () => {
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('CLI - the limits of the compiler', () => {
+  const nested = '((((((((((1))))))))))';
+
+  it('eloc refuses past a limit given with --limit, and names it', () => {
+    const result = elocWithError(`-e "${nested}" --limit maxDepth=5`);
+    assert.strictEqual(result.exitCode, 1);
+    assert.match(result.stderr, /depth exceeded \(5\).*maxDepth/);
+    assert.strictEqual(eloc(`-e "${nested}" --limit maxDepth=50`), '(function(_) { return 1; })');
+  });
+
+  it('eloc takes --limit more than once, on every target', () => {
+    for (const target of ['js', 'ruby', 'python', 'sql']) {
+      const refused = elocWithError(`-e "[1, 2, 3, 4, 5, 6]" -t ${target} --limit maxDepth=50 --limit maxOutputLength=5`);
+      assert.strictEqual(refused.exitCode, 1, target);
+      assert.match(refused.stderr, /longer than 5 characters.*maxOutputLength/, target);
+      const short = elocWithError(`-e "[1, 2, 3, 4, 5, 6]" -t ${target} --limit maxSourceLength=5`);
+      assert.match(short.stderr, /longer than 5 characters.*maxSourceLength/, target);
+    }
+  });
+
+  it('eloc gives the limit to the checker and to the type of the input', () => {
+    const checked = elocWithError(`-e "${nested}" --typecheck --limit maxAstValues=3`);
+    assert.strictEqual(checked.exitCode, 1);
+    assert.match(checked.stderr, /maxAstValues/);
+    const typed = elocWithError(`-e "_.a" --input-type "{ a: Int, b: Int }" --limit maxSourceLength=8`);
+    assert.match(typed.stderr, /Invalid --input-type.*maxSourceLength/);
+  });
+
+  it('refuses a limit that is not one, or not a number', () => {
+    for (const bin of [elocWithError, eloWithError]) {
+      for (const limit of ['maxDepht=5', 'maxDepth=many', 'maxDepth=0', 'maxDepth']) {
+        const result = bin(`-e "1" --limit ${limit}`);
+        assert.strictEqual(result.exitCode, 1, limit);
+        assert.match(result.stderr, /limit/i, limit);
+        assert.doesNotMatch(result.stderr, /\n\s+at /, 'a stack trace');
+      }
+    }
+  });
+
+  it('elo evaluates within the limits it is given', () => {
+    assert.strictEqual(elo(`-e "${nested}" --limit maxDepth=50`), '1');
+    const result = eloWithError(`-e "${nested}" --limit maxDepth=5`);
+    assert.strictEqual(result.exitCode, 1);
+    assert.match(result.stderr, /maxDepth/);
+  });
+
+  it('lists the limits and their defaults in the help', () => {
+    const help = eloc('--help');
+    for (const limit of ['maxSourceLength=100000', 'maxDepth=100', 'maxAstValues=100000', 'maxOutputLength=1000000',
+      'maxModules=50', 'maxImportDepth=8', 'maxTypeSize=10000', 'maxWorkPerNode=16', 'maxLetDepth=8', 'maxLiteralDepth=8',
+      'maxLambdaDepth=4', 'maxCallDepth=256', 'maxGuardDepth=8', 'maxTypeDepth=8', 'maxUnionMembers=8', 'maxInferredUnionMembers=32']) {
+      assert.ok(help.includes(limit), limit);
+    }
+  });
+});
+
+describe('CLI - the columns of the query, on SQL', () => {
+  it('--columns refuses a free name that is not one of them', () => {
+    assert.strictEqual(eloc('-t sql --columns price,title -e "upper(title)"'), 'UPPER("title")');
+    const result = elocWithError('-t sql --columns price,title -e "users"');
+    assert.strictEqual(result.exitCode, 1);
+    assert.match(result.stderr, /'users' is not a column of the query: the host declared price, title/);
+    assert.strictEqual(eloc('-t sql -e "users"'), '"users"');
+  });
+});
+
+describe('CLI - no limit is read from the environment', () => {
+  it('ELO_MAX_STRING_LENGTH changes nothing: --limit is how a limit is given', () => {
+    for (const bin of [ELOC, ELO]) {
+      const prelude = bin === ELOC ? '--prelude-only -t sql' : `-e "length('ab' * 30)"`;
+      const output = execSync(`${bin} ${prelude}`, { encoding: 'utf-8', env: { ...process.env, ELO_MAX_STRING_LENGTH: '50' } });
+      if (bin === ELOC) assert.doesNotMatch(output, /limit \(50\)/);
+      else assert.strictEqual(output.trim(), '60');
+    }
   });
 });

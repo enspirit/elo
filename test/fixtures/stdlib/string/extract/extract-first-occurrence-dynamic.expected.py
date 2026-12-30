@@ -1,0 +1,5 @@
+
+(lambda _: kAssert(kEq(kMember((v_f := lambda v_s: (lambda _m: {"name": _m[0]} if _m is not None else {"name": None})(kExtract(v_s, ["Name: ", ""])), kApply(v_f, "Name: A\nB"))[-1], "name"), "A\nB")))(None)
+(lambda _: kAssert(kEq(kMember((v_f := lambda v_s: (lambda _m: {"k": _m[0], "v": _m[1]} if _m is not None else {"k": None, "v": None})(kExtract(v_s, ["", ": ", ""])), kApply(v_f, "a\nb: c"))[-1], "k"), "a\nb")))(None)
+(lambda _: kAssert((kMember((v_f := lambda v_s: (lambda _m: {"k": _m[0], "v": _m[1]} if _m is not None else {"k": None, "v": None})(kExtract(v_s, ["", ": ", ""])), kApply(v_f, 12))[-1], "k") is None)))(None)
+(lambda _: kAssert((kMember((v_f := lambda v_s: (lambda _m: {"a": _m[0], "b": _m[1], "c": _m[2], "d": _m[3], "e": _m[4], "f": _m[5], "g": _m[6], "h": _m[7]} if _m is not None else {"a": None, "b": None, "c": None, "d": None, "e": None, "f": None, "g": None, "h": None})(kExtract(v_s, ["", "a", "a", "a", "a", "a", "a", "a", "q"])), kApply(v_f, kStrMul("a", 200)))[-1], "a") is None)))(None)

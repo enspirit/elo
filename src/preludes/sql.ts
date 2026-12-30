@@ -15,9 +15,23 @@
  * String.raw is required: the definitions contain backslash escapes (`\d` in
  * regexes, `'\\'` in elo_string) that a plain template literal would eat.
  */
-import { MAX_STRING_LENGTH } from '../runtime';
+import { DEFAULT_LIMITS, Limits } from '../limits';
 
-export const sqlPrelude = String.raw`-- Elo SQL runtime helper functions
+const PRELUDES = new Map<string, string>();
+
+/**
+ * The SQL prelude with the limits of the compiled code written in it. A host
+ * that compiles with its own `maxStringLength` or `maxSearchCost` installs the
+ * prelude made with the same.
+ */
+export function sqlPreludeFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost'> = DEFAULT_LIMITS): string {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}`;
+  let prelude = PRELUDES.get(key);
+  if (prelude === undefined) PRELUDES.set(key, (prelude = preludeWith(limits.maxStringLength, limits.maxSearchCost)));
+  return prelude;
+}
+
+const preludeWith = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number): string => String.raw`-- Elo SQL runtime helper functions
 -- These functions support type coercion and error handling
 --
 -- Unlike the JavaScript, Ruby and Python preludes, this one is NOT prepended
@@ -35,19 +49,57 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- fail() as a branch: the condition of a CASE, so that the CASE keeps the type
+-- of its other branch. elo_fail is VOID, and a CASE with a VOID branch is VOID
+-- or does not compile. VOLATILE, or PostgreSQL may run it while planning,
+-- whatever the branch taken.
+CREATE OR REPLACE FUNCTION elo_raise(msg TEXT) RETURNS BOOLEAN AS $$
+BEGIN
+  RAISE EXCEPTION '%', msg;
+END;
+$$ LANGUAGE plpgsql VOLATILE;
+
+-- x | fail(msg): x, or the failure when x is null. The answer has the type of
+-- x, which is written once. VOLATILE for the same reason.
+CREATE OR REPLACE FUNCTION elo_or_fail(v ANYCOMPATIBLE, msg TEXT) RETURNS ANYCOMPATIBLE AS $$
+BEGIN
+  IF v IS NULL THEN
+    RAISE EXCEPTION '%', msg;
+  END IF;
+  RETURN v;
+END;
+$$ LANGUAGE plpgsql VOLATILE;
+
+-- What a failed assertion answers: an error of the statement, which the
+-- session survives. VOLATILE, so that the planner does not call it while it
+-- folds the constants of a branch that is never taken.
+CREATE OR REPLACE FUNCTION elo_assertion_failed(msg TEXT) RETURNS BOOLEAN AS $$
+BEGIN
+  RAISE EXCEPTION '%', msg;
+END;
+$$ LANGUAGE plpgsql VOLATILE;
+
+-- Type selectors. Each reads a string in one grammar, the same on every
+-- target, and only then casts: PostgreSQL's own casts read far more ('now',
+-- 'NaN', '1_0', '0x10', '1 day', 'January 5, 2024'), and what a selector
+-- accepts must not depend on where the expression runs. A value that is not a
+-- string is accepted when it is already of the kind, and refused otherwise.
+
 -- Type selector: Int - parse string to integer, throws on failure
 CREATE OR REPLACE FUNCTION elo_int(v TEXT) RETURNS INTEGER AS $$
 BEGIN
-  RETURN v::INTEGER;
-EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Int, got %', quote_literal(v);
+  IF v IS NULL OR v !~ '^\s*[+-]?[0-9]+\s*$' THEN
+    RAISE EXCEPTION '.: expected Int, got %', coalesce(quote_literal(v), 'Null');
+  END IF;
+  RETURN btrim(v, E' \t\n\r\f\v')::INTEGER;
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_int(v ANYELEMENT) RETURNS INTEGER AS $$
 BEGIN
-  RETURN v::INTEGER;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('smallint'::regtype, 'integer'::regtype, 'bigint'::regtype) THEN RETURN v::INTEGER; END IF;
+  IF pg_typeof(v) IN ('real'::regtype, 'double precision'::regtype, 'numeric'::regtype) THEN RETURN trunc(v::NUMERIC)::INTEGER; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_int(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Int, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
@@ -55,70 +107,102 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- Type selector: Float - parse string to double precision, throws on failure
 CREATE OR REPLACE FUNCTION elo_float(v TEXT) RETURNS DOUBLE PRECISION AS $$
 BEGIN
-  RETURN v::DOUBLE PRECISION;
-EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Float, got %', quote_literal(v);
+  IF v IS NULL OR v !~ '^\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$' THEN
+    RAISE EXCEPTION '.: expected Float, got %', coalesce(quote_literal(v), 'Null');
+  END IF;
+  RETURN btrim(v, E' \t\n\r\f\v')::DOUBLE PRECISION;
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_float(v ANYELEMENT) RETURNS DOUBLE PRECISION AS $$
 BEGIN
-  RETURN v::DOUBLE PRECISION;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('smallint'::regtype, 'integer'::regtype, 'bigint'::regtype, 'real'::regtype, 'double precision'::regtype, 'numeric'::regtype) THEN RETURN v::DOUBLE PRECISION; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_float(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Float, got %', pg_typeof(v);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- Type selector: Bool - 'true' or 'false', throws on anything else
+CREATE OR REPLACE FUNCTION elo_bool(v TEXT) RETURNS BOOLEAN AS $$
+BEGIN
+  IF v = 'true' THEN RETURN TRUE; END IF;
+  IF v = 'false' THEN RETURN FALSE; END IF;
+  RAISE EXCEPTION '.: expected Bool, got %', coalesce(quote_literal(v), 'Null');
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_bool(v ANYELEMENT) RETURNS BOOLEAN AS $$
+BEGIN
+  IF pg_typeof(v) = 'boolean'::regtype THEN RETURN v::BOOLEAN; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_bool(v::TEXT); END IF;
+  RAISE EXCEPTION '.: expected Bool, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 -- Type selector: Date - parse ISO date string, throws on failure
 CREATE OR REPLACE FUNCTION elo_date(v TEXT) RETURNS DATE AS $$
 BEGIN
-  IF v !~ '^\d{4}-\d{2}-\d{2}$' THEN
-    RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', quote_literal(v);
+  IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN
+    RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', coalesce(quote_literal(v), 'Null');
   END IF;
   RETURN v::DATE;
 EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', quote_literal(v);
+  RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', coalesce(quote_literal(v), 'Null');
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_date(v ANYELEMENT) RETURNS DATE AS $$
 BEGIN
-  RETURN v::DATE;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('date'::regtype, 'timestamp without time zone'::regtype) THEN RETURN v::DATE; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_date(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Date, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Type selector: Datetime - parse ISO datetime string, throws on failure
+-- Type selector: Datetime - parse ISO datetime string, throws on failure.
+-- A string that names an offset is that instant in UTC: the cast to a
+-- timestamp alone drops the offset without a word.
 CREATE OR REPLACE FUNCTION elo_datetime(v TEXT) RETURNS TIMESTAMP AS $$
 BEGIN
+  IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$' THEN
+    RAISE EXCEPTION '.: expected Datetime, got invalid datetime %', coalesce(quote_literal(v), 'Null');
+  END IF;
+  IF v ~ '(Z|[+-][0-9]{2}:[0-9]{2})$' THEN
+    RETURN v::TIMESTAMPTZ AT TIME ZONE 'UTC';
+  END IF;
   RETURN v::TIMESTAMP;
 EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Datetime, got %', quote_literal(v);
+  RAISE EXCEPTION '.: expected Datetime, got invalid datetime %', coalesce(quote_literal(v), 'Null');
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_datetime(v ANYELEMENT) RETURNS TIMESTAMP AS $$
 BEGIN
-  RETURN v::TIMESTAMP;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) IN ('date'::regtype, 'timestamp without time zone'::regtype) THEN RETURN v::TIMESTAMP; END IF;
+  IF pg_typeof(v) = 'timestamp with time zone'::regtype THEN RETURN v::TIMESTAMPTZ AT TIME ZONE 'UTC'; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_datetime(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Datetime, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Type selector: Duration - parse ISO duration string, throws on failure
+-- Type selector: Duration - parse ISO duration string, throws on failure.
+-- The grammar is the literal's: whole numbers of each unit, a fraction on the
+-- seconds only, no sign.
 CREATE OR REPLACE FUNCTION elo_duration(v TEXT) RETURNS INTERVAL AS $$
 BEGIN
+  IF v IS NULL OR v !~ '^P(?=[0-9]|T[0-9])([0-9]{1,15}Y)?([0-9]{1,15}M)?([0-9]{1,15}W)?([0-9]{1,15}D)?(T(?=[0-9])([0-9]{1,15}H)?([0-9]{1,15}M)?([0-9]{1,15}(\.[0-9]+)?S)?)?$' THEN
+    RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', coalesce(quote_literal(v), 'Null');
+  END IF;
   RETURN v::INTERVAL;
 EXCEPTION WHEN OTHERS THEN
-  RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', quote_literal(v);
+  RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', coalesce(quote_literal(v), 'Null');
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_duration(v ANYELEMENT) RETURNS INTERVAL AS $$
 BEGIN
-  RETURN v::INTERVAL;
-EXCEPTION WHEN OTHERS THEN
+  IF pg_typeof(v) = 'interval'::regtype THEN RETURN v::INTERVAL; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_duration(v::TEXT); END IF;
   RAISE EXCEPTION '.: expected Duration, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
@@ -177,9 +261,10 @@ BEGIN
     arr := COALESCE(NULLIF(data, 'null'::jsonb), '[]'::jsonb);
     arr_len := jsonb_array_length(arr);
     -- A short expression (patch([], .N, 1)) must not force an N-element array:
-    -- bound the fill by the same limit as string repeat/pad.
-    IF i >= ${MAX_STRING_LENGTH} THEN
-      RAISE EXCEPTION 'Array length limit (%) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger arrays', ${MAX_STRING_LENGTH};
+    -- bound the fill, of all the indexes left in the path together, by the
+    -- same limit as string repeat/pad.
+    IF (SELECT SUM(x::NUMERIC) FROM UNNEST(path) AS x WHERE x ~ '^\d+$') >= ${MAX_STRING_LENGTH} THEN
+      RAISE EXCEPTION 'Array length limit (%) exceeded; raise the limit maxStringLength of the compiler to allow larger arrays', ${MAX_STRING_LENGTH};
     END IF;
     -- Extend with nulls in a single concatenation. A per-element loop re-copies
     -- the growing array each step, which is O(N^2) and let a modest index pin a
@@ -205,6 +290,48 @@ BEGIN
     END IF;
     RETURN jsonb_set(obj, ARRAY[seg], elo_patch(existing, rest, value));
   END IF;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- A list field of the input, as an array of the texts of its elements: the
+-- emission casts it to the type the input declares. NULL for a field that is
+-- absent or null, and a failure for a value that is not a list, as on the
+-- other targets a value that breaks its declared type is.
+CREATE OR REPLACE FUNCTION elo_list(v JSONB) RETURNS TEXT[] AS $$
+BEGIN
+  IF v IS NULL OR jsonb_typeof(v) = 'null' THEN RETURN NULL; END IF;
+  IF jsonb_typeof(v) <> 'array' THEN
+    RAISE EXCEPTION 'expected List, got %', jsonb_typeof(v);
+  END IF;
+  RETURN ARRAY(SELECT jsonb_array_elements_text(v));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- Two texts, or two lists, as one: what + and concat build. The size is known
+-- before anything of that size exists, as for every operation that builds.
+-- elo_cat is || (a NULL operand answers NULL), elo_concat is CONCAT (a NULL
+-- operand is the empty text).
+CREATE OR REPLACE FUNCTION elo_cat(a TEXT, b TEXT) RETURNS TEXT AS $$
+BEGIN
+  IF LENGTH(a)::BIGINT + LENGTH(b) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
+  RETURN a || b;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_concat(a TEXT, b TEXT) RETURNS TEXT AS $$
+BEGIN
+  RETURN elo_cat(COALESCE(a, ''), COALESCE(b, ''));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_cat_list(a ANYCOMPATIBLEARRAY, b ANYCOMPATIBLEARRAY) RETURNS ANYCOMPATIBLEARRAY AS $$
+BEGIN
+  IF CARDINALITY(a)::BIGINT + CARDINALITY(b) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
+  RETURN a || b;
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
@@ -235,7 +362,7 @@ BEGIN
     first_elem := TRUE;
     FOR elem IN SELECT * FROM jsonb_array_elements(v) LOOP
       IF NOT first_elem THEN result := result || ', '; END IF;
-      result := result || elo_string(elem);
+      result := elo_cat(result, elo_string(elem));
       first_elem := FALSE;
     END LOOP;
     RETURN result || ']';
@@ -244,7 +371,7 @@ BEGIN
     first_elem := TRUE;
     FOR key, val IN SELECT * FROM jsonb_each(v) LOOP
       IF NOT first_elem THEN result := result || ', '; END IF;
-      result := result || key || ': ' || elo_string(val);
+      result := elo_cat(result, CASE WHEN key ~ '^[a-zA-Z_][a-zA-Z0-9_]*$' THEN key ELSE elo_string(to_jsonb(key)) END || ': ' || elo_string(val));
       first_elem := FALSE;
     END LOOP;
     RETURN result || '}';
@@ -277,6 +404,66 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- What every search in a text goes through: the text, unless its length times
+-- that of what is looked for passes a limit. PostgreSQL searches in one call
+-- that neither statement_timeout nor pg_terminate_backend interrupts, so a
+-- long search has to be refused before it starts.
+CREATE OR REPLACE FUNCTION elo_search(s TEXT, x TEXT) RETURNS TEXT AS $$
+BEGIN
+  IF (LENGTH(s) - LENGTH(x))::BIGINT * LENGTH(x) > ${MAX_SEARCH_COST} THEN
+    RAISE EXCEPTION 'Text search limit (${MAX_SEARCH_COST}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones';
+  END IF;
+  RETURN s;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- Where x is in s, from 1, and 0 when it is not there.
+CREATE OR REPLACE FUNCTION elo_position(s TEXT, x TEXT) RETURNS INTEGER AS $$
+BEGIN
+  RETURN POSITION(x IN elo_search(s, x));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- replace(s, a, b): the first occurrence only, which REPLACE does not do. The
+-- text is matched as it is, where a pattern would read '.' as any character.
+CREATE OR REPLACE FUNCTION elo_replace(s TEXT, a TEXT, b TEXT) RETURNS TEXT AS $$
+DECLARE
+  found INTEGER;
+BEGIN
+  found := elo_position(s, a);
+  IF found = 0 THEN RETURN s; END IF;
+  IF LENGTH(s)::BIGINT - LENGTH(a) + LENGTH(b) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
+  RETURN LEFT(s, found - 1) || b || SUBSTR(s, found + LENGTH(a));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- replaceAll(s, a, b) and join(list, sep), bounded as on the other targets: a
+-- short program could make either build a gigabyte, which work_mem does not
+-- cap. The size is known before anything of that size is built.
+CREATE OR REPLACE FUNCTION elo_replace_all(s TEXT, a TEXT, b TEXT) RETURNS TEXT AS $$
+DECLARE
+  n BIGINT;
+BEGIN
+  IF a = '' THEN RETURN s; END IF;
+  n := (LENGTH(s) - LENGTH(REPLACE(elo_search(s, a), a, ''))) / LENGTH(a);
+  IF LENGTH(s) + n * (LENGTH(b) - LENGTH(a)) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
+  RETURN REPLACE(s, a, b);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_join(v ANYARRAY, sep TEXT) RETURNS TEXT AS $$
+BEGIN
+  IF LENGTH(array_to_string(v, '')) + LENGTH(sep)::BIGINT * (CARDINALITY(v) - 1) > ${MAX_STRING_LENGTH} THEN
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+  END IF;
+  RETURN array_to_string(v, sep);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 -- split(string, separator). string_to_array answers the whole string for an
 -- empty separator, where the other three targets answer its characters, and it
 -- is the only way Elo has to walk a string. regexp_split_to_array does split
@@ -285,7 +472,7 @@ CREATE OR REPLACE FUNCTION elo_split(v TEXT, sep TEXT) RETURNS TEXT[] AS $$
 BEGIN
   IF v = '' THEN RETURN ARRAY[]::TEXT[]; END IF;
   IF sep = '' THEN RETURN regexp_split_to_array(v, ''); END IF;
-  RETURN string_to_array(v, sep);
+  RETURN string_to_array(elo_search(v, sep), sep);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
@@ -314,7 +501,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- String repeat and padding, bounded by ELO_MAX_STRING_LENGTH. The other
+-- String repeat and padding, bounded by the limit maxStringLength. The other
 -- targets cap these through kRepeat/kPad; bare REPEAT/LPAD/RPAD let a short
 -- expression ('a' * 1e9) build an arbitrarily large string on the backend.
 -- The bound is checked on the *result* length, before PostgreSQL allocates it.
@@ -322,7 +509,7 @@ CREATE OR REPLACE FUNCTION elo_repeat(s TEXT, n INTEGER) RETURNS TEXT AS $$
 BEGIN
   IF n <= 0 THEN RETURN ''; END IF;
   IF LENGTH(s)::BIGINT * n > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
   RETURN REPEAT(s, n);
 END;
@@ -386,8 +573,9 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 CREATE OR REPLACE FUNCTION elo_lpad(s TEXT, n INTEGER, pad TEXT) RETURNS TEXT AS $$
 BEGIN
   IF n > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
+  IF n <= LENGTH(s) THEN RETURN s; END IF;
   RETURN LPAD(s, n, pad);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
@@ -395,9 +583,13 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 CREATE OR REPLACE FUNCTION elo_rpad(s TEXT, n INTEGER, pad TEXT) RETURNS TEXT AS $$
 BEGIN
   IF n > ${MAX_STRING_LENGTH} THEN
-    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise ELO_MAX_STRING_LENGTH to allow larger strings';
+    RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
+  IF n <= LENGTH(s) THEN RETURN s; END IF;
   RETURN RPAD(s, n, pad);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 `;
+
+/** The prelude of the default limits. */
+export const sqlPrelude = sqlPreludeFor();

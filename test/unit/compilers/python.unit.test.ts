@@ -36,12 +36,12 @@ describe('Python Compiler - String Literals', () => {
 
 describe('Python Compiler - Variables', () => {
   it('should compile input variable _', () => {
-    assert.strictEqual(compileToPython(variable('_')), wrapPy('_'));
+    assert.strictEqual(compileToPython(variable('_')), wrapPy('kResult(_)'));
   });
 
   it('should compile member access on _ through kMember', () => {
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('kMember(_, "price")'));
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('kMember(_, "userName")'));
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('kResult(kMember(_, "price"))'));
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('kResult(kMember(_, "userName"))'));
   });
 });
 
@@ -132,17 +132,17 @@ describe('Python Compiler - Unary Operators', () => {
 describe('Python Compiler - Operator Precedence', () => {
   it('should handle multiplication before addition', () => {
     const ast = binary('+', literal(2), binary('*', literal(3), literal(4)));
-    assert.strictEqual(compileToPython(ast), wrapPy('2 + 3 * 4'));
+    assert.strictEqual(compileToPython(ast), wrapPy('kPlus(2, 3 * 4)'));
   });
 
   it('should preserve precedence with nested expressions', () => {
     const ast = binary('*', binary('+', literal(2), literal(3)), literal(4));
-    assert.strictEqual(compileToPython(ast), wrapPy('(2 + 3) * 4'));
+    assert.strictEqual(compileToPython(ast), wrapPy('kTimes(2 + 3, 4)'));
   });
 
   it('should handle power with addition', () => {
     const ast = binary('+', binary('^', literal(2), literal(3)), literal(1));
-    assert.strictEqual(compileToPython(ast), wrapPy('kPow(2, 3) + 1'));
+    assert.strictEqual(compileToPython(ast), wrapPy('kPlus(kPow(2, 3), 1)'));
   });
 });
 
@@ -157,7 +157,7 @@ describe('Python Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToPython(ast), wrapPy('(v_x := 1, v_y := 2, v_x + v_y)[-1]'));
+    assert.strictEqual(compileToPython(ast), wrapPy('(v_x := 1, v_y := 2, kPlus(v_x, v_y))[-1]'));
   });
 });
 
