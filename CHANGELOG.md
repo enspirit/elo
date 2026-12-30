@@ -465,6 +465,12 @@ enumerate what the reports kept finding by hand.
   Datetime (`hour` of it raised `NoMethodError`). On JavaScript `unique` of a
   value that holds one long string many times no longer asks for a string the
   engine cannot make.
+- **JavaScript: `unique` looks a long text up by all its characters.** Past
+  8,192 characters it skipped some, so that long texts that differ in the
+  others were compared pairwise: 1,500 texts of 50,000 characters were refused
+  (`maxValueSize`), where Ruby and Python answered. In return a long text is
+  read each time it stands in the list, and counts one value more per 4,096
+  characters.
 - **Ruby: a Duration is not a Float.** `let F = Float in P2D |> F` answered two
   days, and `fetch(list, [P0D])` the first element.
 - **`round(x, 400)` is `x`.** JavaScript answered NaN, Ruby and Python raised

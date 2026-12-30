@@ -390,35 +390,51 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      compared every element with every other. Equal values must have one key;
      two keys for unequal values are not needed, and what has no cheap key
      (an interval, a number that is not finite) has the name of its kind. */
-  /* A number for a text, read in one pass over at most 4,096 of its
-     characters, evenly spaced: the key of a long string holds this and not
-     the string, and what one key costs does not grow with the string. */
-  kHash: `function kHash(s) {
-  const step = s.length > 4096 ? Math.floor(s.length / 4096) : 1;
-  let h = 0;
-  for (let i = 0; i < s.length; i += step) h = (h * 31 + s.charCodeAt(i)) | 0;
-  return h;
+  /* A text as itself when it is short, and as a number no other text has when
+     it is not: ids holds the numbers given, and lives as long as one unique.
+     A Map compares strings exactly, so it is all this needs, but V8 hashes a
+     string of more than 16,383 characters to its length: a Map of long
+     strings of one length compares each with every other. So a long text is
+     looked up by pieces, and stands for the numbers of its pieces, until what
+     is left is one piece. The level keeps apart a text and the numbers that
+     spell it. A piece read counts as a value read. */
+  kIntern: `function kIntern(s, w, ids) {
+  if (s.length <= 64) return s;
+  const id = t => {
+    kWalk(w);
+    let n = ids.get(t);
+    if (n === undefined) { n = ids.size; ids.set(t, n); }
+    return n;
+  };
+  let level = 0;
+  while (s.length > 4096) {
+    const pieces = [];
+    for (let i = 0; i < s.length; i += 4096) pieces.push(id('P' + s.substring(i, i + 4096)));
+    s = pieces.join(',');
+    level++;
+  }
+  return '#' + id(level + ':' + s);
 }`,
-  kKey: `function kKey(x, w) {
+  kKey: `function kKey(x, w, ids) {
   kWalk(w);
   kDown(w);
   try {
   x = kUtc(x);
   if (x === null || x === undefined) return 'N';
-  if (typeof x === 'string') return 'S' + x.length + ':' + (x.length > 64 ? x.substring(0, 32) + '#' + kHash(x) : x);
+  if (typeof x === 'string') return 'S' + x.length + ':' + kIntern(x, w, ids);
   if (typeof x === 'boolean') return x ? 'B1' : 'B0';
   if (typeof x === 'number') return Number.isFinite(x) ? 'F' + x : 'F?';
   if (typeof x !== 'object') return typeof x;
-  if (Array.isArray(x)) return '[' + x.map(e => kKey(e, w)).join(',') + ']';
+  if (Array.isArray(x)) return '[' + x.map(e => kKey(e, w, ids)).join(',') + ']';
   const kind = kTypeOf(x);
-  if (kind === 'Tuple') return '{' + Object.keys(x).sort().map(k => kKey(k, w) + kKey(kMember(x, k), w)).join(',') + '}';
+  if (kind === 'Tuple') return '{' + Object.keys(x).sort().map(k => kKey(k, w, ids) + kKey(kMember(x, k), w, ids)).join(',') + '}';
   return kind === 'DateTime' || kind === 'Duration' ? kind + x.toMillis() : kind;
   } finally { w[1]--; }
 }`,
   kUnique: `function kUnique(a) {
-  const seen = new Map(), out = [], w = [0, 0];
+  const seen = new Map(), ids = new Map(), out = [], w = [0, 0];
   for (const x of a) {
-    const key = kKey(x, w), found = seen.get(key);
+    const key = kIntern(kKey(x, w, ids), w, ids), found = seen.get(key);
     if (found === undefined) seen.set(key, [x]);
     else if (found.some(y => kEq(x, y, w))) continue;
     else found.push(x);

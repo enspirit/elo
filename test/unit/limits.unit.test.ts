@@ -418,6 +418,20 @@ describe('Limits - maxStringLength, maxSearchCost and maxValueSize, of the compi
       [1, 2.5, 'a', '1', true, [1], { a: 1 }, null, false]);
   });
 
+  it('unique tells apart long texts whatever their characters, and counts what it reads of them', () => {
+    // Long enough that the pieces of a text are read in pieces too, and one
+    // that differs from another in one character wherever it stands.
+    const program = (n: number) => `let s = 'a' * ${n}, other = fn( i ~> substring(s, 0, i) + 'b' + substring(s, 0, ${n} - i - 1) ) in
+      let l = [s, other(0), other(1), other(4095), other(4096), other(${n / 2}), other(${n} - 1), s + 'a'] in
+      [length(unique(l)), length(unique(l + l)), length(unique(map(l + l, fn( x ~> {k: [x]} ))))]`;
+    for (const n of [10_000, 900_000]) {
+      assert.deepStrictEqual(run(program(n)), [8, 8, 8], String(n));
+    }
+    // A short text that is written as the key of a long one is not that text.
+    assert.strictEqual(run(`length(unique(['a' * 100, '#0', '0:' + 'a' * 100, 'S100:#0', '#1', '0,0', 'a' * 100]))`), 6);
+    assert.throws(() => run(`length(unique(['a' * 900000]))`, { maxValueSize: 100 }), /maxValueSize/);
+  });
+
   it('the dynamic path has the same limits', () => {
     assert.throws(() => run(`let f = fn( s, n ~> s * n ) in f('ab', 30)`, { maxStringLength: 50 }), /maxStringLength/);
     assert.throws(() => run(`let f = fn( s, x ~> contains(s, x) ) in f('a' * 200, 'aa' * 10)`, { maxSearchCost: 100 }), /maxSearchCost/);
