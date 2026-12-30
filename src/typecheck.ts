@@ -56,6 +56,12 @@ import {
   isStandardFunction,
   knownFunction,
   knownOf,
+  knownParam,
+  closeParams,
+  noteNeeds,
+  refusalToGive,
+  refusalToHand,
+  Param,
   refusalToCall,
   unknownFunction,
 } from './known';
@@ -532,6 +538,12 @@ class Checker {
     return refusal === null;
   }
 
+  private reportGiven(callee: Known | undefined, args: Expr[], loc: SourceLocation | undefined): boolean {
+    const refusal = refusalToGive(callee, args.map((arg) => this.known.get(arg)));
+    if (refusal !== null) this.report('not-allowed', refusal, loc);
+    return refusal === null;
+  }
+
   /**
    * Run a check in a scope of names: `bind` gives each what is known of it,
    * and hides what a null check established of the name it shadows.
@@ -648,7 +660,7 @@ class Checker {
           expr.fn.type === 'variable' ? `'${expr.fn.name}'` : 'This value',
           expr.args.length,
           expr.loc
-        );
+        ) && this.reportGiven(this.known.get(expr.fn), expr.args, expr.loc);
         return this.strict && callable ? this.callFunction(callee, given, next, expr.loc) : Types.any;
       }
 
@@ -800,9 +812,9 @@ class Checker {
     // library has a function called that.
     if (bound) {
       const known = this.knownNames.get(name);
-      if (isKnownFunction(known)) {
+      if (isKnownFunction(known) || (known?.param?.open && !isStandardFunction(name))) {
         const given = args.map((arg) => this.check(arg, env, types, depth));
-        const callable = this.reportUnknownFunction(known, `'${name}'`, args.length, loc);
+        const callable = this.reportUnknownFunction(known, `'${name}'`, args.length, loc) && this.reportGiven(known, args, loc);
         if (this.strict) return callable ? this.callFunction(bound, given, depth, loc) : Types.any;
         return (bound.kind === 'fn' && bound.result) || Types.any;
       }
@@ -859,6 +871,11 @@ class Checker {
       if (isSortPath(name, args[index])) continue;
       const what = `Operand ${index + 1} of ${name}()`;
       if (!this.reportUnknownFunction(this.known.get(args[index]), what, GIVEN[name], loc)) return Types.any;
+      const refusal = refusalToHand(this.known.get(args[index]));
+      if (refusal !== null) {
+        this.report('not-allowed', refusal, loc);
+        return Types.any;
+      }
     }
 
     const resolved = this.resolve(name, argTypes, 'no-matching-signature', loc);
@@ -882,11 +899,16 @@ class Checker {
   ): EloType {
     return this.withNames((bind) => {
       const scope = new Scope(env);
+      const received: Param[] = [];
       lambda.params.forEach((param, index) => {
         scope.set(param, paramTypes[index] ?? Types.any);
-        bind(param, undefined);
+        const taken: Param = { open: true };
+        received.push(taken);
+        bind(param, knownParam(taken));
       });
-      return fnOf(this.check(lambda.body, scope, types, depth + 1));
+      const answer = fnOf(this.check(lambda.body, scope, types, depth + 1));
+      noteNeeds(lambda, closeParams(received));
+      return answer;
     });
   }
 

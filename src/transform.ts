@@ -54,10 +54,15 @@ import {
   GIVEN,
   isKnownFunction,
   isSortPath,
-  miscounted,
   isStandardFunction,
   knownFunction,
   knownOf,
+  knownParam,
+  closeParams,
+  noteNeeds,
+  refusalToGive,
+  refusalToHand,
+  Param,
   refusalToCall,
   unknownFunction,
 } from './known';
@@ -369,6 +374,11 @@ function assertKnownFunction(ir: IRExpr, what: string, given: number): void {
   if (refusal !== null) throw new Error(refusal);
 }
 
+function assertGiven(callee: Known | undefined, args: IRExpr[]): void {
+  const refusal = refusalToGive(callee, args.map((arg) => KNOWN.get(arg)));
+  if (refusal !== null) throw new Error(refusal);
+}
+
 /** Closes what `openBinding` opened, innermost first. */
 function closeBindings(opened: Array<[string, string]>, ctx: TransformContext): void {
   for (let i = opened.length - 1; i >= 0; i--) {
@@ -549,6 +559,7 @@ function transformNode(
       // it: see `Known`. A parameter applied to itself — (x)(x) — is the
       // shortest of the refused forms, a field of one — x.f(x) — the next.
       assertKnownFunction(fnIR, fnIR.type === 'variable' ? `'${fnIR.name}'` : 'This value', argsIR.length);
+      assertGiven(KNOWN.get(fnIR), argsIR);
 
       // Reject method-call syntax on member access unless it's a function stored in data
       // This prevents calling runtime methods like DateTime.diff() or String.toUpperCase()
@@ -942,9 +953,10 @@ function transformFunctionCall(
   const emitted = emittedName(name, ctx);
   if (varType) {
     const known = ctx.knownNames.get(emitted);
-    if (isKnownFunction(known)) {
-      const refusal = miscounted(`'${name}'`, known, argsIR.length);
+    if (isKnownFunction(known) || (known?.param?.open && !isStandardFunction(name))) {
+      const refusal = refusalToCall(known, `'${name}'`, argsIR.length);
       if (refusal !== null) throw new Error(refusal);
+      assertGiven(known, argsIR);
       // Lambda application: emit irApply. A type selector knows what it
       // produces — `_ |> Order` is an Order — and a let-bound lambda does not,
       // so `result` is absent there and the answer stays `any`.
@@ -964,6 +976,8 @@ function transformFunctionCall(
   for (const index of calledOperands(name, argsIR.length)) {
     if (isSortPath(name, argsIR[index])) continue;
     assertKnownFunction(argsIR[index], `Operand ${index + 1} of ${name}()`, GIVEN[name]);
+    const refusal = refusalToHand(KNOWN.get(argsIR[index]));
+    if (refusal !== null) throw new Error(refusal);
   }
 
   // stdlib function call
@@ -1041,6 +1055,7 @@ function transformLambda(
   const newEnv = new Scope(env);
   const opened: Array<[string, string]> = [];
   const shadowed: Array<[string, Known]> = [];
+  const received: Param[] = [];
   const heldShadowed: Array<[string, EloType]> = [];
   const irParams = params.map((name, index) => {
     const emitted = paramName(name, newEnv, ctx);
@@ -1053,8 +1068,10 @@ function transformLambda(
     const hidden = ctx.knownNames.get(emitted);
     if (hidden !== undefined) {
       shadowed.push([emitted, hidden]);
-      ctx.knownNames.delete(emitted);
     }
+    const param: Param = { open: true };
+    received.push(param);
+    ctx.knownNames.set(emitted, knownParam(param));
     const heldOuter = ctx.heldNames.get(emitted);
     if (heldOuter !== undefined) heldShadowed.push([emitted, heldOuter]);
     if (type !== Types.any) ctx.heldNames.set(emitted, type);
@@ -1067,7 +1084,9 @@ function transformLambda(
   for (const [emitted, hidden] of shadowed) ctx.knownNames.set(emitted, hidden);
   for (const [emitted, type] of heldShadowed) ctx.heldNames.set(emitted, type);
   const resultType = inferType(bodyIR);
-  return irLambda(irParams, bodyIR, resultType);
+  const lambda = irLambda(irParams, bodyIR, resultType);
+  noteNeeds(lambda, closeParams(received));
+  return lambda;
 }
 
 /**

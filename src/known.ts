@@ -22,12 +22,72 @@ import { eloTypeDefs } from './typedefs';
  * before the call that reaches it, which is an order calls only go down.
  */
 export type Known =
-  | { fn: true; arity: number; result?: Known }
-  | { fn: false; fields: Map<string, Known> };
+  | { fn: true; arity: number; result?: Known; needs?: Needs }
+  | { fn: false; fields: Map<string, Known>; param?: Param };
+
+/** The operands a function calls, by position, each with how many operands it gives them. */
+export type Needs = ReadonlyMap<number, number>;
+
+/**
+ * A parameter, while the function that takes it is being read. Calling it is
+ * accepted there and written down, and each call of the function is then held
+ * to give a function at that position. Once the function is read it is closed:
+ * what it answers may still hold it, and its calls were already checked.
+ */
+export interface Param { open: boolean; called?: number }
+
+const NEEDS = new WeakMap<object, Needs>();
+const NO_FIELDS = new Map<string, Known>();
+
+export function knownParam(param: Param): Known {
+  return { fn: false, fields: NO_FIELDS, param };
+}
+
+/** The function is read: what it needs of its operands is settled. */
+export function closeParams(params: Param[]): Needs | undefined {
+  const needs = new Map<number, number>();
+  params.forEach((param, index) => {
+    param.open = false;
+    if (param.called !== undefined) needs.set(index, param.called);
+  });
+  return needs.size > 0 ? needs : undefined;
+}
+
+export function noteNeeds(lambda: object, needs: Needs | undefined): void {
+  if (needs !== undefined) NEEDS.set(lambda, needs);
+}
+
+function sameNeeds(a: Needs | undefined, b: Needs | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.size === b.size && [...a].every(([index, arity]) => b.get(index) === arity);
+}
+
+/**
+ * Why these operands cannot be given to this function, or null. Where it
+ * calls its operand it is given a function that calls none of its own: a
+ * function that takes a function is never itself what is handed over to be
+ * called, so none can receive itself.
+ */
+export function refusalToGive(callee: Known | undefined, given: Array<Known | undefined>): string | null {
+  if (callee === undefined || !callee.fn || callee.needs === undefined) return null;
+  for (const [index, arity] of callee.needs) {
+    const refusal = refusalToCall(given[index], `Operand ${index + 1}, which this function calls,`, arity) ??
+      refusalToHand(given[index]);
+    if (refusal !== null) return refusal;
+  }
+  return null;
+}
+
+/** Why this function cannot be handed to one that calls it, or null. */
+export function refusalToHand(known: Known | undefined): string | null {
+  return isKnownFunction(known) && known.needs !== undefined
+    ? 'A function that takes a function cannot be handed to another one to be called: it could be given itself, and call itself without end.'
+    : null;
+}
 
 /** A function of the program, and what it answers when that is known too. */
-export function knownFunction(arity: number, result: Known | undefined): Known {
-  return result ? { fn: true, arity, result } : { fn: true, arity };
+export function knownFunction(arity: number, result: Known | undefined, needs?: Needs): Known {
+  return { fn: true, arity, ...(result && { result }), ...(needs && { needs }) };
 }
 
 /** An object written in the program, by the fields of it that are known. */
@@ -84,8 +144,8 @@ function sharedBy(a: Known, b: Known): Known | undefined {
   // here walks a structure the program can make deep.
   // Two functions that take different numbers of operands are not one that
   // a call can be written on.
-  if (a.fn && b.fn) return a.arity === b.arity ? { fn: true, arity: a.arity } : undefined;
-  if (a.fn || b.fn) return undefined;
+  if (a.fn && b.fn) return a.arity === b.arity && sameNeeds(a.needs, b.needs) ? knownFunction(a.arity, undefined, a.needs) : undefined;
+  if (a.fn || b.fn || a.param || b.param) return undefined;
   // The smaller side is the one read: an object is as large as it was written,
   // so the work is bounded by what the program wrote on that side.
   const [few, many] = a.fields.size <= b.fields.size ? [a.fields, b.fields] : [b.fields, a.fields];
@@ -97,9 +157,9 @@ function sharedBy(a: Known, b: Known): Known | undefined {
   spend(few.size);
   for (const [key, value] of few) {
     const other = many.get(key);
-    if (other !== undefined && value.fn && other.fn && value.arity === other.arity) {
+    if (other !== undefined && value.fn && other.fn && value.arity === other.arity && sameNeeds(value.needs, other.needs)) {
       if (value.result !== undefined) same = false;
-      fields.set(key, value.result === undefined ? value : { fn: true, arity: value.arity });
+      fields.set(key, value.result === undefined ? value : knownFunction(value.arity, undefined, value.needs));
     } else same = false;
   }
   if (same) return smaller;
@@ -124,7 +184,11 @@ export function knownOf<N extends Expr | IRExpr>(
   const at: Expr | IRExpr = node;
   switch (at.type) {
     case 'lambda':
-      return knownFunction(at.params.length, of(at.body));
+      {
+      // A parameter it answers was closed with it, and is nothing a caller can use.
+      const answer = of(at.body);
+      return knownFunction(at.params.length, answer?.fn === false && answer.param ? undefined : answer, NEEDS.get(at));
+    }
     case 'variable':
       return bound(at.name);
     case 'object':
@@ -155,6 +219,10 @@ export function knownOf<N extends Expr | IRExpr>(
  * transform throws it and the checker reports it.
  */
 export function refusalToCall(known: Known | undefined, what: string, given: number): string | null {
+  if (known !== undefined && !known.fn && known.param?.open) {
+    const called = (known.param.called ??= given);
+    return miscounted(what, { fn: true, arity: called }, given);
+  }
   return isKnownFunction(known) ? miscounted(what, known, given) : unknownFunction(what);
 }
 
