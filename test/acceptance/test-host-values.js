@@ -18,7 +18,9 @@
  *   `Datetime` of a text with an offset is.
  * - JavaScript: `unique` wrote every string of a value into the key it files
  *   the value under, so a value holding one long string many times asked for a
- *   string the engine cannot make (RangeError).
+ *   string the engine cannot make (RangeError). The key of a long string is
+ *   its length, its start and a hash of it, so that strings that differ in
+ *   the middle, as URLs do, are still filed apart.
  */
 'use strict';
 
@@ -73,6 +75,8 @@ const CASES = [
   ['a Date of JavaScript no selector read is not a Datetime', 'year(_.d)', NATIVE, /^refused: expected DateTime, got Tuple/m],
   ['a Date that is no instant is not a Datetime', 'year(Datetime(_.d))', { js: '{ d: new Date(NaN) }' }, /^refused: .*expected Datetime/m],
   ['data that looks like a Date is data', 'String(_.d) + String(_.e)', { js: "{ d: { getTime: 1 }, e: Object.create(Date.prototype) }" }, /^\{getTime: 1\}\{\}$/m],
+  ['an instant of the host whose UTC is off the calendar', 'year(_.d)', { python: "{'d': datetime.datetime(1, 1, 1, tzinfo=datetime.timezone(datetime.timedelta(hours=5)))}" }, /^refused: .*years 1 to 9999/m],
+  ['unique of 1,500 long strings that differ in the middle', "let urls = reduce(split('x' * 1500, ''), [], fn( acc, x ~> acc + ['https://cdn.example.com/customers/acme/' + padStart(String(length(acc)), 8, '0') + '/thumbnail/large/v1/photo-main.jpg'] )) in [length(unique(urls)), length(unique(map(urls, fn( u ~> {u: u} )))), length(unique(urls + urls))]", NONE, /1500[,\s]+1500[,\s]+1500/],
   ['unique of a value holding one long string 700 times', shared + 'length(unique([l, l, [s]]))', NONE, /^2$/m],
   ['unique tells apart long strings that differ in the middle', "let a = 'a' * 100 + 'b' + 'a' * 100, b = 'a' * 100 + 'c' + 'a' * 100 in length(unique([a, b, a, {k: a}, {k: b}, {k: a}]))", NONE, /^4$/m],
 ];

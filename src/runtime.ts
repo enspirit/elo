@@ -390,13 +390,22 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      compared every element with every other. Equal values must have one key;
      two keys for unequal values are not needed, and what has no cheap key
      (an interval, a number that is not finite) has the name of its kind. */
+  /* A number for a text, read in one pass over at most 4,096 of its
+     characters, evenly spaced: the key of a long string holds this and not
+     the string, and what one key costs does not grow with the string. */
+  kHash: `function kHash(s) {
+  const step = s.length > 4096 ? Math.floor(s.length / 4096) : 1;
+  let h = 0;
+  for (let i = 0; i < s.length; i += step) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h;
+}`,
   kKey: `function kKey(x, w) {
   kWalk(w);
   kDown(w);
   try {
   x = kUtc(x);
   if (x === null || x === undefined) return 'N';
-  if (typeof x === 'string') return 'S' + x.length + ':' + (x.length > 64 ? x.substring(0, 32) + x.substring(x.length - 32) : x);
+  if (typeof x === 'string') return 'S' + x.length + ':' + (x.length > 64 ? x.substring(0, 32) + '#' + kHash(x) : x);
   if (typeof x === 'boolean') return x ? 'B1' : 'B0';
   if (typeof x === 'number') return Number.isFinite(x) ? 'F' + x : 'F?';
   if (typeof x !== 'object') return typeof x;
@@ -1736,7 +1745,9 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // an instant with an offset is that instant in UTC.
   kNum: `def kNum(v):
     if type(v) is _dt.date: return _dt.datetime(v.year, v.month, v.day)
-    if isinstance(v, _dt.datetime) and v.tzinfo is not None: return v.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+    if isinstance(v, _dt.datetime) and v.tzinfo is not None:
+        try: return v.astimezone(_dt.timezone.utc).replace(tzinfo=None)
+        except (OverflowError, ValueError): raise EloFailure('a date is of the years 1 to 9999', 'schema')
     return float(v) if isinstance(v, _Decimal) else kWhole(v)`,
   kArg: `def kArg(v, *kinds):
     v = kNum(v)
