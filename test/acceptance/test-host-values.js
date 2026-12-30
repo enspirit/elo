@@ -18,9 +18,9 @@
  *   `Datetime` of a text with an offset is.
  * - JavaScript: `unique` wrote every string of a value into the key it files
  *   the value under, so a value holding one long string many times asked for a
- *   string the engine cannot make (RangeError). The key of a long string is
- *   its length, its start and a hash of it, so that strings that differ in
- *   the middle, as URLs do, are still filed apart.
+ *   string the engine cannot make (RangeError). A long string is in the key as a number
+ *   that no other string has: a hash of some of its characters gave one key to
+ *   strings that differ in the others, and those were compared pairwise.
  */
 'use strict';
 
@@ -49,6 +49,12 @@ const ZONED = {
 };
 const NONE = { js: 'null', ruby: 'nil', python: 'None' };
 const WHOLE = /^refused: .*(a whole number is one a float holds|expected Float)/m;
+// Texts of the host that differ in six characters in the middle, each one twice.
+const longTexts = (n, side) => ({
+  js: `{ l: Array.from({ length: ${2 * n} }, (_, i) => 'x'.repeat(${side}) + String(i % ${n}).padStart(6, '0') + 'y'.repeat(${side})) }`,
+  ruby: `{ l: (0...${2 * n}).map { |i| 'x' * ${side} + (i % ${n}).to_s.rjust(6, '0') + 'y' * ${side} } }`,
+  python: `{'l': ['x' * ${side} + str(i % ${n}).rjust(6, '0') + 'y' * ${side} for i in range(${2 * n})]}`,
+});
 const shared = "let s = 'a' * 1000000, l = map(split('x' * 700, ''), fn( x ~> s )) in ";
 
 // [what, program, the input per target, what it answers]
@@ -79,6 +85,8 @@ const CASES = [
   ['unique of 1,500 long strings that differ in the middle', "let urls = reduce(split('x' * 1500, ''), [], fn( acc, x ~> acc + ['https://cdn.example.com/customers/acme/' + padStart(String(length(acc)), 8, '0') + '/thumbnail/large/v1/photo-main.jpg'] )) in [length(unique(urls)), length(unique(map(urls, fn( u ~> {u: u} )))), length(unique(urls + urls))]", NONE, /1500[,\s]+1500[,\s]+1500/],
   ['unique of a value holding one long string 700 times', shared + 'length(unique([l, l, [s]]))', NONE, /^2$/m],
   ['unique tells apart long strings that differ in the middle', "let a = 'a' * 100 + 'b' + 'a' * 100, b = 'a' * 100 + 'c' + 'a' * 100 in length(unique([a, b, a, {k: a}, {k: b}, {k: a}]))", NONE, /^4$/m],
+  ['unique of 3,000 texts of 50,000 characters that differ in the middle', 'length(unique(_.l))', longTexts(1500, 25000), /^1500$/m],
+  ['unique of records holding such texts', 'length(unique(map(_.l, fn( s ~> {k: [s]} ))))', longTexts(1500, 25000), /^1500$/m],
 ];
 
 let failures = 0;

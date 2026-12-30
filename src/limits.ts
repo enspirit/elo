@@ -78,7 +78,9 @@ export interface Limits {
    * (`kResult`): a host writes the answer out. A value
    * built from shared parts (`let b = [a, a], c = [b, b]`) is as many values
    * as it is written out, which doubles with each line, and a walk reads it
-   * so. Written into the helpers; SQL holds a value written out already.
+   * so. On JavaScript `unique` counts a long text once more per 4,096
+   * characters it reads. Written into the helpers; SQL holds a value written
+   * out already.
    */
   maxValueSize: number;
   /**
