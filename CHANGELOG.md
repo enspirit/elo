@@ -49,6 +49,9 @@ enumerate what the reports kept finding by hand.
 - **Ruby: the length of an interval is a number of seconds.** `D2024-01-15 +
   Duration(i)` with an interval of 31 days answered 15 February at 13:30,
   because the length was cut in months of an average length.
+- **Ruby: `start` and `end` of an interval between two dates answer a
+  Datetime.** They answered a Ruby `Date`, on which `hour` raised a
+  `NoMethodError` and `endOfWeek` answered a midnight.
 - **Ruby and Python: a field of type `Duration` takes an interval**, as
   `Duration(i)` does and as JavaScript did.
 - **A type refuses a whole number no float holds**: `|> Int` let one through, and

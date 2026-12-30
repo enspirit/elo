@@ -1,0 +1,7 @@
+assert(hour(start(Interval({start: D2024-01-15, end: D2024-01-17}))) == 0)
+assert(minute(end(Interval({start: D2024-01-15, end: D2024-01-17}))) == 0)
+assert(endOfDay(start(Interval({start: D2024-01-15, end: D2024-01-17}))) == endOfDay(D2024-01-15))
+assert(endOfWeek(end(Interval({start: D2024-01-15, end: D2024-01-17}))) == endOfWeek(D2024-01-17))
+assert(hour(end(union(Interval({start: D2024-01-15, end: D2024-01-17}), Interval({start: D2024-01-16, end: D2024-01-18})))) == 0)
+assert(hour(start(intersection(Interval({start: D2024-01-15, end: D2024-01-17}), Interval({start: D2024-01-16, end: D2024-01-18})))) == 0)
+assert(start(Interval({start: D2024-01-15, end: D2024-01-17})) == D2024-01-15)
