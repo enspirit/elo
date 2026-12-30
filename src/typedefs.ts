@@ -286,6 +286,7 @@ export function createTypeDefs(): TypeDefs {
   // ============================================
   defs.register('neg', [Types.int], Types.int);
   defs.register('neg', [Types.float], Types.float);
+  defs.register('neg', [Types.duration], Types.duration);
   defs.register('pos', [Types.int], Types.int);
   defs.register('pos', [Types.float], Types.float);
   defs.register('not', [Types.bool], Types.bool);

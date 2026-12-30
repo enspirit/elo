@@ -597,7 +597,8 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
       if (startProp && endProp && [startProp, endProp].every(p => isDateTimeKind(p.value))) {
-        return rb.range(ctx.emit(startProp.value), ctx.emit(endProp.value));
+        ctx.requireHelper('k_span');
+        return rb.helperCall('k_span', ctx.emit(startProp.value), ctx.emit(endProp.value));
       }
     }
     return helperCall('k_interval')(args, ctx);
@@ -635,7 +636,7 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   // String - convert any value to string (Elo literal format for complex types)
   rubyLib.register('String', [Types.string], identity());
   rubyLib.register('String', [Types.int], rubyMethod('to_s'));
-  rubyLib.register('String', [Types.float], rubyMethod('to_s'));
+  rubyLib.register('String', [Types.float], helperCall('k_number'));
   rubyLib.register('String', [Types.bool], rubyMethod('to_s'));
   rubyLib.register('String', [Types.null], helperCall('k_string'));
   rubyLib.register('String', [Types.array], (args, ctx) => {

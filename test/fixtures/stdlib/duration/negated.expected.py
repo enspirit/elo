@@ -1,0 +1,6 @@
+(lambda _: kAssert(kEq(kSub(_elo_dt(2024, 2, 29), kNeg(EloDuration.from_iso("P1M"))), _elo_dt(2024, 3, 29))))(None)
+(lambda _: kAssert(kEq(kAdd(_elo_dt(2024, 3, 31), kNeg(EloDuration.from_iso("P1M"))), _elo_dt(2024, 2, 29))))(None)
+(lambda _: kAssert(kEq(kAdd(_elo_dt(2024, 3, 15), kNeg(EloDuration.from_iso("P1Y2M3D"))), _elo_dt(2023, 1, 12))))(None)
+(lambda _: kAssert((kNeg(EloDuration.from_iso("P1D")) == kMul(EloDuration.from_iso("P1D"), -1))))(None)
+(lambda _: kAssert((kNeg(kNeg(EloDuration.from_iso("PT90M"))) == EloDuration.from_iso("PT90M"))))(None)
+(lambda _: kAssert(kNeg(kAdd(EloDuration.from_iso("P1D"), EloDuration.from_iso("PT12H"))) < EloDuration.from_iso("PT0S")))(None)

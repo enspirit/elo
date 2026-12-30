@@ -1,0 +1,19 @@
+CASE WHEN LENGTH('👍') = 1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN LENGTH('a👍b') = 3 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_substring('a👍b', 1, 1) = '👍' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_substring('a👍b', 2, 1) = 'b' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_substring('👍', 0, 0) = '' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_slice('a👍bc', 1, 3) = '👍b' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_slice('a👍bc', -3, -1) = '👍b' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN REVERSE('a👍b') = 'b👍a' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (NULLIF(elo_position('a👍b', 'b'), 0) - 1) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (NULLIF(elo_position('a👍b', 'z'), 0) - 1) IS NULL THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_lpad('👍', 3, '-') = '--👍' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_rpad('👍', 3, '-') = '👍--' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_lpad('a', 3, '👍') = '👍👍a' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_rpad('a👍', 1, '-') = 'a👍' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (elo_split('a👍b', ''))[1 + 1] = '👍' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN COALESCE(CARDINALITY(elo_split('a👍b', '')), 0) = 3 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (elo_split('a👍b', '👍'))[1 + 1] = 'b' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace('a👍b', '👍', 'x') = 'axb' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN LENGTH('été') = 3 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

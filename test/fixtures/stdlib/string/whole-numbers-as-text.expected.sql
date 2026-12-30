@@ -1,0 +1,9 @@
+CASE WHEN (10::double precision / 2)::TEXT = '5' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (1.0::double precision)::TEXT = '1' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (-3.0::double precision)::TEXT = '-3' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (2.5::double precision * 2)::TEXT = '5' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (2.5::double precision)::TEXT = '2.5' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_cat('Total: ', (1.5::double precision * 4)::TEXT) = 'Total: 6' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_string(ARRAY[10::double precision / 2, 1.5::double precision]) = '[5, 1.5]' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_join(ARRAY[2.0::double precision, 1.5::double precision], ',') = '2,1.5' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (1.5::double precision - 1.5::double precision)::TEXT = '0' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

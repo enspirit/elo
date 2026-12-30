@@ -1,0 +1,5 @@
+assert((let f = fn( d ~> D2024-02-29 - (-d) ) in f(P1M)) == D2024-03-29)
+assert((let f = fn( d ~> D2024-03-31 + (-d) ) in f(P1M)) == D2024-02-29)
+assert((let f = fn( d ~> D2024-03-15 + (-d) ) in f(P1Y2M3D)) == D2023-01-12)
+assert((let f = fn( d ~> -(-d) ) in f(PT90M)) == PT90M)
+assert((let f = fn( d ~> String(-d) ) in f(P1M)) == 'P-1M')

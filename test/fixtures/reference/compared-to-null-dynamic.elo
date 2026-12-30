@@ -1,0 +1,4 @@
+assert((let f = fn( x ~> x == null ) in f(indexOf('abc', 'z'))))
+assert((let f = fn( x ~> x != 'closed' ) in f(null)))
+assert((let f = fn( x ~> !(x == 'closed') ) in f(null)))
+assert((let f = fn( x, y ~> x == y ) in f(null, null)))

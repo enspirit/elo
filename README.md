@@ -76,7 +76,7 @@ See also the Related work section below.
   - Dates: `D2024-01-15`
   - DateTimes: `D2024-01-15T10:30:00` — a date or a datetime is a *calendar*
     date: it means the time it spells, and no timezone ever moves it. See [One timezone](#one-timezone)
-  - Durations: `P1D`, `PT1H30M`, `P1Y2M3D` (ISO8601)
+  - Durations: `P1D`, `PT1H30M`, `P1Y2M3D` (ISO8601), and `-P1M` for the opposite
   - Objects: `{name: 'Alice', age: 30}`
   - Arrays: `[1, 2, 3]`, `['a', 'b']`, `[1, 'mixed', true, null]` (mixed and ragged-nested lists do not compile to SQL — see below)
   - DataPaths: `.x.y.z`, `.items.0.name` (for navigating data structures)

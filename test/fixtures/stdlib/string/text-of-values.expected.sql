@@ -1,0 +1,13 @@
+CASE WHEN elo_to_string((SELECT MAX(v) FROM UNNEST(ARRAY[DATE '2024-01-01', DATE '2024-03-01']) AS v)) = 'D2024-03-01' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string((SELECT COALESCE(_r.i + (SELECT SUM(v) FROM UNNEST(ARRAY[INTERVAL 'P1D', INTERVAL 'P2D']) AS v), _r.i) FROM (SELECT INTERVAL 'P0D' AS i) AS _r)) = 'P3D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_string(ARRAY[DATE '2024-01-01', DATE '2024-01-02']) = '[D2024-01-01, D2024-01-02]' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_string(ARRAY[INTERVAL 'P1D']) = '[P1D]' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_join(ARRAY[TRUE, FALSE], ',') = 'true,false' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_substring('hello', 1, -1) = '' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_replace_all('abc', '', '-') = '-a-b-c-' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_round(1.005::double precision, 2) = 1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_round(2.675::double precision, 2) = 2.68::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_round(1234.5::double precision, -2) = 1200 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_round(-2.345::double precision, 2) = -2.35::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_join(ARRAY['a', NULL, 'b'], ',') = 'a,,b' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string(DATE '2024-01-31' + INTERVAL 'PT0.5S') = 'D2024-01-31' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

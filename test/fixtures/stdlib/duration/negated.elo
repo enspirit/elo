@@ -1,0 +1,6 @@
+assert(D2024-02-29 - (-P1M) == D2024-03-29)
+assert(D2024-03-31 + (-P1M) == D2024-02-29)
+assert(D2024-03-15 + (-P1Y2M3D) == D2023-01-12)
+assert(-P1D == P1D * -1)
+assert(-(-PT90M) == PT90M)
+assert(-(P1D + PT12H) < PT0S)

@@ -1,0 +1,4 @@
+assert((let f = fn( x ~> String(x) ) in f(10 / 2)) == '5')
+assert((let f = fn( x ~> String([x]) ) in f(1.0)) == '[1]')
+assert((let f = fn( x ~> String({a: x}) ) in f(2.5 * 2)) == '{a: 5}')
+assert((let f = fn( x ~> join([x, 1.5], ',') ) in f(2.0)) == '2,1.5')

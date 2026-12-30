@@ -7,6 +7,6 @@
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kAdd(v_x, v_y), kArg(kApply(v_f, _elo_dt(2024, 1, 1), kMul(EloDuration.from_iso("P1D"), 1.5)), 'DateTime').hour)[-1], 12)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kSub(v_x, v_y), kArg(kApply(v_f, _elo_dt(2024, 1, 2), kDiv(EloDuration.from_iso("P1D"), 2)), 'DateTime').hour)[-1], 12)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kSub(v_x, v_y), kApply(v_f, _elo_dt(2024, 1, 1, 0, 0, 1, 500000), _elo_dt(2024, 1, 1, 0, 0, 0)))[-1], EloDuration.from_iso("PT1.5S"))))(None)
-(lambda _: kAssert(kEq((v_f := lambda v_x: kParseDuration(v_x), kApply(v_f, EloInterval(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 1, 0, 0, 1, 500000))))[-1], EloDuration.from_iso("PT1.5S"))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kParseDuration(v_x), kApply(v_f, kSpan(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 1, 0, 0, 1, 500000))))[-1], EloDuration.from_iso("PT1.5S"))))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x: kParseDuration(v_x), kApply(v_f, "P1M"))[-1], EloDuration.from_iso("P30D"))))(None)
 (lambda _: kAssert((kArg((_p_v_T := pSchema([("u", pDuration, False)], "closed", None), v_T := lambda v: pRead(_p_v_T, v), kMember(kApply(v_T, {"u": "P1M"}), "u"))[-1], 'Duration') == EloDuration.from_iso("P30D"))))(None)

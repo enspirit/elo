@@ -91,7 +91,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">Interval</div>
             <div class="fn-sig">(value: &#123;start: DateTime, end: DateTime&#125;) → Interval</div>
-            <p class="fn-desc">Constructs an interval from an object with <code>start</code> and <code>end</code> datetime properties. Use <code>start()</code> and <code>end()</code> to access boundaries.</p>
+            <p class="fn-desc">Constructs an interval from an object with <code>start</code> and <code>end</code> datetime properties. Use <code>start()</code> and <code>end()</code> to access boundaries. An interval that ends before it starts is refused.</p>
             <div class="fn-example"><code class="language-elo">start(Interval(&#123;start: D2024-01-15T10:00:00, end: D2024-01-15T18:00:00&#125;))</code><span class="fn-result">→ D2024-01-15T10:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -817,7 +817,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">length</div>
             <div class="fn-sig">(s: String) → Int</div>
-            <p class="fn-desc">Returns the number of characters in the string.</p>
+            <p class="fn-desc">Returns the number of characters in the string. Every string function counts characters (Unicode code points), so <code>👍</code> is one on every target.</p>
             <div class="fn-example"><code class="language-elo">length('hello')</code><span class="fn-result">→ 5</span></div>
           </div>
         </div>
