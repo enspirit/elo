@@ -52,6 +52,10 @@ enumerate what the reports kept finding by hand.
 - **Ruby: `start` and `end` of an interval between two dates answer a
   Datetime.** They answered a Ruby `Date`, on which `hour` raised a
   `NoMethodError` and `endOfWeek` answered a midnight.
+- **A union counts each alternative it tries**, towards `maxValueSize`, and a
+  message quotes at most 100 characters of a string. A type of 200 characters
+  that stands for thousands of alternatives took 35 seconds on Ruby to refuse one
+  long string.
 - **Ruby and Python: a field of type `Duration` takes an interval**, as
   `Duration(i)` does and as JavaScript did.
 - **A type refuses a whole number no float holds**: `|> Int` let one through, and
