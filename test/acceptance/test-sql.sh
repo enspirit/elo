@@ -31,14 +31,14 @@ psql_run() {
     psql -v ON_ERROR_STOP=1 -h "$PGHOST" -U "$PGUSER" -d "$PGDATABASE" -t "$@"
 }
 
-# With ELO_OPTIMIZE=1, the fixture's .elo is recompiled with --optimize rather
-# than read from its .expected file. Every fixture line is an assert, so running
+# With ELO_OPTIMIZE=1, the fixture's .elo is recompiled with the types the
+# checker finds (compile-typed.js) rather than read from its .expected file. Every fixture line is an assert, so running
 # the corpus this way is the equivalence check for the annotated emission: it has
 # to behave the same, not merely be smaller.
 ELO_OPTIMIZE="${ELO_OPTIMIZE:-}"
 
 # With ELO_FORCE_DYNAMIC=1, the fixture is recompiled with --force-dynamic:
-# the opposite end of the same axis as --optimize. Every call then takes the
+# the opposite end of the same axis as ELO_OPTIMIZE. Every call then takes the
 # runtime dispatcher, and the corpus has to answer exactly what it answers
 # with the types known. Where the two have disagreed, the difference has
 # been a security bug.
@@ -50,9 +50,7 @@ emit() {
     if [ -n "$ELO_FORCE_DYNAMIC" ]; then
         $ELOC -t sql --lines --force-dynamic "${file%.expected.*}.elo" 2>/dev/null || true
     elif [ -n "$ELO_OPTIMIZE" ]; then
-        # A line the checker reported on is emitted unannotated and exits 1;
-        # that is the documented refusal, not a test failure.
-        $ELOC -t sql --lines --optimize "${file%.expected.*}.elo" 2>/dev/null || true
+        "$SCRIPTS_DIR/compile-typed.js" -t sql "${file%.expected.*}.elo" 2>/dev/null || true
     else
         cat "$file"
     fi
@@ -231,8 +229,8 @@ for expr in "${ROW_PROBES[@]}"; do
     fi
 done
 
-# The same reads compiled with the input's type declared (--optimize and
-# --input-type), which selects another emitter. The declaration says what the
+# The same reads compiled with the input's type declared
+# (--input-type), which selects another emitter. The declaration says what the
 # fields are, not how the host binds `$1`: a row of a table and a jsonb value
 # must both answer. The declared path wrote `$1->>'n'`, which has no meaning on
 # a row. A datetime of the row is an instant: its hour does not follow the
@@ -249,7 +247,7 @@ DECLARED_PROBES=(
 )
 declared_probe() {
     local expr=$1 binding=$2 emitted
-    emitted=$($ELOC -t sql --optimize --input-type '{title: String, n: Float, at: Datetime}' -e "$expr" 2>/dev/null) || return 1
+    emitted=$($ELOC -t sql --input-type '{title: String, n: Float, at: Datetime}' -e "$expr" 2>/dev/null) || return 1
     if [ "$binding" = row ]; then
         printf 'BEGIN;\nSET LOCAL TIME ZONE %s;\nCREATE TYPE elo_probe_row AS (title text, n numeric, at timestamptz);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(%s, 9.5, %s)::elo_probe_row);\nROLLBACK;\n' \
             "'Asia/Tokyo'" "$emitted" "'a'" "'2024-01-15T10:00:00+02:00'" | psql_run >/dev/null 2>&1
@@ -283,7 +281,7 @@ LIST_PROBES=(
     "assert(_.tags + ['c'] == ['a', 'b', 'c'])"
     "assert(reverse(_.tags) == ['b', 'a'])"
     "assert(sum(_.nums) == 6)"
-    "assert(at(_.nums, 1) + 1 == 3)"
+    "assert((at(_.nums, 1) | 0) + 1 == 3)"
     "assert(max(_.nums) == 3)"
     "assert(length(_.none) == 0)"
     "assert(_.flags == [true, false])"
@@ -291,7 +289,7 @@ LIST_PROBES=(
 )
 list_probe() {
     local expr=$1 binding=$2 emitted
-    emitted=$($ELOC -t sql --optimize --input-type '{tags: [String], nums: [Int], none: [String], flags: [Bool], absent: [Int]}' -e "$expr" 2>/dev/null) || return 1
+    emitted=$($ELOC -t sql --input-type '{tags: [String], nums: [Int], none: [String], flags: [Bool], absent: [Int]}' -e "$expr" 2>/dev/null) || return 1
     if [ "$binding" = row ]; then
         printf 'BEGIN;\nCREATE TYPE elo_probe_row AS (tags text[], nums integer[], none text[], flags boolean[]);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(ARRAY[%s], ARRAY[1, 2, 3], ARRAY[]::text[], ARRAY[TRUE, FALSE])::elo_probe_row);\nROLLBACK;\n' \
             "$emitted" "'a', 'b'" | psql_run 2>&1 | grep -q ERROR && return 1
@@ -338,7 +336,7 @@ FAIL_PROBES=(
 fail_probe() {
     local expr expected emitted out
     IFS='@' read -r expr expected <<< "$1"
-    emitted=$($ELOC -t sql --optimize --input-type '{title: String, n: Float, absent: String}' -e "$expr" 2>/dev/null) || return 1
+    emitted=$($ELOC -t sql --input-type '{title: String, n: Float, absent: String}' -e "$expr" 2>/dev/null) || return 1
     out=$(printf "PREPARE elo_probe(jsonb) AS SELECT %s;\nEXECUTE elo_probe('%s');\n" \
         "$emitted" '{"title": "a", "n": 9.5}' | psql_run -At 2>&1)
     if [ "$expected" = raises ]; then

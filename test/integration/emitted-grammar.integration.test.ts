@@ -18,13 +18,13 @@ import { checkEmittedJavaScript, describeViolations } from '../support/emitted-j
  * committed fixtures record exactly one mode. The typed `at()` sandbox escape
  * of 1.2.3 is the case in point: it lived in the `at([Int], Int)` emitter,
  * which is only reached when the checker's annotations are fed back into
- * codegen — that is, under `--optimize`, which no `.expected.js` file holds.
+ * codegen — that is, under `types`, which no `.expected.js` file holds.
  * A gate over the committed fixtures alone would have been green throughout.
  *
  * So every fixture line is compiled four ways here and all four are gated:
  *
  *  - plain, and plain with `--execute` (what the fixtures record);
- *  - annotated, and annotated with `--execute` (what `--optimize` emits).
+ *  - annotated, and annotated with `--execute` (what `types` emits).
  *
  * `--strip-guards` only removes nodes, so it cannot produce a construct the
  * other four do not; it is left out deliberately rather than forgotten.
@@ -84,8 +84,8 @@ describe('Every JavaScript emission stays inside the allowed grammar', () => {
         const modes: Array<[string, () => string]> = [
           ['plain', () => compileToJavaScript(ast)],
           ['plain --execute', () => compileToJavaScript(ast, { execute: true })],
-          ['--optimize', () => compileToJavaScript(ast, { types })],
-          ['--optimize --execute', () => compileToJavaScript(ast, { execute: true, types })],
+          ['types', () => compileToJavaScript(ast, { types })],
+          ['types --execute', () => compileToJavaScript(ast, { execute: true, types })],
         ];
 
         for (const [mode, compile] of modes) {

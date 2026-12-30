@@ -46,7 +46,7 @@ export type RubyGlobal = typeof GLOBALS[number];
 
 /** The functions of a constant an emission may call. */
 const GLOBAL_FUNCTIONS = [
-  'Date.parse', 'DateTime.parse', 'DateTime.new', 'ActiveSupport::Duration.parse', 'ActiveSupport::Duration.build',
+  'Date.parse', 'DateTime.parse', 'DateTime.new', 'ActiveSupport::Duration.parse', 'ActiveSupport::Duration.seconds',
 ] as const;
 export type RubyGlobalFunction = typeof GLOBAL_FUNCTIONS[number];
 

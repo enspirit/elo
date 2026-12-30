@@ -629,11 +629,12 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   });
 
   // Duration(Interval) - get the length of an interval
-  // Ruby DateTime subtraction returns days as a Rational, multiply by 86400 to get seconds
+  // Ruby DateTime subtraction returns days as a Rational, multiply by 86400 to get seconds.
+  // Kept as seconds: `build` would make months of them, of a length no calendar has.
   rubyLib.register('Duration', [Types.interval], (args, ctx) => {
     const v = ctx.emit(args[0]);
     const days = rb.op(rb.method(v, 'last'), '-', rb.method(v, 'first'));
-    return rb.globalCall('ActiveSupport::Duration.build', rb.method(rb.paren(rb.op(rb.paren(days), '*', rb.num(86400))), 'to_i'));
+    return rb.globalCall('ActiveSupport::Duration.seconds', rb.method(rb.paren(rb.op(rb.paren(days), '*', rb.num(86400))), 'to_i'));
   });
 
   // Data - identity for non-strings, parse JSON for strings

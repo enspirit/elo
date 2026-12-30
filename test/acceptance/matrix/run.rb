@@ -79,10 +79,11 @@ out = MATRIX['calls'].each_with_index.map do |call, index|
 end
 # The same calls compiled with their operands declared: the operands are the fields of the input.
 declared = MATRIX['calls'].each_with_index.map do |call, index|
-  MINE['declared'][index].map do |code|
+  MINE['declared'][index].zip(MINE['modes'][index]).map do |code, mode|
     fn = eval(code)
     row = combinations.call(call['arity']).map { |a, b, c| outcome.call { fn.call({ a: a, b: b, c: c }) } }
-    decimals.call(call['name'] + ' declared', call['arity'], row) { |(a, b, c)| fn.call({ a: a, b: b, c: c }) }
+    # A trusted input holds what its type converts to, and no decimal.
+    decimals.call(call['name'] + ' declared', call['arity'], row) { |(a, b, c)| fn.call({ a: a, b: b, c: c }) } unless mode == 'trusted'
     row
   end
 end

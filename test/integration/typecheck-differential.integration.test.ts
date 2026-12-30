@@ -251,7 +251,7 @@ describe('Typecheck - a missing signature is refused on every target', () => {
   }
 
   // An argument the checker cannot type is a different matter, and stays
-  // compilable: that is `unresolved-any` under --strict, not this task.
+  // compilable: that is `unresolved-any` in strict typing, not this task.
   const stillCompiles = [
     'startOfMonth(_.d)',
     'round(_)',
@@ -270,7 +270,7 @@ describe('Typecheck - a missing signature is refused on every target', () => {
 
 describe('Typecheck - type names match the transform', () => {
   it('accepts exactly the type names the transform accepts', () => {
-    // A name the checker accepts and the transform rejects means --typecheck
+    // A name the checker accepts and the transform rejects means a check
     // passes and compilation fails, which is the failure mode this whole suite
     // exists to prevent. A name belongs to both lists or to neither — see
     // test/unit/schema-types.unit.test.ts, which additionally requires every

@@ -6,14 +6,14 @@ import { typecheckWithAnnotations } from '../../src/typecheck';
 import { compileToJavaScript } from '../../src/compilers/javascript';
 
 /**
- * A declared input type is a promise, not a runtime check.
+ * A type the checker found is a promise, not a runtime check.
  *
- * `--input-type '{xs: [Int], i: Int}'` tells the *checker* what the input is.
- * Nothing validates or coerces the input at runtime: `_.i` compiles to a bare
+ * Compiled with the types of a declared input and nothing more, `_.i` is a bare
  * read that hands back whatever actually arrived. So every emitter chosen
  * *because the checker knows the type* is, on that path, performing an
- * unguarded operation on an unvalidated value — and `--optimize` turns the
- * whole program into that situation.
+ * unguarded operation on an unvalidated value. `--input-type` reads the input
+ * by its type first, so there the lie must be caught on entry instead. Both are
+ * held to the property. `--trust-input` is not: the host says there is no lie.
  *
  * This is §1.4 of `0244`, and it inverts the usual intuition. The dynamic path
  * looks dangerous (`any` everywhere) and so it got the guards; the typed path
@@ -26,7 +26,7 @@ import { compileToJavaScript } from '../../src/compilers/javascript';
  *
  * ## The property
  *
- * **`--optimize` must not let a lie about the input become a capability.**
+ * **A declared type must not let a lie about the input become a capability.**
  *
  * Not "must not raise": a program told its input is an Int and handed a
  * function may legitimately throw a host TypeError, and the security page's
@@ -98,14 +98,13 @@ function hostileInputs(): Array<{ name: string; value: unknown }> {
   ];
 }
 
-/** Compile under `--optimize --input-type`, which is the situation under test. */
-function compileOptimized(source: string, inputType: string): string {
+/** Compile with the types of the input known (`typed`), and with the input read by them (`read`). */
+function compileDeclared(source: string, inputType: string, mode: 'typed' | 'read'): string {
   const ast = parse(source);
+  if (mode === 'read') return compileToJavaScript(ast, { inputType });
   const { types, diagnostics } = typecheckWithAnnotations(ast, {
     inputType: parseTypeExpr(inputType),
   });
-  // A program the checker reported on is emitted unannotated by eloc, so there
-  // is no optimized emission to test.
   if (diagnostics.length > 0) throw new Error(`checker reported: ${diagnostics[0].message}`);
   // Deliberately *not* `execute: true`: that wraps the program in a
   // self-invoking IIFE with `_` bound to null, which would make every case
@@ -171,17 +170,17 @@ function leak(value: unknown, fromInput: Set<unknown>, seen = new Set<unknown>()
   return null;
 }
 
-describe('--optimize cannot turn a lie about the input into a capability', () => {
+for (const mode of ['typed', 'read'] as const) describe(`${mode}: a declared type cannot turn a lie about the input into a capability`, () => {
   const inputs = hostileInputs();
 
   for (const program of PROGRAMS) {
     it(`${program.name} (${program.type})`, () => {
       let code: string;
       try {
-        code = compileOptimized(program.source, program.type);
+        code = compileDeclared(program.source, program.type, mode);
       } catch (error) {
         // The checker refusing the program is a fine outcome: there is then no
-        // optimized emission for a lie to exploit.
+        // emission for a lie to exploit.
         assert.ok(error instanceof Error);
         return;
       }
@@ -203,8 +202,8 @@ describe('--optimize cannot turn a lie about the input into a capability', () =>
           found,
           null,
           `${program.name} declared ${program.type}, was handed "${input.name}", and `
-          + `returned ${found}. A declared type is not a runtime check, so the emission `
-          + `must not trust it for anything that can reach the host.\n\n  ${code}\n`
+          + `returned ${found}. The emission must not trust a declared type `
+          + `for anything that can reach the host.\n\n  ${code}\n`
         );
       }
     });

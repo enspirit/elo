@@ -708,7 +708,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
   pInt: `function pInt(v, p) {
   if (typeof v === 'number' && Number.isInteger(v)) return pOk(v, p);
-  if (typeof v === 'string' && /^[+-]?\\d+$/.test(v.trim())) return pOk(parseInt(v.trim(), 10), p);
+  if (typeof v === 'string' && /^[+-]?\\d+$/.test(v.trim())) {
+    const n = parseInt(v.trim(), 10);
+    return Number.isFinite(n) ? pOk(n, p) : pFail(p, 'a whole number is one a float holds, of at most 1024 bits');
+  }
   return pFail(p, 'expected Int, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pBool: `function pBool(v, p) {
@@ -756,7 +759,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   pSchema: `function pSchema(props, extrasMode, extrasParser) {
   const known = props.map(pr => pr[0]);
   return (v, p, w = [0, 0]) => {
-    if (typeof v !== 'object' || v === null || Array.isArray(v)) return pFail(p, 'expected object, got ' + (v === null ? 'Null' : typeof v));
+    if (typeof v !== 'object' || v === null || kTypeOf(v) !== 'Tuple') return pFail(p, 'expected object, got ' + (v === null ? 'Null' : typeof v));
     const o = {};
     for (const [key, parser, optional] of props) {
       kWalk(w);
@@ -1199,7 +1202,7 @@ end`,
 end`,
   k_to_duration: `def k_to_duration(v)
   return v if k_duration(v)
-  return ActiveSupport::Duration.build(((v.last - v.first) * 86400).to_i) if Range === v
+  return ActiveSupport::Duration.seconds(((v.last - v.first) * 86400).to_i) if Range === v
   d = k_parse_duration(v)
   return d if d
   raise p_err(".: expected Duration (ISO 8601), got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
@@ -1556,7 +1559,8 @@ end`,
   p_fail(p, "expected String, got #{v.nil? ? 'Null' : v.class}")
 end`,
   p_int: `def p_int(v, p, _w = nil)
-  return p_ok(v, p) if Integer === v
+  return p_ok(k_whole(v), p) if Integer === v rescue nil
+  return p_fail(p, 'a whole number is one a float holds, of at most 1024 bits') if Integer === v
   return p_ok(k_int(v), p) if String === v rescue nil
   p_fail(p, "expected Int, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
@@ -1580,8 +1584,9 @@ end`,
   return p_ok(k_date(v), p) if Date === v || Time === v || String === v rescue nil
   p_fail(p, "expected Date (YYYY-MM-DD), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
+  // An interval stands for its length, as Duration(interval) does.
   p_duration: `def p_duration(v, p, _w = nil)
-  return p_ok(v, p) if v.is_a?(ActiveSupport::Duration)
+  return p_ok(k_to_duration(v), p) if k_duration(v) || Range === v
   d = k_parse_duration(v)
   return p_ok(d, p) if d
   p_fail(p, "expected Duration (ISO 8601), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
@@ -2362,7 +2367,9 @@ def _elo_end_of_year(dt):
     return pFail(p, "expected String, got " + ("Null" if v is None else type(v).__name__))`,
   pInt: `def pInt(v, p, w=None):
     if isinstance(v, bool): return pFail(p, "expected Int, got Bool")
-    if isinstance(v, int): return pOk(v, p)
+    if isinstance(v, int):
+        try: return pOk(kWhole(v), p)
+        except EloFailure as e: return pFail(p, str(e))
     if isinstance(v, str):
         try: return pOk(kInt(v), p)
         except: pass
@@ -2380,7 +2387,8 @@ def _elo_end_of_year(dt):
     if v == "false": return pOk(False, p)
     return pFail(p, "expected Bool, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
   pDuration: `def pDuration(v, p, w=None):
-    if isinstance(v, EloDuration): return pOk(v, p)
+    # An interval stands for its length, as Duration(interval) does.
+    if isinstance(v, (EloDuration, EloInterval)): return pOk(kParseDuration(v), p)
     if isinstance(v, str):
         try: return pOk(EloDuration.from_iso(v), p)
         except: pass

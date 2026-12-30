@@ -30,7 +30,7 @@ import { compileToSQL } from '../../src/compilers/sql';
  * `optimize-equivalence.integration.test.ts`.
  */
 
-/** Compile with the checker's annotations, as `eloc --optimize` does. */
+/** Compile with the checker's annotations, as `types` does. */
 function optimized(source: string, target: 'js' | 'ruby' | 'python' | 'sql'): string {
   const ast = parse(source);
   const { types, diagnostics } = typecheckWithAnnotations(ast, {
@@ -90,7 +90,7 @@ const PROGRAMS: Array<[string, string]> = [
  * carrying the list's element type into the lambda's parameter, which is
  * inference about a *call*, not the shape of a declaration. The checker does
  * it (`lambdaParamTypes`); the transform does not, and that is the one thing
- * `--optimize` still buys for a fully declared program.
+ * `types` still buys for a fully declared program.
  */
 const SELF_TYPED = PROGRAMS.filter(([name]) => name !== 'map over a list');
 
@@ -129,7 +129,7 @@ describe('Compiling with the checker\'s types', () => {
   }
 
   it('emits the same code with and without the annotations, where the program declares its types', () => {
-    // For a program that declares everything, --optimize has nothing left to
+    // For a program that declares everything, types has nothing left to
     // optimise: the transform read the declaration itself.
     for (const [name, source] of SELF_TYPED) {
       for (const target of TARGETS) {
@@ -145,7 +145,7 @@ describe('Compiling with the checker\'s types', () => {
   it('still needs the annotations for a lambda parameter typed from a list', () => {
     // The one case left: the element type has to be carried into the
     // parameter, which is inference about the call rather than the shape of a
-    // declaration. If this ever stops failing, --optimize has nothing left.
+    // declaration. If this ever stops failing, types has nothing left.
     const [, source] = PROGRAMS.find(([name]) => name === 'map over a list')!;
     assert.deepStrictEqual(dispatchersIn(plain(source, 'js')), ['kMul']);
     assert.deepStrictEqual(dispatchersIn(optimized(source, 'js')), []);

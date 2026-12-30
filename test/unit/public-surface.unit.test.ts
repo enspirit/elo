@@ -84,6 +84,8 @@ const PROTECTED = [
   // Produces or carries AST nodes
   'parseTypeExpr',
   'typecheckWithAnnotations', 'TypeAnnotations',
+  // The type of the input, given as text or as AST, and its refusal
+  'InputOptions', 'TypecheckError',
   // A closed set a host switches on. The checker keeps reporting; which code
   // it uses for a given mistake may be renamed.
   'DiagnosticCode',

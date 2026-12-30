@@ -18,7 +18,7 @@ import * as ts from 'typescript';
  * is the shape of the security property rather than a style rule.
  *
  * This file checks the committed `.expected.js`, which is the default
- * compilation. The `--optimize` emission — a *different* emitter choice, and
+ * compilation. The `types` emission — a *different* emitter choice, and
  * the one the typed `at()` sandbox escape lived in — is checked by
  * `test/integration/emitted-grammar.integration.test.ts`.
  */
@@ -69,7 +69,7 @@ describe('The emitted JavaScript stays inside the allowed grammar', () => {
 describe('The grammar gate catches what it is for', () => {
   const inProgram = (expression: string) => `(function(_) { return ${expression}; })(null);`;
 
-  it('rejects the typed at() sandbox escape (1.2.3, under --optimize)', () => {
+  it('rejects the typed at() sandbox escape (1.2.3, under types)', () => {
     // What `at(_.xs, _.i)` emitted before 45d71d0, with `--input-type`
     // promising Int: a declared type is not a runtime check, so `_.i` can be
     // the string 'constructor'.

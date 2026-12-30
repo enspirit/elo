@@ -188,9 +188,9 @@ The compiler translates Elo expressions to Ruby, JavaScript, or SQL:
 echo "2 + 3 * 4" | ./bin/eloc -
 cat input.elo | ./bin/eloc - -t ruby
 
-# Report the type errors a compile does not refuse on its own
-./bin/eloc --typecheck -e "if 1 then 2 else 3"
-# 1:4: error: if condition must be Bool, got Int [non-bool-condition]
+# Compile for an input of a known type: checked when the code runs, and the
+# program refused here if it can go wrong on that type
+./bin/eloc --input-type '{ total: Int }' -e "_.total * 2"
 ```
 
 Every compile-time refusal names **where** it is — the line, the column, and
@@ -315,16 +315,16 @@ applied to the database **before** any compiled Elo runs there:
 Every definition is `CREATE OR REPLACE`, so re-running it is idempotent — on
 each deploy is a fine place for it. `eloc -p -t sql` refuses rather than emit
 statements no host can run as an expression.
-- `--typecheck` - Report the *advisory* static type errors to stderr, exit
-  non-zero if any (a call with no matching signature is refused anyway)
-- `--strict` - Also report anything the checker cannot type (implies `--typecheck`)
-- `--input-type <type>` - Declare the type of `_` (implies `--typecheck`)
+- `--input-type <type>` - Declare the type of `_`: the program is typed
+  strictly, and the input checked and converted once, before the program runs
+  (see [The type of the input](#the-type-of-the-input))
+- `--typecheck` - Short for `--input-type Any`: type the program strictly,
+  and leave it to read its input
+- `--trust-input` - The input is of its `--input-type` already: do not check it
+- `--strip-guards` - Drop guards and checks; only with `--trust-input`
 - `--columns <a,b,c>` - With `-t sql`: the columns of the query the expression is put in. Any other name the program does not bind is refused (the option `columns` of `compileToSQL`)
-- `--optimize` - Compile with the checker's types (implies `--typecheck`)
-- `--force-dynamic` - The opposite of `--optimize`: compile as though no
-  operand type were known, so every call takes the runtime dispatcher. The two
-  must answer the same; a difference is a bug in Elo, and Elo's own suite runs
-  the whole corpus through both
+- `--force-dynamic` - For Elo's own tests: compile as though no operand type
+  were known. The answers must be the same
 - `--limit <name>=<number>` - Change a limit of the compiler, as in
   `--limit maxDepth=200`; may be given more than once (see
   [The limits of a compile](#the-limits-of-a-compile))
@@ -335,7 +335,7 @@ statements no host can run as an expression.
 
 Some of what the checker knows is not optional. A call whose argument types are
 known and that matches **no signature** is wrong whatever the target, so every
-compile refuses it — flag or no flag:
+compile refuses it:
 
 ```bash
 ./bin/eloc -e "startOfMonth('2026-03-15')"
@@ -344,23 +344,57 @@ compile refuses it — flag or no flag:
 # at line 1, column 1
 ```
 
-An argument the checker *cannot* type is a different matter and still compiles:
-`startOfMonth(_.d)` on an undeclared input is accepted, and `--strict` below is
-how you ask about it.
+An argument the checker *cannot* type is a different matter. The input `_` has
+type `Any` until it is coerced, so `startOfMonth(_.d)` compiles, and `_.d` is
+checked when the program runs.
 
-`--typecheck` reports the rest, which is advisory: conditions that are not
-`Bool`, a field a declared schema does not have, a value that may be null used
-where null is not accepted. Each problem is reported with its line and column,
-it reports every problem it finds in one pass, and it does not change the
-generated code — the same code is emitted with or without the flag.
-(`--optimize`, below, is the one flag that does change it.)
+### The type of the input
 
-The checker is deliberately silent about what it cannot know. The input `_` has
-type `Any` until it is coerced, so a call with an unknown argument type is
-accepted without complaint.
+A host that knows its data says so, with an Elo type expression:
 
-Declared types are what give it something to work with — and Elo already has
-them. A schema is validated and coerced at runtime, so past the coercion the
+```bash
+./bin/eloc --input-type '{ total: Int }' -e "_.total * 2"
+```
+
+or, in the API and on the four `compileTo…` functions:
+
+```javascript
+const double = compile('_.total * 2', {
+  runtime: { DateTime, Duration },
+  inputType: '{ total: Int }'
+});
+double({ total: 21 });    // 42
+double({ total: '21' });  // 42: converted, as `_ |> T` converts
+double({ total: 'x' });   // throws: .total: expected Int, got "x"
+```
+
+Two things follow. **The program is typed strictly**: a program that can go
+wrong on an input of that type is refused, every reason is reported with its
+line and column, and nothing is compiled. And **the input is read once**, before
+anything of the program runs, exactly as `_ |> T` reads it; the operations of
+the program then need no check of their own on it.
+
+| | the program | the input |
+| --- | --- | --- |
+| no option | refused when a call can never work | each value checked where it is used |
+| `--input-type T` | typed strictly | checked and converted on entry |
+| `--input-type T --trust-input` | typed strictly | taken as it is |
+| `--input-type Any`, or `--typecheck` | typed strictly | read by the program: `_ \|> Order` |
+
+`--trust-input` (`trustInput: true`) is for data that is of its type already,
+converted values included: a `Date` field holds a date, not its text. On other
+data the compiled code has no defined behaviour, so never use it on data you
+have not validated.
+
+On SQL there are no type definitions, so nothing is checked on entry: the type
+says what each field of `$1` is read as.
+
+Strict typing reports conditions that are not `Bool`, a field a declared schema
+does not have, a value that may be null used where null is not accepted, and
+any call on a value nothing is known of.
+
+A program can declare its input itself, which is what `--input-type Any` asks
+of it. A schema is validated and coerced at runtime, so past the coercion the
 value provably has the declared shape, and the checker reads it:
 
 ```elo
@@ -369,7 +403,7 @@ let Order = { total: Int, customer: { name: String }, lines: [{ price: Int }] },
 in order.total * 2
 ```
 
-Inside the `in` body it then reports:
+Inside the `in` body strict typing then reports:
 
 - `order.totl` — a field the schema does not declare (the worst class in
   practice, since it fails *silently* at runtime: `undefined`, `nil`, `NULL`)
@@ -398,20 +432,8 @@ Narrowing is deliberately narrow: `isNull`/`isNotNull` on a path, combined with
 `!`, `&&` and `||`, plus the `|` operator. The right side of `&&` and `||` knows
 what the left side tested, as in `isNotNull(k.a) && k.a > 1`.
 
-`--input-type` is the same thing supplied from outside, for a host that already
-knows the shape of its data and would rather not make the author restate it. It
-takes an Elo type expression, so there is one spelling of a schema:
-
-```bash
-./bin/eloc --input-type '{ total: Int }' -e "upper(_.total)"
-# 1:1: error: No signature of upper accepts upper(Int). ...
-```
-
-`--strict` turns the silence about unknown types into a diagnostic, which in
-practice means *declare your input*. It is how a host can require the idiomatic
-form and then promise that a saved formula will not fail at evaluation for type
-reasons. Functions that genuinely accept anything — `isNull`, `typeOf`,
-`fetch` — stay quiet under it. Strict typing also:
+Functions that genuinely accept anything — `isNull`, `typeOf`, `fetch` — are
+never reported. Strict typing also:
 
 - checks a function with the arguments of each call, so `let vat = fn(x ~> x *
   1.21) in vat(_.total)` needs no declaration;
@@ -421,66 +443,32 @@ reasons. Functions that genuinely accept anything — `isNull`, `typeOf`,
 - requires `<` to order two values of one kind, a `Bool` on both sides of `&&`
   and `||`, and list elements that `sum`, `sort` or `join` can take.
 
-### Compiling with the checker's types
-
-`--optimize` hands what the checker found back to the code generator.
-
-A declared type needs no flag: the compiler reads the declaration itself, so a
-field of a declared schema is emitted as the type it was declared to be.
-
-```bash
-./bin/eloc -t ruby -e "let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b"
-# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')
-```
+### Checks in the compiled code
 
 A type chooses the operation and is not taken on trust. Where a value was not
 built in front of the operation that uses it (a field, the input, a lambda
 parameter), its kind is checked once, and a value that breaks its declaration
 raises a failure of kind `schema` on every target.
 
-What the flag adds is what the checker works out and the compiler does not —
-chiefly a lambda parameter typed from the element type of a declared list,
-which is inference about a *call* rather than the shape of a declaration:
-
 ```bash
-./bin/eloc -t js -e "let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))"
-# ... s.xs.map((x) => kMul(x, 2))
-
-./bin/eloc -t js --optimize -e "let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))"
-# ... s.xs.map((x) => kArg(x, 'Int') * 2)
+./bin/eloc -t ruby -e "let T = { a: Int, b: Int }, k = _ |> T in k.a - k.b"
+# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')
 ```
 
-So the gain is a real operation instead of a function call per operation, and a
-smaller output, wherever a type is known.
-
-**The benefit is proportional to how much the program declares.** An undeclared
-`_` tells the checker no more than it tells the compiler, so `--optimize`
-changes nothing at all for it.
-
-It refuses to compile from the types of a program it reported on: on a node
-with a diagnostic the recorded type is a guess rather than a conclusion, and
-emitting from it would turn a visible error into silently wrong code. The
-output in that case is the unannotated one, and the run fails.
-
-The two emissions must agree, which is the property worth checking rather than
-the size: every line of the fixture corpus is executed both ways on all four
-targets on every test run.
+Under `--input-type` the fields of the input, and the elements of its lists,
+are known to be of their types, and are used as they are. Every function is
+run on every kind of value both ways on every test run: the answers must agree.
 
 ### What the checker does not see
 
 The checker is a single pass over the expression, and it stays silent rather
 than guessing. Its blind spots:
 
-- **A `let`-bound function is checked once, not per call site**, so its
-  parameters stay `Any`: `let f = fn(x ~> upper(x)) in f(1)` is not reported,
-  though the inline `upper(1)` is.
-- **Data paths and `fetch` are opaque** — they reach into data by a key
-  computed at runtime, so `upper(fetch(k, .a))` is not reported even when `k`
-  is declared.
+- **A test other than for null teaches it nothing**: after
+  `if typeOf(x) == 'Int'`, `x` is still an `Int|String`.
 - **Wide unions widen to `Any`.** Member combinations are tried up to a small
   cap, past which the checker stops reporting rather than do exponential work.
-- **An undeclared `_` tells it nothing** — the headline limitation, and the one
-  you can do something about.
+- **An undeclared `_` tells it nothing**: declare it.
 
 What it guarantees in the other direction is the part worth relying on: **if it
 is silent, every target compiles the program.** A corpus of ~9000 expressions
@@ -490,8 +478,8 @@ test run to keep that true.
 It says nothing about *runtime* cost or failure: a well-typed expression can
 still divide by zero, exhaust memory or take a long time. It is a correctness
 and portability tool, not a security feature — the sandbox guarantees in
-[the security model](https://elo-lang.org/security) hold whether or not you
-run it.
+[the security model](https://elo-lang.org/security) hold whether or not the
+input has a type.
 
 ### Evaluator (elo)
 
@@ -562,6 +550,11 @@ inThisWeek(DateTime.now()); // => true or false
 ```
 
 The `runtime` option injects dependencies (like `DateTime` and `Duration` from luxon) into the compiled function. This avoids global variables and keeps the compiled code portable.
+
+`inputType` and `trustInput` say what the input is: see
+[The type of the input](#the-type-of-the-input). A program that can go wrong on
+an input of that type throws a `TypecheckError`, whose `diagnostics` hold every
+reason with its position.
 
 ### When a call fails
 

@@ -17,19 +17,50 @@ enumerate what the reports kept finding by hand.
   the running-safely guide and the README now say so. The hardening of the
   SQL target stays, for programs a host does trust.
 
+### Two options instead of modes (breaking)
+
+- **`--input-type T` checks and converts the input, once, before the program
+  runs**, exactly as `_ |> T` does, on JavaScript, Ruby and Python. It also
+  types the program strictly. The fields of the input and the elements of its
+  lists then need no check where they are used. It was a promise nothing
+  validated. With `Any` the program reads its input itself.
+- **`--trust-input` leaves that check out**, for data that is of its type
+  already.
+- **Both are options of `compile()` and of the four `compileTo…` functions**:
+  `inputType` and `trustInput`. `compile()` ignored `inputType` in silence.
+- **`--strict` and `--optimize` are gone**: `--input-type` does what both did.
+  A host that gives one is told so, in the API too.
+- **`eloc --typecheck` is short for `--input-type Any`**, so it is strict now.
+- **A program refused by its types is not printed.** `eloc` wrote the code all
+  the same and only its exit code said no.
+- **`--strip-guards` needs `--trust-input`.**
+- **`eloc` and `elo` refuse an option they do not know**, which they ignored.
+
+### Fixed with them
+
+- **JavaScript: a date, a duration or an interval is not a record.** `D2024-01-15
+  |> {...: Any}` answered a record of the names Luxon uses inside, all null.
+- **Ruby: the length of an interval is a number of seconds.** `D2024-01-15 +
+  Duration(i)` with an interval of 31 days answered 15 February at 13:30,
+  because the length was cut in months of an average length.
+- **Ruby and Python: a field of type `Duration` takes an interval**, as
+  `Duration(i)` does and as JavaScript did.
+- **A type refuses a whole number no float holds**: `|> Int` let one through, and
+  answered Infinity for its text on JavaScript.
+
 ### Strict typing
 
-- **`--strict` keeps its promise when the input type is declared.** It refused
+- **Strict typing keeps its promise when the input type is declared.** It refused
   good formulas and accepted some that fail. A function is now checked with
   the arguments of each call; a choice keeps the types of all its branches;
   `fetch` and `patch` follow a written path and `merge` combines fields; a
   result that can be null says so (`first`, `last`, `at`, `find`, `indexOf`,
   `avg`, `extract`, `min` and `max` of a list); comparisons, `&&`, `||` and the
   elements of a list are checked; and nothing of unknown type passes in
-  silence. **Breaking** for programs checked with `--strict`: `first(xs) + 1`
+  silence. **Breaking** for programs that were checked with `--strict`: `first(xs) + 1`
   is refused, `(first(xs) | 0) + 1` is accepted.
 - **A null test is followed through `!` and `||`**, and to the right side of
-  `&&` and `||`, by `--typecheck` as well.
+  `&&` and `||`.
 - **A name bound again is another value**: inside `if isNotNull(k.a) then (let k
   = _ in …)`, `k.a` was still taken as not null.
 

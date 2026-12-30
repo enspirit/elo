@@ -250,7 +250,7 @@ describe('Every stdlib implementation is reached by some fixture', () => {
         for (const line of scope.body.split('\n')) {
           const trimmed = line.trim();
           if (!trimmed || trimmed.startsWith('#')) continue;
-          // Both compile modes: `--optimize` feeds the checker's annotations
+          // Both compile modes: `types` feeds the checker's annotations
           // back into codegen and therefore picks *different* implementations.
           for (const annotated of [false, true]) {
             try {

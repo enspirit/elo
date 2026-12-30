@@ -125,10 +125,14 @@ const DECLARED_AS = {
 
 /**
  * Each call again, once per signature, with its operands declared of the types
- * the signature takes: `_.a + _.b` under `--optimize --input-type '{a: Int, b:
- * Int}'`. The runners hand it every combination of values all the same, most of
- * which the declaration forbids. A declared type is a promise the host makes,
- * and nothing checks it but the emitted code.
+ * the signature takes: `_.a + _.b` for an input of type `{a: Int, b: Int}`. The
+ * runners hand it every combination of values all the same, most of which the
+ * declaration forbids. In three ways:
+ *
+ *  - `typed`: the types only choose the implementations, and nothing checks the
+ *    values but the emitted code;
+ *  - `read`: `--input-type`, where the input is read by its type first;
+ *  - `trusted`: `--trust-input`, which is about the values the type allows only.
  */
 function declaredVariants(call) {
   if (!call.onInput) return [];
@@ -141,13 +145,29 @@ function declaredVariants(call) {
     if (seen.has(kinds.join())) continue;
     seen.add(kinds.join());
     const fields = kinds.map((kind, i) => `${'abc'[i]}: ${DECLARED_AS[kind]}`).join(', ');
+    // `{...}` reads a record of any fields and keeps none of them. The input
+    // of the runners has a, b and c, whatever the call takes.
+    const wholeFields = fields.replaceAll('{...}', '{...: Any}');
     const ast = parse(call.onInput);
     const { types, diagnostics } = typecheckWithAnnotations(ast, { inputType: parseTypeExpr(`{${fields}}`) });
-    // eloc does not compile from the types of a program the checker reported on.
+    // A program the checker reported on has no types to compile from.
     if (diagnostics.length > 0) continue;
     const compiled = {};
     for (const [target, compile] of Object.entries(COMPILE)) compiled[target] = compile(ast, { types });
-    variants.push({ kinds, compiled });
+    variants.push({ kinds, mode: 'typed', compiled });
+    for (const mode of ['read', 'trusted']) {
+      const input = {};
+      try {
+        for (const [target, compile] of Object.entries(COMPILE)) {
+          input[target] = compile(ast, { inputType: `{${wholeFields}, ...}`, trustInput: mode === 'trusted' });
+        }
+      } catch (error) {
+        // An operand nothing is known of: strict typing refuses the program.
+        if (error.name !== 'TypecheckError') throw error;
+        continue;
+      }
+      variants.push({ kinds, mode, compiled: input });
+    }
   }
   return variants;
 }
@@ -172,6 +192,7 @@ for (const call of kept) {
 const variants = kept.map(declaredVariants);
 out.calls.forEach((call, index) => {
   call.declaredAs = variants[index].map((variant) => variant.kinds);
+  call.modes = variants[index].map((variant) => variant.mode);
 });
 const kindsOf = (pool) => pool.map(([, kind]) => kind);
 out.kinds = kindsOf(VALUES);
@@ -180,6 +201,7 @@ for (const [target, compile] of Object.entries(COMPILE)) {
   out.targets[target] = {
     values: VALUES.map(([source]) => compile(parse(source))),
     values3: VALUES3.map(([source]) => compile(parse(source))),
+    modes: variants.map((ofCall) => ofCall.map((variant) => variant.mode)),
     calls: kept.map((call) => compile(parse(call.source))),
     declared: variants.map((ofCall) => ofCall.map((variant) => variant.compiled[target])),
     prelude: target === 'js' ? '' : execFileSync(path.join(root, 'bin/eloc'), ['--prelude-only', '-t', target]).toString(),
