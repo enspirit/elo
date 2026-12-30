@@ -10,9 +10,11 @@ import { readFunctions, showFunctionType } from '../../src/functions';
 import { Limits } from '../../src/limits';
 import { LARGE } from '../support/large';
 
-// In a record: what a program answers as such is given what a host has, which is data.
+// In a record: what a program answers as such is given what a host has, which
+// is data. Its fields are read, or they would be data too.
 const typeOf = (source: string) =>
-  showFunctionType(readFunctions(parse(`{it: ${source}}`)).type).replace(/^\{it: (.*)\}$/, '$1');
+  showFunctionType(readFunctions(parse(`let read = [_.it, _.a, _.b, _.f] in {it: ${source}}`)).type)
+    .replace(/^\{it: (.*)\}$/, '$1');
 
 /** Refused by the transform, and reported by the checker with the same words. */
 function refused(source: string, message: RegExp): void {
@@ -31,7 +33,7 @@ describe('The type of a function is inferred', () => {
     ['fn(f, g ~> fn(x ~> f(g(x))))', '((a ~> b), (c ~> a) ~> (c ~> b))'],
     ['fn(v, o ~> o.format(v))', '(a, {format: (a ~> b)} ~> b)'],
     ['fn(g ~> assertFails(g))', '(( ~> Any) ~> Any)'],
-    ['{a: 1, f: fn(x ~> 1)}', '{a: Any, f: (a ~> Any)}'],
+    ['{a: 1, f: fn(x ~> 1)}', '{f: (a ~> Any)}'],
     ['[fn(x ~> x)]', 'Any'],
     ['_', 'Any'],
   ];

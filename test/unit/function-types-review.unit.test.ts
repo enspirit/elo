@@ -47,6 +47,40 @@ describe('A type that would hold itself is data on both sides', () => {
     `fn(k ~> k)(fn(x, h ~> let a = h({g: fn(y ~> y), x: x}), b = h(x) in a))(_.go, fn(o ~> o.g(1)))`));
 });
 
+describe('What is asked of a parameter reaches a record bound to it', () => {
+  it('and no host function is called', () => refused(
+    `let o = {f: fn(x ~> x)}, u = {f: fn(h ~> let c = h('id') in h)},
+     r = fn(k, q ~> let a = k(o), b = k(q) in if 1 > 2 then q else u) in r(fn(z ~> 1), o).f(_.go)`));
+  it('and no function is given itself', () => refused(
+    `let o = {f: fn(x, y ~> x)}, u = {f: fn(x, y ~> let c = x(y) in x)},
+     r = fn(k, q ~> let a = k(o), b = k(q) in if 1 > 2 then q else u),
+     d = fn(x ~> r(fn(z ~> 1), o).f(x, x)) in d(d)`));
+});
+
+describe('A function nobody looked at does not reach the host', () => {
+  const HIDDEN = ['if 1 < 2 then fn(g ~> g(1)) else 3', 'if 1 < 2 then fn(g ~> g(1)) else fn(a, b ~> 3)',
+    'fn(g ~> g(1)) | 3', 'first([fn(g ~> g(1))])'];
+  for (const source of HIDDEN) {
+    it(source, () => assert.throws(() => compile<(input: null) => unknown>(source)(null), /holds a function/));
+  }
+  it('nor from a function that is answered', () => {
+    const f = compile<(input: null) => (x: number) => unknown>('fn(x ~> if x > 0 then fn(g ~> g(x)) else null)')(null);
+    assert.throws(() => f(1), /holds a function/);
+    assert.strictEqual(f(0), null);
+  });
+});
+
+describe('Ordinary programs have a type', () => {
+  const accepted = (source: string) => assert.doesNotThrow(() => transform(parse(source)), source.slice(0, 200));
+  const many = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join(', ');
+  it('a walk of a tree', () => accepted(
+    'let h = fn(n ~> n.v), f = fn(show, node ~> [show(node), show(node.next)]) in f(h, {v: 1, next: {v: 2}})'));
+  it('a record of many functions given at each use', () => {
+    accepted(`let m = {${many(400, (i) => `f${i}: fn(x ~> x)`)}}, g = fn(h ~> 1) in [${many(400, () => 'g(m)')}]`);
+    accepted(`let m = {${many(300, (i) => `f${i}: fn(x ~> x)`)}}, g = fn(h ~> h.f1) in [${many(300, () => 'g(m)')}]`);
+  });
+});
+
 describe('Every refusal says why', () => {
   it('when what is called is also read a function of', () =>
     refused('{f: fn(x ~> let a = x.g(1) in x(1))}', /'x' is called, and so is a field read of it/));
@@ -58,7 +92,7 @@ describe('The types are bounded inside a node too', () => {
       let source = 'let a0 = {x: fn(y ~> y)}';
       for (let i = 1; i <= last; i++) source += `, a${i} = {l: a${i - 1}, r: a${i - 1}}`;
       const started = Date.now();
-      assert.throws(() => transform(parse(`${source}, id = fn(p ~> p) in id(a${last})`)), /maxWorkPerNode/);
+      assert.throws(() => transform(parse(`${source}, id = fn(p ~> p) in id(a${last}).l.r.x(1)`)), /maxWorkPerNode/);
       assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
     });
   }

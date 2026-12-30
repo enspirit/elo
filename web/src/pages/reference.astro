@@ -444,7 +444,7 @@ import Footer from '../components/Footer.astro';
         <p>What is called has to be known to be a <strong>function of the program</strong>. An error writes the type of a function as <code>(Any ~> Any)</code>: what it takes, then what it answers. Everything that is not a function, or a record that holds one, is <code>Any</code>, and <code>Any</code> is never called:</p>
         <ul>
           <li>a function read from the input, <code>_.callback(1)</code>, or from a list, <code>first(fs)(1)</code>, does not compile;</li>
-          <li>nor does a program that answers a function which calls what it is given, <code>fn( g ~> g(1) )</code> alone: the host would give it, and what a host gives is data;</li>
+          <li>nor does a program that answers a function which calls what it is given, <code>fn( g ~> g(1) )</code> alone: the host would give it, and what a host gives is data. A function that a program answers only sometimes, <code>if c then fn( x ~> x ) else 3</code>, is refused when it runs;</li>
           <li>nor does one that would be given itself: <code>let w = fn( g ~> map([g], g) ) in w(w)</code>. It could call itself without end, and refusing it is what makes every Elo expression finish;</li>
           <li>a function is called with the number of operands it takes: <code>map(xs, fn( x, y ~> x ))</code> is refused;</li>
           <li>a parameter named as a function of the library does not replace it: in <code>fn( upper ~> upper('a') )</code>, <code>upper</code> is the one of the library.</li>

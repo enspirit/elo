@@ -108,7 +108,8 @@ const rubyEmitter: Emitter<Ruby> = {
     paren: rb.paren,
     unproven: rb.unproven,
     checked: (helper, code, kinds) => rb.helperCall(helper, code, ...kinds.map(rb.kind)),
-    answered: (helper, code, timezone) => rb.helperCall(helper, code, rb.str(timezone)),
+    answered: (helper, code, timezone, functions) =>
+      rb.helperCall(helper, code, rb.str(timezone), ...(functions > 1 ? [rb.num(functions)] : [])),
   },
 
   boolLiteral: (value) => rb.keyword(value ? 'true' : 'false'),

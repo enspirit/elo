@@ -31,7 +31,7 @@
 import { locate } from '../ast';
 import { isHeld } from '../held';
 import { ownEntry } from '../lookup';
-import { isFunctionOfProgram } from '../transform';
+import { functionsAnswered } from '../transform';
 import {
   inferType,
   IRAlternative,
@@ -106,8 +106,11 @@ export interface CodeOps<T> {
    * SQL, where PostgreSQL types every expression before it runs it.
    */
   unproven?(code: T): T;
-  /** `helper(code, 'timezone')`: the answer of the program. */
-  answered?(helper: string, code: T, timezone: string): T;
+  /**
+   * `helper(code, 'timezone')`: the answer of the program, with how many
+   * functions it is, each the answer of the one before, when more than one.
+   */
+  answered?(helper: string, code: T, timezone: string, functions: number): T;
 }
 
 /** How a target spells each kind of IR node. */
@@ -306,13 +309,14 @@ export function emitProgram<T = string>(
   const text = emit(ir, emitter, options, requiredHelpers);
   if (!emitter.resultHelper || !emitter.code.checked || !emitter.code.answered) return text;
   if (!isRead(ir, options.calendarAnswer === true)) return text;
-  const helper = !options.calendarAnswer && emitter.functionHelper && isFunctionOfProgram(ir)
+  const functions = options.calendarAnswer || !emitter.functionHelper ? 0 : functionsAnswered(ir);
+  const helper = functions > 0 && emitter.functionHelper
     ? emitter.functionHelper
     : emitter.resultHelper;
   requiredHelpers.add(helper);
   return options.calendarAnswer
     ? emitter.code.checked(helper, text, [])
-    : emitter.code.answered(helper, text, options.timezone ?? DEFAULT_TIMEZONE);
+    : emitter.code.answered(helper, text, options.timezone ?? DEFAULT_TIMEZONE, functions);
 }
 
 /**

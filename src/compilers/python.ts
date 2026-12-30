@@ -97,7 +97,8 @@ const pyEmitter: Emitter<Python> = {
     paren: py.paren,
     unproven: py.unproven,
     checked: (helper, code, kinds) => py.helperCall(helper, code, ...kinds.map(py.kind)),
-    answered: (helper, code, timezone) => py.helperCall(helper, code, py.str(timezone)),
+    answered: (helper, code, timezone, functions) =>
+      py.helperCall(helper, code, py.str(timezone), ...(functions > 1 ? [py.num(functions)] : [])),
   },
 
   boolLiteral: (value) => py.keyword(value ? 'True' : 'False'),

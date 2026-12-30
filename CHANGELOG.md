@@ -272,6 +272,10 @@ enumerate what the reports kept finding by hand.
   `assertFails(fn( ~> patch([], .a, 1)))`. Nor does a program that answers a
   function which calls what the host gives it, `fn(g ~> g(1))` alone, or a
   choice between two functions that call their operands differently.
+- **An answer that is a function has to be known to be one.** A function read
+  from a list, or in one branch only, `if c then fn(x ~> x) else 3`, is refused
+  when the program answers it, as one inside a record already was. So is a
+  function of the host that the program hands back, `_.f`.
 - **A function can call the functions it is given.** `fn(g ~> g(1))` was
   refused since 1.0.2. `fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x))))`,
   `fn(p, q ~> fn(x ~> p(x) && q(x)))` and `twice(twice)` compile, with nothing

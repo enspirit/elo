@@ -439,7 +439,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     const x = todo.pop(), d = depths.pop();
     if (d > ${MAX_VALUE_DEPTH}) throw new Error("${DEPTH_REFUSED}");
     if (typeof x === 'string') text += x.length;
-    else if (typeof x === 'function' && d > 1) throw new Error("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused");
+    else if (typeof x === 'function') throw new Error("The answer of a program holds a function where the program was not known to answer one, or inside a record or a list: what its host would do with it is not checked, so it is refused");
     else if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) { kWalk(w); todo.push(kAt(x, i)); depths.push(d + 1); } }
     else if (kTypeOf(x) === 'Tuple') {
       for (const k of Object.keys(x)) {
@@ -450,10 +450,12 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   }
   return tz === undefined ? v : kLeave(v, tz, new Map());
 }`,
-  /* A program that is a function: what its host reads is what it answers. One
-     the host handed in is not wrapped, and comes out as it went in. */
-  kAnswers: `function kAnswers(f, tz) {
-  return (...args) => { const r = f(...args); return typeof r === 'function' ? kAnswers(r, tz) : kResult(r, tz); };
+  /* A program that is a function: what its host reads is what it answers. It
+     is as many functions, each the answer of the one before, as the types of
+     the program say (n): one more is one nobody looked at, which may call what
+     its host gives it, and kResult refuses it. */
+  kAnswers: `function kAnswers(f, tz, n = 1) {
+  return (...args) => { const r = f(...args); return n > 1 ? kAnswers(r, tz, n - 1) : kResult(r, tz); };
 }`,
   /* A date of the answer is the instant it is in the timezone of the program,
      and says it: a DateTime of Luxon has a timezone whatever it is, and the UTC
@@ -1192,7 +1194,7 @@ end`,
     elsif Integer === x
       raise "The answer of a program holds a whole number of more than 1024 bits, which no float holds and a host cannot write as a number: it is refused" if x.bit_length > 1024
       text += x.bit_length / 3
-    elsif x.is_a?(Proc) && d > 1 then raise "The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused"
+    elsif x.is_a?(Proc) then raise "The answer of a program holds a function where the program was not known to answer one, or inside a record or a list: what its host would do with it is not checked, so it is refused"
     elsif x.is_a?(Array) then x.each { |e| k_walk(w); todo.push([e, d + 1]) }
     elsif x.is_a?(Hash)
       x.each do |k, e|
@@ -1206,10 +1208,10 @@ end`,
   k_leave(v, tz, {}.compare_by_identity)
 end`,
   // A program that is a function: see kAnswers in JavaScript.
-  k_answers: `def k_answers(f, tz)
+  k_answers: `def k_answers(f, tz, n = 1)
   lambda do |*args|
     r = f.call(*args)
-    r.is_a?(Proc) ? k_answers(r, tz) : k_result(r, tz)
+    n > 1 ? k_answers(r, tz, n - 1) : k_result(r, tz)
   end
 end`,
   // A date of the answer, as the instant it is in the timezone of the program:
@@ -2302,7 +2304,7 @@ def _elo_end_of_year(dt):
         elif isinstance(x, int):
             if x.bit_length() > 1024: raise ValueError("The answer of a program holds a whole number of more than 1024 bits, which no float holds and a host cannot write as a number: it is refused")
             text += x.bit_length() // 3
-        elif isinstance(x, _types.FunctionType) and d > 1: raise Exception("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused")
+        elif isinstance(x, _types.FunctionType): raise Exception("The answer of a program holds a function where the program was not known to answer one, or inside a record or a list: what its host would do with it is not checked, so it is refused")
         elif isinstance(x, list):
             for e in x:
                 kWalk(w)
@@ -2315,10 +2317,10 @@ def _elo_end_of_year(dt):
         if text > ${MAX_ANSWER_LENGTH}: raise ValueError("${ANSWER_REFUSED}")
     return v if tz is None else kLeave(v, tz, {})`,
   // A program that is a function: see kAnswers in JavaScript.
-  kAnswers: `def kAnswers(f, tz):
+  kAnswers: `def kAnswers(f, tz, n=1):
     def answer(*args):
         r = f(*args)
-        return kAnswers(r, tz) if isinstance(r, _types.FunctionType) else kResult(r, tz)
+        return kAnswers(r, tz, n - 1) if n > 1 else kResult(r, tz)
     return answer`,
   // A date of the answer, as the instant it is in the timezone of the program:
   // see kLeave in JavaScript.

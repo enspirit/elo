@@ -48,6 +48,11 @@ half of what it had asked; and a walk of a type was counted after it was done.
 A fourth was found while fixing them, a parameter made `Any` where a function
 was wanted of it. They are `function-types-review.unit.test.ts`, seen red
 (the run died out of memory). The random programs above had found none of them.
-A second check reads each accepted program again with every `let` written out,
-and looks for anything unknown that reaches a call: 40 programs of the first
-version, none of 728,000 of this one.
+A second review, of the fixed version, broke it again through a rule added to
+keep a choice between records lazy at the top level. So nothing is lazy any
+more: every type is made when its node is read, and a field that the program
+reads nowhere is `Any`, which is why that is cheap. It also found that a
+function which reaches the answer through `Any` was handed to the host without
+a look: it is refused when it runs. `function-types-random.unit.test.ts` runs
+30,000 random programs against two independent readings, and fails on the first
+version; about a million were tried by hand.

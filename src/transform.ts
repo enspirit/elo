@@ -253,6 +253,7 @@ export function transform(
   };
   const ir = transformWithDepth(expr, env, defining, 0, ctx);
   if (refusals.length > 0) throw refusals[0];
+  FUNCTIONS.set(ir, functions.answered);
   return ir;
 }
 
@@ -344,11 +345,11 @@ function openBinding(name: string, emitted: string, ctx: TransformContext): void
   ctx.inScope.set(emitted, name);
 }
 
-const FUNCTIONS = new WeakSet<IRExpr>();
+const FUNCTIONS = new WeakMap<IRExpr, number>();
 
-/** Whether a node is a function the program wrote, and not one of its host. */
-export function isFunctionOfProgram(ir: IRExpr): boolean {
-  return FUNCTIONS.has(ir);
+/** How many functions of its own, each the answer of the one before, a program answers. */
+export function functionsAnswered(program: IRExpr): number {
+  return FUNCTIONS.get(program) ?? 0;
 }
 
 /** Closes what `openBinding` opened, innermost first. */
@@ -391,7 +392,6 @@ function transformWithDepth(
   try {
     ctx.work.visit(expr);
     const ir = transformNode(expr, env, defining, depth, ctx);
-    if (ctx.functions.isFunction(expr)) FUNCTIONS.add(ir);
     if (ctx.input !== undefined) noteHeld(ir, (name) => ctx.heldNames.get(name));
     // The position travels with the node, so a refusal raised later — while
     // emitting, where a target may have no implementation of a signature —

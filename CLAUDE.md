@@ -199,14 +199,17 @@ it gives, which are `Any`, as is what it is answered. A new node kind is a case
 of `typeOf`, and `Any` is always right. The transform refuses and the checker
 reports what this one reading says, whether `f(x)` is a call of the program is
 asked of it (`calls`), and `function-types.unit.test.ts` lists the doors.
-Inferring is asking things of parameters, and what is asked is never dropped:
-a refusal inside it is thrown and not caught to answer `Any`; what is put off
-(a choice between records) is done by `settle` before a `let` type is copied,
-unless the records are `apart`;
-a parameter that becomes `Any` is fitted again where it was given; and a walk
-of a type is counted at each step (`Work.step`), not at the next node. Each of
-the four was a hole, in `function-types-review.unit.test.ts`. What a host gives
-to the function a program answers is `Any` too (`answered`).
+Inferring is asking things of parameters, and what is asked is never dropped
+nor put off: a refusal inside it is thrown, not caught to answer `Any`; a
+parameter that becomes `Any` is fitted again where it was given; no type waits
+to be read, because a `let` type copied meanwhile loses what is asked later
+(two reviews broke two versions that waited); and a walk of a type is counted
+at each step (`Work.step`), not at the next node. A field nobody reads
+(`fieldsRead`) is `Any` from the start, which is what keeps wide records cheap.
+What a host gives to the function a program answers is `Any` (`answered`), and
+a function the types did not follow to the answer is refused when it runs
+(`kResult`). `function-types-random.unit.test.ts` holds all this against two
+readings that share nothing with it: add there the program of a new hole.
 
 **A function that runs is counted.** A type says that a program ends, not that
 the host has room for it: a call of a function of the program goes through
@@ -223,8 +226,8 @@ emission count their visits against the distinct nodes they visited (`Work`,
 time one is asked for (cache it per node, as `asRaised` does), or the count
 sees a node it never saw; a loop inside one visit whose length the program
 chooses (the members of a union, the fields of a record, the names of a type)
-calls `spend` (`src/work.ts`) per item, and is held to the nodes as visits are; and a table kept per value (`SHARED` in `functions.ts`,
-`exportedTypes` in `modules.ts`) is how a pass over many uses of one thing
+calls `spend` (`src/work.ts`) per item, and is held to the nodes as visits are; and a table kept per value (`exportedTypes` in
+`modules.ts`) is how a pass over many uses of one thing
 stays linear. `walk-once.unit.test.ts` holds the shapes.
 
 **A limit of the compiler is an option, with a default made for an expression
