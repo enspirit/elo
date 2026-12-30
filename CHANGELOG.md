@@ -19,6 +19,12 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **An instant the host hands in is read in UTC.** A Luxon `DateTime` in
+  another zone, a Ruby `Time` or `DateTime` with an offset and a Python
+  `datetime` with a `tzinfo` answered the hour of their own zone: `hour(_.d)`
+  of 12:30+02:00 was 12, and is 10 now, on the three targets, as `Datetime`
+  of a text with an offset already was. On Python such a value could not be
+  compared with a date of the program (`TypeError`).
 - **`String` of a Datetime at midnight is written as its date** on
   JavaScript: `String(D2024-03-01)` is `'D2024-03-01'`, where it was
   `'D2024-03-01T00:00:00'`. Ruby and Python already answered so.
@@ -427,6 +433,11 @@ enumerate what the reports kept finding by hand.
 
 ### Fixed
 
+- **JavaScript: `Datetime(...)` and `Date(...)` take a `Date` of the host.**
+  The two selectors, and a field declared `Datetime` or `Date` in a schema,
+  read a native `Date` as that instant in UTC, as they read a Luxon
+  `DateTime`. They refused it. A `Date` that no selector and no schema read
+  is still not a date to Elo: coerce the input with a schema.
 - **What the last review of the branch found.** `sortBy(items, .price)` compiles
   again: the rule that a call is written only on a function of the program
   refused the path, which calls nothing. Python sorts by a path too, where it

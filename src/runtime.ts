@@ -153,7 +153,25 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kCmp: `function kCmp(l, r) { return kLt(l, r) ? -1 : kLt(r, l) ? 1 : 0; }`,
   kNoOperator: `function kNoOperator(op, l, r) { pRaise('schema', null, kTypeOf(l) + ' ' + op + ' ' + kTypeOf(r) + ' is not an Elo operation'); }`,
   kRefuse: `function kRefuse(expected, v) { pRaise('schema', null, 'expected ' + expected + ', got ' + kTypeOf(v)); }`,
+  /* An instant is read in UTC, whatever zone or offset the host's Luxon
+     object carries: the three targets answer the same hour for it. Asked of
+     every operand, where its kind is checked. */
+  kUtc: `function kUtc(v) { return v !== null && typeof v === 'object' && kIsDateTime(v) && v.offset !== 0 ? v.toUTC() : v; }`,
+  /* What Date(...), Datetime(...) and a field declared so take from the host
+     besides a text: a Luxon DateTime, and a Date of JavaScript, which is that
+     instant. Only there: a Date that no selector and no declared type read
+     stays the record without fields it is to Elo, so that a host says which
+     of its objects are dates. A Date is known by a method of its class that
+     only a Date answers, which data cannot carry. */
+  kHost: `function kHost(v) {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return v;
+  if (kIsDateTime(v)) return kUtc(v);
+  let ms;
+  try { ms = Date.prototype.getTime.call(v); } catch (e) { return v; }
+  return ms === ms ? DateTime.fromMillis(ms, { zone: 'utc' }) : v;
+}`,
   kArg: `function kArg(v, ...kinds) {
+  v = kUtc(v);
   const k = kTypeOf(v);
   if (!kinds.includes(k)) kRefuse(kinds.join(' or '), v);
   return v;
@@ -178,6 +196,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
   kAdd: `function kAdd(l, r) {
   if (typeof l === 'number' && typeof r === 'number') return l + r;
+  l = kUtc(l); r = kUtc(r);
   if ((typeof l === 'string' && typeof r === 'string') || (Array.isArray(l) && Array.isArray(r))) return kCat(l, r);
   if (kIsDateTime(l) && kIsDuration(r)) return kOnCalendar(l.plus(r));
   if (kIsDuration(l) && kIsDateTime(r)) return kOnCalendar(r.plus(l));
@@ -186,6 +205,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
   kSub: `function kSub(l, r) {
   if (typeof l === 'number' && typeof r === 'number') return l - r;
+  l = kUtc(l); r = kUtc(r);
   if (kIsDateTime(l) && kIsDuration(r)) return kOnCalendar(l.minus(r));
   if (kIsDateTime(l) && kIsDateTime(r)) return Duration.fromMillis(l.toMillis() - r.toMillis());
   if (kIsDuration(l) && kIsDuration(r)) return l.minus(r);
@@ -203,10 +223,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (kIsDuration(l) && kIsDuration(r)) return;
   pRaise('schema', null, 'expected two comparable values, got ' + kTypeOf(l) + ' and ' + kTypeOf(r));
 }`,
-  kLt: `function kLt(l, r) { kOrdered(l, r); return l < r; }`,
-  kGt: `function kGt(l, r) { kOrdered(l, r); return l > r; }`,
-  kLte: `function kLte(l, r) { kOrdered(l, r); return l <= r; }`,
-  kGte: `function kGte(l, r) { kOrdered(l, r); return l >= r; }`,
+  kLt: `function kLt(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l < r; }`,
+  kGt: `function kGt(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l > r; }`,
+  kLte: `function kLte(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l <= r; }`,
+  kGte: `function kGte(l, r) { l = kUtc(l); r = kUtc(r); kOrdered(l, r); return l >= r; }`,
   kApply: `function kApply(f, ...args) {
   if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
   return f(...args);
@@ -354,6 +374,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   try {
   if (l === null || l === undefined) return r === null || r === undefined;
   if (l === r) return true;
+  l = kUtc(l); r = kUtc(r);
   if (typeof l !== 'object' || typeof r !== 'object' || r === null) return false;
   if (Array.isArray(l) || Array.isArray(r)) return Array.isArray(l) && Array.isArray(r) && l.length === r.length && l.every((x, i) => kEq(x, kAt(r, i), w));
   const kind = kTypeOf(l);
@@ -373,6 +394,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kWalk(w);
   kDown(w);
   try {
+  x = kUtc(x);
   if (x === null || x === undefined) return 'N';
   if (typeof x === 'string') return 'S' + x.length + ':' + (x.length > 64 ? x.substring(0, 32) + x.substring(x.length - 32) : x);
   if (typeof x === 'boolean') return x ? 'B1' : 'B0';
@@ -533,12 +555,14 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // See `dateLiteral` in `src/compilers/javascript.ts`.
   kDate: `function kDate(v) {
   if (v === null || v === undefined) return null;
+  v = kHost(v);
   if (kIsDateTime(v)) return v.setZone("utc").startOf('day');
   if (typeof v === 'string') { const d = DateTime.fromISO(v, { zone: "utc" }); return d.isValid && /^\\d{4}-\\d{2}-\\d{2}$/.test(v) ? d.startOf('day') : null; }
   return null;
 }`,
   kDatetime: `function kDatetime(v) {
   if (v === null || v === undefined) return null;
+  v = kHost(v);
   if (kIsDateTime(v)) return v.setZone("utc");
   if (typeof v === 'string' && kIsoDatetime(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); return d.isValid ? d : null; }
   return null;
@@ -569,6 +593,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kWalk(w);
   kDown(w);
   try {
+  v = kUtc(v);
   if (v === null || v === undefined) return 'null';
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return String(v);
@@ -668,6 +693,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return pFail(p, 'expected Bool, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pDatetime: `function pDatetime(v, p) {
+  v = kHost(v);
   if (kIsDateTime(v)) return pOk(v.setZone("utc"), p);
   if (typeof v === 'string' && kIsoDatetime(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); if (d.isValid) return pOk(d, p); }
   return pFail(p, 'expected Datetime, got ' + (v === null ? 'Null' : typeof v === 'string' ? 'invalid datetime ' + JSON.stringify(v) : typeof v));
@@ -678,6 +704,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return pFail(p, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
   pDate: `function pDate(v, p) {
+  v = kHost(v);
   if (kIsDateTime(v)) return pOk(v.setZone("utc").startOf('day'), p);
   if (typeof v === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(v)) { const d = DateTime.fromISO(v, { zone: "utc" }); if (d.isValid) return pOk(d.startOf('day'), p); }
   return pFail(p, 'expected Date (YYYY-MM-DD), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
@@ -1082,6 +1109,8 @@ end`,
   k_whole(l - r)
 end`,
   k_num: `def k_num(v)
+  return v.getutc if Time === v && v.utc_offset != 0
+  return v.new_offset(0) if defined?(DateTime) && DateTime === v && v.offset != 0
   Numeric === v && !(Integer === v) && !(Float === v) ? v.to_f : k_whole(v)
 end`,
   k_arg: `def k_arg(v, *kinds)
@@ -1513,7 +1542,7 @@ end`,
   p_fail(p, "expected Bool, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
   p_datetime: `def p_datetime(v, p, _w = nil)
-  return p_ok(v, p) if DateTime === v || Time === v
+  return p_ok(k_num(v), p) if DateTime === v || Time === v
   return p_ok(k_datetime(v), p) if String === v rescue nil
   p_fail(p, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + v.inspect : v.class}")
 end`,
@@ -1565,6 +1594,7 @@ end`,
   k_walk(w)
   k_down(w)
   begin
+  v = k_num(v)
   return 'null' if v.nil?
   return v ? 'true' : 'false' if v == true || v == false
   return v.to_s if Numeric === v
@@ -1702,9 +1732,11 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kMinus: `def kMinus(l, r):
     return kWhole(l - r)`,
   // What the host hands in, as the value of Elo it is: a Decimal is the Float
-  // it says, a date (what a driver gives for a date column) is that day.
+  // it says, a date (what a driver gives for a date column) is that day, and
+  // an instant with an offset is that instant in UTC.
   kNum: `def kNum(v):
     if type(v) is _dt.date: return _dt.datetime(v.year, v.month, v.day)
+    if isinstance(v, _dt.datetime) and v.tzinfo is not None: return v.astimezone(_dt.timezone.utc).replace(tzinfo=None)
     return float(v) if isinstance(v, _Decimal) else kWhole(v)`,
   kArg: `def kArg(v, *kinds):
     v = kNum(v)

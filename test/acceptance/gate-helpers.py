@@ -13,10 +13,10 @@ import ast
 import sys
 
 ATTRIBUTES = set("""
-FunctionType __init__ __name__ __eq__ _months _ms _years append bit_length calendar_months ceil count date datetime day
+FunctionType __init__ __name__ __eq__ _months _ms _years append astimezone bit_length calendar_months ceil count date datetime day
 divide end find floor from_iso from_timedelta fullmatch get group hour inf is_integer isfinite join keys
 kind label loads log2 minus minute month monthrange negate path plus pop reduce replace scale second
-split sqrt start strftime strip time_ms timedelta to_ms total_seconds values weekday year
+split sqrt start strftime strip time_ms timedelta timezone to_ms total_seconds tzinfo utc values weekday year
 """.split())
 NAMES = set("""
 Exception OverflowError RecursionError TypeError ValueError _Decimal _dt _types abs all any bool calendar

@@ -146,8 +146,10 @@ describe('The exempt helper region is enumerated, not unexamined', () => {
     // No Function, eval, process, globalThis, require or Reflect: a helper is
     // where a value somebody else chose meets the host. The Ruby and Python
     // helpers have the same list in test/acceptance/gate-helpers.{rb,py}.
+    // Date is reached by kHost alone, for the one method that tells a Date of
+    // the host from data: Date.prototype.getTime.
     const GLOBALS = [
-      'Array', 'DateTime', 'Duration', 'Error', 'Interval', 'JSON', 'Map', 'Math', 'Number', 'Object',
+      'Array', 'Date', 'DateTime', 'Duration', 'Error', 'Interval', 'JSON', 'Map', 'Math', 'Number', 'Object',
       'String', 'parseFloat', 'parseInt', 'undefined',
     ];
     const reached = (source: string): string[] => {
