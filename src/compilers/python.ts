@@ -9,11 +9,18 @@ import { constraintMessage, Emitter, emitProgram } from './_emit';
 import * as py from './python-code';
 import { Python } from './python-code';
 import { ownEntry } from '../lookup';
+import { timezoneOf } from './_validate';
 
 /**
  * Python compilation options
  */
 export interface PythonCompileOptions {
+  /**
+   * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
+   * TODAY are read in it, and Date, Datetime and a declared field convert to
+   * it what says another. UTC by default.
+   */
+  timezone?: string;
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
   limits?: Partial<Limits>;
   /** If true, immediately execute the function with None as input */
@@ -63,7 +70,7 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
   // Helpers are provided by the prelude (--prelude-only), not embedded
   // per-expression, so the set is collected and not read back.
   const requiredHelpers = new Set<string>();
-  const code = emitProgram(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits) }, requiredHelpers);
+  const code = emitProgram(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone) }, requiredHelpers);
 
   // Wrap as lambda: (lambda _: CODE)(None)
   return { code: py.program(code, options?.execute || false), usesInput: actuallyUsesInput };
@@ -162,15 +169,18 @@ function emitTypeExprParser(
         'Float': 'pFloat',
         'Bool': 'pBool',
         'Boolean': 'pBool',
-        'Date': 'pDate',
-        'Datetime': 'pDatetime',
+        'Date': 'pDateIn',
+        'Datetime': 'pDatetimeIn',
         'Duration': 'pDuration',
         'Data': 'pData',
       };
       const parserName = ownEntry(parserMap, typeExpr.name);
       if (parserName) {
         ctx.requireHelper(parserName);
-        return py.helper(parserName);
+        // Date and Datetime convert to the timezone of the program.
+        return parserName === 'pDateIn' || parserName === 'pDatetimeIn'
+          ? py.helperCall(parserName, py.str(ctx.timezone))
+          : py.helper(parserName);
       }
       const firstChar = typeExpr.name.charAt(0);
       if (firstChar === firstChar.toUpperCase() && firstChar !== firstChar.toLowerCase()) {

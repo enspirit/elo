@@ -40,7 +40,7 @@ describe('Temporal - Date Literals', () => {
 
   it('should compile date to JavaScript', () => {
     const ast = dateLiteral('2024-01-15');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15\", { zone: \"utc\" })"));
+    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15\", { zone: \"utc\", outputCalendar: \"gregory\" })"));
   });
 
   it('should compile date to SQL', () => {
@@ -65,7 +65,7 @@ describe('Temporal - DateTime Literals', () => {
 
   it('should compile datetime to JavaScript', () => {
     const ast = dateTimeLiteral('2024-01-15T10:30:00Z');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15T10:30:00Z\", { zone: \"utc\" })"));
+    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15T10:30:00Z\", { zone: \"utc\", outputCalendar: \"gregory\" })"));
   });
 
   it('should compile datetime to SQL', () => {
@@ -138,7 +138,7 @@ describe('Temporal - Date Arithmetic', () => {
     const ast = parse('D2024-01-15 + P1D');
     // Through a helper on both: a sum past the year 9999 is refused.
     assert.ok(compileToRuby(ast).endsWith('k_add(Date.parse("2024-01-15"), ActiveSupport::Duration.parse("P1D")) }'));
-    assert.ok(compileToJavaScript(ast).endsWith('return kAdd(DateTime.fromISO("2024-01-15", { zone: "utc" }), Duration.fromISO("P1D")); })'));
+    assert.ok(compileToJavaScript(ast).endsWith('return kAdd(DateTime.fromISO("2024-01-15", { zone: "utc", outputCalendar: "gregory" }), Duration.fromISO("P1D")); })'));
     assert.strictEqual(
       compileToSQL(ast),
       "DATE '2024-01-15' + INTERVAL 'P1D'"
@@ -222,7 +222,7 @@ describe('Temporal - Date Comparisons', () => {
     // The untyped ordering is guarded; the call is what matters here.
     assert.match(
       compileToJavaScript(ast),
-      /kLt\(DateTime\.fromISO\("2024-01-15", \{ zone: "utc" \}\), DateTime\.fromISO\("2024-12-31", \{ zone: "utc" \}\)\)/
+      /kLt\(DateTime\.fromISO\("2024-01-15", \{ zone: "utc", outputCalendar: "gregory" \}\), DateTime\.fromISO\("2024-12-31", \{ zone: "utc", outputCalendar: "gregory" \}\)\)/
     );
     assert.strictEqual(
       compileToSQL(ast),
@@ -298,64 +298,64 @@ describe('Temporal - Temporal Keywords', () => {
 
   it('should compile NOW to JavaScript', () => {
     const ast = parse('NOW');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS('DateTime.now()'));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC"); })`));
   });
 
   it('should compile TODAY to JavaScript', () => {
     const ast = parse('TODAY');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('day')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kToday("UTC"); })`));
   });
 
   it('should compile TOMORROW to JavaScript', () => {
     const ast = parse('TOMORROW');
     // IR transforms TOMORROW to today() + P1D
-    assert.ok(compileToJavaScript(ast).endsWith(`return kAdd(DateTime.now().startOf('day'), Duration.fromISO("P1D")); })`));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kAdd(kToday("UTC"), Duration.fromISO("P1D")); })`));
   });
 
   it('should compile YESTERDAY to JavaScript', () => {
     const ast = parse('YESTERDAY');
     // IR transforms YESTERDAY to today() - P1D
-    assert.ok(compileToJavaScript(ast).endsWith(`return kSub(DateTime.now().startOf('day'), Duration.fromISO("P1D")); })`));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kSub(kToday("UTC"), Duration.fromISO("P1D")); })`));
   });
 
   it('should compile NOW to Ruby', () => {
     const ast = parse('NOW');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('DateTime.now'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC") }'));
   });
 
   it('should compile TODAY to Ruby', () => {
     const ast = parse('TODAY');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today'));
+    assert.ok(compileToRuby(ast).endsWith('k_today("UTC") }'));
   });
 
   it('should compile TOMORROW to Ruby', () => {
     const ast = parse('TOMORROW');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today + 1'));
+    assert.ok(compileToRuby(ast).endsWith('k_today("UTC") + 1 }'));
   });
 
   it('should compile YESTERDAY to Ruby', () => {
     const ast = parse('YESTERDAY');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today - 1'));
+    assert.ok(compileToRuby(ast).endsWith('k_today("UTC") - 1 }'));
   });
 
   it('should compile NOW to SQL', () => {
     const ast = parse('NOW');
-    assert.strictEqual(compileToSQL(ast), 'CURRENT_TIMESTAMP');
+    assert.strictEqual(compileToSQL(ast), "elo_now('UTC')");
   });
 
   it('should compile TODAY to SQL', () => {
     const ast = parse('TODAY');
-    assert.strictEqual(compileToSQL(ast), 'CURRENT_DATE');
+    assert.strictEqual(compileToSQL(ast), "elo_today('UTC')");
   });
 
   it('should compile TOMORROW to SQL', () => {
     const ast = parse('TOMORROW');
-    assert.strictEqual(compileToSQL(ast), 'CURRENT_DATE + INTERVAL \'1 day\'');
+    assert.strictEqual(compileToSQL(ast), "elo_today('UTC') + INTERVAL '1 day'");
   });
 
   it('should compile YESTERDAY to SQL', () => {
     const ast = parse('YESTERDAY');
-    assert.strictEqual(compileToSQL(ast), 'CURRENT_DATE - INTERVAL \'1 day\'');
+    assert.strictEqual(compileToSQL(ast), "elo_today('UTC') - INTERVAL '1 day'");
   });
 
   it('should use temporal keywords in expressions', () => {
@@ -388,32 +388,32 @@ describe('Temporal - Period Boundary Keywords', () => {
 
   it('should compile SOD to JavaScript', () => {
     const ast = parse('SOD');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('day')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").startOf('day'); })`));
   });
 
   it('should compile EOD to JavaScript', () => {
     const ast = parse('EOD');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().endOf('day')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").endOf('day'); })`));
   });
 
   it('should compile SOD to Ruby', () => {
     const ast = parse('SOD');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.beginning_of_day'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").beginning_of_day }'));
   });
 
   it('should compile EOD to Ruby', () => {
     const ast = parse('EOD');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.end_of_day'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").end_of_day }'));
   });
 
   it('should compile SOD to SQL', () => {
     const ast = parse('SOD');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('day', CURRENT_TIMESTAMP)");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('day', CAST(elo_now('UTC') AS timestamp))");
   });
 
   it('should compile EOD to SQL', () => {
     const ast = parse('EOD');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('day', CURRENT_TIMESTAMP) + INTERVAL '1 day' - INTERVAL '1 second'");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('day', CAST(elo_now('UTC') AS timestamp)) + INTERVAL '1 day' - INTERVAL '1 second'");
   });
 
   // Week boundaries (SOW/EOW)
@@ -435,32 +435,32 @@ describe('Temporal - Period Boundary Keywords', () => {
 
   it('should compile SOW to JavaScript', () => {
     const ast = parse('SOW');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('week')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").startOf('week'); })`));
   });
 
   it('should compile EOW to JavaScript', () => {
     const ast = parse('EOW');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().endOf('week')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").endOf('week'); })`));
   });
 
   it('should compile SOW to Ruby', () => {
     const ast = parse('SOW');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.beginning_of_week'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").beginning_of_week }'));
   });
 
   it('should compile EOW to Ruby', () => {
     const ast = parse('EOW');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.end_of_week'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").end_of_week }'));
   });
 
   it('should compile SOW to SQL', () => {
     const ast = parse('SOW');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('week', CURRENT_DATE)");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('week', CAST(elo_now('UTC') AS timestamp))");
   });
 
   it('should compile EOW to SQL', () => {
     const ast = parse('EOW');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('week', CURRENT_DATE) + INTERVAL '7 days' - INTERVAL '1 second'");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('week', CAST(elo_now('UTC') AS timestamp)) + INTERVAL '7 days' - INTERVAL '1 second'");
   });
 
   // Month boundaries (SOM/EOM)
@@ -482,32 +482,32 @@ describe('Temporal - Period Boundary Keywords', () => {
 
   it('should compile SOM to JavaScript', () => {
     const ast = parse('SOM');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('month')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").startOf('month'); })`));
   });
 
   it('should compile EOM to JavaScript', () => {
     const ast = parse('EOM');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().endOf('month')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").endOf('month'); })`));
   });
 
   it('should compile SOM to Ruby', () => {
     const ast = parse('SOM');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.beginning_of_month'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").beginning_of_month }'));
   });
 
   it('should compile EOM to Ruby', () => {
     const ast = parse('EOM');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.end_of_month'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").end_of_month }'));
   });
 
   it('should compile SOM to SQL', () => {
     const ast = parse('SOM');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('month', CURRENT_DATE)");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('month', CAST(elo_now('UTC') AS timestamp))");
   });
 
   it('should compile EOM to SQL', () => {
     const ast = parse('EOM');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('month', CURRENT_DATE) + INTERVAL '1 month' - INTERVAL '1 second'");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('month', CAST(elo_now('UTC') AS timestamp)) + INTERVAL '1 month' - INTERVAL '1 second'");
   });
 
   // Quarter boundaries (SOQ/EOQ)
@@ -529,32 +529,32 @@ describe('Temporal - Period Boundary Keywords', () => {
 
   it('should compile SOQ to JavaScript', () => {
     const ast = parse('SOQ');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('quarter')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").startOf('quarter'); })`));
   });
 
   it('should compile EOQ to JavaScript', () => {
     const ast = parse('EOQ');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().endOf('quarter')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").endOf('quarter'); })`));
   });
 
   it('should compile SOQ to Ruby', () => {
     const ast = parse('SOQ');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.beginning_of_quarter'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").beginning_of_quarter }'));
   });
 
   it('should compile EOQ to Ruby', () => {
     const ast = parse('EOQ');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.end_of_quarter'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").end_of_quarter }'));
   });
 
   it('should compile SOQ to SQL', () => {
     const ast = parse('SOQ');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('quarter', CURRENT_DATE)");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('quarter', CAST(elo_now('UTC') AS timestamp))");
   });
 
   it('should compile EOQ to SQL', () => {
     const ast = parse('EOQ');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('quarter', CURRENT_DATE) + INTERVAL '3 months' - INTERVAL '1 second'");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('quarter', CAST(elo_now('UTC') AS timestamp)) + INTERVAL '3 months' - INTERVAL '1 second'");
   });
 
   // Year boundaries (SOY/EOY)
@@ -576,32 +576,32 @@ describe('Temporal - Period Boundary Keywords', () => {
 
   it('should compile SOY to JavaScript', () => {
     const ast = parse('SOY');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().startOf('year')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").startOf('year'); })`));
   });
 
   it('should compile EOY to JavaScript', () => {
     const ast = parse('EOY');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.now().endOf('year')"));
+    assert.ok(compileToJavaScript(ast).endsWith(`return kNow("UTC").endOf('year'); })`));
   });
 
   it('should compile SOY to Ruby', () => {
     const ast = parse('SOY');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.beginning_of_year'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").beginning_of_year }'));
   });
 
   it('should compile EOY to Ruby', () => {
     const ast = parse('EOY');
-    assert.strictEqual(compileToRuby(ast), wrapRuby('Date.today.end_of_year'));
+    assert.ok(compileToRuby(ast).endsWith('k_now("UTC").end_of_year }'));
   });
 
   it('should compile SOY to SQL', () => {
     const ast = parse('SOY');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('year', CURRENT_DATE)");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('year', CAST(elo_now('UTC') AS timestamp))");
   });
 
   it('should compile EOY to SQL', () => {
     const ast = parse('EOY');
-    assert.strictEqual(compileToSQL(ast), "date_trunc('year', CURRENT_DATE) + INTERVAL '1 year' - INTERVAL '1 second'");
+    assert.strictEqual(compileToSQL(ast), "date_trunc('year', CAST(elo_now('UTC') AS timestamp)) + INTERVAL '1 year' - INTERVAL '1 second'");
   });
 
   // Expression tests

@@ -59,6 +59,12 @@ export interface CompileOptions {
    * are for an expression a person wrote. See `Limits`.
    */
   limits?: Partial<Limits>;
+  /**
+   * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
+   * TODAY are read in it, and Date, Datetime and a declared field convert to
+   * it what says another. UTC by default.
+   */
+  timezone?: string;
 }
 
 /**
@@ -87,8 +93,8 @@ const RUNTIME_DEPS = ['DateTime', 'Duration', 'Interval'] as const;
  *
  * // Temporal expression
  * const inThisWeek = compile<(d: unknown) => boolean>(
- *   '_ in SOW ... EOW',
- *   { runtime: { DateTime, Duration } }
+ *   'Datetime(_) in SOW ... EOW',
+ *   { runtime: { DateTime, Duration }, timezone: 'Europe/Brussels' }
  * );
  * inThisWeek(DateTime.now()); // => true or false
  *
@@ -120,7 +126,7 @@ export function compile<T = unknown>(
   const body = options?.scope ? source : scope.body;
   const ast = scopeProgram(scope, parse(body, parserOptions), { limits });
 
-  const jsCode = compileToJavaScript(ast, { limits });
+  const jsCode = compileToJavaScript(ast, { limits, timezone: options?.timezone });
 
   // Extract runtime dependencies
   const runtime = options?.runtime ?? {};

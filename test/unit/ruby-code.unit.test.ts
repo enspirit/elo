@@ -23,7 +23,6 @@ describe('What the Ruby constructors write', () => {
     assert.throws(() => method(num(1), 'constantize' as never), /not a method/);
     assert.throws(() => helperCall('system', str('id')), /not a helper/);
     assert.throws(() => helperCall('eval', str('1')), /not a helper/);
-    assert.throws(() => rb.global('Kernel' as never), /not a constant/);
     assert.throws(() => rb.globalCall('File.read' as never, str('/etc/passwd')), /not a function/);
   });
 

@@ -7,10 +7,10 @@ CASE WHEN starts_with(REVERSE(E'a\\c'), REVERSE(E'\\c')) THEN TRUE ELSE elo_asse
 CASE WHEN starts_with('abc', '%') = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN starts_with('abc', 'ab') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (elo_position('abc', '%') > 0) = FALSE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_datetime('2024-01-01T10:00:00+02:00') = TIMESTAMP '2024-01-01 08:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_datetime('2024-01-01T10:00:00Z') = TIMESTAMP '2024-01-01 10:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_datetime('2024-01-01T10:00:00') = TIMESTAMP '2024-01-01 10:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_datetime('2024-01-01') = TIMESTAMP '2024-01-01 00:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_datetime('2024-01-01T10:00:00+02:00', 'UTC') = TIMESTAMP '2024-01-01 08:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_datetime('2024-01-01T10:00:00Z', 'UTC') = TIMESTAMP '2024-01-01 10:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_datetime('2024-01-01T10:00:00', 'UTC') = TIMESTAMP '2024-01-01 10:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_datetime('2024-01-01', 'UTC') = TIMESTAMP '2024-01-01 00:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_duration('P1W2D') = INTERVAL 'P9D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_duration('PT36H') = INTERVAL 'P1DT12H' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_duration('P1DT2H3M4.5S') = INTERVAL 'P1DT2H3M4.5S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

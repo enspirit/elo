@@ -10,11 +10,18 @@ import { constraintMessage, Emitter, emitProgram, resolveHelpers } from './_emit
 import * as rb from './ruby-code';
 import { Ruby } from './ruby-code';
 import { ownEntry } from '../lookup';
+import { timezoneOf } from './_validate';
 
 /**
  * Ruby compilation options
  */
 export interface RubyCompileOptions {
+  /**
+   * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
+   * TODAY are read in it, and Date, Datetime and a declared field convert to
+   * it what says another. UTC by default.
+   */
+  timezone?: string;
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
   limits?: Partial<Limits>;
   /** If true, always wrap output as a lambda (even if _ is not used) */
@@ -77,7 +84,7 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
   const limits = limitsOf(options?.limits);
-  const code = emitProgram(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits }, requiredHelpers);
+  const code = emitProgram(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits, timezone: timezoneOf(options?.timezone) }, requiredHelpers);
 
   const text = rb.program(resolveHelpers(requiredHelpers, RUBY_HELPERS), code, options?.execute === true, limits);
   return { code: text, usesInput: actuallyUsesInput };
@@ -177,15 +184,18 @@ function emitTypeExprParser(
         'Float': 'p_float',
         'Bool': 'p_bool',
         'Boolean': 'p_bool',
-        'Date': 'p_date',
-        'Datetime': 'p_datetime',
+        'Date': 'p_date_in',
+        'Datetime': 'p_datetime_in',
         'Duration': 'p_duration',
         'Data': 'p_data',
       };
       const parserName = ownEntry(parserMap, typeExpr.name);
       if (parserName) {
         ctx.requireHelper(parserName);
-        return rb.helper(parserName);
+        // Date and Datetime convert to the timezone of the program.
+        return parserName === 'p_date_in' || parserName === 'p_datetime_in'
+          ? rb.helperCall(parserName, rb.str(ctx.timezone))
+          : rb.helper(parserName);
       }
       // Check if it's a user-defined type (uppercase identifier not in built-ins)
       // User-defined types are referenced as _p_TypeName

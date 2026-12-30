@@ -5,7 +5,7 @@ import { Limits, limitsOf } from '../limits';
 import { EloType, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
 import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
-import { assertSafeIdentifier } from './_validate';
+import { assertSafeIdentifier, timezoneOf } from './_validate';
 import {
   Sql, PgType, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
   parameter, pathArray, str, toText, typedConstant,
@@ -15,6 +15,12 @@ import {
  * SQL compilation options
  */
 export interface SQLCompileOptions {
+  /**
+   * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
+   * TODAY are read in it, and Date, Datetime and a declared field convert to
+   * it what says another. UTC by default.
+   */
+  timezone?: string;
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
   limits?: Partial<Limits>;
   /** If true, always mark as using input (even if _ is not used) */
@@ -150,7 +156,7 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = toText(emit(ir, emitterFor(options?.columns), { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits) }, new Set()));
+  const code = toText(emit(ir, emitterFor(options?.columns), { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone) }, new Set()));
 
   return { code, usesInput: needsInput || false };
 }
@@ -189,10 +195,10 @@ function rootedAtInputRow(node: IRExpr): boolean {
  * A datetime goes through the selector, not a cast: the JSON form of a
  * `timestamptz` column carries its offset, which `::timestamp` drops, leaving
  * the wall time of the session's time zone. `elo_datetime` reads the offset
- * and answers the instant, in UTC, as `Datetime('...')` does.
+ * and converts to the timezone of the program, as `Datetime('...')` does.
  */
-function fieldAs(read: Sql, pg: PgType): Sql {
-  return pg === 'timestamp' ? call('elo_datetime', read) : cast(read, pg);
+function fieldAs(read: Sql, pg: PgType, timezone: string): Sql {
+  return pg === 'timestamp' ? call('elo_datetime', read, str(timezone)) : cast(read, pg);
 }
 
 /**
@@ -338,7 +344,7 @@ export const sqlEmitter: Emitter<Sql> = {
       // type is known the cast says so and the value composes like any other;
       // a String field needs none, since text is what the read already is.
       const pg = jsonFieldPgType(ir.inferredType);
-      return pg ? fieldAs(paren(read), pg) : textRead(paren(read), ir);
+      return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(paren(read), ir);
     }
 
     // A field of the input is read from the input's JSON form, like a field of
@@ -365,7 +371,7 @@ export const sqlEmitter: Emitter<Sql> = {
     if (list) return listRead(op(call('to_jsonb', object), '#>', array([str(prop)])), list);
     const pg = jsonFieldPgType(ir.inferredType);
     const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
-    return pg ? fieldAs(paren(read), pg) : textRead(read, ir);
+    return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(read, ir);
   },
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot

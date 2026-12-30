@@ -44,6 +44,7 @@ import {
 import { CONDITIONS, kindsOfType, operandKinds, ValueKind } from '../operands';
 import { Work } from '../work';
 import { DEFAULT_LIMITS, Limits, raise } from '../limits';
+import { DEFAULT_TIMEZONE } from './_validate';
 import { NameScope } from '../scope';
 import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
@@ -202,6 +203,8 @@ export interface WalkOptions<T = string> {
   work?: Work;
   /** The limits of this compile; the defaults when absent. */
   limits?: Limits;
+  /** The timezone of the program, from `timezoneOf`; UTC when absent. */
+  timezone?: string;
 }
 
 /**
@@ -442,6 +445,7 @@ function emitNode<T>(
     emitCondition,
     emitOnce: recurse,
     requireHelper: (name) => requiredHelpers.add(name),
+    timezone: options.timezone ?? DEFAULT_TIMEZONE,
   };
 
   const refuse = (): never => {

@@ -68,7 +68,8 @@ function parserUnwrap(parserName: string): FunctionEmitter<Js> {
     ctx.requireHelper(parserName);
     ctx.requireHelper('pUnwrap');
     const emittedArg = ctx.emit(args[0]);
-    return js.helperCall('pUnwrap', js.helperCall(parserName, emittedArg, js.word('')));
+    const zone = parserName === 'pDate' || parserName === 'pDatetime' ? [js.str(ctx.timezone)] : [];
+    return js.helperCall('pUnwrap', js.helperCall(parserName, emittedArg, js.word(''), ...zone));
   };
 }
 
@@ -84,17 +85,17 @@ function fnArg(e: IRExpr, ctx: EmitContext<Js>): Js {
 export function createJavaScriptBinding(): StdLib<Js> {
   const jsLib = new StdLib<Js>();
 
-  // Temporal nullary functions
-  // `NOW` and `TODAY` keep the host's zone, where every literal drops it.
-  // They are the one temporal value whose answer *is* the host's clock, and a
-  // host is documented to hand its own `DateTime.now()` in as `_` (see the
-  // `compile()` example in README), so these have to stay comparable with it.
-  // The seam that leaves — `TODAY` against a zone-free literal — is recorded
-  // in `.claude/tasks/ideation/0255`; it is not this target's to settle alone.
-  jsLib.register('today', [], nullary(js.method(js.globalCall('DateTime.now'), 'startOf', js.word('day'))));
-  jsLib.register('now', [], nullary(js.globalCall('DateTime.now')));
-  jsLib.register('bot', [], nullary(js.globalCall('DateTime.fromISO', js.str('0001-01-01T00:00:00.000Z'), js.utcZone())));
-  jsLib.register('eot', [], nullary(js.globalCall('DateTime.fromISO', js.str('9999-12-31T23:59:59.999Z'), js.utcZone())));
+  // The clock is read in the timezone of the program, which a helper is given.
+  jsLib.register('today', [], (_args, ctx) => {
+    ctx.requireHelper('kToday');
+    return js.helperCall('kToday', js.str(ctx.timezone));
+  });
+  jsLib.register('now', [], (_args, ctx) => {
+    ctx.requireHelper('kNow');
+    return js.helperCall('kNow', js.str(ctx.timezone));
+  });
+  jsLib.register('bot', [], nullary(js.globalCall('DateTime.fromISO', js.str('0001-01-01T00:00:00.000Z'), js.calendarDate())));
+  jsLib.register('eot', [], nullary(js.globalCall('DateTime.fromISO', js.str('9999-12-31T23:59:59.999Z'), js.calendarDate())));
 
   // Period boundary functions
   const periodBoundaryMap: Record<string, [JsMethod, JsWord]> = {

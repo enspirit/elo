@@ -139,8 +139,23 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- NOW and TODAY, in the timezone of the program. The clock is the one of the
+-- transaction, as CURRENT_TIMESTAMP is. The timezone comes from the program
+-- and not from here: this prelude is installed once per database.
+CREATE OR REPLACE FUNCTION elo_now(tz TEXT) RETURNS TIMESTAMP AS $$
+BEGIN
+  RETURN CURRENT_TIMESTAMP AT TIME ZONE tz;
+END;
+$$ LANGUAGE plpgsql STABLE;
+
+CREATE OR REPLACE FUNCTION elo_today(tz TEXT) RETURNS DATE AS $$
+BEGIN
+  RETURN elo_now(tz)::DATE;
+END;
+$$ LANGUAGE plpgsql STABLE;
+
 -- Type selector: Date - parse ISO date string, throws on failure
-CREATE OR REPLACE FUNCTION elo_date(v TEXT) RETURNS DATE AS $$
+CREATE OR REPLACE FUNCTION elo_date(v TEXT, tz TEXT) RETURNS DATE AS $$
 BEGIN
   IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN
     RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', coalesce(quote_literal(v), 'Null');
@@ -151,24 +166,26 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
-CREATE OR REPLACE FUNCTION elo_date(v ANYELEMENT) RETURNS DATE AS $$
+CREATE OR REPLACE FUNCTION elo_date(v ANYELEMENT, tz TEXT) RETURNS DATE AS $$
 BEGIN
   IF pg_typeof(v) IN ('date'::regtype, 'timestamp without time zone'::regtype) THEN RETURN v::DATE; END IF;
-  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_date(v::TEXT); END IF;
+  IF pg_typeof(v) = 'timestamp with time zone'::regtype THEN RETURN (v::TIMESTAMPTZ AT TIME ZONE tz)::DATE; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_date(v::TEXT, tz); END IF;
   RAISE EXCEPTION '.: expected Date, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 -- Type selector: Datetime - parse ISO datetime string, throws on failure.
--- A string that names an offset is that instant in UTC: the cast to a
--- timestamp alone drops the offset without a word.
-CREATE OR REPLACE FUNCTION elo_datetime(v TEXT) RETURNS TIMESTAMP AS $$
+-- A string that names an offset, and a timestamptz, are converted to tz, the
+-- timezone of the program: the cast to a timestamp alone drops the offset
+-- without a word. A string that names none is a calendar date already.
+CREATE OR REPLACE FUNCTION elo_datetime(v TEXT, tz TEXT) RETURNS TIMESTAMP AS $$
 BEGIN
   IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$' THEN
     RAISE EXCEPTION '.: expected Datetime, got invalid datetime %', coalesce(quote_literal(v), 'Null');
   END IF;
   IF v ~ '(Z|[+-][0-9]{2}:[0-9]{2})$' THEN
-    RETURN v::TIMESTAMPTZ AT TIME ZONE 'UTC';
+    RETURN v::TIMESTAMPTZ AT TIME ZONE tz;
   END IF;
   RETURN v::TIMESTAMP;
 EXCEPTION WHEN OTHERS THEN
@@ -176,11 +193,11 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
-CREATE OR REPLACE FUNCTION elo_datetime(v ANYELEMENT) RETURNS TIMESTAMP AS $$
+CREATE OR REPLACE FUNCTION elo_datetime(v ANYELEMENT, tz TEXT) RETURNS TIMESTAMP AS $$
 BEGIN
   IF pg_typeof(v) IN ('date'::regtype, 'timestamp without time zone'::regtype) THEN RETURN v::TIMESTAMP; END IF;
-  IF pg_typeof(v) = 'timestamp with time zone'::regtype THEN RETURN v::TIMESTAMPTZ AT TIME ZONE 'UTC'; END IF;
-  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_datetime(v::TEXT); END IF;
+  IF pg_typeof(v) = 'timestamp with time zone'::regtype THEN RETURN v::TIMESTAMPTZ AT TIME ZONE tz; END IF;
+  IF pg_typeof(v) IN ('character varying'::regtype, 'character'::regtype) THEN RETURN elo_datetime(v::TEXT, tz); END IF;
   RAISE EXCEPTION '.: expected Datetime, got %', pg_typeof(v);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;

@@ -24,6 +24,14 @@ function helperCall(helperName: string): FunctionEmitter<Ruby> {
   };
 }
 
+/** A helper that needs the timezone of the program, given last. */
+function zonedCall(helperName: string): FunctionEmitter<Ruby> {
+  return (args, ctx) => {
+    ctx.requireHelper(helperName);
+    return rb.helperCall(helperName, ...args.map(a => ctx.emit(a)), rb.str(ctx.timezone));
+  };
+}
+
 /**
  * A conversion that is a no-op. The operand keeps its grouping: returned bare,
  * `Float(a - b) / c` would emit as `a - b / c`.
@@ -85,8 +93,9 @@ export function createRubyBinding(): StdLib<Ruby> {
   const rubyLib = new StdLib<Ruby>();
 
   // Temporal nullary functions
-  rubyLib.register('today', [], nullary(rb.global('Date.today')));
-  rubyLib.register('now', [], nullary(rb.global('DateTime.now')));
+  // The clock is read in the timezone of the program, which a helper is given.
+  rubyLib.register('today', [], zonedCall('k_today'));
+  rubyLib.register('now', [], zonedCall('k_now'));
   rubyLib.register('bot', [], nullary(rb.globalCall('DateTime.new', ...[1, 1, 1, 0, 0, 0].map(rb.num))));
   rubyLib.register('eot', [], nullary(rb.globalCall('DateTime.new', ...[9999, 12, 31, 23, 59, 59].map(rb.num))));
 
@@ -118,14 +127,7 @@ export function createRubyBinding(): StdLib<Ruby> {
   };
 
   for (const [fn, method] of Object.entries(periodBoundaryMap)) {
-    rubyLib.register(fn, [Types.datetime], (args, ctx) => {
-      const arg = args[0];
-      // For period boundaries, emit Date.today.method (not DateTime.now.method)
-      if (arg.type === 'call' && arg.fn === 'now') {
-        return rb.method(rb.global('Date.today'), method);
-      }
-      return rb.method(ctx.emit(arg), method);
-    });
+    rubyLib.register(fn, [Types.datetime], (args, ctx) => rb.method(ctx.emit(args[0]), method));
   }
   for (const [fn, method] of Object.entries(camelCaseMap)) {
     rubyLib.register(fn, [Types.datetime], (args, ctx) => rb.method(receiverOf(args[0], ctx), method));
@@ -232,7 +234,7 @@ export function createRubyBinding(): StdLib<Ruby> {
   });
 
   // Temporal arithmetic - Ruby's operator overloading handles this
-  // Special case: today() + duration('P1D') -> Date.today + 1 (for TOMORROW)
+  // Special case: today() + duration('P1D') -> TODAY + 1 (for TOMORROW)
   rubyLib.register('add', [Types.date, Types.duration], (args, ctx) => {
     const leftArg = args[0];
     const rightArg = args[1];
@@ -246,7 +248,7 @@ export function createRubyBinding(): StdLib<Ruby> {
   // Other temporal additions (datetime+duration, duration+*, duration+duration)
   // are covered by the any,any registration since they use the same operator
 
-  // Special case: today() - duration('P1D') -> Date.today - 1 (for YESTERDAY)
+  // Special case: today() - duration('P1D') -> TODAY - 1 (for YESTERDAY)
   rubyLib.register('sub', [Types.date, Types.duration], (args, ctx) => {
     const leftArg = args[0];
     const rightArg = args[1];
@@ -586,12 +588,12 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   // Date - identity for date, parse ISO for string
   rubyLib.register('Date', [Types.date], identity());
   // The whole string has to be a date: `^` and `$` match a line in Ruby.
-  rubyLib.register('Date', [Types.any], helperCall('k_date'));
+  rubyLib.register('Date', [Types.any], zonedCall('k_date'));
 
   // Datetime - identity for datetime, parse ISO for string
   rubyLib.register('Datetime', [Types.datetime], identity());
   // ISO 8601 only: DateTime.parse finds a date in almost any text.
-  rubyLib.register('Datetime', [Types.any], helperCall('k_datetime'));
+  rubyLib.register('Datetime', [Types.any], zonedCall('k_datetime'));
 
   // Duration - identity for duration, parse ISO for string
   rubyLib.register('Duration', [Types.duration], identity());

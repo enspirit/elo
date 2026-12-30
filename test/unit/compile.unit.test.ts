@@ -48,18 +48,32 @@ describe('compile - lambdas (called via null input)', () => {
 
 describe('compile - temporal expressions using _', () => {
   it('compiles date in range check', () => {
-    const inThisWeek = compile<(d: unknown) => boolean>('_ in SOW ... EOW', { runtime });
+    const inThisWeek = compile<(d: unknown) => boolean>('Datetime(_) in SOW ... EOW', { runtime, timezone: 'Europe/Brussels' });
     // The function should be callable and return a boolean
     const result = inThisWeek(DateTime.now());
-    assert.strictEqual(typeof result, 'boolean');
+    assert.strictEqual(result, true);
   });
 
   it('compiles date comparison', () => {
-    const fn = compile<(d: unknown) => boolean>('_ >= TODAY', { runtime });
+    const fn = compile<(d: unknown) => boolean>('Datetime(_) >= TODAY', { runtime });
     const tomorrow = DateTime.now().plus({ days: 1 });
     assert.strictEqual(fn(tomorrow), true);
     const yesterday = DateTime.now().minus({ days: 1 });
     assert.strictEqual(fn(yesterday), false);
+  });
+
+  it('reads and converts in the timezone of the program', () => {
+    const instant = DateTime.fromISO('2024-07-01T12:30:00+02:00', { setZone: true });
+    const hourIn = (timezone?: string) => compile<(d: unknown) => number>('hour(Datetime(_))', { runtime, timezone })(instant);
+    assert.strictEqual(hourIn(), 10);
+    assert.strictEqual(hourIn('Europe/Brussels'), 12);
+    assert.strictEqual(hourIn('America/New_York'), 6);
+  });
+
+  it('refuses a date with an offset that nothing converted', () => {
+    const instant = DateTime.fromISO('2024-07-01T12:30:00+02:00', { setZone: true });
+    const fn = compile<(d: unknown) => number>('hour(_)', { runtime });
+    assert.throws(() => fn(instant), /expected a date without a timezone, got one at \+02:00/);
   });
 });
 

@@ -99,7 +99,7 @@ export const ALLOWED_GLOBALS = new Set([
  */
 export const ALLOWED_PROPERTIES = new Set([
   // Luxon: DateTime / Duration / Interval
-  'fromISO', 'fromMillis', 'fromDateTimes', 'fromCodePoint', 'now',
+  'fromISO', 'fromMillis', 'fromDateTimes', 'fromCodePoint',
   'plus', 'minus', 'diff', 'startOf', 'endOf', 'toMillis', 'toUTC', 'mapUnits',
   'year', 'month', 'day', 'hour', 'minute', 'start', 'end',
   // Array

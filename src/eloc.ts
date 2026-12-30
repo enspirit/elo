@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText } from './limits';
+import { timezoneOf } from './compilers/_validate';
 import { readFileSync, writeFileSync } from 'fs';
 import { parse, parseTypeExpr, TRAILING_INPUT } from './parser';
 import { loadProgram, scopeProgram, hasNoExpression, readProgram } from './modules';
@@ -62,6 +63,8 @@ interface Options {
   columns?: string[];
   /** The limits of the compiler given with --limit. */
   limits?: Partial<Limits>;
+  /** The timezone of the program given with --timezone; UTC by default. */
+  timezone?: string;
 }
 
 function parseArgs(args: string[]): Options {
@@ -123,6 +126,15 @@ function parseArgs(args: string[]): Options {
         // Strict without checking would have nothing to be strict about.
         options.strict = true;
         options.typecheck = true;
+        break;
+
+      case '--timezone':
+        try {
+          options.timezone = timezoneOf(args[++i] ?? '');
+        } catch (error) {
+          console.error(`Error: ${error instanceof Error ? error.message : error}`);
+          process.exit(1);
+        }
         break;
 
       case '--limit':
@@ -224,6 +236,9 @@ Options:
                             operand type were known, so every call takes the
                             runtime dispatcher. The two must answer the same;
                             a difference between them is a bug in Elo
+  --timezone <name>         The timezone of the program, such as Europe/Brussels
+                            (default: UTC). NOW and TODAY are read in it, and
+                            dates that say another are converted to it
   --limit <name>=<number>   Change a limit of the compiler, which refuses a
                             program past any of them. May be given more than
                             once. Defaults: ${LIMIT_NAMES.map(name => `${name}=${DEFAULT_LIMITS[name]}`).join(',\n                            ')}
@@ -286,10 +301,12 @@ interface CompileOptions {
   /** Which line of that file the source starts on. */
   firstLine?: number;
   limits?: Partial<Limits>;
+  /** The timezone of the program given with --timezone; UTC by default. */
+  timezone?: string;
 }
 
 function compile(source: string, target: Target, options: CompileOptions = {}): string {
-  const { includePrelude = false, execute = false, stripGuards = false, types, forceDynamic, limits, columns } = options;
+  const { includePrelude = false, execute = false, stripGuards = false, types, forceDynamic, limits, columns, timezone } = options;
   // Reuse the checker's tree when there is one: the annotations are keyed on
   // node identity, so a second parse would produce a map that matches nothing.
   // Positions are recorded on the compile path too, and not only under
@@ -304,24 +321,24 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
   let code: string;
   switch (target) {
     case 'ruby': {
-      const result = compileToRubyWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits });
+      const result = compileToRubyWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
     case 'js': {
-      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits });
+      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
     case 'sql': {
       // SQL doesn't support execute option (no function wrapping)
       // and guards already throw an error, so stripGuards is not needed
-      const result = compileToSQLWithMeta(ast, { types, forceDynamic, limits, columns });
+      const result = compileToSQLWithMeta(ast, { types, forceDynamic, limits, columns, timezone });
       code = result.code;
       break;
     }
     case 'python': {
-      const result = compileToPythonWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits });
+      const result = compileToPythonWithMeta(ast, { execute, stripGuards, types, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
@@ -464,6 +481,7 @@ function main() {
           // anything against the tree the checker walked.
           forceDynamic: options.forceDynamic,
           limits: options.limits,
+          timezone: options.timezone,
           columns: options.columns,
           ...(options.optimize ? checked[index] : {}),
         });

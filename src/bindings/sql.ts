@@ -374,9 +374,9 @@ export function createSQLBinding(): StdLib<Sql> {
   const fetchPath = (data: Sql, path: Sql): Sql =>
     op(cast(paren(data), 'jsonb'), '#>', cast(paren(path), 'text[]'));
 
-  // Temporal nullary functions
-  sqlLib.register('today', [], nullary(keyword('CURRENT_DATE')));
-  sqlLib.register('now', [], nullary(keyword('CURRENT_TIMESTAMP')));
+  // The clock is read in the timezone of the program, and not in the session's.
+  sqlLib.register('today', [], (_args, ctx) => call('elo_today', str(ctx.timezone)));
+  sqlLib.register('now', [], (_args, ctx) => call('elo_now', str(ctx.timezone)));
   sqlLib.register('bot', [], nullary(typedConstant('TIMESTAMP', '0001-01-01 00:00:00')));
   sqlLib.register('eot', [], nullary(typedConstant('TIMESTAMP', '9999-12-31 23:59:59')));
 
@@ -407,22 +407,16 @@ export function createSQLBinding(): StdLib<Sql> {
     'endOfYear': { truncate: 'year', end: '1 year' },
   };
 
-  // The end of a period is its start, plus the period, less a second.
+  // The end of a period is its start, plus the period, less a second. PostgreSQL
+  // reads a date there as a timestamptz, at midnight of the session's timezone.
   const periodBoundary = (truncate: string, base: Sql, end?: string): Sql => {
-    const truncated = call('date_trunc', str(truncate), base);
+    const truncated = call('date_trunc', str(truncate), castAs(base, 'timestamp'));
     if (!end) return truncated;
     return op(op(truncated, '+', typedConstant('INTERVAL', end)), '-', typedConstant('INTERVAL', '1 second'));
   };
   for (const [fn, { truncate, end }] of Object.entries(periodBoundarySQL)) {
     sqlLib.register(fn, [Types.datetime], (args, ctx) => {
-      const arg = args[0];
-      let baseExpr: Sql;
-      if (arg.type === 'call' && arg.fn === 'now') {
-        baseExpr = keyword(fn.includes('_day') ? 'CURRENT_TIMESTAMP' : 'CURRENT_DATE');
-      } else {
-        baseExpr = ctx.emit(arg);
-      }
-      return periodBoundary(truncate, baseExpr, end);
+      return periodBoundary(truncate, ctx.emit(args[0]), end);
     });
   }
   for (const [fn, { truncate, end }] of Object.entries(camelCaseSQLMap)) {
@@ -528,13 +522,13 @@ export function createSQLBinding(): StdLib<Sql> {
     call('POWER', castAs(ctx.emit(args[0]), 'double precision'), ctx.emit(args[1])));
 
   // Temporal arithmetic
-  // Special case: today() + duration('P1D') -> CURRENT_DATE + INTERVAL '1 day' (for TOMORROW)
+  // Special case: today() + duration('P1D') -> TODAY + INTERVAL '1 day' (for TOMORROW)
   sqlLib.register('add', [Types.date, Types.duration], (args, ctx) => {
     const leftArg = args[0];
     const rightArg = args[1];
     if (leftArg.type === 'call' && leftArg.fn === 'today' &&
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
-      return op(keyword('CURRENT_DATE'), '+', typedConstant('INTERVAL', '1 day'));
+      return op(ctx.emit(leftArg), '+', typedConstant('INTERVAL', '1 day'));
     }
     const left = ctx.emit(args[0]);
     const right = ctx.emit(args[1]);
@@ -543,13 +537,13 @@ export function createSQLBinding(): StdLib<Sql> {
 
   // Other temporal additions are covered by any,any registration
 
-  // Special case: today() - duration('P1D') -> CURRENT_DATE - INTERVAL '1 day' (for YESTERDAY)
+  // Special case: today() - duration('P1D') -> TODAY - INTERVAL '1 day' (for YESTERDAY)
   sqlLib.register('sub', [Types.date, Types.duration], (args, ctx) => {
     const leftArg = args[0];
     const rightArg = args[1];
     if (leftArg.type === 'call' && leftArg.fn === 'today' &&
         rightArg.type === 'duration_literal' && rightArg.value === 'P1D') {
-      return op(keyword('CURRENT_DATE'), '-', typedConstant('INTERVAL', '1 day'));
+      return op(ctx.emit(leftArg), '-', typedConstant('INTERVAL', '1 day'));
     }
     const left = ctx.emit(args[0]);
     const right = ctx.emit(args[1]);
@@ -921,13 +915,13 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
 
   // Date - identity for date, parse ISO for string
   sqlLib.register('Date', [Types.date], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Date', [Types.string], (args, ctx) => call('elo_date', ctx.emit(args[0])));
-  sqlLib.register('Date', [Types.any], (args, ctx) => call('elo_date', ctx.emit(args[0])));
+  sqlLib.register('Date', [Types.string], (args, ctx) => call('elo_date', ctx.emit(args[0]), str(ctx.timezone)));
+  sqlLib.register('Date', [Types.any], (args, ctx) => call('elo_date', ctx.emit(args[0]), str(ctx.timezone)));
 
   // Datetime - identity for datetime, parse ISO for string
   sqlLib.register('Datetime', [Types.datetime], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Datetime', [Types.string], (args, ctx) => call('elo_datetime', ctx.emit(args[0])));
-  sqlLib.register('Datetime', [Types.any], (args, ctx) => call('elo_datetime', ctx.emit(args[0])));
+  sqlLib.register('Datetime', [Types.string], (args, ctx) => call('elo_datetime', ctx.emit(args[0]), str(ctx.timezone)));
+  sqlLib.register('Datetime', [Types.any], (args, ctx) => call('elo_datetime', ctx.emit(args[0]), str(ctx.timezone)));
 
   // Duration - identity for duration, parse ISO for string
   sqlLib.register('Duration', [Types.duration], (args, ctx) => ctx.emit(args[0]));
@@ -942,15 +936,15 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
       if (startProp && endProp) {
-        return call('tstzrange', ctx.emit(startProp.value), ctx.emit(endProp.value));
+        return call('tsrange', ctx.emit(startProp.value), ctx.emit(endProp.value));
       }
     }
     const v = ctx.emit(args[0]);
-    return call('tstzrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
+    return call('tsrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
   });
   sqlLib.register('Interval', [Types.any], (args, ctx) => {
     const v = ctx.emit(args[0]);
-    return call('tstzrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
+    return call('tsrange', jsonText(paren(v), str('start')), jsonText(paren(v), str('end')));
   });
 
   // Interval accessors
@@ -961,7 +955,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
   // Each operand is written once, in a subquery, and the rest refer to it by column.
   sqlLib.register('union', [Types.interval, Types.interval], (args, ctx) =>
     subquery(
-      call('tstzrange',
+      call('tsrange',
         call('LEAST', call('lower', rowColumn('a')), call('lower', rowColumn('b'))),
         call('GREATEST', call('upper', rowColumn('a')), call('upper', rowColumn('b')))),
       fromRow([['a', ctx.emit(args[0])], ['b', ctx.emit(args[1])]])
@@ -975,7 +969,7 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
     const b = rowColumn('b');
     const latestStart = call('GREATEST', call('lower', a), call('lower', b));
     return subquery(
-      caseWhen([[op(a, '&&', b), op(a, '*', b)]], call('tstzrange', latestStart, latestStart, str('[]'))),
+      caseWhen([[op(a, '&&', b), op(a, '*', b)]], call('tsrange', latestStart, latestStart, str('[]'))),
       fromRow([['a', ctx.emit(args[0])], ['b', ctx.emit(args[1])]])
     );
   });

@@ -304,16 +304,6 @@ export function fetcher(path: Python): Python {
   return make(`lambda x: ${helperName('kFetch')}(x, ${t(path)})`, LAMBDA);
 }
 
-/** Today, at midnight. */
-export function today(): Python {
-  return make('_elo_dt(_dt.datetime.now().year, _dt.datetime.now().month, _dt.datetime.now().day)');
-}
-
-/** This instant. */
-export function now(): Python {
-  return make('_dt.datetime.now()');
-}
-
 /** The first alternative that is not None, the last one otherwise. */
 export function firstPresent(alternatives: readonly Python[]): Python {
   if (alternatives.length === 0) throw new Error('An alternative needs at least one branch');

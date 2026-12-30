@@ -402,6 +402,7 @@ function emitSignature(lib: StdLib<string>, key: string): { code: string; helper
   const ctx: EmitContext<string> = {
     emit: () => 'v',
     requireHelper: h => helpers.push(h),
+    timezone: 'UTC',
   };
   return { code: impl(args, ctx), helpers };
 }

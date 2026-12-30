@@ -8,7 +8,7 @@ import { createJavaScriptBinding } from '../bindings/javascript';
 import * as js from './js-code';
 import { Js } from './js-code';
 import { JS_HELPERS } from '../runtime';
-import { assertSafeIdentifier } from './_validate';
+import { assertSafeIdentifier, timezoneOf } from './_validate';
 import { constraintMessage, Emitter, emitProgram, resolveHelpers } from './_emit';
 import { ownEntry } from '../lookup';
 
@@ -16,6 +16,12 @@ import { ownEntry } from '../lookup';
  * JavaScript compilation options
  */
 export interface JavaScriptCompileOptions {
+  /**
+   * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
+   * TODAY are read in it, and Date, Datetime and a declared field convert to
+   * it what says another. UTC by default.
+   */
+  timezone?: string;
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
   limits?: Partial<Limits>;
   /** If true, always wrap output as a function (even if _ is not used) */
@@ -76,7 +82,7 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
   const limits = limitsOf(options?.limits);
-  const code = emitProgram(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits }, requiredHelpers);
+  const code = emitProgram(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits, timezone: timezoneOf(options?.timezone) }, requiredHelpers);
 
   const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true, limits);
   return { code: text, usesInput: actuallyUsesInput };
@@ -112,14 +118,10 @@ const jsEmitter: Emitter<Js> = {
   // and PostgreSQL have no ambient zone to apply; Luxon does, and `fromISO`
   // without a zone converts into it — so two dates a whole number of days
   // apart came out 59.958 days apart across a DST transition, and `day(...)`
-  // answered the day before. Every DateTime the emission *builds from text* is
-  // therefore pinned to UTC: here, in `bot`/`eot`, and in the coercion helpers
-  // (`kDate`, `kDatetime`, `pDate`, `pDatetime`). All of them, or the ambient
-  // zone comes back through whichever one was left out.
-  //
-  // `NOW` and `TODAY` are deliberately not in that list — see the binding.
-  dateLiteral: (value) => js.globalCall('DateTime.fromISO', js.str(value), js.utcZone()),
-  datetimeLiteral: (value) => js.globalCall('DateTime.fromISO', js.str(value), js.utcZone()),
+  // answered the day before. So every DateTime the emission builds from text is
+  // in UTC, and marked as a calendar date: here and in `bot`/`eot`.
+  dateLiteral: (value) => js.globalCall('DateTime.fromISO', js.str(value), js.calendarDate()),
+  datetimeLiteral: (value) => js.globalCall('DateTime.fromISO', js.str(value), js.calendarDate()),
   durationLiteral: (value) => js.globalCall('Duration.fromISO', js.str(value)),
 
   // Wrapped in parens to avoid the ambiguity with a block.
@@ -201,15 +203,18 @@ function emitTypeExprParser(
         'Float': 'pFloat',
         'Bool': 'pBool',
         'Boolean': 'pBool',
-        'Date': 'pDate',
-        'Datetime': 'pDatetime',
+        'Date': 'pDateIn',
+        'Datetime': 'pDatetimeIn',
         'Duration': 'pDuration',
         'Data': 'pData',
       };
       const parserName = ownEntry(parserMap, typeExpr.name);
       if (parserName) {
         ctx.requireHelper(parserName);
-        return js.helper(parserName);
+        // Date and Datetime convert to the timezone of the program.
+        return parserName === 'pDateIn' || parserName === 'pDatetimeIn'
+          ? js.helperCall(parserName, js.str(ctx.timezone))
+          : js.helper(parserName);
       }
       // Check if it's a user-defined type (uppercase identifier not in built-ins)
       // User-defined types are referenced as _p_TypeName

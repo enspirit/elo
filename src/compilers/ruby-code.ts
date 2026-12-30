@@ -40,10 +40,6 @@ const t = kit.text;
 // The closed lists
 // ---------------------------------------------------------------------------
 
-/** The constants an emission may read as they stand. */
-const GLOBALS = ['Date.today', 'DateTime.now'] as const;
-export type RubyGlobal = typeof GLOBALS[number];
-
 /** The functions of a constant an emission may call. */
 const GLOBAL_FUNCTIONS = [
   'Date.parse', 'DateTime.parse', 'DateTime.new', 'ActiveSupport::Duration.parse', 'ActiveSupport::Duration.build',
@@ -181,11 +177,6 @@ export function parserName(value: string, context: string): Ruby {
 /** A helper of the prelude, as a value: `method(:p_int)`. */
 export function helper(value: string): Ruby {
   return make(`method(:${helperName(value)})`);
-}
-
-/** `Date.today`. */
-export function global(value: RubyGlobal): Ruby {
-  return make(listed(GLOBALS, value, 'a constant'));
 }
 
 // ---------------------------------------------------------------------------

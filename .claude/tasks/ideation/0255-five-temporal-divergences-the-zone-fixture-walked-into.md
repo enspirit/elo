@@ -49,6 +49,8 @@ typed one does.
 
 ## 3 — Ruby's `NOW` carries the host offset, its `TODAY` does not
 
+> Fixed by 0313: `NOW` and `TODAY` are read in the timezone of the program.
+
 ```elo
 assert(startOfDay(NOW) == TODAY)
 ```

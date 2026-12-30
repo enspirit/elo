@@ -70,10 +70,10 @@
 (lambda _: kAssert(kEq(kArg((_p_v_Config := pSchema([("enabled", pBool, False)], "closed", None), v_Config := lambda v: pUnwrap(_p_v_Config(v, '')), kApply(v_Config, {"enabled": "true"}))[-1], 'Tuple'), {"enabled": True})))(None)
 (lambda _: kAssert(kEq(kArg((_p_v_Config := pSchema([("enabled", pBool, False)], "closed", None), v_Config := lambda v: pUnwrap(_p_v_Config(v, '')), kApply(v_Config, {"enabled": "false"}))[-1], 'Tuple'), {"enabled": False})))(None)
 
-(lambda _: kAssert((_p_v_Event := pSchema([("date", pDate, False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), kArg(kMember(kApply(v_Event, {"date": "2024-01-15"}), "date"), 'DateTime').year)[-1] == 2024))(None)
-(lambda _: kAssertFails(lambda : (_p_v_T := pDate, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "bad"))[-1]))(None)
+(lambda _: kAssert((_p_v_Event := pSchema([("date", pDateIn("UTC"), False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), kArg(kMember(kApply(v_Event, {"date": "2024-01-15"}), "date"), 'DateTime').year)[-1] == 2024))(None)
+(lambda _: kAssertFails(lambda : (_p_v_T := pDateIn("UTC"), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, "bad"))[-1]))(None)
 
-(lambda _: kAssert((_p_v_Event := pSchema([("date", pDatetime, False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), kArg(kMember(kApply(v_Event, {"date": "2024-01-15T10:30:00"}), "date"), 'DateTime').year)[-1] == 2024))(None)
+(lambda _: kAssert((_p_v_Event := pSchema([("date", pDatetimeIn("UTC"), False)], "closed", None), v_Event := lambda v: pUnwrap(_p_v_Event(v, '')), kArg(kMember(kApply(v_Event, {"date": "2024-01-15T10:30:00"}), "date"), 'DateTime').year)[-1] == 2024))(None)
 
 (lambda _: kAssert(kEq(kArg((_p_v_T := pSchema([("a", pSchema([("b", pSchema([("c", pInt, False)], "closed", None), False)], "closed", None), False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, {"a": {"b": {"c": "42"}}}))[-1], 'Tuple'), {"a": {"b": {"c": 42}}})))(None)
 

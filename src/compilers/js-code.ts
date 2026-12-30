@@ -46,7 +46,7 @@ const t = kit.text;
 
 /** Every global function an emission may call. */
 const GLOBAL_FUNCTIONS = [
-  'DateTime.now', 'DateTime.fromISO', 'Duration.fromISO', 'Duration.fromMillis', 'Interval.fromDateTimes',
+  'DateTime.fromISO', 'Duration.fromISO', 'Duration.fromMillis', 'Interval.fromDateTimes',
   'Math.min', 'Math.max', 'Math.abs', 'Math.floor', 'Math.ceil', 'Math.trunc',
   'String',
 ] as const;
@@ -173,9 +173,9 @@ export function helper(value: string): Js {
   return make(helperName(value));
 }
 
-/** `{ zone: "utc" }`: how every date is read. */
-export function utcZone(): Js {
-  return make('{ zone: "utc" }');
+/** How a calendar date is carried on Luxon: see `kIsCalendar` in the helpers. */
+export function calendarDate(): Js {
+  return make('{ zone: "utc", outputCalendar: "gregory" }');
 }
 
 // ---------------------------------------------------------------------------

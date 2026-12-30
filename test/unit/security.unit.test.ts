@@ -49,14 +49,14 @@ describe('Security - Literal injection prevention', () => {
     it('date_literal for JavaScript', () => {
       assert.strictEqual(
         compileToJavaScript(dateLiteral(sqInjection)),
-        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc" }); })`
+        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc", outputCalendar: "gregory" }); })`
       );
     });
 
     it('datetime_literal for JavaScript', () => {
       assert.strictEqual(
         compileToJavaScript(dateTimeLiteral(sqInjection)),
-        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc" }); })`
+        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc", outputCalendar: "gregory" }); })`
       );
     });
 
@@ -107,7 +107,7 @@ describe('Security - Literal injection prevention', () => {
     it('date_literal for JavaScript', () => {
       assert.strictEqual(
         compileToJavaScript(dateLiteral(dqInjection)),
-        '(function(_) { return DateTime.fromISO("\\"+process.exit(1)+\\"", { zone: "utc" }); })'
+        '(function(_) { return DateTime.fromISO("\\"+process.exit(1)+\\"", { zone: "utc", outputCalendar: "gregory" }); })'
       );
     });
 

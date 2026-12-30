@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+/**
+ * One timezone per program (0313).
+ *
+ * A Date and a Datetime are calendar dates, not instants. A program is
+ * compiled for one timezone, and what comes from outside is read in it:
+ *
+ * - NOW and TODAY are the clock of that timezone;
+ * - Date(...), Datetime(...) and a field declared so convert a value that says
+ *   a timezone, and take one that says none as it is written;
+ * - a date of the host that has another offset and that nothing coerced is
+ *   refused, since it is not a calendar date of the program.
+ *
+ * Every case runs on every target, and the whole of it under several
+ * timezones of the machine, of which no answer may depend. One process per
+ * target and machine timezone: the programs are compiled here, all at once.
+ */
+'use strict';
+
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..', '..');
+const elo = require(path.join(root, 'dist/src/index.js'));
+
+const COMPILE = {
+  js: elo.compileToJavaScript, ruby: elo.compileToRuby, python: elo.compileToPython, sql: elo.compileToSQL,
+};
+
+// 12:30+02:00 is `d`, and the same instant in UTC is `u`; 00:30+02:00 is `z`,
+// which is the day before in UTC. `c` is a calendar date, `now` the clock of
+// the machine. `n` is a Date of JavaScript.
+const INPUT = {
+  js: `{
+    d: DateTime.fromISO('2024-07-01T12:30:00+02:00', { setZone: true }), u: DateTime.fromISO('2024-07-01T10:30:00Z', { zone: 'utc' }),
+    z: DateTime.fromISO('2024-07-01T00:30:00+02:00', { setZone: true }), n: new Date('2024-07-01T12:30:00+02:00'),
+    now: DateTime.now(), t: '2024-07-01T12:30:00+02:00' }`,
+  ruby: `{
+    d: Time.new(2024, 7, 1, 12, 30, 0, '+02:00'), u: Time.utc(2024, 7, 1, 10, 30, 0),
+    z: DateTime.new(2024, 7, 1, 0, 30, 0, '+02:00'), n: ActiveSupport::TimeZone['Asia/Tokyo'].local(2024, 7, 1, 19, 30, 0),
+    now: Time.now, t: '2024-07-01T12:30:00+02:00' }`,
+  python: `{
+    'd': datetime.datetime(2024, 7, 1, 12, 30, tzinfo=TWO), 'u': datetime.datetime(2024, 7, 1, 10, 30, tzinfo=datetime.timezone.utc),
+    'z': datetime.datetime(2024, 7, 1, 0, 30, tzinfo=TWO), 'n': datetime.datetime(2024, 7, 1, 12, 30, tzinfo=TWO),
+    'now': datetime.datetime.now().astimezone(), 't': '2024-07-01T12:30:00+02:00' }`,
+  // The columns of a row: a timestamptz is an instant, as a zoned value is.
+  sql: `(SELECT TIMESTAMPTZ '2024-07-01 12:30:00+02' AS d, TIMESTAMPTZ '2024-07-01 10:30:00Z' AS u,
+    TIMESTAMPTZ '2024-07-01 00:30:00+02' AS z, TIMESTAMPTZ '2024-07-01 12:30:00+02' AS n,
+    now() AS now, '2024-07-01T12:30:00+02:00'::text AS t) AS input`,
+};
+
+const BXL = 'Europe/Brussels';
+const NPT = 'Asia/Kathmandu';
+const ALL = ['js', 'ruby', 'python', 'sql'];
+const HOSTS = ['js', 'ruby', 'python'];
+const REFUSED = /^refused: .*expected a date without a timezone/;
+const again = 'let f = fn( x ~> Datetime(x) ), g = fn( x ~> Date(x) ) in ';
+
+// [what, timezone of the program, program, answer, targets]
+const CASES = [
+  // A text
+  ['a text with an offset', 'UTC', 'hour(Datetime(_.t))', '10'],
+  ['a text with an offset', BXL, 'hour(Datetime(_.t))', '12'],
+  ['a text with an offset', NPT, 'hour(Datetime(_.t)) * 100 + minute(Datetime(_.t))', '1615'],
+  ['a text in UTC, in winter', BXL, "hour(Datetime('2024-01-15T10:00:00Z'))", '11'],
+  ['a text without an offset', BXL, "hour(Datetime('2024-07-01T10:00:00'))", '10'],
+  ['a text of an hour the clocks skip', BXL, "hour(Datetime('2024-03-31T02:30:00'))", '2'],
+  ['a text of a day', BXL, "hour(Datetime('2024-07-01')) + day(Date('2024-07-01'))", '1'],
+  ['no timezone given is UTC', undefined, 'hour(Datetime(_.t))', '10'],
+  // A date of the host
+  ['a date of the host', 'UTC', 'hour(Datetime(_.d))', '10'],
+  ['a date of the host', BXL, 'hour(Datetime(_.d))', '12'],
+  ['a date of the host in UTC', BXL, 'hour(Datetime(_.u))', '12'],
+  ['a native date of the host', BXL, 'hour(Datetime(_.n))', '12'],
+  ['the day of a date of the host', 'UTC', 'day(Date(_.z))', '30'],
+  ['the day of a date of the host', BXL, 'day(Date(_.z))', '1'],
+  ['the day of a native date of the host', BXL, 'Date(_.n) == D2024-07-01', 'true'],
+  ['two offsets are one timezone', BXL, 'Datetime(_.d) == Datetime(_.u) and Datetime(_.t) == Datetime(_.d)', 'true'],
+  ['a date of the host and a literal', BXL, 'Datetime(_.d) == D2024-07-01T12:30:00 and Datetime(_.d) > D2024-07-01', 'true'],
+  // A schema
+  ['a declared field', BXL, 'let T = { d: Datetime, u: Datetime, z: Date, t: Datetime, ... } in let r = _ |> T in hour(r.d) + hour(r.u) + day(r.z) + hour(r.t)', '37', HOSTS],
+  ['a declared field', 'UTC', 'let T = { d: Datetime, u: Datetime, z: Date, t: Datetime, ... } in let r = _ |> T in hour(r.d) + hour(r.u) + day(r.z) + hour(r.t)', '60', HOSTS],
+  ['a list of a named type', BXL, 'let D = Datetime, T = [D] in hour(first([_.d, _.t] |> T))', '12', HOSTS],
+  // The clock
+  ['the clock and the day', BXL, 'let t = NOW in startOfDay(t) == TODAY', 'true', HOSTS],
+  ['the clock and the day', BXL, 'startOfDay(NOW) == TODAY', 'true', ['sql']],
+  ['the clock and its hour', NPT, 'let t = NOW in inHours(t - startOfDay(t)) >= hour(t) and inHours(t - startOfDay(t)) < hour(t) + 1', 'true', HOSTS],
+  ['now, given by the host', BXL, 'inMinutes(NOW - Datetime(_.now)) < 5 and inMinutes(NOW - Datetime(_.now)) >= 0', 'true'],
+  ['now, given by the host', NPT, 'inMinutes(NOW - Datetime(_.now)) < 5 and inMinutes(NOW - Datetime(_.now)) >= 0', 'true'],
+  ['today, given by the host', NPT, 'Date(_.now) == TODAY', 'true'],
+  ['tomorrow and yesterday', NPT, 'TOMORROW == TODAY + P1D and YESTERDAY == TODAY - P1D and SOD == TODAY and NOW < EOD', 'true'],
+  // What is a calendar date already is not converted again
+  ['a converted date read again', BXL, again + 'hour(f(f(_.d))) + day(g(f(_.z)))', '13', HOSTS],
+  ['a literal read as a Datetime', BXL, again + 'hour(f(D2024-07-01T10:00:00)) + hour(f(D2024-07-01))', '10', HOSTS],
+  ['the clock read as a Datetime', BXL, again + 'let t = NOW in f(t) == t and g(t) == startOfDay(t) and g(TODAY) == TODAY and f(startOfDay(t) + PT1H) == startOfDay(t) + PT1H', 'true', HOSTS],
+  ['a declared field given a calendar date', BXL, 'let T = { d: Datetime } in hour(({d: Datetime(_.d)} |> T).d)', '12', HOSTS],
+  // Calendar arithmetic
+  ['days across a change of the clocks', BXL, "inDays(Datetime('2024-04-01T00:00:00+02:00') - Datetime('2024-03-01T00:00:00+01:00'))", '31'],
+  // Not coerced
+  ['an offset nothing coerced: a part', BXL, 'hour(_.d)', REFUSED, HOSTS],
+  ['an offset nothing coerced: a day', 'UTC', 'startOfDay(_.z)', REFUSED, HOSTS],
+  ['an offset nothing coerced: an order', BXL, '_.d < NOW', REFUSED, HOSTS],
+  ['an offset nothing coerced: an equality', BXL, '_.d == D2024-07-01', REFUSED, HOSTS],
+  ['an offset nothing coerced: arithmetic', BXL, '_.d + P1D == NOW', REFUSED, HOSTS],
+  ['an offset nothing coerced: a text', BXL, 'String(_.d)', REFUSED, HOSTS],
+  ['an offset nothing coerced: a list', BXL, 'length(unique([_.d, _.z]))', REFUSED, HOSTS],
+  ['a date in UTC nothing coerced', 'UTC', 'hour(_.u)', '10', HOSTS],
+];
+
+const kept = target => CASES.filter(([, , , , targets]) => (targets || ALL).includes(target));
+const code = (target, zone, source) => COMPILE[target](elo.parse(target === 'sql' ? source.replace(/\b_\./g, '') : source), { timezone: zone });
+
+const RUN = {
+  js: programs => ['node', ['-'], `const { DateTime, Duration, Interval } = require('luxon'); const input = ${INPUT.js};
+    for (const f of [${programs.map(p => `() => ${p}`).join(',\n')}]) { try { console.log(String(f()(input))) } catch (e) { console.log('refused: ' + e.name + ' ' + e.message.split('\\n')[0]) } }`],
+  ruby: programs => ['ruby', ['-ractive_support/all', '-'], `input = ${INPUT.ruby}
+    [${programs.map(p => `-> { ${p} }`).join(',\n')}].each { |f| begin; puts(f.call.call(input).to_s); rescue StandardError => e; puts("refused: #{e.class} #{e.message.lines.first}"); end }`],
+  python: programs => ['python3', ['-'], `${elo.getPrelude('python')}\nimport datetime\nTWO = datetime.timezone(datetime.timedelta(hours=2))\ninput = ${INPUT.python}
+for f in [${programs.map(p => `lambda: ${p}`).join(',\n')}]:
+    try: print(str(f()(input)).lower() if isinstance(f()(input), bool) else f()(input))
+    except Exception as e: print('refused: ' + type(e).__name__ + ' ' + str(e))
+`],
+  sql: programs => ['psql', ['-h', process.env.PGHOST || 'localhost', '-U', process.env.PGUSER || 'elo', '-d', process.env.PGDATABASE || 'elo', '-tA',
+    ...programs.flatMap(p => ['-c', `SELECT to_json(${p}) FROM ${INPUT.sql}`])]],
+};
+
+let failures = 0;
+for (const machine of ['UTC', 'America/Los_Angeles', 'Pacific/Chatham']) {
+  for (const target of ALL) {
+    const cases = kept(target);
+    // The source goes in by the standard input: it is longer than an argument may be.
+    const [cmd, args, source] = RUN[target](cases.map(([, zone, source]) => code(target, zone, source)));
+    // libpq does not forward TZ: the timezone of a session is asked for on its own.
+    const env = { ...process.env, TZ: machine, PGPASSWORD: process.env.PGPASSWORD || 'elo', PGOPTIONS: `-c TimeZone=${machine}` };
+    const run = spawnSync(cmd, args, { cwd: root, env, input: source, encoding: 'utf8', timeout: 60000 });
+    if (run.error && run.error.code === 'ENOENT') { console.log(`  - ${target}: not installed, skipped`); continue; }
+    if (run.error) throw run.error;
+    const answers = run.stdout.trim().split('\n');
+    const wrong = [];
+    if (answers.length !== cases.length) wrong.push(`${answers.length} answers for ${cases.length} programs: ${run.stderr.slice(0, 600)}`);
+    else cases.forEach(([what, zone, source, wanted], i) => {
+      const got = answers[i].replace(/^(-?\d+)\.0+$/, '$1');
+      if (!(wanted instanceof RegExp ? wanted.test(got) && !/TypeError|NoMethodError/.test(got) : got === wanted)) {
+        wrong.push(`${what} [${zone}]: ${source}\n        wanted ${wanted}, got ${got.slice(0, 160)}`);
+      }
+    });
+    failures += wrong.length;
+    console.log(`  ${wrong.length === 0 ? '✓' : '✗'} ${target}, machine in ${machine}: ${cases.length - wrong.length} of ${cases.length}`);
+    wrong.forEach(w => console.log('      ' + w));
+  }
+}
+console.log(failures === 0 ? '\nTimezone: all pass' : `\nTimezone: ${failures} failed`);
+process.exit(failures === 0 ? 0 : 1);

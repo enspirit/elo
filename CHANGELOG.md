@@ -19,12 +19,22 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
-- **An instant the host hands in is read in UTC.** A Luxon `DateTime` in
-  another zone, a Ruby `Time` or `DateTime` with an offset and a Python
-  `datetime` with a `tzinfo` answered the hour of their own zone: `hour(_.d)`
-  of 12:30+02:00 was 12, and is 10 now, on the three targets, as `Datetime`
-  of a text with an offset already was. On Python such a value could not be
-  compared with a date of the program (`TypeError`).
+- **A program has one timezone**, the new option `timezone` of the compile
+  functions and `--timezone` of `eloc` and `elo`: the name of one, such as
+  `Europe/Brussels`, and `UTC` by default. A date and a datetime are calendar
+  dates in it, and the timezone of the machine or of the SQL session is never
+  read.
+  - `NOW`, `TODAY` and the period boundaries are read in it. They read the clock
+    of the machine: a program that relied on that now says its timezone.
+  - `Date(...)`, `Datetime(...)` and the date fields of a schema convert to it a
+    value that says a timezone, text or date of the host, and leave as it is a
+    value that says none. They converted to UTC. With `timezone:
+    'Europe/Brussels'`, `Datetime` of 12:30+02:00 in July is 12:30 again.
+  - A date of the host with an offset that nothing converted is refused on
+    JavaScript, Ruby and Python: "expected a date without a timezone, got one at
+    +02:00". `hour(_.d)` answered the hour of whichever timezone the value was
+    in. Coerce it: `hour(Datetime(_.d))`, or a schema. An offset of zero is
+    accepted, and the date is the one it spells.
 - **`String` of a Datetime at midnight is written as its date** on
   JavaScript: `String(D2024-03-01)` is `'D2024-03-01'`, where it was
   `'D2024-03-01T00:00:00'`. Ruby and Python already answered so.
@@ -436,8 +446,8 @@ enumerate what the reports kept finding by hand.
 
 - **JavaScript: `Datetime(...)` and `Date(...)` take a `Date` of the host.**
   The two selectors, and a field declared `Datetime` or `Date` in a schema,
-  read a native `Date` as that instant in UTC, as they read a Luxon
-  `DateTime`. They refused it. A `Date` that no selector and no schema read
+  read a native `Date` as that instant in the timezone of the program, as
+  they read a Luxon `DateTime`. They refused it. A `Date` that no selector and no schema read
   is still not a date to Elo: coerce the input with a schema.
 - **What the last review of the branch found.** `sortBy(items, .price)` compiles
   again: the rule that a call is written only on a function of the program

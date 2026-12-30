@@ -76,7 +76,7 @@ ALLOWED_METHODS = %w[
   to_s to_sym transform_values uniq upcase
   beginning_of_day beginning_of_month beginning_of_quarter beginning_of_week
   beginning_of_year end_of_day end_of_month end_of_quarter end_of_week
-  end_of_year day days hour minute month now seconds to_datetime today year
+  end_of_year day days hour minute month seconds to_datetime year
 ].freeze
 
 # Every bare call — a name with no receiver — the emitted code may make.
@@ -115,6 +115,10 @@ ALLOWED_CALLS = %w[
   k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains k_result k_times k_plus k_minus
   k_extract k_finite k_index_of k_truthy k_join k_replace k_replace_all k_slice k_split k_substring
   # The selectors: a value of the kind, or a string in the one grammar Elo reads.
+  # k_now, k_today: the clock, in the timezone of the program. They replace the
+  # bare `DateTime.now` and `Date.today`, which read the one of the machine.
+  # p_date_in, p_datetime_in: the parsers of a declared date, for that timezone.
+  k_now k_today p_date_in p_datetime_in
   k_int k_date k_datetime k_to_float k_to_bool k_to_duration
   # k_chr: a code point checked to be one. k_data: JSON read, or a typed failure.
   k_chr k_data

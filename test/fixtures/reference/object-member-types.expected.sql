@@ -19,7 +19,7 @@ CASE WHEN (jsonb_build_object('a', TRUE)->>'a')::boolean = TRUE THEN TRUE ELSE e
 CASE WHEN (jsonb_build_object('a', FALSE)->>'a')::boolean <> TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('a', 'x')->>'a') = 'x' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('a', DATE '2024-01-15')->>'a')::date = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_datetime((jsonb_build_object('a', TIMESTAMP '2024-01-15 10:30:00')->>'a')) = TIMESTAMP '2024-01-15 10:30:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_datetime((jsonb_build_object('a', TIMESTAMP '2024-01-15 10:30:00')->>'a'), 'UTC') = TIMESTAMP '2024-01-15 10:30:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
 CASE WHEN CAST((jsonb_build_object('a', 1)->>'a')::numeric AS bigint) + 1 = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
