@@ -61,3 +61,7 @@ assert(D2026-01-31 + (P1M - P10D) == D2026-02-18)
 assert((let f = fn( x ~> Datetime(x) ) in f(D2026-01-15T10:00:00)) == D2026-01-15T10:00:00)
 assert((let f = fn( x ~> Datetime(x) ) in hour(f(f('2026-01-15T10:00:00+01:00')))) == 9)
 assert((let f = fn( x ~> Date(x) ) in f(D2026-01-15T23:30:00)) == D2026-01-15)
+
+# A literal with fractions of a second, as in datetime/fractional-seconds.
+assert((let f = fn( x, y ~> x > y ) in f(D2024-07-01T12:30:15.250, D2024-07-01T12:30:15)) == true)
+assert((let f = fn( x, y ~> x == y ) in f(D2024-07-01T12:30:15.250, Datetime('2024-07-01T12:30:15.250'))) == true)
