@@ -1,0 +1,7 @@
+(lambda _: kAssert(EloInterval(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 17)).start.hour == 0))(None)
+(lambda _: kAssert(EloInterval(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 17)).end.minute == 0))(None)
+(lambda _: kAssert(kEq(_elo_end_of_day(EloInterval(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 17)).start), _elo_end_of_day(_elo_dt(2024, 1, 15)))))(None)
+(lambda _: kAssert(kEq(_elo_end_of_week(EloInterval(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 17)).end), _elo_end_of_week(_elo_dt(2024, 1, 17)))))(None)
+(lambda _: kAssert(kUnion(EloInterval(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 17)), EloInterval(_elo_dt(2024, 1, 16), _elo_dt(2024, 1, 18))).end.hour == 0))(None)
+(lambda _: kAssert(kIntersection(EloInterval(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 17)), EloInterval(_elo_dt(2024, 1, 16), _elo_dt(2024, 1, 18))).start.hour == 0))(None)
+(lambda _: kAssert(kEq(EloInterval(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 17)).start, _elo_dt(2024, 1, 15))))(None)

@@ -617,8 +617,14 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   rubyLib.register('Interval', [Types.any], helperCall('k_interval'));
 
   // Interval accessors
-  rubyLib.register('start', [Types.interval], rubyMethod('first'));
-  rubyLib.register('end', [Types.interval], rubyMethod('last'));
+  // Both answer a Datetime: of an interval between two dates, a Date is left in
+  // the Range, which has no hour and whose end of week is a midnight.
+  const bound = (method: 'first' | 'last'): FunctionEmitter<Ruby> => (args, ctx) => {
+    ctx.requireHelper('k_at');
+    return rb.helperCall('k_at', rubyMethod(method)(args, ctx));
+  };
+  rubyLib.register('start', [Types.interval], bound('first'));
+  rubyLib.register('end', [Types.interval], bound('last'));
 
   // Interval arithmetic
   rubyLib.register('union', [Types.interval, Types.interval], (args, ctx) => {
