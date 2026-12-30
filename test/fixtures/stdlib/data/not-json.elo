@@ -1,0 +1,3 @@
+assertFails(fn( ~> Data('NaN')))
+assertFails(fn( ~> Data('[Infinity]')))
+assertFails(fn( ~> Data('{"a": -Infinity}')))

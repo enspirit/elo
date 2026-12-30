@@ -1,0 +1,8 @@
+assert((let f = fn( s ~> length(s) ) in f('a👍b')) == 3)
+assert((let f = fn( s, i, n ~> substring(s, i, n) ) in f('a👍b', 1, 1)) == '👍')
+assert((let f = fn( s, i, j ~> slice(s, i, j) ) in f('a👍bc', -3, -1)) == '👍b')
+assert((let f = fn( s ~> reverse(s) ) in f('a👍b')) == 'b👍a')
+assert((let f = fn( s, x ~> indexOf(s, x) ) in f('a👍b', 'b')) == 2)
+assert((let f = fn( s, n, p ~> padStart(s, n, p) ) in f('👍', 3, '👍')) == '👍👍👍')
+assert((let f = fn( s, n, p ~> padEnd(s, n, p) ) in f('👍', 3, '-')) == '👍--')
+assert((let f = fn( s, x ~> split(s, x) ) in f('a👍b', '')) == ['a', '👍', 'b'])

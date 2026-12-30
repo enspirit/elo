@@ -17,6 +17,6 @@
 (lambda _: kAssert(kEq(kAdd(kMul(EloDuration.from_iso("P1D"), 1.5), _elo_dt(2024, 1, 1)), _elo_dt(2024, 1, 2, 12, 0, 0))))(None)
 (lambda _: kAssert(kEq(kSub(_elo_dt(2024, 1, 2), kDiv(EloDuration.from_iso("P1D"), 2)), _elo_dt(2024, 1, 1, 12, 0, 0))))(None)
 (lambda _: kAssert((kSub(_elo_dt(2024, 1, 1, 0, 0, 1, 500000), _elo_dt(2024, 1, 1, 0, 0, 0)) == EloDuration.from_iso("PT1.5S"))))(None)
-(lambda _: kAssert((EloDuration.from_timedelta(EloInterval(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 1, 0, 0, 1, 500000)).end - EloInterval(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 1, 0, 0, 1, 500000)).start) == EloDuration.from_iso("PT1.5S"))))(None)
+(lambda _: kAssert((EloDuration.from_timedelta(kSpan(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 1, 0, 0, 1, 500000)).end - kSpan(_elo_dt(2024, 1, 1, 0, 0, 0), _elo_dt(2024, 1, 1, 0, 0, 1, 500000)).start) == EloDuration.from_iso("PT1.5S"))))(None)
 (lambda _: kAssert((kMin2(EloDuration.from_iso("P1M"), EloDuration.from_iso("P30DT1H")) == EloDuration.from_iso("P30D"))))(None)
 (lambda _: kAssert((kSub(_elo_dt(2024, 1, 1), kAdd(_elo_dt(2024, 1, 1), EloDuration.from_iso("PT1H"))) == kMul(EloDuration.from_iso("PT1H"), -1))))(None)

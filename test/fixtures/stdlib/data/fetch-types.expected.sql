@@ -7,9 +7,9 @@
 
 
 CASE WHEN (jsonb_build_object('v', 'x'))::jsonb #> (ARRAY['v'])::text[] = to_jsonb('x'::text) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (jsonb_build_object('v', 'x'))::jsonb #> (ARRAY['v'])::text[] <> to_jsonb('y'::text) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (jsonb_build_object('v', 'x'))::jsonb #> (ARRAY['v'])::text[] IS DISTINCT FROM to_jsonb('y'::text) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('v', 42))::jsonb #> (ARRAY['v'])::text[] = to_jsonb(42::integer) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (jsonb_build_object('v', 42))::jsonb #> (ARRAY['v'])::text[] <> to_jsonb(43::integer) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (jsonb_build_object('v', 42))::jsonb #> (ARRAY['v'])::text[] IS DISTINCT FROM to_jsonb(43::integer) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('v', 1.5::double precision))::jsonb #> (ARRAY['v'])::text[] = to_jsonb(1.5::double precision::double precision) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('v', TRUE))::jsonb #> (ARRAY['v'])::text[] = to_jsonb(TRUE::boolean) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('v', FALSE))::jsonb #> (ARRAY['v'])::text[] = to_jsonb(FALSE::boolean) THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

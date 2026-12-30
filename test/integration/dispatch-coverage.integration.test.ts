@@ -73,7 +73,6 @@ type Reason = 'dynamic' | 'widening' | 'cross-type';
 const UNREACHED: Record<string, Record<string, Reason>> = {
   javascript: {
     // dynamic
-    'Interval:any': 'dynamic',
     'assert:any,string': 'dynamic',
     // cross-type
     'eq:bool,float': 'cross-type',
@@ -111,7 +110,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
   },
   ruby: {
     // dynamic
-    'Interval:any': 'dynamic',
     'assert:any,string': 'dynamic',
     'max:any,float': 'dynamic',
     'max:any,int': 'dynamic',
@@ -135,7 +133,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
   },
   python: {
     // dynamic
-    'Interval:any': 'dynamic',
     'max:any,float': 'dynamic',
     'max:any,int': 'dynamic',
     'max:float,any': 'dynamic',
@@ -157,12 +154,13 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
     'sub:float,int': 'widening',
   },
   sql: {
+    // Every operand PostgreSQL types as unknown needs a lambda or JSON, which holds no Datetime.
+    'Interval:any': 'dynamic',
     // dynamic
     'Bool:any': 'dynamic',
     'Datetime:any': 'dynamic',
     'Duration:any': 'dynamic',
     'Float:any': 'dynamic',
-    'Interval:any': 'dynamic',
     'assert:any,string': 'dynamic',
     // Registered on purpose rather than left to the arity fallback (see the
     // comment in src/bindings/sql.ts), and genuinely unreachable: a path whose

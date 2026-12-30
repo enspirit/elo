@@ -275,6 +275,8 @@ export function createJavaScriptBinding(): StdLib<Js> {
     });
   }
 
+  jsLib.register('neg', [Types.duration], helperCall('kNeg'));
+
   jsLib.register('not', [Types.bool], (args, ctx) => {
     const operand = ctx.emit(args[0]);
     return js.not(operand);
@@ -404,7 +406,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
   // library object has a `length` of its own, which is not the Elo one.
   jsLib.register('length', [Types.any], helperCall('kLength'));
   for (const t of [Types.string, Types.any]) {
-    if (t === Types.string) jsLib.register('length', [t], propertyRead('length'));
+    if (t === Types.string) jsLib.register('length', [t], helperCall('kCount'));
     jsLib.register('upper', [t], methodCall('toUpperCase'));
     jsLib.register('lower', [t], methodCall('toLowerCase'));
     jsLib.register('trim', [t], methodCall('trim'));
@@ -426,12 +428,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
     jsLib.register('isBlank', [t], (args, ctx) =>
       js.paren(js.op(js.property(js.method(wrapReceiver(args, ctx), 'trim'), 'length'), '===', js.num(0))));
   }
-  // `reverse` is the one name in this group whose String emission is wrong for
-  // a list: `[1, 2].split` is not a function. So it is registered for String
-  // only, and the unknown type goes through a helper that looks at the value.
-  // The other names here happen to coincide on both (`.length`, `.includes`).
-  jsLib.register('reverse', [Types.string], (args, ctx) =>
-    js.method(js.method(js.method(wrapReceiver(args, ctx), 'split', js.word('')), 'reverse'), 'join', js.word('')));
+  // One helper for a text and a list, which looks at the value.
   jsLib.register('reverse', [Types.any], helperCall('kReverse'));
 
   // String functions with three args
@@ -440,8 +437,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
       ctx.requireHelper('kSubstring');
       return js.helperCall('kSubstring', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2]));
     });
-    jsLib.register('slice', [t, Types.int, Types.int], (args, ctx) =>
-      js.method(wrapReceiver(args, ctx), 'slice', ctx.emit(args[1]), ctx.emit(args[2])));
+    jsLib.register('slice', [t, Types.int, Types.int], helperCall('kSlice'));
     // Elo replace is *literal*. A string replacement passed to
     // String.prototype.replace/replaceAll interprets $&, $', $`, $n — so a
     // replacement of `$'` ("text after the match") expands the output
@@ -628,7 +624,8 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
       if (startProp && endProp && [startProp, endProp].every(p => isDateTimeKind(p.value))) {
-        return js.globalCall('Interval.fromDateTimes', ctx.emit(startProp.value), ctx.emit(endProp.value));
+        ctx.requireHelper('kSpan');
+        return js.helperCall('kSpan', ctx.emit(startProp.value), ctx.emit(endProp.value));
       }
     }
     return helperCall('kInterval')(args, ctx);

@@ -76,7 +76,7 @@ See also the Related work section below.
   - Dates: `D2024-01-15`
   - DateTimes: `D2024-01-15T10:30:00` — a date or a datetime is a *calendar*
     date: it means the time it spells, and no timezone ever moves it. See [One timezone](#one-timezone)
-  - Durations: `P1D`, `PT1H30M`, `P1Y2M3D` (ISO8601)
+  - Durations: `P1D`, `PT1H30M`, `P1Y2M3D` (ISO8601), and `-P1M` for the opposite
   - Objects: `{name: 'Alice', age: 30}`
   - Arrays: `[1, 2, 3]`, `['a', 'b']`, `[1, 'mixed', true, null]` (mixed and ragged-nested lists do not compile to SQL — see below)
   - DataPaths: `.x.y.z`, `.items.0.name` (for navigating data structures)
@@ -121,6 +121,22 @@ JavaScript, Ruby or Python, sandboxed, for the others.
 
 Found a security issue? The security page says how to report it
 (the bug bounty program is currently paused).
+
+## What Elo promises, and what it does not
+
+Elo is a **small expression language, for the expressions people write**: a
+price with a discount, a deadline, a check on a form, a filter on a record. It
+is not made for very long, strange or subtle programs.
+
+- **On such programs, the four targets give the same answer.** A difference is
+  a bug, and we fix every one.
+- **An expression cannot do anything but compute.** It reaches no file, no
+  network and nothing of the host, on any target and however strange it is. A
+  way out is a security issue: see [Security](#security).
+- **On edge cases, there is no strict guarantee.** We may live with a
+  difference that takes an unusual program to see, rather than make the
+  language or the code it emits more complex. The ones we know are listed on
+  the [reference page](https://elo-lang.org/reference#differences).
 
 ## Installation
 
@@ -848,7 +864,9 @@ Where the four targets disagreed, at most one of them was right.
 What makes "never meant to" checkable rather than a matter of opinion: **the
 acceptance corpus is the specification.** A behaviour asserted by a fixture, on
 a target, is promised. A behaviour no fixture asserts is unspecified, and making
-the four targets agree on it is a fix — see `test/fixtures/`.
+the four targets agree on it is a fix — see `test/fixtures/`. The
+[known differences](https://elo-lang.org/reference#differences) are edge cases
+that are not promised either way.
 
 ### Pin the behaviour you depend on
 

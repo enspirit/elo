@@ -32,8 +32,8 @@ CASE WHEN EXTRACT(DAY FROM elo_datetime('2026-01-15T23:30:00-02:00', 'UTC')) = 1
 
 
 
-CASE WHEN elo_datetime('2026-01-15T10:00:00+01:00', 'UTC') = elo_datetime('2026-01-15T09:00:00Z', 'UTC') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_datetime('2026-01-15T12:00:00+03:00', 'UTC') = elo_datetime('2026-01-15T10:00:00+01:00', 'UTC') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_datetime('2026-01-15T10:00:00+01:00', 'UTC') IS NOT DISTINCT FROM elo_datetime('2026-01-15T09:00:00Z', 'UTC') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_datetime('2026-01-15T12:00:00+03:00', 'UTC') IS NOT DISTINCT FROM elo_datetime('2026-01-15T10:00:00+01:00', 'UTC') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_datetime('2026-01-15T10:00:00+01:00', 'UTC') < elo_datetime('2026-01-15T10:00:00Z', 'UTC') THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 

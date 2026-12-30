@@ -49,6 +49,6 @@ CASE WHEN elo_string(to_jsonb(jsonb_build_object('name', 'Alice'))) = '{name: ''
 
 
 
-CASE WHEN elo_to_string(to_jsonb((SELECT MIN(v) FROM UNNEST(ARRAY['hello']) AS v))) = 'hello' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_to_string(to_jsonb((SELECT MIN(v) FROM UNNEST(ARRAY['']) AS v))) = '' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_to_string(to_jsonb((SELECT MIN(v) FROM UNNEST(ARRAY[123]) AS v))) = '123' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string((SELECT MIN(v) FROM UNNEST(ARRAY['hello']) AS v)) = 'hello' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string((SELECT MIN(v) FROM UNNEST(ARRAY['']) AS v)) = '' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string((SELECT MIN(v) FROM UNNEST(ARRAY[123]) AS v)) = '123' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

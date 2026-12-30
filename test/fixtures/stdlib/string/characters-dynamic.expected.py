@@ -1,0 +1,8 @@
+(lambda _: kAssert(kEq((v_f := lambda v_s: len(kArg(v_s, 'String', 'List')), kApply(v_f, "a👍b"))[-1], 3)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_i, v_n: kSubstring(kArg(v_s, 'String'), kArg(v_i, 'Int'), kArg(v_n, 'Int')), kApply(v_f, "a👍b", 1, 1))[-1], "👍")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_i, v_j: kArg(v_s, 'String')[kArg(v_i, 'Int'):kArg(v_j, 'Int')], kApply(v_f, "a👍bc", -3, -1))[-1], "👍b")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s: kArg(v_s, 'String', 'List')[::-1], kApply(v_f, "a👍b"))[-1], "b👍a")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_x: kIndexOf(kArg(v_s, 'String'), kArg(v_x, 'String')), kApply(v_f, "a👍b", "b"))[-1], 2)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_n, v_p: kPad(kArg(v_s, 'String'), kArg(v_n, 'Int'), kArg(v_p, 'String'), True), kApply(v_f, "👍", 3, "👍"))[-1], "👍👍👍")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_n, v_p: kPad(kArg(v_s, 'String'), kArg(v_n, 'Int'), kArg(v_p, 'String'), False), kApply(v_f, "👍", 3, "-"))[-1], "👍--")))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_s, v_x: kSplit(kArg(v_s, 'String'), kArg(v_x, 'String')), kApply(v_f, "a👍b", ""))[-1], ["a", "👍", "b"])))(None)

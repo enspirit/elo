@@ -90,7 +90,13 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kInterval: `function kInterval(v) {
   if (kIsInterval(v)) return v;
   kArg(v, 'Tuple');
-  return Interval.fromDateTimes(kArg(kMember(v, 'start'), 'DateTime'), kArg(kMember(v, 'end'), 'DateTime'));
+  return kSpan(kArg(kMember(v, 'start'), 'DateTime'), kArg(kMember(v, 'end'), 'DateTime'));
+}`,
+  /* An interval from its bounds, which are in order: PostgreSQL has no other,
+     and the library's answer to one is an invalid object that fails later. */
+  kSpan: `function kSpan(s, e) {
+  if (s > e) pRaise('schema', null, 'an interval cannot end before it starts');
+  return Interval.fromDateTimes(s, e);
 }`,
   /* A function replacement: a string one would read $& and $' as patterns. */
   kReplace: `function kReplace(s, a, b) {
@@ -118,13 +124,38 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kIndexOf: `function kIndexOf(s, x) {
   kSearch(s, x);
   const i = s.indexOf(x);
-  return i === -1 ? null : i;
+  return i === -1 ? null : kCount(s.slice(0, i));
+}`,
+  /* A text is counted in characters (code points), as on every other target.
+     JavaScript counts UTF-16 units, two for an emoji: kCount is the length of a
+     text, and kUnit is where its character n starts. Without a surrogate the
+     two counts are one, which is the fast path. */
+  kCount: `function kCount(s) {
+  if (!/[\\ud800-\\udfff]/.test(s)) return s.length;
+  let n = 0;
+  for (const c of s) n += 1;
+  return n;
+}`,
+  kUnit: `function kUnit(s, n) {
+  if (!/[\\ud800-\\udfff]/.test(s)) return Math.min(n, s.length);
+  let at = 0;
+  for (const c of s) {
+    if (n <= 0) return at;
+    n -= 1;
+    at += c.length;
+  }
+  return at;
+}`,
+  /* A bound below zero counts from the end. */
+  kSlice: `function kSlice(s, a, b) {
+  const n = a < 0 || b < 0 ? kCount(s) : 0;
+  return s.slice(kUnit(s, a < 0 ? Math.max(0, n + a) : a), kUnit(s, b < 0 ? Math.max(0, n + b) : b));
 }`,
   kReplaceAll: `function kReplaceAll(s, a, b) {
   kSearch(s, a);
-  const n = a === '' ? s.length + 1 : s.split(a).length - 1;
+  const n = a === '' ? kCount(s) + 1 : s.split(a).length - 1;
   kBounded(s.length + n * (b.length - a.length));
-  return s.replaceAll(a, () => b);
+  return a === '' ? b + [...s].map(c => c + b).join('') : s.replaceAll(a, () => b);
 }`,
   kBounded: `function kBounded(n) { if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings"); }`,
   kJoin: `function kJoin(a, sep) {
@@ -219,7 +250,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
   kPad: `function kPad(s, n, p, atStart) {
   if (n > ${MAX_STRING_LENGTH}) throw new Error("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings");
-  return atStart ? s.padStart(n, p) : s.padEnd(n, p);
+  const missing = n - kCount(s);
+  if (missing <= 0 || p === '') return s;
+  const fill = kSubstring(p.repeat(Math.ceil(missing / kCount(p))), 0, missing);
+  return atStart ? fill + s : s + fill;
 }`,
   kAdd: `function kAdd(l, r) {
   if (typeof l === 'number' && typeof r === 'number') return l + r;
@@ -243,7 +277,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // Ruby and Python stop. The untyped comparisons go through these.
   // length counts a text or a list. Anything else is a host object with a length of
   // its own, which Elo does not read.
-  kLength: `function kLength(x) { return kArg(x, 'String', 'List').length; }`,
+  kLength: `function kLength(x) { return typeof kArg(x, 'String', 'List') === 'string' ? kCount(x) : x.length; }`,
   kOrdered: `function kOrdered(l, r) {
   if (typeof l === typeof r && (typeof l === 'number' || typeof l === 'string')) return;
   if (kIsDateTime(l) && kIsDateTime(r)) return;
@@ -316,9 +350,9 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      Python's `[::-1]` cover both and need no helper. */
   kSubstring: `function kSubstring(s, start, length) {
   const from = Math.max(0, start);
-  return s.slice(from, Math.max(from, start + length));
+  return s.slice(kUnit(s, from), kUnit(s, Math.max(from, start + length)));
 }`,
-  kReverse: `function kReverse(x) { return Array.isArray(x) ? [...x].reverse() : x.split('').reverse().join(''); }`,
+  kReverse: `function kReverse(x) { return Array.isArray(x) ? [...x].reverse() : [...x].reverse().join(''); }`,
   /* Elo's `%` is floored: the result takes the sign of the divisor, as it does
      in Ruby and Python. JavaScript's `%` is truncated like C's, so `-7 % 3` is
      -1 there where Elo says 2. */
@@ -516,7 +550,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   return !kEq(l, r);
 }`,
   kNeg: `function kNeg(v) {
-  if (kIsDuration(v)) return Duration.fromMillis(-v.toMillis());
+  if (kIsDuration(v)) return v.negate();
   return -kArg(v, 'Int', 'Float');
 }`,
   kPos: `function kPos(v) { return kArg(v, 'Int', 'Float'); }`,
@@ -590,6 +624,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kPatch: `function kPatch(data, path, value) {
   var FORBIDDEN = ['constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__'];
   if (path.length === 0) return value;
+  if (path.length > ${MAX_VALUE_DEPTH}) throw new Error("${DEPTH_REFUSED}");
   const seg = path[0];
   kSegment(seg);
   const rest = path.slice(1);
@@ -719,7 +754,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
   kSplit: `function kSplit(s, sep) {
   kSearch(s, sep);
-  return s === '' ? [] : s.split(sep);
+  return sep === '' ? [...s] : s === '' ? [] : s.split(sep);
 }`,
   // The fields of an extract template, or null: each separator at its first
   // occurrence after the one before, and the last field to the end of the
@@ -1048,7 +1083,12 @@ end`,
   k_interval: `def k_interval(v)
   return v if Range === v
   k_arg(v, 'Tuple')
-  (k_arg(v[:start], 'DateTime')..k_arg(v[:end], 'DateTime'))
+  k_span(k_arg(v[:start], 'DateTime'), k_arg(v[:end], 'DateTime'))
+end`,
+  // An interval from its bounds, in order: see kSpan in JavaScript.
+  k_span: `def k_span(s, e)
+  p_raise('schema', nil, 'an interval cannot end before it starts') if s > e
+  (s..e)
 end`,
   k_replace_all: `def k_replace_all(s, a, b)
   k_search(s, a)
@@ -1610,6 +1650,7 @@ end`,
 end`,
   k_patch: `def k_patch(d, p, v)
   return v if p.empty?
+  raise "${DEPTH_REFUSED}" if p.length > ${MAX_VALUE_DEPTH}
   seg = p[0]
   k_segment(seg)
   seg = seg.to_sym if String === seg
@@ -1843,6 +1884,11 @@ end`,
   day.empty? && time.empty? ? 'PT0S' : 'P' + day + (time.empty? ? '' : 'T' + time)
 end`,
   // Block forms: a replacement string would read \\' and \\\\ as back-references.
+  // A number as text. A whole one has no fraction, whatever computed it: JavaScript
+  // has one kind of number, and 10 / 2 is written 5 on every target.
+  k_number: `def k_number(v)
+  Float === v && v.abs < 1e15 && v == v.floor ? v.to_i.to_s : v.to_s
+end`,
   k_string: `def k_string(v, w = [0, 0])
   k_walk(w)
   k_down(w)
@@ -1850,11 +1896,11 @@ end`,
   v = k_num(v)
   return 'null' if v.nil?
   return v ? 'true' : 'false' if v == true || v == false
-  return v.to_s if Numeric === v
+  return k_number(v) if Numeric === v
   return k_iso(v) if k_duration(v)
   v = v.to_s if Symbol === v
   return "'" + v.gsub("\\\\") { "\\\\\\\\" }.gsub("'") { "\\\\'" } + "'" if v.is_a?(String)
-  return v.strftime(v.strftime('%H%M%S%L') == '000000000' ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
+  return v.strftime(v.strftime('%H%M%S') == '000000' ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
   k_refuse('a value with a text form', v) unless v.is_a?(Array) || v.is_a?(Hash)
   parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| (k.to_s.match?(/\\A[a-zA-Z_][a-zA-Z0-9_]*\\z/) ? k.to_s : k_string(k.to_s, w)) + ': ' + k_string(val, w) }
   k_bounded(parts.sum { |part| part.length + 2 } + 2)
@@ -1890,7 +1936,11 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kInterval: `def kInterval(v):
     if isinstance(v, EloInterval): return v
     kArg(v, 'Tuple')
-    return EloInterval(kArg(v.get('start'), 'DateTime'), kArg(v.get('end'), 'DateTime'))`,
+    return kSpan(kArg(v.get('start'), 'DateTime'), kArg(v.get('end'), 'DateTime'))`,
+  // An interval from its bounds, in order: see kSpan in JavaScript.
+  kSpan: `def kSpan(s, e):
+    if s > e: raise EloFailure('an interval cannot end before it starts', 'schema')
+    return EloInterval(s, e)`,
   // Called before every search in a text: see MAX_SEARCH_COST.
   kSearch: `def kSearch(s, x):
     if (len(s) - len(x)) * len(x) > ${MAX_SEARCH_COST}: raise ValueError("${SEARCH_REFUSED}")`,
@@ -2329,6 +2379,7 @@ def _elo_end_of_year(dt):
     return v if isinstance(v, str) else kString(v)`,
   kPatch: `def kPatch(data, path, value):
     if len(path) == 0: return value
+    if len(path) > ${MAX_VALUE_DEPTH}: raise ValueError("${DEPTH_REFUSED}")
     seg = path[0]
     kSegment(seg)
     rest = path[1:]
@@ -2395,13 +2446,22 @@ def _elo_end_of_year(dt):
         out.append(s[pos:at])
         pos = at + len(seps[i])
     return out`,
-  kData: `def kData(v):
+  // JSON as every other target reads it: json.loads alone also accepts NaN and
+  // Infinity, which are not JSON.
+  kJson: `def kJson(v):
     import json
+    return json.loads(v, parse_constant=kNotJson)`,
+  kNotJson: `def kNotJson(v):
+    raise ValueError('not JSON: ' + v)`,
+  kData: `def kData(v):
     if v is None: return None
     if isinstance(v, str):
-        try: return json.loads(v)
+        try: return kJson(v)
         except (ValueError, RecursionError): raise EloFailure('.: invalid JSON: ' + kQuote(v), 'schema', '.')
     return v`,
+  // A number as text: see k_number in Ruby.
+  kNumber: `def kNumber(v):
+    return str(int(v)) if isinstance(v, float) and abs(v) < 1e15 and v == int(v) else str(v)`,
   kString: `def kString(v, w=None):
     w = kWalk(w)
     kDown(w)
@@ -2409,13 +2469,12 @@ def _elo_end_of_year(dt):
         v = kNum(v)
         if v is None: return 'null'
         if isinstance(v, bool): return 'true' if v else 'false'
-        if isinstance(v, int): return str(v)
-        if isinstance(v, float): return str(v)
+        if isinstance(v, (int, float)): return kNumber(v)
         if isinstance(v, str): return "'" + v.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "'"
         if isinstance(v, EloDuration): return _elo_dur_to_iso(v)
         if isinstance(v, _dt.datetime):
-            if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.strftime('%Y-%m-%d')
-            return 'D' + v.strftime('%Y-%m-%dT%H:%M:%S')
+            if v.hour == 0 and v.minute == 0 and v.second == 0: return 'D' + v.isoformat()[:10]
+            return 'D' + v.isoformat()[:19]
         if not isinstance(v, (list, dict)): kRefuse('a value with a text form', v)
         parts = [kString(e, w) for e in v] if isinstance(v, list) else [(k if re.fullmatch('[a-zA-Z_][a-zA-Z0-9_]*', k) else kString(k, w)) + ': ' + kString(v[k], w) for k in v]
         kBounded(sum(len(part) + 2 for part in parts) + 2)
@@ -2653,9 +2712,8 @@ def _elo_end_of_year(dt):
         except: pass
     return pFail(w, "expected Duration (ISO 8601), got " + ("Null" if v is None else kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pData: `def pData(v, w):
-    import json
     if isinstance(v, str):
-        try: return json.loads(v)
+        try: return kJson(v)
         except: return pFail(w, "invalid JSON: " + kQuote(v))
     return v`,
   pDate: `def pDate(v, w, tz):

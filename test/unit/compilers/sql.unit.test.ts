@@ -150,9 +150,13 @@ describe('SQL Compiler - Comparison Operators', () => {
     assert.strictEqual(compileToSQL(ast), '"x" = 10');
   });
 
-  it('should compile inequality to <>', () => {
+  it('should compile an inequality of values never null to <>', () => {
+    assert.strictEqual(compileToSQL(binary('!=', literal(1), literal(10))), '1 <> 10');
+  });
+
+  it('should compile an inequality that may meet a null to IS DISTINCT FROM', () => {
     const ast = binary('!=', variable('x'), literal(10));
-    assert.strictEqual(compileToSQL(ast), '"x" <> 10');
+    assert.strictEqual(compileToSQL(ast), '"x" IS DISTINCT FROM 10');
   });
 });
 
@@ -169,7 +173,7 @@ describe('SQL Compiler - Logical Operators', () => {
 
   it('should compile NOT', () => {
     const ast = unary('!', variable('active'));
-    assert.strictEqual(compileToSQL(ast), 'NOT "active"');
+    assert.strictEqual(compileToSQL(ast), '"active" IS NOT TRUE');
   });
 
   it('should compile AND with variables', () => {
@@ -307,7 +311,7 @@ describe('SQL Compiler - WHERE clause scenarios', () => {
 
   it('should compile NOT NULL check simulation', () => {
     const ast = unary('!', variable('deleted'));
-    assert.strictEqual(compileToSQL(ast), 'NOT "deleted"');
+    assert.strictEqual(compileToSQL(ast), '"deleted" IS NOT TRUE');
   });
 
   it('should compile complex business rule', () => {
@@ -336,7 +340,7 @@ describe('SQL Compiler - Edge Cases', () => {
 
   it('should handle multiple NOT operators', () => {
     const ast = unary('!', unary('!', variable('x')));
-    assert.strictEqual(compileToSQL(ast), 'NOT NOT "x"');
+    assert.strictEqual(compileToSQL(ast), '("x" IS NOT TRUE) IS NOT TRUE');
   });
 
   it('should handle deeply nested boolean logic', () => {

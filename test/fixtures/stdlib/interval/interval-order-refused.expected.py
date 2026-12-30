@@ -1,0 +1,5 @@
+(lambda _: kAssertFails(lambda : kSpan(_elo_dt(2024, 2, 1), _elo_dt(2024, 1, 1))))(None)
+(lambda _: kAssertFails(lambda : EloDuration.from_timedelta(kSpan(_elo_dt(2024, 2, 1, 10, 0, 0), _elo_dt(2024, 2, 1, 9, 59, 59)).end - kSpan(_elo_dt(2024, 2, 1, 10, 0, 0), _elo_dt(2024, 2, 1, 9, 59, 59)).start)))(None)
+(lambda _: kAssertFails(lambda : (v_f := lambda v_a, v_b: kInterval({"start": v_a, "end": v_b}), kApply(v_f, _elo_dt(2024, 2, 1), _elo_dt(2024, 1, 1)))[-1]))(None)
+(lambda _: kAssertFails(lambda : (v_f := lambda v_x: kInterval(v_x), kApply(v_f, {"start": _elo_dt(2024, 2, 1), "end": _elo_dt(2024, 1, 1)}))[-1]))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_a, v_b: EloDuration.from_timedelta(kInterval({"start": v_a, "end": v_b}).end - kInterval({"start": v_a, "end": v_b}).start), kApply(v_f, _elo_dt(2024, 2, 1), _elo_dt(2024, 2, 1)))[-1], EloDuration.from_iso("PT0S"))))(None)

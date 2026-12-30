@@ -80,7 +80,7 @@ const FUNCTIONS = [
   // the prelude
   'elo_repeat', 'elo_position', 'elo_replace', 'elo_replace_all', 'elo_join', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_or_fail', 'elo_assertion_failed',
   'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_day', 'elo_calendar', 'elo_instant', 'elo_now', 'elo_today', 'elo_duration', 'elo_data',
-  'elo_string', 'elo_to_string', 'elo_split', 'elo_list', 'elo_cat', 'elo_concat', 'elo_cat_list',
+  'elo_string', 'elo_to_string', 'elo_slice', 'elo_interval', 'elo_substring', 'elo_round', 'elo_split', 'elo_list', 'elo_cat', 'elo_concat', 'elo_cat_list',
 ] as const;
 export type SqlFunction = typeof FUNCTIONS[number];
 
@@ -356,6 +356,20 @@ export function isNull(operand: Sql): Sql {
 
 export function isNotNull(operand: Sql): Sql {
   return make(`${at(operand, IS + 1)} IS NOT NULL`, IS);
+}
+
+/** `a IS DISTINCT FROM b`: whether two values differ, where null is a value like another. */
+export function isDistinct(left: Sql, right: Sql): Sql {
+  return make(`${at(left, IS + 1)} IS DISTINCT FROM ${at(right, IS + 1)}`, IS);
+}
+
+export function isNotDistinct(left: Sql, right: Sql): Sql {
+  return make(`${at(left, IS + 1)} IS NOT DISTINCT FROM ${at(right, IS + 1)}`, IS);
+}
+
+/** `x IS NOT TRUE`: a condition that does not hold, null included. */
+export function isNotTrue(operand: Sql): Sql {
+  return make(`${at(operand, IS + 1)} IS NOT TRUE`, IS);
 }
 
 /** `x::type`. */

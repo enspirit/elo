@@ -75,3 +75,7 @@ replaceAll('a' * 1000, 'a', 'b' * 10001)
 join(['a', 'b'], 'x' * 9999999)
 join(['a' * 9000000, 'b' * 9000000], '')
 patch({a: []}, .a.600000.600000, 1)
+
+# An interval that ends before it starts, from a literal and from a record.
+Interval({start: D2024-02-01, end: D2024-01-01})
+let x = {start: D2024-02-01, end: D2024-01-01} in Interval(x)

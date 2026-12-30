@@ -147,6 +147,7 @@ export function createPythonBinding(): StdLib<Python> {
   };
   pyLib.register('neg', [Types.int], negative());
   pyLib.register('neg', [Types.float], negative());
+  pyLib.register('neg', [Types.duration], helperCall('kNeg'));
   // A typed positive sign is the identity on a number, as the untyped path
   // already emits it. Python's unary `+` is not part of the emitted grammar.
   pyLib.register('pos', [Types.int], identity());
@@ -498,7 +499,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
   pyLib.register('Float', [Types.any], helperCall('kFloat'));
   pyLib.register('String', [Types.string], identity());
   pyLib.register('String', [Types.int], fnCall('str'));
-  pyLib.register('String', [Types.float], fnCall('str'));
+  pyLib.register('String', [Types.float], helperCall('kNumber'));
   // Not kString: that renders, and renders a string *quoted*. Reached with the
   // type unknown it has to convert, like `String:string` does. See kToString.
   pyLib.register('String', [Types.any], (args, ctx) => {
@@ -538,7 +539,8 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
       const startProp = obj.properties.find(p => p.key === 'start');
       const endProp = obj.properties.find(p => p.key === 'end');
       if (startProp && endProp && [startProp, endProp].every(p => isDateTimeKind(p.value))) {
-        return py.call('EloInterval', ctx.emit(startProp.value), ctx.emit(endProp.value));
+        ctx.requireHelper('kSpan');
+        return py.helperCall('kSpan', ctx.emit(startProp.value), ctx.emit(endProp.value));
       }
     }
     return helperCall('kInterval')(args, ctx);

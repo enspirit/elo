@@ -1,0 +1,7 @@
+(lambda _: kAssert(kEq(kSpan(_elo_dt(2024, 1, 15, 10, 0, 0), _elo_dt(2024, 1, 15, 10, 0, 0)).start, _elo_dt(2024, 1, 15, 10, 0, 0))))(None)
+(lambda _: kAssert(kEq(kSpan(_elo_dt(2024, 1, 15, 10, 0, 0), _elo_dt(2024, 1, 15, 10, 0, 0)).end, _elo_dt(2024, 1, 15, 10, 0, 0))))(None)
+(lambda _: kAssert((EloDuration.from_timedelta(kSpan(_elo_dt(2024, 1, 15, 10, 0, 0), _elo_dt(2024, 1, 15, 10, 0, 0)).end - kSpan(_elo_dt(2024, 1, 15, 10, 0, 0), _elo_dt(2024, 1, 15, 10, 0, 0)).start) == EloDuration.from_iso("PT0S"))))(None)
+(lambda _: kAssert(kEq(kUnion(kSpan(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 15)), kSpan(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 15))).start, _elo_dt(2024, 1, 15, 0, 0, 0))))(None)
+(lambda _: kAssert(kEq(kIntersection(kSpan(_elo_dt(2024, 1, 1), _elo_dt(2024, 1, 20)), kSpan(_elo_dt(2024, 1, 15), _elo_dt(2024, 1, 15))).end, _elo_dt(2024, 1, 15, 0, 0, 0))))(None)
+(lambda _: kAssert((EloDuration.from_timedelta((v_x := {"start": _elo_dt(2024, 1, 1), "end": _elo_dt(2024, 2, 1)}, kInterval(v_x))[-1].end - (v_x := {"start": _elo_dt(2024, 1, 1), "end": _elo_dt(2024, 2, 1)}, kInterval(v_x))[-1].start) == EloDuration.from_iso("P31D"))))(None)
+(lambda _: kAssert(kEq((v_x := {"start": _elo_dt(2024, 1, 1, 10, 0, 0), "end": _elo_dt(2024, 2, 1)}, kInterval(v_x))[-1].start, _elo_dt(2024, 1, 1, 10, 0, 0))))(None)

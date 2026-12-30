@@ -46,6 +46,8 @@ const CASES = [
   ['two lists added', "length([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29] + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29])", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/],
   ['two lists added, of unknown type', "let f = fn( a, b ~> a + b ) in length(f([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]))", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/, ['js', 'ruby', 'python']],
   ['a list of lists flattened', "length(flat([[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]]))", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/],
+  // A path is followed one level per segment, by a function that calls itself.
+  ['a long path patched', "isNull(patch({}, .a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a, 1))", 'maxValueDepth=50', /^(false|False|f)$/m, /Value depth limit \(50\).*maxValueDepth/, ['js', 'ruby', 'python']],
   ['a list as a text', "length(String(['ab' * 20, 'ab' * 20]))", 'maxStringLength=50', /^88$/m, /String length limit \(50\).*maxStringLength/],
 ];
 

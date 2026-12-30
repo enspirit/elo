@@ -448,6 +448,10 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- elo_string for arrays (native PostgreSQL arrays to Elo format)
 CREATE OR REPLACE FUNCTION elo_string(v ANYARRAY) RETURNS TEXT AS $$
 BEGIN
+  -- JSON has no date and no duration: a list of them is written from its elements.
+  IF pg_typeof(v) IN ('date[]'::regtype, 'timestamp[]'::regtype, 'interval[]'::regtype) THEN
+    RETURN '[' || elo_join(ARRAY(SELECT coalesce(elo_to_string(x), 'null') FROM unnest(v) AS x), ', ') || ']';
+  END IF;
   RETURN elo_string(to_jsonb(v));
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
@@ -465,6 +469,95 @@ BEGIN
     RETURN v#>>'{}';
   END IF;
   RETURN elo_string(v);
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- String() of a date, a datetime and a duration: the text of the literal, as on
+-- the other targets. A datetime at midnight is written as a date.
+CREATE OR REPLACE FUNCTION elo_to_string(v DATE) RETURNS TEXT AS $$
+BEGIN
+  RETURN 'D' || to_char(v, 'YYYY-MM-DD');
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_to_string(v TIMESTAMP) RETURNS TEXT AS $$
+DECLARE
+  t TEXT := to_char(v, 'HH24:MI:SS');
+BEGIN
+  RETURN 'D' || to_char(v, 'YYYY-MM-DD') || CASE WHEN t = '00:00:00' THEN '' ELSE 'T' || t END;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- One text for a length, whatever wrote it: years and months apart, as a month
+-- is not a number of days, and the rest in days, hours, minutes and seconds.
+CREATE OR REPLACE FUNCTION elo_to_string(v INTERVAL) RETURNS TEXT AS $$
+DECLARE
+  y NUMERIC := date_part('year', v);
+  m NUMERIC := date_part('month', v);
+  ms NUMERIC := round((date_part('day', v)::NUMERIC * 86400 + date_part('hour', v)::NUMERIC * 3600
+    + date_part('minute', v)::NUMERIC * 60 + date_part('second', v)::NUMERIC) * 1000);
+  d NUMERIC := trunc(ms / 86400000);
+  h NUMERIC := trunc((ms - d * 86400000) / 3600000);
+  n NUMERIC := trunc((ms - d * 86400000 - h * 3600000) / 60000);
+  s DOUBLE PRECISION := (ms - d * 86400000 - h * 3600000 - n * 60000) / 1000;
+  days TEXT := CASE WHEN y = 0 THEN '' ELSE y || 'Y' END || CASE WHEN m = 0 THEN '' ELSE m || 'M' END
+    || CASE WHEN d = 0 THEN '' ELSE d || 'D' END;
+  hours TEXT := CASE WHEN h = 0 THEN '' ELSE h || 'H' END || CASE WHEN n = 0 THEN '' ELSE n || 'M' END
+    || CASE WHEN s = 0 THEN '' ELSE s || 'S' END;
+BEGIN
+  RETURN CASE WHEN days = '' AND hours = '' THEN 'PT0S' ELSE 'P' || days || CASE WHEN hours = '' THEN '' ELSE 'T' || hours END END;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- The same three where the type is not known statically, and any other value.
+CREATE OR REPLACE FUNCTION elo_to_string(v ANYELEMENT) RETURNS TEXT AS $$
+BEGIN
+  IF v IS NOT NULL THEN
+    IF pg_typeof(v) = 'date'::regtype THEN RETURN elo_to_string(v::DATE); END IF;
+    IF pg_typeof(v) = 'timestamp'::regtype THEN RETURN elo_to_string(v::TIMESTAMP); END IF;
+    IF pg_typeof(v) = 'interval'::regtype THEN RETURN elo_to_string(v::INTERVAL); END IF;
+  END IF;
+  RETURN elo_to_string(to_jsonb(v));
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- substring(s, start, n): PostgreSQL refuses a count below zero.
+CREATE OR REPLACE FUNCTION elo_substring(s TEXT, a INTEGER, n INTEGER) RETURNS TEXT AS $$
+BEGIN
+  RETURN CASE WHEN n <= 0 THEN '' ELSE SUBSTR(s, a + 1, n) END;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- round(x, n) as the other targets compute it, on floats: a cast to NUMERIC
+-- keeps 15 digits, and 1.005 * 100 would be 100.5 where it is just below.
+CREATE OR REPLACE FUNCTION elo_round(x DOUBLE PRECISION, n INTEGER) RETURNS DOUBLE PRECISION AS $$
+DECLARE
+  f DOUBLE PRECISION := CASE WHEN n > 308 THEN 0 ELSE power(10::DOUBLE PRECISION, n) END;
+BEGIN
+  IF n > 308 THEN RETURN x; END IF;
+  RETURN sign(x) * floor(abs(x * f) + 0.5) / f;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- slice(s, a, b): the characters from a to b, where a bound below zero counts
+-- from the end.
+CREATE OR REPLACE FUNCTION elo_slice(s TEXT, a INTEGER, b INTEGER) RETURNS TEXT AS $$
+DECLARE
+  first INTEGER := CASE WHEN a < 0 THEN GREATEST(0, LENGTH(s) + a) ELSE a END;
+  last INTEGER := CASE WHEN b < 0 THEN GREATEST(0, LENGTH(s) + b) ELSE b END;
+BEGIN
+  RETURN CASE WHEN last <= first THEN '' ELSE SUBSTR(s, first + 1, last - first) END;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- An interval from its bounds, which are in order. An empty one keeps its
+-- bounds: a tsrange that excludes its end forgets them when they are equal.
+CREATE OR REPLACE FUNCTION elo_interval(s TIMESTAMP, e TIMESTAMP) RETURNS TSRANGE AS $$
+BEGIN
+  IF s > e THEN
+    RAISE EXCEPTION 'an interval cannot end before it starts';
+  END IF;
+  RETURN tsrange(s, e, CASE WHEN s = e THEN '[]' ELSE '[)' END);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
@@ -510,7 +603,14 @@ CREATE OR REPLACE FUNCTION elo_replace_all(s TEXT, a TEXT, b TEXT) RETURNS TEXT 
 DECLARE
   n BIGINT;
 BEGIN
-  IF a = '' THEN RETURN s; END IF;
+  -- An empty text is found before every character and at the end.
+  IF a = '' THEN
+    IF LENGTH(s)::BIGINT + (LENGTH(s) + 1)::BIGINT * LENGTH(b) > ${MAX_STRING_LENGTH} THEN
+      RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
+    END IF;
+    IF s = '' THEN RETURN b; END IF;
+    RETURN b || array_to_string(regexp_split_to_array(s, ''), b) || b;
+  END IF;
   n := (LENGTH(s) - LENGTH(REPLACE(elo_search(s, a), a, ''))) / LENGTH(a);
   IF LENGTH(s) + n * (LENGTH(b) - LENGTH(a)) > ${MAX_STRING_LENGTH} THEN
     RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
@@ -521,10 +621,13 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 
 CREATE OR REPLACE FUNCTION elo_join(v ANYARRAY, sep TEXT) RETURNS TEXT AS $$
 BEGIN
+  -- PostgreSQL writes a boolean of a list t or f, and one alone true or false.
+  IF pg_typeof(v) = 'boolean[]'::regtype THEN RETURN elo_join(ARRAY(SELECT x::TEXT FROM unnest(v) AS x), sep); END IF;
   IF LENGTH(array_to_string(v, '')) + LENGTH(sep)::BIGINT * (CARDINALITY(v) - 1) > ${MAX_STRING_LENGTH} THEN
     RAISE EXCEPTION 'String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings';
   END IF;
-  RETURN array_to_string(v, sep);
+  -- A null is an empty text between its separators, which are kept.
+  RETURN array_to_string(v, sep, '');
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
