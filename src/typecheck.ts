@@ -40,9 +40,11 @@
  *
  * Why no inference algorithm: Elo has no type variables, no recursion
  * (`transform.ts` rejects it) and no parametric polymorphism, and its only
- * subtyping relation is `t ≤ any`. A single bottom-up pass consulting an
- * overloaded signature table is all that is needed — unification would be the
- * wrong tool, not a more powerful one.
+ * subtyping relation is `t ≤ any`. A bottom-up pass consulting an overloaded
+ * signature table is all that is needed — unification would be the wrong tool,
+ * not a more powerful one. Strict typing reads the body of a function once per
+ * type of argument it is called with, which ends for the same reason: nothing
+ * calls itself. `work.ts` bounds how often.
  */
 import { assertNesting } from './nesting';
 import {
@@ -70,6 +72,7 @@ import {
   Extras,
   SchemaProp,
   TypeAnnotations,
+  TypeKind,
   Types,
   arrayOf,
   branchType,
@@ -84,6 +87,8 @@ import {
   propertyType,
   stripNull,
   structurallyEquals,
+  typeId,
+  typesWithin,
   releaseTypeTable,
   unionsOf,
 } from './types';
@@ -208,11 +213,82 @@ type TypeNameEnv = Bindings<EloType>;
  * source text (`order.customer.name`).
  *
  * This is the checker's only flow sensitivity, and it is deliberately narrow:
- * `isNull`/`isNotNull` applied to a syntactic path, `&&`-chained, plus the `|`
- * operator. No negation algebra, no general path sensitivity — that is where
- * this kind of thing stops being simple, and `|` covers the rest.
+ * `isNull`/`isNotNull` applied to a syntactic path, under `!`, `&&` and `||`,
+ * plus the `|` operator. No general path sensitivity — that is where this kind
+ * of thing stops being simple, and `|` covers the rest.
  */
 type Narrowing = Names;
+
+/** A name bound again is another value: what was established of the outer one does not hold for it. */
+class Hiding implements Names {
+  private readonly names = new Set<string>();
+  constructor(private readonly outer: Names) {}
+
+  hide(name: string): void {
+    this.names.add(name);
+  }
+
+  has(path: string): boolean {
+    const dot = path.indexOf('.');
+    return !this.names.has(dot < 0 ? path : path.slice(0, dot)) && this.outer.has(path);
+  }
+}
+
+/**
+ * A function of the program, with what surrounded it where it was written: a
+ * call reads its body there, with the types of the arguments it is given.
+ */
+interface Closure {
+  lambda: Lambda;
+  env: TypeEnv;
+  types: TypeNameEnv;
+  knownNames: Scope<Known | undefined>;
+  narrowed: Narrowing;
+  /** What it answers, by the types it was given. */
+  answers: Map<string, EloType>;
+}
+
+/** What `fail` answers: nothing, so a choice it is part of has the type of the others. */
+const NEVER: EloType = { kind: 'any' };
+
+/**
+ * How much deeper than one expression strict typing may go. It reads a
+ * function where it is called, so functions that call each other nest without
+ * the program nesting; the nesting of the program itself is bounded apart.
+ */
+const CALL_DEPTH = 3;
+
+/** The kinds two values are ordered by: a value is only ordered with one of its group. */
+const ORDER_GROUPS: Partial<Record<TypeKind, string>> = {
+  int: 'number', float: 'number', string: 'string',
+  date: 'date', datetime: 'date', duration: 'duration',
+};
+
+/** Whether any two values of these types can be ordered. */
+function orderable(types: readonly EloType[]): boolean {
+  const members = types.flatMap((type) => type.members ?? [type]);
+  spend(members.length);
+  const group = ORDER_GROUPS[members[0].kind];
+  return group !== undefined && members.every((member) => ORDER_GROUPS[member.kind] === group);
+}
+
+/** How often `reduce` is tried on the answer of its function before its type is given up. */
+const MAX_ACCUMULATOR_TURNS = 4;
+
+/** What makes two diagnostics the same one, said twice. */
+function saying({ code, message, loc }: Pick<Diagnostic, 'code' | 'message' | 'loc'>): string {
+  return JSON.stringify([code, message, loc?.file, loc?.line, loc?.column]);
+}
+
+/** Whether every value of a type is a number. */
+function isNumber(type: EloType): boolean {
+  return isAlways(type, ['int', 'float']);
+}
+
+/** Whether every value of a type is of one of these kinds. */
+function isAlways(type: EloType, kinds: readonly TypeKind[]): boolean {
+  return (type.members ?? [type]).every((member) => kinds.includes(member.kind));
+}
 
 /**
  * Check an expression and return everything that could not be justified.
@@ -336,7 +412,7 @@ class Checker {
    * visits disagreed. Keyed on the object because the checker and `transform`
    * walk the same AST.
    */
-  private readonly annotations = new Map<Expr, EloType | null>();
+  private annotations = new Map<Expr, EloType | null>();
   private readonly allowUndefinedVariables: boolean;
   private readonly maxDepth: number;
   private readonly strict: boolean;
@@ -349,7 +425,12 @@ class Checker {
    * reported here.
    */
   private known = new WeakMap<Expr, Known>();
-  private knownNames = new Map<string, Array<Known | undefined>>();
+  private knownNames = new Scope<Known | undefined>();
+  /** Strict typing: the functions and the paths of the program, by the `origin` of their type. */
+  private readonly closures = new Map<number, Closure>();
+  private readonly paths = new Map<number, readonly (string | number)[]>();
+  private origins = 0;
+  private readonly said = new Set<string>();
   private reported = new Map<DiagnosticCode, number>();
   private readonly work: Work;
   private readonly limits: Limits;
@@ -382,6 +463,12 @@ class Checker {
       env.set('_', this.typeExprToCheckType(this.inputType, env, new Map(), 0));
     }
     const type = this.check(expr, env, new Map(), 0);
+    if (this.strict) {
+      this.checkHandedOut(type);
+      const recorded = this.annotations;
+      this.checkUncalled();
+      this.annotations = recorded;
+    }
     return { type, diagnostics: this.diagnostics, types: this.exportAnnotations() };
   }
 
@@ -427,8 +514,7 @@ class Checker {
 
   private noteKnown(expr: Expr): void {
     const known = knownOf(expr, (operand) => this.known.get(operand), (name) => {
-      const bound = this.knownNames.get(name);
-      return bound && bound[bound.length - 1];
+      return this.knownNames.get(name);
     });
     if (known !== undefined) this.known.set(expr, known);
     else this.known.delete(expr);
@@ -446,14 +532,23 @@ class Checker {
     return refusal === null;
   }
 
-  private bindKnown(name: string, known: Known | undefined): void {
-    const bound = this.knownNames.get(name);
-    if (bound) bound.push(known);
-    else this.knownNames.set(name, [known]);
-  }
-
-  private unbindKnown(names: readonly string[]): void {
-    for (const name of names) this.knownNames.get(name)?.pop();
+  /**
+   * Run a check in a scope of names: `bind` gives each what is known of it,
+   * and hides what a null check established of the name it shadows.
+   */
+  private withNames<T>(run: (bind: (name: string, known: Known | undefined) => void) => T): T {
+    const { knownNames, narrowed } = this;
+    const names = (this.knownNames = new Scope<Known | undefined>(knownNames));
+    const hiding = (this.narrowed = new Hiding(narrowed));
+    try {
+      return run((name, known) => {
+        names.set(name, known);
+        hiding.hide(name);
+      });
+    } finally {
+      this.knownNames = knownNames;
+      this.narrowed = narrowed;
+    }
   }
 
   /**
@@ -461,7 +556,7 @@ class Checker {
    * mistake from cascading into a diagnostic at every enclosing node.
    */
   private checkNode(expr: Expr, env: TypeEnv, types: TypeNameEnv, depth: number): EloType {
-    if (depth > this.maxDepth) {
+    if (depth > (this.strict ? CALL_DEPTH : 1) * this.maxDepth) {
       this.report('nesting-too-deep', `Maximum expression depth exceeded (${this.maxDepth}): ${raise('maxDepth')}`, expr.loc);
       return Types.any;
     }
@@ -498,7 +593,12 @@ class Checker {
 
       case 'binary': {
         const left = this.check(expr.left, env, types, next);
-        const right = this.check(expr.right, env, types, next);
+        const logical = expr.operator === '&&' || expr.operator === '||';
+        // The right side is only read when the left one did not settle the answer.
+        const right = logical
+          ? this.withNarrowing(nonNullPaths(expr.left, expr.operator === '&&'), () =>
+              this.check(expr.right, env, types, next))
+          : this.check(expr.right, env, types, next);
         const fn = BINARY_OPS[expr.operator];
         if (!fn) return Types.any;
         // The transform rejects `*` on a list outright, whatever the other
@@ -512,6 +612,17 @@ class Checker {
             expr.loc
           );
           return Types.any;
+        }
+        if (this.strict && logical) {
+          for (const operand of [left, right]) {
+            if (!isUnknown(operand) && operand.kind !== 'bool') {
+              this.report('non-bool-condition', `'${expr.operator}' needs Bool operands, got ${describeType(operand)}`, expr.loc);
+            }
+          }
+        }
+        if (this.strict && ORDERINGS.has(fn)) {
+          this.checkOrder(expr.operator, left, right, expr.loc);
+          return Types.bool;
         }
         return this.resolve(fn, [left, right], 'operator-type-mismatch', expr.loc, expr.operator);
       }
@@ -529,16 +640,17 @@ class Checker {
       case 'function_call':
         return this.checkCall(expr.name, expr.args, expr.loc, env, types, next);
 
-      case 'apply':
-        this.check(expr.fn, env, types, next);
-        for (const arg of expr.args) this.check(arg, env, types, next);
-        this.reportUnknownFunction(
+      case 'apply': {
+        const callee = this.check(expr.fn, env, types, next);
+        const given = expr.args.map((arg) => this.check(arg, env, types, next));
+        const callable = this.reportUnknownFunction(
           this.known.get(expr.fn),
           expr.fn.type === 'variable' ? `'${expr.fn.name}'` : 'This value',
           expr.args.length,
           expr.loc
         );
-        return Types.any;
+        return this.strict && callable ? this.callFunction(callee, given, next, expr.loc) : Types.any;
+      }
 
       case 'member_access': {
         const object = this.check(expr.object, env, types, next);
@@ -549,16 +661,18 @@ class Checker {
 
       case 'let': {
         // Bindings see the ones before them, so the environment grows as we go.
-        const scope = new Scope(env);
-        const bound: string[] = [];
-        for (const binding of expr.bindings) {
-          scope.set(binding.name, this.check(binding.value, scope, types, next));
-          this.bindKnown(binding.name, this.known.get(binding.value));
-          bound.push(binding.name);
-        }
-        const body = this.check(expr.body, scope, types, next);
-        this.unbindKnown(bound);
-        return body;
+        return this.withNames((bind) => {
+          let scope = new Scope(env);
+          for (const binding of expr.bindings) {
+            const type = this.check(binding.value, scope, types, next);
+            // A function keeps the scope it was written in, which a later
+            // binding of the same name must not change.
+            if (scope.has(binding.name)) scope = new Scope(scope);
+            scope.set(binding.name, type);
+            bind(binding.name, this.known.get(binding.value));
+          }
+          return this.check(expr.body, scope, types, next);
+        });
       }
 
       case 'if': {
@@ -575,13 +689,13 @@ class Checker {
         // Either branch may be the value. The transform has the same rule, so
         // the two never disagree: the `then` branch's type alone let an
         // operation on the `else` branch's value be emitted unchecked.
-        return branchType([thenType, elseType]);
+        return this.strict ? choice([thenType, elseType]) : branchType([thenType, elseType]);
       }
 
       case 'lambda':
         // A lambda reached outside a call site has no argument to type its
         // parameters from.
-        return this.checkLambda(expr, [], env, types, next);
+        return this.strict ? this.written(expr, env, types) : this.checkLambda(expr, [], env, types, next);
 
       case 'object': {
         // An object literal gives precise types for the keys it writes, so
@@ -609,34 +723,38 @@ class Checker {
         // compact way to handle an optional field.
         const alternatives = expr.alternatives
           .map((alt) => this.check(alt, env, types, next))
-          .map(stripNull);
+          // The last one is the answer whatever it is, null included.
+          .map((type, i) => (this.strict && i === expr.alternatives.length - 1 ? type : stripNull(type)));
         // Any alternative that can be there may be the value, as the transform
         // has it: `k.a | 0` is an Int when `a` is one, and unknown when `a` is
         // a String. The first known type alone let an operation on a later
         // alternative's value be emitted unchecked.
+        if (this.strict) {
+          return choice(alternatives.filter((t, i) => t.kind !== 'null' || i === alternatives.length - 1));
+        }
         const possible = alternatives.filter((t) => t.kind !== 'null');
         return possible.length === 0 ? Types.null : branchType(possible);
       }
 
       case 'datapath':
         // A datapath is a function from data to a value of unknown type.
-        return fnOf(Types.any);
+        return this.strict ? this.writtenPath(expr.segments) : fnOf(Types.any);
 
       case 'typedef': {
-        const scope = new Scope(env);
-        const typeScope = new Scope(types);
-        for (const definition of expr.definitions) {
-          // Each definition sees the ones before it, so `People = [Person]`
-          // resolves `Person`.
-          const declared = this.typeExprToCheckType(definition.typeExpr, scope, typeScope, next, expr.loc);
-          // A type name is callable as a coercion, and it names a structure.
-          scope.set(definition.name, fnOf(declared));
-          typeScope.set(definition.name, declared);
-          this.bindKnown(definition.name, knownFunction(1, undefined));
-        }
-        const body = this.check(expr.body, scope, typeScope, next);
-        this.unbindKnown(expr.definitions.map((definition) => definition.name));
-        return body;
+        return this.withNames((bind) => {
+          const scope = new Scope(env);
+          const typeScope = new Scope(types);
+          for (const definition of expr.definitions) {
+            // Each definition sees the ones before it, so `People = [Person]`
+            // resolves `Person`.
+            const declared = this.typeExprToCheckType(definition.typeExpr, scope, typeScope, next, expr.loc);
+            // A type name is callable as a coercion, and it names a structure.
+            scope.set(definition.name, fnOf(declared));
+            typeScope.set(definition.name, declared);
+            bind(definition.name, knownFunction(1, undefined));
+          }
+          return this.check(expr.body, scope, typeScope, next);
+        });
       }
 
       case 'guard': {
@@ -681,11 +799,11 @@ class Checker {
     // its body produced, or a name that is only a call if the standard
     // library has a function called that.
     if (bound) {
-      const names = this.knownNames.get(name);
-      const known = names && names[names.length - 1];
+      const known = this.knownNames.get(name);
       if (isKnownFunction(known)) {
-        for (const arg of args) this.check(arg, env, types, depth);
-        this.reportUnknownFunction(known, `'${name}'`, args.length, loc);
+        const given = args.map((arg) => this.check(arg, env, types, depth));
+        const callable = this.reportUnknownFunction(known, `'${name}'`, args.length, loc);
+        if (this.strict) return callable ? this.callFunction(bound, given, depth, loc) : Types.any;
         return (bound.kind === 'fn' && bound.result) || Types.any;
       }
       if (!isStandardFunction(name)) {
@@ -719,17 +837,25 @@ class Checker {
     // arguments to the left, which is how `map(xs, fn(x ~> …))` learns what
     // `x` is.
     const argTypes: EloType[] = [];
-    for (const arg of args) {
-      if (arg.type === 'lambda') {
+    const called = calledOperands(name, args.length);
+    for (const [index, arg] of args.entries()) {
+      if (arg.type === 'lambda' && !(this.strict && name === 'reduce')) {
         const params = lambdaParamTypes(name, argTypes, arg.params.length);
         argTypes.push(this.checkLambda(arg, params, env, types, depth));
         this.noteKnown(arg);
-      } else {
-        argTypes.push(this.check(arg, env, types, depth));
+        continue;
       }
+      const type = arg.type === 'lambda' ? this.written(arg, env, types) : this.check(arg, env, types, depth);
+      this.noteKnown(arg);
+      if (this.strict && called.includes(index) && this.isWritten(type) && this.known.get(arg)?.fn) {
+        const params = lambdaParamTypes(name, argTypes, GIVEN[name]);
+        argTypes.push(fnOf(name === 'reduce'
+          ? this.accumulate(type, params, depth, loc)
+          : this.callFunction(type, params, depth, loc)));
+      } else argTypes.push(type);
     }
 
-    for (const index of calledOperands(name, args.length)) {
+    for (const index of called) {
       if (isSortPath(name, args[index])) continue;
       const what = `Operand ${index + 1} of ${name}()`;
       if (!this.reportUnknownFunction(this.known.get(args[index]), what, GIVEN[name], loc)) return Types.any;
@@ -738,7 +864,9 @@ class Checker {
     const resolved = this.resolve(name, argTypes, 'no-matching-signature', loc);
     // The signature table only knows flat types, so sharpen the result where
     // the argument types say more than it could.
-    return refineListResult(name, argTypes, resolved);
+    return this.strict
+      ? this.strictResult(name, args, argTypes, refineListResult(name, argTypes, resolved), loc)
+      : refineListResult(name, argTypes, resolved);
   }
 
   /**
@@ -752,14 +880,312 @@ class Checker {
     types: TypeNameEnv,
     depth: number
   ): EloType {
-    const scope = new Scope(env);
-    lambda.params.forEach((param, index) => {
-      scope.set(param, paramTypes[index] ?? Types.any);
+    return this.withNames((bind) => {
+      const scope = new Scope(env);
+      lambda.params.forEach((param, index) => {
+        scope.set(param, paramTypes[index] ?? Types.any);
+        bind(param, undefined);
+      });
+      return fnOf(this.check(lambda.body, scope, types, depth + 1));
     });
-    for (const param of lambda.params) this.bindKnown(param, undefined);
-    const result = this.check(lambda.body, scope, types, depth + 1);
-    this.unbindKnown(lambda.params);
-    return fnOf(result);
+  }
+
+  // -------------------------------------------------------------------------
+  // Strict typing: what the flat signature table cannot say
+  // -------------------------------------------------------------------------
+
+  /**
+   * A function written in the program. Its parameters get their types where it
+   * is called, so its body is read there and not here.
+   */
+  private written(lambda: Lambda, env: TypeEnv, types: TypeNameEnv): EloType {
+    const { knownNames, narrowed } = this;
+    const origin = this.origins++;
+    this.closures.set(origin, { lambda, env, types, knownNames, narrowed, answers: new Map() });
+    return { kind: 'fn', result: Types.any, origin };
+  }
+
+  private writtenPath(segments: readonly (string | number)[]): EloType {
+    const origin = this.origins++;
+    this.paths.set(origin, segments);
+    return { kind: 'fn', result: Types.any, origin };
+  }
+
+  /** Whether a value is one of the functions of the program, whichever. */
+  private isWritten(fn: EloType): boolean {
+    return (fn.members ?? [fn]).every((each) => each.origin !== undefined && this.closures.has(each.origin));
+  }
+
+  /**
+   * What a function of the program answers when it is given these types: its
+   * body is read again for each, and once for the same ones. A choice between
+   * functions is each of them.
+   */
+  private callFunction(fn: EloType, args: EloType[], depth: number, loc?: SourceLocation): EloType {
+    const answers = (fn.members ?? [fn]).map((each) => {
+      const closure = each.origin === undefined ? undefined : this.closures.get(each.origin);
+      // The name of a type: it answers a value of that type, or fails.
+      if (closure === undefined) {
+        const result = (each.kind === 'fn' && each.result) || Types.any;
+        if (isUnknown(result)) this.reportUnresolved('This call is on a function of unknown type', loc);
+        return result;
+      }
+      const key = args.map(typeId).join();
+      spend(args.length);
+      let answer = closure.answers.get(key);
+      if (answer === undefined) {
+        const { knownNames, narrowed } = this;
+        this.knownNames = closure.knownNames;
+        this.narrowed = closure.narrowed;
+        try {
+          answer = this.checkLambda(closure.lambda, args, closure.env, closure.types, depth).result ?? Types.any;
+        } finally {
+          this.knownNames = knownNames;
+          this.narrowed = narrowed;
+        }
+        closure.answers.set(key, answer);
+      }
+      return answer;
+    });
+    return choice(answers);
+  }
+
+  /**
+   * What `reduce` answers. The function is given its own answer again, so the
+   * type of the accumulator is grown until it holds both the seed and what the
+   * function makes of it, and it is unknown when it does not settle.
+   */
+  private accumulate(fn: EloType, [seed, element]: EloType[], depth: number, loc?: SourceLocation): EloType {
+    let accumulator = seed ?? Types.any;
+    for (let turn = 0; turn < MAX_ACCUMULATOR_TURNS; turn++) {
+      const before = this.diagnostics.length;
+      const grown = choice([accumulator, this.callFunction(fn, [accumulator, element], depth, loc)]);
+      // A mistake found on the way is one: every type tried is one it can be given.
+      if (this.diagnostics.length > before || typeId(grown) === typeId(accumulator)) return grown;
+      accumulator = grown;
+    }
+    this.reportUnresolved('The accumulator of this reduce has no settled type', loc);
+    return Types.any;
+  }
+
+  /** A function that is part of what the program answers is called by the host, with anything. */
+  private checkHandedOut(answer: EloType): void {
+    for (const each of typesWithin(answer)) {
+      if (each.kind === 'fn' && each.members === undefined && this.isWritten(each)) this.callWithAnything(each.origin!);
+    }
+  }
+
+  /** In a function that nothing calls, only what is wrong whatever it is given is a mistake. */
+  private checkUncalled(): void {
+    // It does not run, so what is found of it is not for the compiler.
+    this.annotations = new Map();
+    // A map visits what is added to it on the way: a function in one of these.
+    for (const [origin, closure] of this.closures) {
+      if (closure.answers.size > 0) continue;
+      const before = this.diagnostics.length;
+      this.callWithAnything(origin);
+      const found = this.diagnostics.splice(before);
+      this.diagnostics.push(...found.filter((diagnostic) => diagnostic.code !== 'unresolved-any'));
+    }
+  }
+
+  private callWithAnything(origin: number): void {
+    const { params, loc } = this.closures.get(origin)!.lambda;
+    this.callFunction({ kind: 'fn', result: Types.any, origin }, params.map(() => Types.any), 0, loc);
+  }
+
+  /** `<` and its kin order two numbers, two strings, two dates or two durations. */
+  private checkOrder(operator: string, left: EloType, right: EloType, loc?: SourceLocation): void {
+    if (isUnknown(left) || isUnknown(right)) {
+      this.reportUnresolved(`'${operator}' needs known types, got ${describeType(left)} and ${describeType(right)}`, loc);
+    } else if (!orderable([left, right])) {
+      const absent = orderable([stripNull(left), stripNull(right)]);
+      this.report(
+        absent ? 'nullable-misuse' : 'operator-type-mismatch',
+        `'${operator}' cannot order ${describeType(left)} and ${describeType(right)}` +
+        (absent ? `. Handle the null first: 'x | fallback', or guard with isNotNull(x).` : ''),
+        loc
+      );
+    }
+  }
+
+  /** What `fetch` finds at the end of a path: null as soon as something on the way is absent. */
+  private follow(from: EloType, path: readonly (string | number)[], loc?: SourceLocation): EloType {
+    let type = from;
+    for (const step of path) {
+      if (type.kind === 'null') return Types.null;
+      // `fetch` walks any value and never fails: its answer is what is unknown.
+      if (isUnknown(type)) return Types.any;
+      const present = stripNull(type);
+      let read: EloType;
+      if (typeof step === 'string') read = this.fieldOf(present, step, loc);
+      else if (present.kind === 'array' && present.element) read = nullable(present.element);
+      else {
+        this.reportUnresolved(`[${step}] reads an element of ${describeType(present)}`, loc);
+        return Types.any;
+      }
+      type = isNullable(type) ? nullable(read) : read;
+    }
+    return type;
+  }
+
+  /** What `patch` answers: the same value, with another type at the end of the path. */
+  private patched(type: EloType, path: readonly (string | number)[], value: EloType): EloType {
+    // Down the path, then back up it.
+    const levels: { object: EloType; key: string }[] = [];
+    for (const step of path) {
+      if (typeof step !== 'string' || type.kind !== 'object' || type.props === undefined) return Types.any;
+      levels.push({ object: type, key: step });
+      const prop = type.props.find((each) => each.key === step);
+      spend(type.props.length);
+      type = prop === undefined || prop.optional ? Types.any : prop.type;
+    }
+    return levels.reduceRight((inner, { object, key }) => {
+      const kept = object.props!.filter((each) => each.key !== key);
+      return objectOf([...kept, { key, type: inner, optional: false }], object.extras);
+    }, value);
+  }
+
+  /** What `merge` answers: the fields of both, and of the second where both have one. */
+  private merged(first: EloType, second: EloType): EloType {
+    if (first.props === undefined || second.props === undefined) return Types.object;
+    spend(first.props.length + second.props.length);
+    const props = new Map(first.props.map((prop) => [prop.key, prop]));
+    for (const prop of second.props) {
+      const under = props.get(prop.key);
+      props.set(prop.key, !prop.optional ? prop : {
+        key: prop.key,
+        type: under ? join([under.type, prop.type]) : prop.type,
+        optional: under ? under.optional : true,
+      });
+    }
+    const closed = [first, second].every((object) => typeof object.extras === 'string');
+    return objectOf([...props.values()], closed ? 'closed' : Types.any);
+  }
+
+  /** Sharpens the answer of a standard function, and refuses what it cannot take. */
+  private strictResult(
+    name: string,
+    args: Expr[],
+    given: EloType[],
+    resolved: EloType,
+    loc?: SourceLocation
+  ): EloType {
+    const list = given[0];
+    const element = list?.kind === 'array' ? list.element : undefined;
+    const answer = given[1]?.result;
+    const refuse = (what: string): EloType => {
+      this.report('no-matching-signature', what, loc);
+      return Types.any;
+    };
+    /** Refuses elements, or what is made of them, that are not of these kinds. */
+    const holds = (type: EloType | undefined, fits: (type: EloType) => boolean, needs: string): boolean => {
+      if (type === undefined || isUnknown(type)) {
+        // The empty list written in the program has no element to be wrong.
+        const written = args[0].type === 'array' && args[0].elements.length === 0;
+        if (!written) this.reportUnresolved(`${name} needs a known element type`, loc);
+        return written;
+      }
+      if (fits(type)) return true;
+      refuse(`${name} needs ${needs}, got ${describeType(type)}`);
+      return false;
+    };
+    const ordered = (type: EloType) => orderable([type]);
+
+    switch (name) {
+      case 'fail':
+        return NEVER;
+
+      case 'split':
+        return arrayOf(Types.string);
+
+      case 'extract':
+        return args[1].type === 'string' ? extracted(args[1].value) : resolved;
+
+      case 'indexOf':
+        return nullable(Types.int);
+
+      case 'first':
+      case 'last':
+      case 'at':
+        return element ? nullable(element) : Types.any;
+
+      case 'find':
+      case 'any':
+      case 'all':
+      case 'filter': {
+        if (!holds(answer, (type) => type.kind === 'bool', 'a Bool answer')) return resolved;
+        if (name === 'find') return element ? nullable(element) : Types.any;
+        if (name === 'filter' && element && this.keepsNoNull(args[1])) return arrayOf(stripNull(element));
+        return resolved;
+      }
+
+      case 'sort':
+        holds(element, ordered, 'elements that can be ordered');
+        return resolved;
+
+      case 'sortBy': {
+        const path = args[1].type === 'datapath' && element ? this.follow(element, args[1].segments, loc) : undefined;
+        holds(path ?? answer, ordered, 'keys that can be ordered');
+        return resolved;
+      }
+
+      case 'join':
+        holds(element, (type) => isAlways(type, ['string', 'int', 'float', 'bool']), 'elements that are texts');
+        return resolved;
+
+      case 'min':
+      case 'max':
+        if (given.length !== 1) return resolved;
+        return holds(element, ordered, 'elements that can be ordered') && element ? nullable(element) : Types.any;
+
+      case 'avg':
+        holds(element, isNumber, 'numbers');
+        return nullable(Types.float);
+
+      case 'sum': {
+        if (given.length === 1) return holds(element, isNumber, 'numbers') && element ? element : Types.int;
+        if (element === undefined || isUnknown(element) || isUnknown(given[1])) return resolved;
+        const total = this.resolve('add', [given[1], element], 'no-matching-signature', loc);
+        return choice([given[1], total]);
+      }
+
+      case 'reduce':
+        return given[2]?.result ?? Types.any;
+
+      case 'fetch': {
+        if (args[1].type === 'string') return this.follow(list, [args[1].value], loc);
+        if (given[1].kind === 'object' && given[1].props !== undefined) {
+          const paths = given[1].props.map((prop) => ({ ...prop, type: this.fetched(list, prop.type, loc) ?? Types.any }));
+          return objectOf(paths, 'closed');
+        }
+        return this.fetched(list, given[1], loc) ?? resolved;
+      }
+
+      case 'patch': {
+        const path = given[1].origin === undefined ? undefined : this.paths.get(given[1].origin);
+        return path ? this.patched(list, path, given[2]) : resolved;
+      }
+
+      case 'merge':
+        return this.merged(given[0], given[1]);
+
+      default:
+        return resolved;
+    }
+  }
+
+  /** What `fetch` answers for one of the paths of the program, or for a choice between some. */
+  private fetched(from: EloType, path: EloType, loc?: SourceLocation): EloType | undefined {
+    const paths = (path.members ?? [path]).map((each) =>
+      each.origin === undefined ? undefined : this.paths.get(each.origin));
+    if (paths.some((each) => each === undefined)) return undefined;
+    return choice(paths.map((each) => this.follow(from, each!, loc)));
+  }
+
+  /** Whether a predicate written in place refuses null: `fn(x ~> isNotNull(x))`. */
+  private keepsNoNull(predicate: Expr): boolean {
+    return predicate.type === 'lambda' && nonNullPaths(predicate.body, true).has(predicate.params[0]);
   }
 
   /**
@@ -782,7 +1208,9 @@ class Checker {
       if (kept !== undefined) return kept;
       const before = this.reportsMade;
       spend(object.members.length);
-      const read = join(object.members.map((member) => this.fieldOf(member, property, loc)));
+      const read = join(object.members.map((member) =>
+        // A field of null is null, which its use is asked to handle.
+        this.strict && member.kind === 'null' ? Types.null : this.fieldOf(member, property, loc)));
       if (this.reportsMade === before) {
         let row = this.unionFields.get(object);
         if (row === undefined) this.unionFields.set(object, (row = new Map()));
@@ -799,7 +1227,10 @@ class Checker {
     if (object.kind === 'object') {
       // An object of unknown shape says nothing about its fields, which is
       // what `Object` on its own is.
-      if (object.props === undefined) return Types.any;
+      if (object.props === undefined) {
+        this.reportUnresolved(`'.${property}' reads a field of an object of unknown shape`, loc);
+        return Types.any;
+      }
 
       // `propertyType` answers what a read produces — including the `T|Null`
       // of an optional field, which is the author's own statement that it may
@@ -823,7 +1254,11 @@ class Checker {
 
     // `xs.0` reaches an element; the transform allows member access on a list
     // and the index is not known statically.
-    if (object.kind === 'array') return Types.any;
+    if (object.kind === 'array') {
+      if (!this.strict) return Types.any;
+      if (/^\d+$/.test(property)) return nullable(object.element ?? Types.any);
+      // Falls through: a list has elements and no fields.
+    }
 
     // The transform permits member access on data only (`any`, `object`,
     // `array`); on anything else it is an error there too — but it only knows
@@ -930,6 +1365,7 @@ class Checker {
     }
 
     // Too many combinations to be worth exploring: fall back to the flat types.
+    this.reportUnresolved(`${name} is given values of too many types to follow`, loc);
     return eloTypeDefs.lookup(name, argTypes);
   }
 
@@ -1013,7 +1449,10 @@ class Checker {
         // constraint.
         const scope = new Scope(env);
         scope.set(typeExpr.variable, base);
-        this.checkConstraints(typeExpr.constraints, scope, types, next);
+        this.withNames((bind) => {
+          bind(typeExpr.variable, undefined);
+          this.checkConstraints(typeExpr.constraints, scope, types, next);
+        });
         return base;
       }
 
@@ -1077,6 +1516,12 @@ class Checker {
     // with its text. Nobody reads past the first thousand of a kind, and a
     // compile reads the first.
     this.reportsMade++;
+    if (this.strict) {
+      // A function is read once per call: what is wrong in it is said once.
+      const key = saying({ code, message, loc });
+      if (this.said.has(key)) return;
+      if (this.said.size < 10 * MAX_REPORTED_PER_CODE) this.said.add(key);
+    }
     const reported = (this.reported.get(code) ?? 0) + 1;
     this.reported.set(code, reported);
     if (reported > MAX_REPORTED_PER_CODE) return;
@@ -1122,9 +1567,10 @@ function pathOf(expr: Expr): string | null {
  *     isNull(k.a)                        fails      -> k.a is not null
  *     isNotNull(k.a) && isNotNull(k.b)   holds      -> both
  *
- * Anything else yields nothing. In particular `||` establishes nothing on
- * either side, and negation is not followed: a reader should not have to do
- * boolean algebra to predict what the checker knows.
+ *     isNull(k.a) || isNull(k.b)         fails      -> both
+ *     !c                                 holds      -> what c establishes when it fails
+ *
+ * Anything else yields nothing.
  */
 function nonNullPaths(condition: Expr, positive: boolean): ReadonlySet<string> {
   const paths = new Set<string>();
@@ -1136,25 +1582,40 @@ function collectNonNullPaths(condition: Expr, positive: boolean, into: Set<strin
   // Iterative over an explicit worklist, not recursive: a long `a && b && c …`
   // condition is a deep binary spine, and recursing it overflows the native
   // stack on hostile input before the per-node depth guard can reject it.
-  // `positive` is fixed for the whole walk — the `&&` descent only happens when
-  // it is true, and only passes `true` on — so the loop carries no per-node
-  // flag. `a && b` holds only if both do, so both sides' knowledge applies; `||`
-  // tells us nothing about either side.
-  const worklist: Expr[] = [condition];
+  // `a && b` holds only if both do, and `a || b` fails only if both do, so in
+  // these two cases both sides' knowledge applies.
+  const worklist: { node: Expr; positive: boolean }[] = [{ node: condition, positive }];
   while (worklist.length > 0) {
-    const node = worklist.pop()!;
+    const { node, positive } = worklist.pop()!;
     if (node.type === 'function_call' && node.args.length === 1) {
       const wanted = positive ? 'isNotNull' : 'isNull';
       if (node.name === wanted) {
         const path = pathOf(node.args[0]);
         if (path) into.add(path);
       }
-      continue;
-    }
-    if (positive && node.type === 'binary' && node.operator === '&&') {
-      worklist.push(node.left, node.right);
+    } else if (node.type === 'unary' && node.operator === '!') {
+      worklist.push({ node: node.operand, positive: !positive });
+    } else if (node.type === 'binary' && node.operator === (positive ? '&&' : '||')) {
+      worklist.push({ node: node.left, positive }, { node: node.right, positive });
     }
   }
+}
+
+/** What `extract` answers: a text for each placeholder of the template, and null when it does not match. */
+function extracted(template: string): EloType {
+  try {
+    const { fields } = parseExtractTemplate(template);
+    return objectOf(fields.map((key) => ({ key, type: Types.string, optional: true })), 'closed');
+  } catch {
+    // A template that does not parse is reported where the call is checked.
+    return Types.any;
+  }
+}
+
+/** The type of a choice in strict typing: every type it may have, and none for a branch that fails. */
+function choice(types: readonly EloType[]): EloType {
+  const possible = types.filter((type) => type !== NEVER);
+  return possible.length === 0 ? NEVER : join(possible);
 }
 
 /**
@@ -1280,6 +1741,9 @@ const BINARY_OPS: Record<string, string> = {
   '&&': 'and',
   '||': 'or',
 };
+
+/** The operators that need an order between their operands. */
+const ORDERINGS: ReadonlySet<string> = new Set(['lt', 'gt', 'lte', 'gte']);
 
 const UNARY_OPS: Record<string, string> = {
   '-': 'neg',
