@@ -133,6 +133,11 @@ const CASES = [
   ['an answer under a lowered depth', `[[[[1]]]]`, /refused: Value depth limit \(3\).*maxValueDepth/, 'maxValueDepth=3'],
   ['== of the same under the default', `[[[[1]]]] == [[[[1]]]]`, /^(true|True)$/m],
   // The limit is the compile's: lowered it refuses sooner, and a higher one accepts.
+  // A union tries each of its alternatives on the value it is given: a named
+  // type is short, and thousands of alternatives once it is written out.
+  ['a list against a union of thousands', `let ${shared('T', 11, 'Bool|Date', x => `${x}|${x}`)}, L = [T11|Int] in length(_.n |> L)`, REFUSED],
+  ['a long string against a union of thousands', `let ${shared('T', 11, 'Int|Bool', x => `${x}|${x}`)} in isNull(padEnd('', 1000000, 'x') |> T11)`, /refused: .*no union alternative matched/],
+  ['a list against a union a person writes', `let L = [Null|String|Int] in length(_.n |> L)`, /^40000$/m],
   ['== under a lowered limit', `[[1, 2], [3, 4], [5, 6]] == [[1, 2], [3, 4], [5, 6]]`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
   ['String under a lowered limit', `String([[1, 2], [3, 4], [5, 6]])`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],
   ['a type under a lowered limit', `let T = [[Int]] in length([[1, 2], [3, 4], [5, 6]] |> T)`, /refused: Value size limit \(5\).*maxValueSize/, 'maxValueSize=5'],

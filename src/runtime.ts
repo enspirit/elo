@@ -755,6 +755,9 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      somebody forgot to look at is still there for pRead to raise. The path is
      built on the way out, from the inside, so that a value that is accepted
      pays nothing for it. */
+  /* A string in a message, cut: a message is written for every alternative of a
+     union that refuses, and a string can be a million characters. */
+  kQuote: `function kQuote(s) { return JSON.stringify(s.length > 100 ? s.slice(0, 100) + '...' : s); }`,
   pFail: `function pFail(w, m, k, l) { w[2] = { path: '', message: m, kind: k || 'schema', label: l }; return null; }`,
   // The failure of a part, seen from the value that holds it.
   pUnder: `function pUnder(w, k) { w[2].path = '.' + k + w[2].path; return null; }`,
@@ -773,18 +776,18 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     const n = parseInt(v.trim(), 10);
     return Number.isFinite(n) ? n : pFail(w, 'a whole number is one a float holds, of at most 1024 bits');
   }
-  return pFail(w, 'expected Int, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  return pFail(w, 'expected Int, got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
 }`,
   pBool: `function pBool(v, w) {
   if (typeof v === 'boolean') return v;
   if (v === 'true') return true;
   if (v === 'false') return false;
-  return pFail(w, 'expected Bool, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  return pFail(w, 'expected Bool, got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
 }`,
   pDatetime: `function pDatetime(v, w, tz) {
   const d = kReadDatetime(v, tz);
   if (kIsYear(d)) return d;
-  return pFail(w, 'expected Datetime, got ' + (v === null ? 'Null' : typeof v === 'string' ? 'invalid datetime ' + JSON.stringify(v) : typeof v));
+  return pFail(w, 'expected Datetime, got ' + (v === null ? 'Null' : typeof v === 'string' ? 'invalid datetime ' + kQuote(v) : typeof v));
 }`,
   /* The parser of a declared field, which a schema calls with a value and its
      path: the timezone of the program is held here. */
@@ -792,12 +795,12 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   pFloat: `function pFloat(v, w) {
   if (typeof v === 'number') return v;
   if (typeof v === 'string' && /^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return parseFloat(v.trim());
-  return pFail(w, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  return pFail(w, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
 }`,
   pDate: `function pDate(v, w, tz) {
   const d = typeof v !== 'string' || /^\\d{4}-\\d{2}-\\d{2}$/.test(v) ? kReadDatetime(v, tz) : null;
   if (kIsYear(d)) return d.startOf('day');
-  return pFail(w, 'expected Date (YYYY-MM-DD), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  return pFail(w, 'expected Date (YYYY-MM-DD), got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
 }`,
   pDateIn: `function pDateIn(tz) { return (v, w) => pDate(v, w, tz); }`,
   pDuration: `function pDuration(v, w) {
@@ -806,10 +809,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      unknown-type path has to answer the same rather than refuse. */
   if (kIsInterval(v)) return v.end.diff(v.start);
   if (typeof v === 'string' && kIsoDuration(v)) { const d = Duration.fromISO(v); if (d.isValid) return d; }
-  return pFail(w, 'expected Duration (ISO 8601), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  return pFail(w, 'expected Duration (ISO 8601), got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
 }`,
   pData: `function pData(v, w) {
-  if (typeof v === 'string') { try { return JSON.parse(v); } catch { return pFail(w, 'invalid JSON: ' + JSON.stringify(v)); } }
+  if (typeof v === 'string') { try { return JSON.parse(v); } catch { return pFail(w, 'invalid JSON: ' + kQuote(v)); } }
   return v;
 }`,
   /* `__proto__` is a legal Elo identifier, so it is a legal schema key and a
@@ -862,12 +865,15 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     return a;
   };
 }`,
+  /* An alternative that refuses has read the value, and the next reads it
+     again: it is counted, as a named type can stand for thousands. */
   pUnion: `function pUnion(parsers) {
   return (v, w) => {
     for (const up of parsers) {
       const r = up(v, w);
       if (!w[2]) return r;
       w[2] = null;
+      kWalk(w);
     }
     return pFail(w, 'no union alternative matched');
   };
@@ -1005,13 +1011,13 @@ end`,
     d = k_wall(d, tz) if d && v.match?(/(Z|[+-][0-9]{2}:[0-9]{2})\\z/)
   end
   return d if DateTime === d && d.year >= 1 && d.year <= 9999
-  raise p_err(".: expected Datetime, got #{String === v ? 'invalid datetime ' + v.inspect : k_type_of(v)}", 'schema', '.', nil)
+  raise p_err(".: expected Datetime, got #{String === v ? 'invalid datetime ' + k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_date: `def k_date(v, tz)
   return v if v.instance_of?(Date)
   return k_datetime(v, tz).to_date if Date === v || Time === v
   return Date.iso8601(v, Date::GREGORIAN) if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z/) && Date.valid_date?(*v.split('-').map { |part| part.to_i })
-  raise p_err(".: expected Date (YYYY-MM-DD), got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+  raise p_err(".: expected Date (YYYY-MM-DD), got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_int: `def k_int(v)
   return v if Integer === v
@@ -1020,7 +1026,7 @@ end`,
     p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if v.strip.length > 400
     return k_whole(v.strip.to_i)
   end
-  raise p_err(".: expected Int, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+  raise p_err(".: expected Int, got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_segment: `def k_segment(seg)
   return if String === seg || Symbol === seg || (Integer === seg && seg >= 0)
@@ -1351,24 +1357,24 @@ end`,
   return ActiveSupport::Duration.seconds(((v.last - v.first) * 86400).to_i) if Range === v
   d = k_parse_duration(v)
   return d if d
-  raise p_err(".: expected Duration (ISO 8601), got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+  raise p_err(".: expected Duration (ISO 8601), got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_to_bool: `def k_to_bool(v)
   return v if true == v || false == v
   return true if v == 'true'
   return false if v == 'false'
-  raise p_err(".: expected Bool, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+  raise p_err(".: expected Bool, got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   // Ruby's to_f stops at a dot no digit follows, so `1.e2` was 1: the dot goes first.
   k_to_float: `def k_to_float(v)
   return k_whole(v).to_f if Numeric === v
   return v.strip.sub(/[.](?=[eE]|\\z)/, '').to_f if String === v && v.strip.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
-  raise p_err(".: expected Float, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
+  raise p_err(".: expected Float, got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_float: `def k_float(v)
   return k_whole(v).to_f if Numeric === v
   s = v.to_s.strip
-  raise ArgumentError, "not a Float: #{s.inspect}" unless s.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
+  raise ArgumentError, "not a Float: #{k_quote(s)}" unless s.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
   s.sub(/[.](?=[eE]|\\z)/, '').to_f
 end`,
   k_str_mul: `def k_str_mul(s, n)
@@ -1470,7 +1476,7 @@ end`,
   begin
     JSON.parse(v, symbolize_names: true)
   rescue JSON::ParserError
-    raise p_err(".: invalid JSON: #{v.inspect}", 'schema', '.', nil)
+    raise p_err(".: invalid JSON: #{k_quote(v)}", 'schema', '.', nil)
   end
 end`,
   k_mod: `def k_mod(l, r)
@@ -1622,6 +1628,7 @@ end`,
   s >= e ? (s..s) : (s..e)
 end`,
   // A parser is `(v, w)` and answers the value; see pFail in JavaScript.
+  k_quote: `def k_quote(s) (s.length > 100 ? s[0, 100] + '...' : s).inspect end`,
   p_fail: `def p_fail(w, m, k = 'schema', l = nil)
   w[2] = { path: '', message: m, kind: k, label: l }
   nil
@@ -1695,6 +1702,7 @@ end`,
       r = up.call(v, w)
       return r unless w[2]
       w[2] = nil
+      k_walk(w)
     end
     p_fail(w, 'no union alternative matched')
   end
@@ -1725,17 +1733,17 @@ end`,
   return k_whole(v) if Integer === v rescue nil
   return p_fail(w, 'a whole number is one a float holds, of at most 1024 bits') if Integer === v
   return k_int(v) if String === v rescue nil
-  p_fail(w, "expected Int, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_fail(w, "expected Int, got #{v.nil? ? 'Null' : v.is_a?(String) ? k_quote(v) : v.class}")
 end`,
   p_bool: `def p_bool(v, w)
   return v if v == true || v == false
   return true if v == 'true'
   return false if v == 'false'
-  p_fail(w, "expected Bool, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_fail(w, "expected Bool, got #{v.nil? ? 'Null' : v.is_a?(String) ? k_quote(v) : v.class}")
 end`,
   p_datetime: `def p_datetime(v, w, tz)
   return k_datetime(v, tz) if Date === v || Time === v || String === v rescue nil
-  p_fail(w, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + v.inspect : v.class}")
+  p_fail(w, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + k_quote(v) : v.class}")
 end`,
   p_datetime_in: `def p_datetime_in(tz)
   ->(v, w) { p_datetime(v, w, tz) }
@@ -1744,28 +1752,28 @@ end`,
   return v if Float === v
   return k_num(v) if Numeric === v
   return k_float(v) if v.is_a?(String) rescue nil
-  p_fail(w, "expected Float, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_fail(w, "expected Float, got #{v.nil? ? 'Null' : v.is_a?(String) ? k_quote(v) : v.class}")
 end`,
   p_date_in: `def p_date_in(tz)
   ->(v, w) { p_date(v, w, tz) }
 end`,
   p_date: `def p_date(v, w, tz)
   return k_date(v, tz) if Date === v || Time === v || String === v rescue nil
-  p_fail(w, "expected Date (YYYY-MM-DD), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_fail(w, "expected Date (YYYY-MM-DD), got #{v.nil? ? 'Null' : v.is_a?(String) ? k_quote(v) : v.class}")
 end`,
   // An interval stands for its length, as Duration(interval) does.
   p_duration: `def p_duration(v, w)
   return k_to_duration(v) if k_duration(v) || Range === v
   d = k_parse_duration(v)
   return d if d
-  p_fail(w, "expected Duration (ISO 8601), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_fail(w, "expected Duration (ISO 8601), got #{v.nil? ? 'Null' : v.is_a?(String) ? k_quote(v) : v.class}")
 end`,
   p_data: `def p_data(v, w)
   if v.is_a?(String)
     begin
       return JSON.parse(v, symbolize_names: true)
     rescue
-      return p_fail(w, "invalid JSON: #{v.inspect}")
+      return p_fail(w, "invalid JSON: #{k_quote(v)}")
     end
   end
   v
@@ -1811,7 +1819,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(kNum(v))
     if k == 'String' and re.fullmatch('[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?', v.strip()): return float(v.strip())
-    raise EloFailure('.: expected Float, got ' + (repr(v) if k == 'String' else k), 'schema', '.')`,
+    raise EloFailure('.: expected Float, got ' + (kQuote(v) if k == 'String' else k), 'schema', '.')`,
   kInt: `def kInt(v):
     k = kTypeOf(v)
     if k == 'Int': return v
@@ -1819,7 +1827,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     if k == 'String' and re.fullmatch('[+-]?[0-9]+', v.strip()):
         if len(v.strip()) > 400: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
         return kWhole(int(v.strip()))
-    raise EloFailure('.: expected Int, got ' + (repr(v) if k == 'String' else k), 'schema', '.')`,
+    raise EloFailure('.: expected Int, got ' + (kQuote(v) if k == 'String' else k), 'schema', '.')`,
   kSegment: `def kSegment(seg):
     if isinstance(seg, str) or (kTypeOf(seg) == 'Int' and seg >= 0): return
     raise EloFailure('expected a field name or an index in a path, got ' + kTypeOf(seg), 'schema')`,
@@ -1996,7 +2004,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     @staticmethod
     def from_iso(s):
         m = re.fullmatch('P(?=[0-9]|T[0-9])(?:([0-9]{1,15})Y)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15})W)?(?:([0-9]{1,15})D)?(?:T(?=[0-9])(?:([0-9]{1,15})H)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15}(?:[.][0-9]+)?)S)?)?', s) if isinstance(s, str) else None
-        if not m: raise EloFailure('.: expected Duration (ISO 8601), got ' + (repr(s) if isinstance(s, str) else kTypeOf(s)), 'schema', '.')
+        if not m: raise EloFailure('.: expected Duration (ISO 8601), got ' + (kQuote(s) if isinstance(s, str) else kTypeOf(s)), 'schema', '.')
         yrs = int(m.group(1) or 0)
         mos = int(m.group(2) or 0)
         wks = int(m.group(3) or 0)
@@ -2336,7 +2344,7 @@ def _elo_end_of_year(dt):
     if v is None: return None
     if isinstance(v, str):
         try: return json.loads(v)
-        except (ValueError, RecursionError): raise EloFailure('.: invalid JSON: ' + repr(v)[:80], 'schema', '.')
+        except (ValueError, RecursionError): raise EloFailure('.: invalid JSON: ' + kQuote(v), 'schema', '.')
     return v`,
   kString: `def kString(v, w=None):
     w = kWalk(w)
@@ -2501,14 +2509,14 @@ def _elo_end_of_year(dt):
     if isinstance(v, str):
         if v == 'true': return True
         if v == 'false': return False
-    raise EloFailure('.: expected Bool, got ' + (repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
+    raise EloFailure('.: expected Bool, got ' + (kQuote(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   kParseDate: `def kParseDate(v, tz):
     v = kWall(v, tz)
     if isinstance(v, _dt.datetime): return _elo_dt(v.year, v.month, v.day)
     if isinstance(v, str) and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', v):
         try: return _elo_dt(*[int(x) for x in v.split('-')])
         except ValueError: pass
-    raise EloFailure('.: expected Date (YYYY-MM-DD), got ' + (repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
+    raise EloFailure('.: expected Date (YYYY-MM-DD), got ' + (kQuote(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   // `Duration:duration` is the identity, so `Duration:any` has to accept a
   // Duration too — `EloDuration.from_iso` alone fed one to `re.match` and
   // raised a host TypeError. kParseDate and kParseDatetime already did this;
@@ -2530,9 +2538,11 @@ def _elo_end_of_year(dt):
             if m[9]: d = d - _dt.timedelta(minutes=(int(m[10]) * 60 + int(m[11])) * (1 if m[9] == '+' else -1))
             return kWall(d.replace(tzinfo=_dt.timezone.utc), tz) if m[8] else d
         except (ValueError, OverflowError, EloFailure): pass
-    raise EloFailure('.: expected Datetime, got ' + ('invalid datetime ' + repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
+    raise EloFailure('.: expected Datetime, got ' + ('invalid datetime ' + kQuote(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   // Parser helpers - return Result: { "success": bool, "path": str, "message": str, "value": any, "cause": list }
   // A parser is `(v, w)` and answers the value; see pFail in JavaScript.
+  kQuote: `def kQuote(s):
+    return repr(s[:100] + '...' if len(s) > 100 else s)`,
   pFail: `def pFail(w, m, k="schema", l=None):
     w[2] = {"path": "", "message": m, "kind": k, "label": l}
     return None`,
@@ -2576,7 +2586,7 @@ def _elo_end_of_year(dt):
     if isinstance(v, str):
         try: return kInt(v)
         except: pass
-    return pFail(w, "expected Int, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+    return pFail(w, "expected Int, got " + ("Null" if v is None else kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pFloat: `def pFloat(v, w):
     if type(v) is float: return v
     if isinstance(v, bool): return pFail(w, "expected Float, got Bool")
@@ -2584,33 +2594,33 @@ def _elo_end_of_year(dt):
     if isinstance(v, str):
         try: return kFloat(v)
         except: pass
-    return pFail(w, "expected Float, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+    return pFail(w, "expected Float, got " + ("Null" if v is None else kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pBool: `def pBool(v, w):
     if isinstance(v, bool): return v
     if v == "true": return True
     if v == "false": return False
-    return pFail(w, "expected Bool, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+    return pFail(w, "expected Bool, got " + ("Null" if v is None else kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pDuration: `def pDuration(v, w):
     # An interval stands for its length, as Duration(interval) does.
     if isinstance(v, (EloDuration, EloInterval)): return kParseDuration(v)
     if isinstance(v, str):
         try: return EloDuration.from_iso(v)
         except: pass
-    return pFail(w, "expected Duration (ISO 8601), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+    return pFail(w, "expected Duration (ISO 8601), got " + ("Null" if v is None else kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pData: `def pData(v, w):
     import json
     if isinstance(v, str):
         try: return json.loads(v)
-        except: return pFail(w, "invalid JSON: " + repr(v))
+        except: return pFail(w, "invalid JSON: " + kQuote(v))
     return v`,
   pDate: `def pDate(v, w, tz):
     try: return kParseDate(v, tz)
-    except EloFailure: return pFail(w, "expected Date (YYYY-MM-DD), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+    except EloFailure: return pFail(w, "expected Date (YYYY-MM-DD), got " + ("Null" if v is None else kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pDateIn: `def pDateIn(tz):
     return lambda v, w: pDate(v, w, tz)`,
   pDatetime: `def pDatetime(v, w, tz):
     try: return kParseDatetime(v, tz)
-    except EloFailure: return pFail(w, "expected Datetime, got " + ("Null" if v is None else "invalid datetime " + repr(v) if isinstance(v, str) else type(v).__name__))`,
+    except EloFailure: return pFail(w, "expected Datetime, got " + ("Null" if v is None else "invalid datetime " + kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pDatetimeIn: `def pDatetimeIn(tz):
     return lambda v, w: pDatetime(v, w, tz)`,
   pSchema: `def pSchema(props, extras_mode, extras_parser=None):
@@ -2661,6 +2671,7 @@ def _elo_end_of_year(dt):
             r = up(v, w)
             if w[2] is None: return r
             w[2] = None
+            kWalk(w)
         return pFail(w, "no union alternative matched")
     return parser`,
   pSubtype: `def pSubtype(base_parser, checks):
