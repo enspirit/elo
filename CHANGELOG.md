@@ -2,625 +2,389 @@
 
 All notable changes to Elo are documented in this file.
 
-## [Unreleased]
+## [2.0.0-rc1] - 2026-12-30
 
-Two root causes behind the security reports received since 1.2.5, fixed where
-they come from instead of one report at a time, and a set of tests that
-enumerate what the reports kept finding by hand.
+A program answers the same on every target, or is refused: this major version is
+about getting there. Many security reports received since 1.0 had one cause:
+where Elo did not know the type of a value, the target language decided what an
+operation meant. Elo now decides, and a program that relied on JavaScript, Ruby
+or Python doing it answers something else, or fails. The
+[blog post](https://elo-lang.org/blog/20261230-elo-two-dot-zero-rc1) tells the
+story and has an upgrade guide.
 
-### Security advice
+### The decisions that define 2.0
 
-- **The SQL target is not for untrusted programs.** JavaScript, Ruby and
-  Python run in a process a host can cap and kill. A query runs inside the
-  database server, PostgreSQL has no memory ceiling per query, and a backend
-  killed for memory drops every connection of the server. The security page,
-  the running-safely guide and the README now say so. The hardening of the
-  SQL target stays, for programs a host does trust.
+1. **No coercion.** An operation takes the kinds of value its signature names.
+   Any other is an Elo failure of kind `schema`, never the target's idea of it.
+2. **`null` and `false` are false, every other value is true**, and `&&`, `||`
+   and `!` answer a Bool.
+3. **Dividing by zero is a failure.**
+4. **Only a function written in the program is called**, with the number of
+   operands it takes. A function can no longer reach itself, so every program
+   ends.
+5. **A program has one timezone.** A date is a calendar date in it, and a date
+   literal does not say another.
+6. **The input is described, not guessed.** `--input-type` checks and converts
+   it once, and types the program strictly. `--trust-input` leaves the check out.
+7. **Everything is limited, by an option.** The defaults are for an expression a
+   person wrote.
+8. **SQL is not for untrusted programs.** JavaScript, Ruby and Python are, in a
+   sandbox.
 
-### Two options instead of modes (breaking)
+### Breaking: the language
 
-- **`--input-type T` checks and converts the input, once, before the program
-  runs**, exactly as `_ |> T` does, on JavaScript, Ruby and Python. It also
-  types the program strictly. The fields of the input and the elements of its
-  lists then need no check where they are used. It was a promise nothing
-  validated. With `Any` the program reads its input itself.
-- **`--trust-input` leaves that check out**, for data that is of its type
-  already.
-- **Both are options of `compile()` and of the four `compileTo…` functions**:
-  `inputType` and `trustInput`. `compile()` ignored `inputType` in silence.
-- **`--strict` and `--optimize` are gone**: `--input-type` does what both did.
-  A host that gives one is told so, in the API too.
-- **`eloc --typecheck` is short for `--input-type Any`**, so it is strict now.
+What a program answers. A failure of kind `schema` is one on JavaScript, Ruby and
+Python; on SQL, PostgreSQL's own typing refuses what it does not take, with its
+own error.
+
+- **An operation on a value of unknown type checks its kind.** A field of the
+  input or a lambda parameter used to be handed to the target's own operator.
+  On JavaScript `null + 1` was `1`, `'x' + 1` was `'x1'` and `sum(['a', 'b'])`
+  was `'0ab'`; `true + 1` was `2` there and on Python; elsewhere they raised the
+  host's own error. All are now failures of kind `schema`. An operand of a known
+  type that the function does not take is refused too, also when another operand
+  is of unknown type.
+- **Only numbers, strings, dates and durations are ordered**, two of one kind
+  at a time. `[2] > [1]` and sorting by a Bool worked on JavaScript and Python.
+- **Equality does not coerce.** `1 == '1'` was true on JavaScript, and
+  `0 == false` on JavaScript and Python, for values of unknown type. Both are
+  false.
+- **A condition has one rule**: `null` and `false` are false, every other value
+  is true, on JavaScript, Ruby and Python. It holds for `if`, `guard`, `check`, `assert`, a type constraint and
+  the operands of `&&`, `||` and `!`. `if _.count then …` on `0`, and
+  `if _.name then …` on `''`, change answer on JavaScript and Python. Write
+  `_.count > 0`, or `!isEmpty(_.name)`.
+- **`&&` and `||` answer a Bool**, no longer one of their operands.
+  `_.name || 'none'` answers `true`. Write `_.name | 'none'`.
+- **Dividing by zero is a failure**, for `/`, `%`, `0 ^ -1` and a duration.
+  `1 / 0` was Infinity on JavaScript and Ruby, and `1 % 0` was NaN on JavaScript.
+- **Only a function written in the program is called.** A callee, and the
+  function given to `map`, `filter`, `reduce`, `any`, `all`, `find`, `sortBy` or
+  `assertFails`, is a lambda, a name bound to one, a field of an object written
+  in the program, what such a function answers, or an `if` between those. A
+  function received as a parameter is none of them: `fn(g ~> map(xs, g))`,
+  `x.f(x)` on a parameter and `_.callback(1)` no longer compile. Such a function
+  could receive itself and call itself without end. Imported functions, `o.f(x)`
+  on an object of the program and `mk(1)(2)` are unchanged, and so is
+  `sortBy(items, .price)`.
+- **`assertFails` takes a function**: `assertFails(fn( ~> patch([], .a, 1)))`,
+  no longer `assertFails(patch([], .a, 1))`.
+- **A function is called with the number of operands it takes.**
+  `map(xs, fn(x, y ~> x))` and `let f = fn(x, y ~> x) in f(1)` answered on
+  JavaScript and raised the host's own error on Ruby and Python. They no longer
+  compile.
+- **An object names each attribute once.** `{a: 1, a: 2}` and
+  `{a: Int, a: String}` no longer compile.
+- **An attribute a type does not name may be absent.** With
+  `T = {a: Int, ...: Int}`, `x.b` is `Int|Null`. Write `(x.b | 0) + 1`.
+- **A date literal says no timezone.** `D2024-07-01T12:30:00Z`, or one with an
+  offset, no longer compiles: JavaScript applied the offset and the others
+  ignored it. Drop the `Z`, or write `Datetime('2024-07-01T12:30:00Z')`.
+- **Dates are read in the timezone of the program**, by default the one of the
+  host. `NOW`, `TODAY` and the period boundaries (`SOW`, `EOM`, …) are read in
+  it. `Date(...)`, `Datetime(...)` and the date fields of a schema convert to it
+  a value that says a timezone, and leave as it is one that says none. With
+  `timezone: 'Europe/Brussels'`, `hour(Datetime('2024-07-01T12:30:00+02:00'))`
+  is 12: JavaScript converted to UTC and answered 10, Ruby kept the offset, and
+  Python failed.
+- **A date is of the years 1 to 9999** on JavaScript, Ruby and Python. A
+  duration that takes it further is refused.
+- **`String` of a duration is one text** on JavaScript, Ruby and Python:
+  `String(PT90M)` is `'PT1H30M'` and `String(P1W)` is `'P7D'`. JavaScript gave
+  back the text of the literal, and Ruby a number of seconds.
+- **`String` of a Datetime at midnight is its date** on JavaScript too:
+  `'D2024-03-01'`, no longer `'D2024-03-01T00:00:00'`.
+- **`String(null)` is `'null'`** on Ruby and SQL too. It was empty on Ruby and
+  NULL on SQL.
+- **`String` quotes a field name that is not an identifier**, so that a record
+  with one field `a: 1, b` is not written as a record of two.
+- **A month is 30 days long on Ruby** where a length is needed, as elsewhere:
+  `inDays(P1M)` was 30.436875. `P1Y2M` is added at once: `D2024-02-29 + P1Y2M`
+  is 29 April 2025, and was the 28th.
+- **A whole number is one a float holds on Ruby and Python**, about 1.8e308 or
+  1,024 bits. `2 ^ 2000` no longer computes there. JavaScript still answers
+  Infinity.
+- **`round`, `floor`, `ceil` and `Int` of Infinity are refused**, and so is a
+  duration multiplied by it.
+- **Type selectors read one grammar.** `Datetime`, `Date`, `Int`, `Float`,
+  `Bool` and `Duration` accept the same strings on every target, and refuse what
+  one target's parser would read: `Datetime('2024')` answered on JavaScript,
+  `Int('1_0')` on Ruby and Python, `Float('NaN')` on Python, and
+  `Duration('P1.5D')` on JavaScript and Ruby. A number in a duration has 15
+  digits at most.
+- **`|> Int` refuses a whole number no float holds.**
+- **`split` keeps trailing empty strings** on Ruby, as elsewhere.
+- **`typeOf` of an interval is `'Interval'`.** It was `'Tuple'` on JavaScript and
+  Ruby, and `'Unknown'` on Python.
+- **`chr` refuses a number that is not a code point.**
+- **A field of `extract` may hold a line break**, and each separator is found at
+  its first occurrence after the one before. `extract('Name: A\nB', 'Name: {{name}}')`
+  gives `'A\nB'`. JavaScript and Python gave null, and Ruby `'A'`.
+- **JavaScript: a path segment that is no name and no index reads nothing**, as
+  elsewhere. `fetch(x, [['a']])` read the field `a`.
+
+### Breaking: options of `eloc` and of the API
+
+- **`--input-type T` checks and converts the input**, once, before the program
+  runs, exactly as `_ |> T` does, on JavaScript, Ruby and Python. It was a
+  promise nothing validated. As with any schema, a field the type does not name
+  is refused: write `{price: Int, ...}` for an input that has more.
+- **`--input-type T` types the program strictly.** A program that can go wrong
+  on an input of that type is refused.
+- **`--trust-input` leaves the check out**, for data that is of its type
+  already, converted values included. On other data the compiled code has no
+  defined behaviour.
+- **`--strict` and `--optimize` are gone.** `--input-type` does what both did. A
+  host that gives one is told so, in the API too.
+- **`--typecheck` is short for `--input-type Any`**: the program is typed
+  strictly and reads its input itself.
+- **Both are options of `compile()` and of the four `compileTo…` functions**,
+  as `inputType` and `trustInput`. `compile()` ignored `inputType` in silence. A
+  refused program throws a `TypecheckError` with its `diagnostics`.
 - **A program refused by its types is not printed.** `eloc` wrote the code all
-  the same and only its exit code said no.
+  the same, and only its exit code said no.
 - **`--strip-guards` needs `--trust-input`.**
 - **`eloc` and `elo` refuse an option they do not know**, which they ignored.
+- **`ELO_MAX_STRING_LENGTH` is gone.** Pass `limits: { maxStringLength }` or
+  `--limit maxStringLength=…`.
+
+**Strict typing** is what `--typecheck --strict` was, and now keeps its promise.
+Of 9,780 random programs over a declared input, run on JavaScript, none that it
+accepts fails; 1,454 did before. It checks a function with the arguments of each call; keeps the
+types of every branch; follows a written path in `fetch` and `patch`; combines
+fields in `merge`; checks comparisons, `&&`, `||` and list elements; and lets
+nothing of unknown type pass in silence. It says when a result can be null
+(`first`, `last`, `at`, `find`, `indexOf`, `avg`, `extract`, `min` and `max` of a
+list), so `first(xs) + 1` is refused and `(first(xs) | 0) + 1` is accepted. A
+null test is followed through `!`, `&&` and `||`, and does not apply to a name
+that is bound again.
+
+### Breaking: what a host gives and receives
+
+- **A date of the host with an offset is refused where nothing converted it**,
+  on JavaScript, Ruby and Python: `hour(_.at)` answered the hour of whichever
+  timezone the value was in. Write `hour(Datetime(_.at))`, or declare the type of
+  the input. `_ in SOW ... EOW` on a `DateTime.now()` becomes
+  `Datetime(_) in SOW ... EOW`. An offset of zero is accepted.
+- **A Datetime in the answer is an instant** in the timezone of the program:
+  12:30 is 12:30+02:00 in Brussels in July. Python hosts receive aware datetimes,
+  and SQL answers a `timestamptz`. A Date stays one on Ruby and SQL. An answer
+  given to another program has to be coerced there, as any date of a host. An
+  hour the clocks repeat is the second one, and one they skip the one after. On
+  SQL this holds for a Datetime whose type is known, alone or in a record or list
+  written in the program.
+- **Ruby: `NOW` and `TODAY` follow `Time.zone`** where Rails sets it, and no
+  longer the machine.
+- **A decimal of the host is a Float.** A `Decimal` on Python and a `BigDecimal`
+  on Ruby, which a database driver gives for a numeric column, compute and
+  compare as the float they are. Most operations on one failed on Python, and
+  they computed exactly on Ruby.
+- **A function inside a record or a list of the answer is refused.** An answer
+  that is itself a function is unchanged.
+- **The preludes of Python and SQL have to be installed again**, made with the
+  limits you compile with.
+
+### Breaking: limits
+
+Every bound of the compiler, and those the compiled code meets when it runs, is
+now one `limits` option, taken by `compile`, `parse`, `loadProgram`, `typecheck`
+and every `compileTo…`, and `--limit <name>=<number>` on `eloc` and `elo`.
+`getPrelude(target, { limits })` and `eloc --prelude-only --limit …` make the
+preludes with them. A refusal names the limit it met.
+
+| Limit | Default | In 1.3 | What it bounds |
+| --- | --- | --- | --- |
+| `maxSourceLength` | 100,000 | none | characters of a source |
+| `maxDepth` | 100 | 100 | nesting of an expression |
+| `maxAstValues` | 100,000 | 1,000,000 | values of an AST |
+| `maxOutputLength` | 1,000,000 | 10,000,000 | characters of compiled code |
+| `maxModules` | 50 | 200 | modules of a program |
+| `maxImportDepth` | 8 | 32 | depth of imports |
+| `maxTypeSize` | 10,000 | none | types a named type stands for, written out |
+| `maxWorkPerNode` | 16 | none | times a stage reads each part, on average |
+| `maxLetDepth` | 8 | none | `let` inside `let` |
+| `maxLiteralDepth` | 8 | none | records and lists inside one another |
+| `maxLambdaDepth` | 4 | none | functions inside one another |
+| `maxCallDepth` | 256 | none | calls inside one another |
+| `maxGuardDepth` | 8 | none | guards and checks inside one another |
+| `maxTypeDepth` | 8 | none | types inside one another |
+| `maxUnionMembers` | 8 | none | types one union names |
+| `maxInferredUnionMembers` | 32 | none | members of a union the compiler forms |
+| `maxStringLength` | 1,000,000 | 10,000,000 | at run time: characters or elements one operation builds |
+| `maxSearchCost` | 100,000,000 | none | at run time: length of a text times that of what is searched |
+| `maxValueSize` | 1,000,000 | none | at run time: values one operation reads, and values of the answer |
+| `maxValueDepth` | 100 | none | at run time: levels of a value that is walked, and of the answer |
+| `maxAnswerLength` | 10,000,000 | none | at run time: characters in the answer |
+
+- **`maxStringLength` now holds for whatever builds**: `+` on two strings or two
+  lists, `concat`, `replace`, `replaceAll`, `join`, `flat` and `String`, as repeat
+  and pad did. It is not a limit on the strings a program is given.
+- **`maxValueSize`, `maxValueDepth` and `maxAnswerLength`** hold on JavaScript,
+  Ruby and Python: `let b = [a, a], c = [b, b], …` makes in thirty lines a value
+  that is a billion values to walk or to write out.
+- A host that needs the old run-time and output bounds compiles with
+  `limits: { maxStringLength: 10_000_000, maxOutputLength: 10_000_000 }`.
+
+### Breaking: SQL
+
+- **The SQL target is not for untrusted programs.** A query runs inside the
+  database server, PostgreSQL has no memory ceiling per query, and a backend
+  killed for memory drops every connection of the server. The security page, the
+  running-safely guide and the README say so. The hardening of the target stays,
+  for programs a host does trust.
+- **Install the prelude again**: `eloc --prelude-only -t sql | psql …`.
+- **A field of the input is a text unless its type is declared.** It is read from
+  the JSON form of `$1`, for every name and however `$1` is bound. PostgreSQL read
+  `$1.name` as the function call `name($1)` where there is no such column, so that
+  `_.ts_stat` ran the input as a query (reported by 0xYoung). `_.price * 2` on a
+  row is now refused by PostgreSQL: write `Float(_.price) * 2`, or declare the
+  type of the input.
+- **Two fields of unknown type are not ordered.** `_.id < _.price` would compare
+  `'10'` with `'9.5'` as texts. `<`, `>`, `<=`, `>=`, `min`, `max` and `sort` of
+  two such fields no longer compile.
+- **A declared input can be a row or jsonb**, and its list fields are lists:
+  with `--input-type '{tags: [String]}'`, `length(_.tags)` works on both. Without
+  the declaration it no longer does. The input is not checked on entry on this
+  target: the type says what each field is read as.
+- **A failed `assert` is an error, and the connection stays open.** It ended its
+  own session.
+- **A free name is always a column.** `current_user`, `current_date` and the like
+  are quoted, so they are columns of the data. System columns (`ctid`, `xmin`,
+  …) are refused.
+- **A name longer than PostgreSQL keeps is refused**: over 61 characters for a
+  bound name, 63 for a free one. PostgreSQL cut it in silence, and two names
+  became one.
+- **`Bool(...)` of anything but `'true'` and `'false'` raises**, where it answered
+  NULL.
+- **A `timestamptz` column is converted to the timezone of the program**, no
+  longer read in the one of the session when another is given.
+
+### Added
+
+- **`--timezone` and the option `timezone`**: the name of a timezone in the IANA
+  database, such as `Europe/Brussels`. The default is the timezone of the host:
+  Luxon's default, `Time.zone` or else the machine's on Ruby, the machine's on
+  Python, the session's on SQL. An abbreviation hosts read differently, such as
+  `BST`, is refused.
+- **`--trust-input`** and **`--limit`**, described above. `DEFAULT_LIMITS`,
+  `Limits`, `InputOptions` and `TypecheckError` are exported.
+- **SQL: the host can say what its columns are.** `compileToSQL(ast, { columns:
+  ['price', 'title'] })`, or `eloc -t sql --columns price,title`, refuses any
+  other name the program does not bind. PostgreSQL reads the name of a table as
+  its whole row.
+- **JavaScript: `Datetime(...)`, `Date(...)` and the date fields of a schema take
+  a native `Date`**, as they take a Luxon `DateTime`.
+- **Ruby and Python: a field of type `Duration` takes an interval**, as
+  `Duration(i)` does.
+
+### Changed
+
 - **Schemas are faster**: 200,000 records of two numbers are read in 170 ms
   instead of 590 on Ruby, 125 instead of 305 on Python and 45 instead of 75 on
-  JavaScript. Records with dates, unions and constraints gain less. They answer the
-  same values and the same failures. A schema counts the values it reads alike
-  on the three targets, for `maxValueSize`: Python counted a record twice, and
-  Ruby did not count an optional field that is absent.
-
-### Fixed with them
-
-- **JavaScript: a date, a duration or an interval is not a record.** `D2024-01-15
-  |> {...: Any}` answered a record of the names Luxon uses inside, all null.
-- **Ruby: the length of an interval is a number of seconds.** `D2024-01-15 +
-  Duration(i)` with an interval of 31 days answered 15 February at 13:30,
-  because the length was cut in months of an average length.
-- **Ruby: `start` and `end` of an interval between two dates answer a
-  Datetime.** They answered a Ruby `Date`, on which `hour` raised a
-  `NoMethodError` and `endOfWeek` answered a midnight.
-- **A union counts each alternative it tries**, towards `maxValueSize`, and a
-  message quotes at most 100 characters of a string. A type of 200 characters
-  that stands for thousands of alternatives took 35 seconds on Ruby to refuse one
-  long string.
-- **Ruby: a duration has the length it has on the other targets.** Dividing one
-  or multiplying it by a fraction dropped what is less than a second, and a date
-  plus `P1D * 1.5` was given to the host as a date, without its hours. A month was
-  30.44 days long, where the reference says 30. `P1Y2M` shifted a date by a year
-  and then by two months, which from 29 February answered the 28th. The time
-  between two datetimes lost its milliseconds.
-- **`String` of a duration is one text** on JavaScript, Ruby and Python, however
-  the duration was made: `String(PT90M)` is `PT1H30M`, and `String(P1W)` is `P7D`
-  (**breaking** where it was the text of the literal).
-- **`String(null)` is `null`** on Ruby and SQL too, and `String(.a)` answers on Ruby.
-- **SQL: the time between a date and a date moved by hours** was refused by
-  PostgreSQL.
-- **Ruby and Python: an empty string repeated** more times than the host can
-  count raised an error of the host.
-- **Ruby and Python: a field of type `Duration` takes an interval**, as
-  `Duration(i)` does and as JavaScript did.
-- **A type refuses a whole number no float holds**: `|> Int` let one through, and
-  answered Infinity for its text on JavaScript.
-
-### Strict typing
-
-- **Strict typing keeps its promise when the input type is declared.** It refused
-  good formulas and accepted some that fail. A function is now checked with
-  the arguments of each call; a choice keeps the types of all its branches;
-  `fetch` and `patch` follow a written path and `merge` combines fields; a
-  result that can be null says so (`first`, `last`, `at`, `find`, `indexOf`,
-  `avg`, `extract`, `min` and `max` of a list); comparisons, `&&`, `||` and the
-  elements of a list are checked; and nothing of unknown type passes in
-  silence. **Breaking** for programs that were checked with `--strict`: `first(xs) + 1`
-  is refused, `(first(xs) | 0) + 1` is accepted.
-- **A null test is followed through `!` and `||`**, and to the right side of
-  `&&` and `||`.
-- **A name bound again is another value**: inside `if isNotNull(k.a) then (let k
-  = _ in …)`, `k.a` was still taken as not null.
-
-### Changed (breaking)
-
-- **A program has one timezone**, the new option `timezone` of the compile
-  functions and `--timezone` of `eloc` and `elo`: the name of one, such as
-  `Europe/Brussels`. By default it is the one of the host that runs it: Luxon's
-  default, `Time.zone` or else the machine's on Ruby, the machine's on Python,
-  the session's on SQL. A date and a datetime are calendar dates in it.
-  - The name is one of the IANA database, in any capitals. An abbreviation that
-    hosts read differently, such as `BST` or `IST`, is refused.
-  - `NOW`, `TODAY` and the period boundaries are read in it. On Ruby that is
-    `Time.zone` where Rails sets it, and no longer the machine's.
-  - `Date(...)`, `Datetime(...)` and the date fields of a schema convert to it a
-    value that says a timezone, text or date of the host, and leave as it is a
-    value that says none. They converted to UTC. With `timezone:
-    'Europe/Brussels'`, `Datetime` of 12:30+02:00 in July is 12:30 again.
-  - A date of the host with an offset that nothing converted is refused on
-    JavaScript, Ruby and Python: "expected a date without a timezone, got one at
-    +02:00". `hour(_.d)` answered the hour of whichever timezone the value was
-    in. Coerce it: `hour(Datetime(_.d))`, or a schema. An offset of zero is
-    accepted, and the date is the one it spells.
-  - On SQL a `timestamptz` column that nothing coerced is converted to the
-    timezone given, and so is one of a field declared `Date`. They were read in
-    the one of the session.
-  - **A date literal says no timezone**: `D2024-07-01T12:30:00Z` and an offset
-    are refused. The offset was applied on JavaScript and ignored on the other
-    targets. Drop the `Z`, or write `Datetime('2024-07-01T12:30:00Z')`.
-  - **A Datetime in the answer of a program is an instant** in its timezone:
-    12:30 is 12:30+02:00 in Brussels, where JavaScript and Ruby said 12:30 in
-    UTC, and Python and SQL said no timezone. Python hosts receive aware
-    datetimes, and SQL answers a `timestamptz`. A Date stays one on Ruby and
-    SQL. On SQL this holds for a Datetime whose type is known, alone or in a
-    record or list written in the program. An hour the clocks repeat is the
-    second one, and one they skip the one after. An answer given to another program
-    has to be coerced there, as any date of a host.
-- **Ruby, outside UTC**: `D2024-01-15 + PT2H` was computed in the timezone of the
-  machine, and `String` of a datetime compared it with the midnight of the
-  machine.
-- **`String` of a Datetime at midnight is written as its date** on
-  JavaScript: `String(D2024-03-01)` is `'D2024-03-01'`, where it was
-  `'D2024-03-01T00:00:00'`. Ruby and Python already answered so.
-- **A date is of the years 1 to 9999**, the ones a date can be written in, on
-  JavaScript, Ruby and Python. A duration that takes it further is refused:
-  JavaScript answered an invalid date, which compares as false with any date,
-  Ruby a year of eleven digits, and Python raised its own error.
-- **`round`, `floor`, `ceil` and `Int` of Infinity are refused**, and so is a
-  duration multiplied by it. JavaScript answered Infinity; Ruby and Python
-  raised their own errors. `2.5 ^ 900000` is Infinity on Python too.
-- **A number in a duration has 15 digits at most.**
-- **`String` quotes a field name that is not an identifier**: a record with the
-  one field `a: 1, b` was written as a record of two. `{'a: 1, b': 2}` now.
-- **JavaScript: a path segment that is no name and no index reads nothing**, as
-  on the other targets. `fetch(x, [['a']])` read the field `a`, and a record
-  there had its own `toString` called.
-- **`patch` counts the indexes of its path together**: ten large ones built ten
-  long lists.
-- **SQL: the prelude has to be installed again.**
-- **A search in a text is refused when it could run for long.** `contains`,
-  `indexOf`, `split`, `replace` and `replaceAll` fail on every target when the
-  length of the text times that of what is looked for passes 100,000,000: a
-  text of a million characters can still be searched for a hundred. The limit
-  is the option `maxSearchCost` of the compile. Such a search is
-  one call into the host, which `worker.terminate()` and `statement_timeout`
-  could not interrupt: a chosen pattern held a PostgreSQL backend for 22 seconds
-  under a timeout of one.
-- **One operation reads no more than 1,000,000 values**, the option
-  `maxValueSize` of the compile, on JavaScript, Ruby and Python. `==`, `!=`,
-  `String`, `deepMerge`, `unique`, `contains` on a list and the check of a
-  value against a type walk a value to its leaves, and `let b = [a, a],
-  c = [b, b], …` makes in thirty lines a value that is a billion values to
-  walk: each of them ran for minutes in one call. They fail past the limit.
-  `unique` no longer compares every element with every other: numbers,
-  strings and booleans are looked up.
-- **The reference sandboxes hold what they promise.** The answer crosses to
-  the host as JSON of at most 10,000,000 characters on Node, the browser,
-  Ruby and Python, and Ruby no longer rebuilds with `Marshal` whatever object
-  the child sent. The Node worker refuses to run when a `--max-old-space-size`
-  of the host has replaced its heap cap. The Ruby child no longer runs the
-  host's `at_exit` handlers. A program sees none of the host's environment
-  variables, and Python imports nothing from the current directory. The
-  smoke tests of the sandboxes run with the acceptance tests.
-- **The answer of a program is data of a bounded length**, on JavaScript,
-  Ruby and Python. The characters of its strings and keys are counted where
-  they stand, against the new option `maxAnswerLength` (10,000,000): the
-  count of values did not see one long string held ten thousand times, which
-  a host wrote out as gigabytes. A function inside a record or a list of the
-  answer is refused: a host has protocols of its own for one (`toJSON`,
-  `then`, `toString`), and `{amount: 10, toJSON: fn(k ~> {amount: 999})}`
-  read as 10 and was saved as 999. An answer that is itself a function is
-  unchanged. On Ruby and Python a whole number of more than 1,024 bits
-  inside the answer is refused: no float holds it, and a host took seconds
-  to write each one.
-- **Ruby and Python: a whole number is one a float holds**, about 1.8e308
-  or 1,024 bits. These targets have no end to a whole number, where
-  JavaScript computes in floats: each square doubled one, and past a float
-  Python raised its own `OverflowError` as soon as one met a float
-  (`(10 ^ 400) + 0.5`, `/ 3`, `sqrt`, `Float`, `sum`). `^`, `*`, `+`, `-` and
-  `Int` of a text fail past it, on the typed and the dynamic path, and so
-  does a larger number of the input when an operation reads it. `^` was
-  held to `maxStringLength` bits before; `2 ^ 2000` no longer computes on
-  Ruby and Python. JavaScript still answers `Infinity`.
-- **A value walked goes no deeper than 100 levels**, the option
-  `maxValueDepth`, on JavaScript, Ruby and Python. `let b = [a], c = [b], …`
-  makes a level per name, and `==`, `String`, `deepMerge`, `contains` and
-  `unique` call themselves per level: at 1,200 levels each ended in the
-  host's own stack error (`RangeError`, `SystemStackError`,
-  `RecursionError`), which is not an Elo failure and which a Ruby `rescue`
-  does not catch. The answer of the program is held to the same depth.
-- **A union the compiler forms has at most 32 members**, the option
-  `maxInferredUnionMembers`. Nobody writes these unions: a chain of `if`
-  whose branches answer records of different shapes, a list of them, unions
-  written one in another through names. They were kept up to 256 members and
-  then counted as unknown; a wider one is now refused where it is formed.
-  The widest in the test programs has between 17 and 32.
-- **The answer of a program is held to `maxValueSize` too**, on JavaScript,
-  Ruby and Python. A host writes the answer out, and a value of thirty shared
-  names is gigabytes of JSON: 67 MB at 24 names, measured. The answer is read
-  once before the host has it and refused past the limit, unless Elo built it
-  as a number, a string, a boolean or another value that holds no other.
-- **Ruby: a decimal from the host computes as the Float it is.** `+`, `-`
-  and `*` on a `BigDecimal` computed exactly, so `_.price * 3 == 0.3` was true
-  on Ruby and false on JavaScript and Python.
-- **SQL: the host can say what its columns are.** `compileToSQL(ast, {
-  columns: ['price', 'title'] })`, or `eloc -t sql --columns price,title`,
-  refuses any other name the program does not bind. PostgreSQL reads a free
-  name in the host's query, where the name of a table is its whole row.
-- **SQL: a declared list field of the input is a list.** With `--optimize`
-  and `--input-type '{tags: [String]}'`, `length(_.tags)`, `join`, `sum`,
-  `contains` and the other list functions work on the field, bound as a row
-  or as jsonb. PostgreSQL refused them all: the field was read as a text.
-- **A program nests no deeper than a person writes it.** Seven new limits of
-  the compile, low on purpose (but for calls, which are measured cheap and
-  which a pipe of ten steps nests ten deep) and checked on what the parser answers: `let`
-  inside `let` (`maxLetDepth`, 8), records and lists inside one another
-  (`maxLiteralDepth`, 8), functions inside one another (`maxLambdaDepth`, 4),
-  calls inside one another (`maxCallDepth`, 256), guards and checks inside one
-  another (`maxGuardDepth`, 8), types inside one another (`maxTypeDepth`, 8), and the types one union names
-  (`maxUnionMembers`, 8). A program past
-  one of them is refused by name, and a host raises it with `limits` or
-  `--limit`.
-- **`maxStringLength` is the most one operation builds, whatever builds it.**
-  `+` on two strings or two lists, `concat`, one `replace`, `flat` and
-  `String` of a list or a record check the size they are about to build, on
-  every target, as repeat and pad did. Thirty lines of `a = a + a` were a
-  gigabyte. It is not a limit on the strings a program is given.
-- **SQL: `replaceAll` and `join` have the size limit of the other targets**,
-  `maxStringLength`. A short program could build a text of 900 MB.
-- **The limits of the compiled code are options of the compile, and
-  `ELO_MAX_STRING_LENGTH` is gone.** `maxStringLength` and `maxSearchCost` are
-  given as the other limits are, and written into what runs: the helpers
-  JavaScript and Ruby embed, and the Python and SQL preludes, which
-  `getPrelude(target, { limits })` and `eloc --prelude-only --limit …` make
-  with them. Nothing reads the environment variable any more, neither the
-  library nor `eloc` and `elo`: a host that set it passes
-  `limits: { maxStringLength }`, or `--limit maxStringLength=…`. A refusal
-  names the limit, where it named the variable.
-- **The default of both is ten times lower: a string of more than 1,000,000
-  characters is refused when the code runs, where the limit was 10,000,000.**
-  It is what one operation may build: a string repeated or padded, what
-  `replaceAll` and `join` answer, the list a `patch` grows, the bits of `^`.
-  A search is refused past 100,000,000. A program that builds more now fails
-  at run time; a host that needs the old values compiles with
-  `limits: { maxStringLength: 10_000_000, maxSearchCost: 1_000_000_000 }`,
-  and on Python and SQL makes the prelude with the same.
-- **SQL: the prelude has to be installed again**, once for everything in this
-  release (`eloc --prelude-only -t sql | psql …`): the compiled SQL calls
-  functions the previous prelude does not have (`elo_position`, `elo_replace`,
-  `elo_replace_all`, `elo_join`, `elo_search`, `elo_or_fail`, `elo_raise`,
-  `elo_assertion_failed`, `elo_bool`), and several others changed. Install
-  the prelude made with the limits you compile with.
-- **Only a function written in the program is called.** A function that
-  received itself — through a record, `let o = {f: fn(x ~> x.f(x))} in o.f(o)`,
-  through `map`, `let w = fn(g ~> map([g], g)) in w(w)`, or through a list —
-  called itself without end on JavaScript, Ruby and Python. A callee, and the
-  function handed to `map`, `filter`, `reduce`, `any`, `all`, `find`, `sortBy`
-  or `assertFails`, is now a lambda, a name bound to one, a field of an object
-  written in the program, what such a function answers, or an `if` between
-  those. `fn(g ~> g(1))`, `fn(g ~> map(xs, g))`, `_.callback(1)` and
-  `assertFails(patch([], .a, 1))` no longer compile; write
-  `assertFails(fn( ~> patch([], .a, 1)))`. Imported functions, `o.f(x)` on an
-  object of the program and `mk(1)(2)` are unchanged.
-- **Dividing by zero is a failure on every target.** `1 / 0` answered
-  Infinity on JavaScript and Ruby and raised Python's own ZeroDivisionError;
-  `1 % 0` answered NaN on JavaScript and raised the host's error on Ruby and
-  Python; `0 ^ -1` likewise. `/`, `%` and `^` now raise an Elo failure of kind
-  `schema` on JavaScript, Ruby and Python, also for a duration divided by
-  zero; PostgreSQL already raised its own.
-- **Compiling a small program can no longer take seconds.** Three shapes
-  doubled the work per level of nesting: on SQL, a field read off a `let`
-  that holds an object, and `fail(...)` in a branch of `if` or `|`; and an
-  imported type whose definitions each name the one before twice. A node is
-  now written once per compile, and an imported type is expanded once per
-  name and refused past 10,000 types. Four more grew with the square of a
-  large source and are linear. Each stage also counts what it reads and
-  refuses a program that makes it read its parts more than a fixed number of
-  times, so a shape nobody thought of is an error and not a hang.
-- **SQL: `x | fail(...)` writes `x` once**, through a new prelude function,
-  `elo_or_fail`, and `fail` in a `let` in a branch compiles.
-- **The checker keeps a thousand diagnostics of one kind**, not one per use.
-- **A decimal compares as the float it is.** On Python, a `Decimal('0.1')`
-  from the host was not equal to `0.1` and was less than it; on Ruby, `1 / x`
-  with a `BigDecimal` zero answered Infinity. Comparison, division and modulo
-  take the float of a decimal on both.
-- **JavaScript: `Datetime('12')` is refused**, as `'2024'`, `'2024-01'` and
-  `'2024-01-01T10'` are: Luxon read them as today at noon or the first of
-  January, and the other targets refused them. The targets now accept the
-  same strings.
-- **SQL: a name bound to the input reads a row too** (`let x = _ in x.price`),
-  and a declared Datetime field is the instant, whatever the time zone of the
-  session: it was the wall time of that zone for a `timestamptz` column.
-- **A decimal handed by the host is a Float.** A `Decimal` on Python and a
-  `BigDecimal` on Ruby, which is what a database driver gives for a numeric
-  column: `_.price * 2`, `Float(_.price)`, `sqrt(_.price)` and
-  `String(_.price)` failed on Python, `_.price == 9.5` answered false, and
-  `(-1) ^ _.price` raised Ruby's own error. Python computes with the float of
-  it.
-- **SQL: a declared input can be a row.** With `--optimize --input-type`, a
-  field of the input was read with `$1->>'price'`, which only a jsonb
-  parameter has. It is read from `to_jsonb($1)`, as without the declaration,
-  so the host may bind a row of a table.
-- **SQL: `fail` in a branch keeps the type of the other branch.**
-  `if c then 'a' else fail('no')` answered an empty value, and did not compile
-  next to a number; `x | fail('missing')` did not compile. It raises through a
-  new prelude function, `elo_raise`.
-- **Python: `flat` of a `let`** was not valid Python.
-- **A condition has one rule on every target: `null` and `false` are false,
-  every other value is true.** A condition of unknown type followed the
-  target: `''` and `[]` were false on Python and true on Ruby, `0` false on
-  JavaScript and Python. `if`, `guard`, `check`, `assert`, a type constraint
-  and the operands of `&&`, `||` and `!` now read it by Ruby's rule on
-  JavaScript, Ruby and Python. `if _.count then …` on `0`, and
-  `if _.name then …` on `''`, change answer on JavaScript and Python: write
-  `_.count > 0` or `not isEmpty(_.name)`.
-- **`&&` and `||` answer a Bool.** They answered one of their operands, by
-  the target's own idea of true: `_.name || 'none'` no longer gives the name.
-  Write `_.name | 'none'`.
-- **SQL: a failed `assert` is an error, and the connection stays open.** It
-  called `pg_terminate_backend` on its own session, so a formula could drop
-  the connections of a pool one by one. It now raises through the prelude
-  (`elo_assertion_failed`), with the message of the assertion.
-- **SQL: a name longer than PostgreSQL keeps is refused.** PostgreSQL cuts a
-  name at 63 bytes without a word, so two long `let` names became one and the
-  inner binding answered for the outer. A bound name over 61 characters, or a
-  free name over 63, no longer compiles to SQL.
-- **SQL: a free name is not a system column.** `ctid`, `xmin`, `xmax`, `cmin`,
-  `cmax` and `tableoid` are columns of every table that nobody declared; they
-  no longer compile as free names.
-- **`extract` reads the text in one pass, and a field may hold a line break.**
-  It was a regular expression of lazy groups: on JavaScript and Python, a
-  template of eight fields on 200 characters that did not match ran for
-  longer than anyone waited. Each separator is now found at its first
-  occurrence after the one before, on JavaScript, Ruby and Python, which is
-  what PostgreSQL already answered. `extract('Name: A\nB', 'Name: {{name}}')`
-  gives `'A\nB'` on the four targets; JavaScript and Python gave no match and
-  Ruby gave `'A'`.
-- **A function is called with the number of operands it takes.**
-  `let f = fn(x, y ~> x) in f(1)`, `map(xs, fn(x, y ~> x))` and
-  `reduce(xs, 0, fn(x ~> x))` answered on JavaScript and raised the host's own
-  error on Ruby and Python. They no longer compile.
-- **SQL: two fields of unknown type are not ordered.** A field of the input
-  whose type nothing says is read as text, so `_.id < _.price` compared `'10'`
-  with `'9.5'` and answered true, without an error. `<`, `>`, `<=`, `>=`,
-  `min`, `max` and `sort` of two such fields no longer compile: write
-  `Int(_.id) < Float(_.price)`, or declare the type of the input. Equality is
-  left as it is.
-- **An operand of a type the function does not take is refused when it runs**,
-  also when another operand is of unknown type. `indexOf({a: 1}, _.x)` or
-  `replaceAll(s, _.x, ['b'])` reached the target's own method with the record
-  or the list, and raised the host's error, called a function stored in the
-  data on JavaScript, or passed the string limit on Ruby. It is now a failure
-  of kind `schema` on every target.
-
-- **A value that breaks its declared type is a failure.** With
-  `--optimize --input-type '{i: Int}'`, `_.i * 4` on an input whose `i` is a
-  string used to reach the target's own `*`; `at(_.xs, _.i)` with a string
-  index answered null. Both are now a failure of kind `schema`, on JavaScript,
-  Ruby and Python. A program whose input keeps its declaration answers as
-  before.
-
-- **An object names each attribute once.** `{a: 1, a: 2}` and
-  `{a: Int, a: String}` no longer compile, from source or from an AST built by
-  hand. Every target kept the last value while the type was read off the first.
-
-- **An attribute a type does not name may be absent.** With
-  `T = {a: Int, ...: Int}`, reading `x.b` off a value of type `T` is now
-  `Int|Null` and no longer `Int`: the checker reports `x.b + 1`
-  (`nullable-misuse`) and accepts `(x.b | 0) + 1`, as it does for an optional
-  attribute. At run time the read of an absent one was already null; what
-  changes is that an operation on it is now an Elo failure on every target,
-  where JavaScript answered `0` and Ruby and Python raised their own error.
-
-- **An operation on a value of unknown type checks its kind.** Where the
-  compiler does not know an operand's type (a lambda parameter, a field of the
-  input), JavaScript, Ruby and Python used to hand the value to the target's
-  own operator, which did whatever that language does: `null + 1` was `1` on
-  JavaScript, `'a' < 1` was `false` there and an error elsewhere, `sum(['a',
-  'b'])` was `'0ab'` there, `[2] > [1]` was true on JavaScript and Python. Every
-  such call now goes through one check that names the kinds the function
-  takes and raises a failure of kind `schema` for any other. The accepted
-  kinds are derived from the signatures in `src/typedefs.ts`, so a new
-  function is checked without anyone remembering to. Programs that relied on a
-  target's coercion now fail instead of answering differently per target.
-- **Equality does not coerce.** `1 == '1'` (true on JavaScript) and
-  `0 == false` (true on JavaScript and Python) are false on every target, where
-  the comparison is between values of unknown type.
-- **Type selectors read one grammar.** `Datetime`, `Date`, `Int`, `Float`,
-  `Bool` and `Duration` accept the same strings on JavaScript, Ruby, Python
-  and SQL, and refuse what only one target's parser would read (`'now'`,
-  `'NaN'`, `'1_0'`, `'0x10'`, `'yes'`, `'1 day'`, `'-P1D'`, `'P1.5D'`,
-  `'January 5, 2024'`). `Datetime` with an offset is that instant in UTC on SQL
-  too, where the offset was dropped. `Bool` of anything else raises on SQL,
-  where it answered NULL. `Int` of a Float truncates on SQL as elsewhere.
-- **SQL: a free name is always a column.** It is emitted as a quoted,
-  lower-cased identifier, so `current_user`, `session_user`, `current_date`
-  and the other values PostgreSQL computes from a bare keyword are columns of
-  the data, as on every other name.
-- **SQL: a field of the input is read from its JSON form.** `_.name` was
-  emitted as `$1.name`, which is a column only when the host binds `$1` as a
-  row that has it. Bound as a text, PostgreSQL reads it as `name($1)`:
-  `_.ts_stat` ran the input string as a query, with what that query can reach
-  (reported by 0xYoung). It is now `(to_jsonb($1) ->> 'name')`, for every name
-  and however `$1` is bound: the field of a row or of a json object, and null
-  for a value that has no fields. The read is text unless the input's type is
-  declared, so `_.price * 2` on a row needs `Int(_.price)` or a declared
-  `--input-type`.
-- **The limits of the compiler are options, and their defaults are much
-  lower.** Each bound of the compiler was a constant in the file that needed
-  it. They are one `limits` option, taken by `compile`, `parse`, `loadProgram`,
-  `typecheck` and every `compileTo...`, and `--limit <name>=<number>` on `eloc`
-  and `elo`; a refusal names the limit it met. The defaults are made for an
-  expression a person wrote: the values of an AST 1,000,000 → 100,000
-  (`maxAstValues`), the code of one expression 10,000,000 → 1,000,000
-  characters (`maxOutputLength`), the modules of a program 200 → 50
-  (`maxModules`), the depth of imports 32 → 8 (`maxImportDepth`). Unchanged:
-  nesting 100 (`maxDepth`), an imported type written out 10,000
-  (`maxTypeSize`), reads per part 16 (`maxWorkPerNode`). **New: a source of
-  more than 100,000 characters is refused before it is read**
-  (`maxSourceLength`), a program, a module or a type given as text; there was
-  no limit. A host that compiles larger programs raises the limit it meets.
-  An imported type is now measured when it is imported, so a module is no
-  longer refused for a large type nobody imports.
-- **A type of the program is limited as an imported one is** (`maxTypeSize`,
-  10,000 types once the types it names are written out). A value is checked
-  against each member of a union in turn, so `T1 = {a: T0}|{a: T0}`, repeated
-  for 22 levels in 543 characters, took five seconds to refuse one small value
-  when the compiled code ran, and twice that per level more. Such a type is
-  refused when compiling, on JavaScript, Ruby and Python.
-- A type written in a message of the checker stops at 50 names, and a field
-  name at 60 characters.
-- **`avg` and a conditional with branches of different types are of unknown
-  type** to the checker and to `--optimize`, which emitted an unchecked
-  operation from the type of the first branch, or from Float for an empty
-  list's null.
-- `split` keeps trailing empty strings on Ruby, as on the other targets.
-  `typeOf` of an interval is `'Interval'` everywhere. `chr` refuses a number
-  that is not a code point.
-
-### Security
-
-- **The work inside one part of a program is counted.** Four shapes made the
-  compiler spend, on one read of a field or one `if`, as much as a type or a
-  record is wide, once per use: 12,556 characters took six seconds (second
-  complexity analysis of PR 41). A read of a field of a union is answered once
-  per union and field, the same types are joined once, a record of functions
-  that an `if` leaves whole is not copied, a type is described up to its limit
-  and no further, and a type a module already wrote out is not copied by the
-  module that imports it. Such loops now count their steps, and a stage whose
-  steps pass a multiple of its parts is refused (`maxWorkPerNode`), as one
-  that reads its parts too often is.
-- **`inputType` given as an AST is checked to be a type**, and counted
-  (`maxAstValues`): a type built by hand that shares its parts took seconds.
-
-- **`Float` of a long text costs what its length says.** On JavaScript and
-  Python, 100 KB of digits followed by a letter took 12 seconds to refuse.
-- **A bare operation is written only on a value whose kind is proven.** A
-  type used to be enough: of a field, of the declared input, of a lambda
-  parameter the checker typed. The type chooses the implementation still, and
-  the value is now held to it when it runs (`kArg(x, 'Int') * 4`) unless it is
-  a literal, the answer of one of Elo's functions, or a name bound to one. This
-  closes the family rather than its members: under `--optimize` with a
-  declared input, a string where an Int was declared reached Ruby's and
-  Python's unbounded `String * Int` and `sprintf`, and 75 of the 123 functions
-  raised a host error or answered something else than without the flag. The
-  matrix now runs every function, compiled once per signature with its
-  operands declared, on every kind of value: 136,644 combinations per target.
-
-- **A type the value contradicts.** The type of `{a: 1, a: 'ab'}.a` was `Int`
-  and its value a string, so Ruby and Python applied their own `*` and `%` to
-  a string: a repetition without Elo's bound, and `sprintf`. An object type
-  can no longer hold a name twice (`objectOf`), which is where the type and
-  the value parted. Found by an independent attack round on this branch.
-
-- **The SQL compiler no longer writes SQL as text.** Its emitters build values
-  with the constructors of `src/compilers/sql-code.ts`, which is now the whole
-  of what an emission may contain: closed lists of functions, operators, types
-  and names, one writer for string constants, and no form for a field of an
-  expression. A string from a program, or from an AST built by hand, can enter
-  an emission only as a string constant or as a validated identifier. This
-  holds for every program, not only for the ones the tests compile.
-- **Nor does the JavaScript compiler write JavaScript as text.** The same
-  move, with `src/compilers/js-code.ts`: listed globals, methods, properties
-  and operators, helpers by the names the prelude defines, an element only at
-  a number, and no computed member access at all. Five expected lines change:
-  a lambda applied to no argument was written `kApply(f, )`.
-- **Nor the Ruby compiler.** `src/compilers/ruby-code.ts`: one writer of
-  string literals, which escapes `#`; listed methods and constants, so `send`,
-  `eval` and `system` have no spelling; helpers by the names the prelude
-  defines. The same five lines change, for the same trailing comma.
-- **Nor the Python compiler**, which was the last. `src/compilers/python-code.ts`:
-  listed functions, methods and attributes, so `eval`, `getattr`, `__import__`
-  and every dunder have no spelling. The pattern of `extract` is now a string
-  literal like any other (it had its own quoting, safe only by what
-  `src/extract.ts` did before it), and its field names are checked where they
-  are written. With the
-  four targets ported, the helpers that wrote code as text are removed from
-  `src/stdlib.ts`.
-- **A native operation on a value of unknown kind does not compile.** The
-  second family of reports: `*` that repeats, `<` that coerces, `.length` of a
-  library object, each fixed in the binding that was reported. The compiler now
-  marks an operand it could not type and that no check wraps, and the
-  JavaScript, Ruby and Python constructors refuse to apply an operator, a
-  method, a property or a native function to it. No emission changes: the
-  bindings already called their helpers, and now cannot stop doing so.
-- **The JavaScript helpers read and write by key in three places only.**
-  Six past issues were a prelude helper with its own keyed read or write.
-  `fetch`, `patch`, `deepMerge` and record equality now go through `kMember`,
-  `pSet` and `kAt`, and the build refuses a helper that indexes by a runtime
-  key anywhere else. Results are unchanged.
-- **A JavaScript string cannot close a script element.** Every string literal
-  of an emission is written by one writer, which escapes `<`, `>`, U+2028 and
-  U+2029 on top of JSON's escapes. A host that inlines compiled JavaScript in
-  a page is no longer exposed to a label or a text holding `</script>`. The
-  value of the string is unchanged.
-- **Past reports are replayed.** `emission-replay.unit.test.ts` holds the
-  vulnerable line of 39 reports on the JavaScript, Ruby and Python emissions
-  and checks that each no longer builds, and that its careless rewrite is
-  refused or harmless. It also lists the 16 reports that this does not stop,
-  with what does. Writing it found two places where a constructor still relied
-  on its caller: a regex literal, and a Ruby block. No target writes a regex
-  literal any more (the pattern of `extract` is a string on JavaScript and Ruby
-  as on Python), and a Ruby block is always given through `k_proc`.
-- The pattern of `extract` is written by the same string-constant writer as
-  every other string, so its backslashes are doubled under an `E'…'` prefix
-  like theirs. Twelve lines of expected SQL change for that; nothing else does.
+  JavaScript. Records with dates, unions and constraints gain less.
+- **A message quotes at most 100 characters of a string.** A type written in a
+  message of the checker stops at 50 names, and a field name at 60 characters.
+- Compiled Ruby that uses no date or duration runs without ActiveSupport, and
+  compiled JavaScript that uses none runs without luxon.
+- A selector's failure has the kind `schema` and the path `.` on Ruby and Python
+  too, where `Float`, `Bool`, `Duration` and `Data` raised an error without a kind.
+- `avg`, and a conditional with branches of different types, no longer take the
+  type of one case for the type of all.
 
 ### Fixed
 
-- **A datetime literal keeps its fraction of a second.** `D2024-07-01T12:30:15.250`
-  failed with a `TypeError` on Python, and lost the fraction without a word on
-  SQL, where it was equal to `D2024-07-01T12:30:15`.
-- **JavaScript: `Datetime(...)` and `Date(...)` take a `Date` of the host.**
-  The two selectors, and a field declared `Datetime` or `Date` in a schema,
-  read a native `Date` as that instant in the timezone of the program, as
-  they read a Luxon `DateTime`. They refused it. A `Date` that no selector and no schema read
-  is still not a date to Elo: coerce the input with a schema.
-- **What the last review of the branch found.** `sortBy(items, .price)` compiles
-  again: the rule that a call is written only on a function of the program
-  refused the path, which calls nothing. Python sorts by a path too, where it
-  raised. On Python a `datetime.date` from the host is the Date it says (it
-  was of no kind Elo knows), and a whole number no float holds, read as a
-  Float, is an Elo failure on Ruby and Python (Python raised `OverflowError`,
-  Ruby answered `Infinity`). On Ruby `Datetime` of a `Date` from the host is a
-  Datetime (`hour` of it raised `NoMethodError`). On JavaScript `unique` of a
-  value that holds one long string many times no longer asks for a string the
-  engine cannot make.
-- **JavaScript: `unique` looks a long text up by all its characters.** Past
-  8,192 characters it skipped some, so that long texts that differ in the
-  others were compared pairwise: 1,500 texts of 50,000 characters were refused
-  (`maxValueSize`), where Ruby and Python answered. In return a long text is
-  read each time it stands in the list, and counts one value more per 4,096
-  characters.
-- **Ruby: a Duration is not a Float.** `let F = Float in P2D |> F` answered two
-  days, and `fetch(list, [P0D])` the first element.
-- **`round(x, 400)` is `x`.** JavaScript answered NaN, Ruby and Python raised
-  their own errors.
-- **SQL: `padStart` and `padEnd` never cut the text.** `padStart('abc', 2, 'x')`
-  answered `ab`.
-- **`sum` of many lists or texts costs what its answer says**, not its square:
-  50,000 lists of one element took four seconds on Python.
-- **Ruby: `Float('1.e2')` is 100**, as on the other targets. It answered 1.
-- **Sorting is fast again on Ruby and Python.** The kinds of the keys are
-  checked in one pass and the target orders them: 100,000 numbers took 2.5 s on
-  Ruby and 0.63 s on Python, and take 0.27 s and 0.07 s.
-- A number used as a receiver is parenthesised on JavaScript and Python
-  (`1.x` does not parse), and a negative number under a cast on SQL
-  (`-3::text` is `-(3::text)`). Python `Data` of a JSON nested too deep for
-  its parser is an Elo failure again.
+- **An operand that is itself an operation keeps its parentheses.**
+  `isNull(true || false)` was true on Python and wrong on SQL, and `7 % (2 * 3)`
+  was 3 on Ruby, Python and SQL when 7 is a name.
+- **A datetime literal keeps its fraction of a second.**
+  `D2024-07-01T12:30:15.250` failed on Python and lost the fraction on SQL.
+- **JavaScript:**
+  - a date, a duration or an interval is not a record: a schema read one as a
+    record of the names Luxon uses inside, all null;
+  - `unique` keeps `'1'` beside `1`, and looks a long text up by all its
+    characters;
+  - `round(x, 400)` is `x`, where it was NaN. Ruby and Python raised.
+- **Ruby:**
+  - a duration keeps its fraction of a second: `PT1H / 7` lost it, and a date
+    plus `P1D * 1.5` lost its hours;
+  - the time between two datetimes keeps its milliseconds;
+  - `D2024-01-15 + Duration(i)` with an interval of 31 days answered 15 February
+    at 13:30;
+  - `start` and `end` of an interval between two dates answer a Datetime, on
+    which `hour` works;
+  - `D2024-01-15 + PT2H`, and `String` of a datetime, no longer depend on the
+    timezone of the machine;
+  - a Duration is not a Float: `P2D |> F` answered two days;
+  - `Float('1.e2')` is 100, and `String(.a)` answers.
+- **Python:**
+  - `Datetime` takes a string with an offset, and a `datetime.date` of the host
+    is a Date;
+  - `sortBy` takes a path, `join` takes numbers, and `flat` of a `let` is valid
+    Python;
+  - `sum` of many lists or texts costs what its answer says, not its square.
+- **SQL:**
+  - `endsWith` used `LIKE`, so `endsWith(email, '%')` was true for every string;
+  - `padStart` and `padEnd` never cut the text;
+  - `fail` in a branch keeps the type of the other branch, and compiles in a
+    `let` and after `|`;
+  - a name bound to the input reads a row too (`let x = _ in x.price`);
+  - the time between a date and a date moved by hours was refused;
+  - `Int` of a Float truncates, and `Datetime` no longer drops an offset.
+- An empty string repeated more times than the host can count raised an error of
+  the host on Ruby and Python.
+- A number used as a receiver is parenthesised on JavaScript and Python, and a
+  negative number under a cast on SQL.
 
-- **An operand that is itself an operation keeps its parentheses on every
-  target.** `isNull(a || b)` was written `a or b is None` in Python and
-  `a OR b IS NULL` in SQL, and `x % (y * z)` was written `x % y * z` in Ruby,
-  Python and SQL: the program answered something else there than in JavaScript.
-  A constructor now gives its result the level at which it binds and adds the
-  parentheses of its operands itself, so that an emitter can no longer forget
-  them. `test/acceptance/test-grouping.sh` enumerates every operator inside
-  every operator on the four targets.
+### Known differences between the targets
 
-- **Compile cost follows the size of the program.** Scopes were copied at
-  every binding, field lookups scanned every field, and an emitter that asked
-  twice for an operand walked it twice, so that a few hundred characters could
-  take minutes: nested `patch()` on SQL (reported by 0xYoung), `last()` on
-  SQL, and the products of many declarations with many uses. Scopes are now
-  layered, lookups indexed, and each operand is walked once whatever its
-  emitter does with the text.
-- **SQL `endsWith` used `LIKE`**, so `%` and `_` in the suffix were wildcards:
-  `endsWith(email, '%')` was true for every string.
-- A selector's failure has the kind `schema` and the path `.` on Ruby and
-  Python too, where `Float`, `Bool`, `Duration` and `Data` raised an error
-  without a kind.
-- Compiled Ruby that uses no date or duration runs without ActiveSupport, and
-  compiled JavaScript that uses none runs without luxon.
+- A whole number too large for a float is refused on Ruby and Python, and is
+  Infinity on JavaScript.
+- `String` of a duration is PostgreSQL's own text on SQL.
+- `typeOf(3.0)`, `trim` of the character 0 and the length of a text with emoji
+  still differ.
+
+### Security
+
+- **No target is written as text any more.** The four compilers build their
+  output with the constructors of `src/compilers/*-code.ts`: closed lists of
+  functions, methods, operators and names, and one writer of string literals per
+  target. A string from a program, or from an AST built by hand, can enter the
+  output only as a string literal or a validated name.
+- **A native operation on a value of unknown kind does not compile**, in Elo's own
+  source: a binding can no longer forget the check. A type chooses the
+  implementation and is not taken as proof, so a field, the input or a lambda
+  parameter is held to its type when the program runs.
+- **Compile cost follows the size of the program.** Nested `patch()` on SQL
+  (reported by 0xYoung), `last()`, `fail(...)` in a branch, imported types and
+  other shapes took seconds or minutes for a few hundred characters. Each stage
+  counts what it reads, and refuses a program past `maxWorkPerNode`.
+- **One call into the host is bounded.** A search, a repeated text, a walk of a
+  value or a union that tries thousands of alternatives could run for minutes
+  where no timeout could interrupt it. `extract` reads its text in one pass, and
+  `Float` of a long text costs what its length says.
+- **The JavaScript helpers read and write by key in three places only.**
+- **A JavaScript string cannot close a script element**: `<`, `>`, U+2028 and
+  U+2029 are escaped in every literal.
+- **`inputType` given as an AST is checked to be a type.**
+- **The reference sandboxes hold what they promise.** The answer crosses to the
+  host as JSON of at most 10,000,000 characters, and Ruby no longer rebuilds it
+  with `Marshal`. The Node worker refuses to run without its heap cap, the Ruby
+  child does not run the host's `at_exit` handlers, and a program sees none of the
+  host's environment variables.
 
 ### Tests
 
-- `test/unit/sql-replay.unit.test.ts` replays the 15 SQL security bugs of the
-  project's history against the constructors: the vulnerable line as it was
-  must not build, and its rewrite must be impossible to say or come out
-  harmless. It also lists the four past reports constructors do not stop.
-- The SQL prelude, which the constructors do not cover, is enumerated in
-  `sql-prelude-consistency.unit.test.ts`: it defines only `elo_*` PL/pgSQL
-  functions, with no definer rights and no setting, and their bodies use a
-  closed list of functions and keywords, without `EXECUTE`.
-- `test/acceptance/test-matrix.sh`: every function and operator on every kind
-  of value, 33,224 combinations, on JavaScript, Ruby and Python. Each must be
-  a value or an Elo failure, the same on the three, and of the type the
-  signature table declares. 110 of the 123 calls fail it on 1.3.0.
-- `test/acceptance/sql-refusals.elo`: what PostgreSQL must refuse. `assertFails`
-  is `TRUE` on SQL, so until now no test could assert a refusal there.
-- `test/unit/compile-cost.unit.test.ts`: every function nested in each of its
-  own operands, 30 levels deep, on four targets and in the checker; and every
-  way to declare many names against every way to use them.
+- **Every function on every kind of value** (`test-matrix.sh`): the same answer
+  on JavaScript, Ruby and Python, or an Elo failure, whatever is known of the
+  types. 110 of its first 123 calls failed on 1.3.0.
+- **Every operator inside every operator** on the four targets
+  (`test-grouping.sh`), **every function nested in each of its operands**
+  (`compile-cost.unit.test.ts`), and **three timezones of the machine**
+  (`test-timezone.js`).
+- **54 past reports are replayed** against the constructors
+  (`emission-replay.unit.test.ts`, `sql-replay.unit.test.ts`), with a list of the
+  20 that this does not stop and of what does.
+- `sql-refusals.elo` holds what PostgreSQL must refuse.
 
 ## [1.3.0] - 2026-12-28
 
