@@ -94,6 +94,7 @@ describe('StdLib', () => {
     return {
       emit,
       requireHelper: NO_HELPERS,
+      timezone: 'UTC',
     };
   }
 
@@ -301,6 +302,7 @@ describe('nullary', () => {
     const ctx = {
       emit: () => '',
       requireHelper: NO_HELPERS,
+      timezone: 'UTC',
     };
 
     assert.strictEqual(emitter([], ctx), 'CURRENT_DATE');
@@ -313,11 +315,13 @@ describe('nullary', () => {
     const stringCtx: EmitContext<string> = {
       emit: () => '',
       requireHelper: NO_HELPERS,
+      timezone: 'UTC',
     };
 
     const numberCtx: EmitContext<number> = {
       emit: () => 0,
       requireHelper: NO_HELPERS,
+      timezone: 'UTC',
     };
 
     assert.strictEqual(stringEmitter([], stringCtx), "DateTime.now().startOf('day')");

@@ -6,7 +6,7 @@
  * eloc compiles that way only under a declared input type, where the input is
  * read first and a program that cannot be typed is refused. The corpus takes
  * no input and holds programs nothing can type, so this compiles each line with
- * the types there are, and with none when the checker reported on it.
+ * the types there are and for UTC, as the fixtures are, and with none when the checker reported on it.
  *
  *   compile-typed.js -t <target> [-x] <file>
  */
@@ -45,6 +45,6 @@ const lines = readProgram(scope.body, true).map((source, index) => {
   if (hasNoExpression(source)) return '';
   const ast = scopeProgram(scope, parse(source, { locations: true, file, firstLine: index + 1 }));
   const { types } = typecheckWithAnnotations(ast, { allowUndefinedVariables: target === 'sql' });
-  return COMPILE[target](ast, { types, ...(target === 'sql' ? {} : { execute }) });
+  return COMPILE[target](ast, { types, timezone: 'UTC', ...(target === 'sql' ? {} : { execute }) });
 });
 console.log(lines.join('\n'));

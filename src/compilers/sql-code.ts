@@ -72,12 +72,14 @@ const FUNCTIONS = [
   // null
   'COALESCE', 'NULLIF',
   // time
-  'date_trunc', 'tstzrange', 'lower', 'upper',
+  'date_trunc', 'tsrange', 'lower', 'upper',
+  // the timezone of the session, in `timezone` below
+  'current_setting',
   // json and types
   'to_jsonb', 'pg_typeof',
   // the prelude
   'elo_repeat', 'elo_position', 'elo_replace', 'elo_replace_all', 'elo_join', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_or_fail', 'elo_assertion_failed',
-  'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_duration', 'elo_data',
+  'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_day', 'elo_calendar', 'elo_instant', 'elo_now', 'elo_today', 'elo_duration', 'elo_data',
   'elo_string', 'elo_to_string', 'elo_split', 'elo_list', 'elo_cat', 'elo_concat', 'elo_cat_list',
 ] as const;
 export type SqlFunction = typeof FUNCTIONS[number];
@@ -130,7 +132,7 @@ export type PgType = typeof TYPES[number];
 export type PgCastType = PgType | `${PgType}[]`;
 
 /** The words that are values. */
-const KEYWORDS = ['CURRENT_DATE', 'CURRENT_TIMESTAMP', 'NULL', 'TRUE', 'FALSE'] as const;
+const KEYWORDS = ['NULL', 'TRUE', 'FALSE'] as const;
 export type SqlKeyword = typeof KEYWORDS[number];
 
 /** What EXTRACT reads. */
@@ -275,6 +277,15 @@ export function call(name: SqlFunction, ...args: Sql[]): Sql {
   return make(`${listed(FUNCTIONS, name, 'a function')}(${list(args)})`);
 }
 
+/**
+ * The timezone of the program, as the prelude takes it. `local` is the one of
+ * the session, and is asked for here: the functions that convert stay a matter
+ * of their operands alone, and IMMUTABLE.
+ */
+export function timezone(name: string): Sql {
+  return name === 'local' ? call('current_setting', str('TimeZone')) : str(name);
+}
+
 /** `left op right`. */
 export function op(left: Sql, operator: SqlOperator, right: Sql): Sql {
   listed(OPERATORS, operator, 'an operator');
@@ -350,6 +361,11 @@ export function isNotNull(operand: Sql): Sql {
 /** `x::type`. */
 export function cast(x: Sql, type: PgCastType): Sql {
   return make(`${at(x, CAST)}::${castType(type)}`, CAST);
+}
+
+/** `x AT TIME ZONE 'timezone'`: a calendar date as the instant it is there. */
+export function atTimezone(x: Sql, name: string): Sql {
+  return make(`${at(x, ATOM)} AT TIME ZONE ${t(timezone(name))}`, OTHER);
 }
 
 /** `CAST(x AS type)`. */

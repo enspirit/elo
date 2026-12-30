@@ -72,7 +72,7 @@ const AMBIGUOUS: Record<string, Record<string, string>> = {
 function standInContext(): EmitContext<string> {
   const emit = (ir: IRExpr): string =>
     ir.type === 'variable' ? ir.name : `<${ir.type}>`;
-  return { emit, requireHelper: () => {} };
+  return { emit, requireHelper: () => {}, timezone: 'UTC' };
 }
 
 /** Emit one candidate signature with stand-in arguments. */

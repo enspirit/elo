@@ -55,3 +55,9 @@
 (lambda _: kAssert(kEq(kAdd(_elo_dt(2026, 3, 1), EloDuration.from_iso("P1M")), _elo_dt(2026, 4, 1))))(None)
 (lambda _: kAssert(kEq(kAdd(_elo_dt(2026, 3, 1), kMul(EloDuration.from_iso("P1M"), 2)), _elo_dt(2026, 5, 1))))(None)
 (lambda _: kAssert(kEq(kAdd(_elo_dt(2026, 1, 31), kSub(EloDuration.from_iso("P1M"), EloDuration.from_iso("P10D"))), _elo_dt(2026, 2, 18))))(None)
+
+
+
+(lambda _: kAssert(kEq((v_f := lambda v_x: kParseDatetime(v_x, "UTC"), kApply(v_f, _elo_dt(2026, 1, 15, 10, 0, 0)))[-1], _elo_dt(2026, 1, 15, 10, 0, 0))))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kParseDatetime(v_x, "UTC"), kArg(kApply(v_f, kApply(v_f, "2026-01-15T10:00:00+01:00")), 'DateTime').hour)[-1], 9)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x: kParseDate(v_x, "UTC"), kApply(v_f, _elo_dt(2026, 1, 15, 23, 30, 0)))[-1], _elo_dt(2026, 1, 15))))(None)

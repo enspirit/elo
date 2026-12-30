@@ -31,6 +31,7 @@
 import { locate } from '../ast';
 import { isHeld } from '../held';
 import { ownEntry } from '../lookup';
+import { isFunctionOfProgram } from '../transform';
 import {
   inferType,
   IRAlternative,
@@ -45,6 +46,7 @@ import {
 import { CONDITIONS, kindsOfType, operandKinds, ValueKind } from '../operands';
 import { Work } from '../work';
 import { DEFAULT_LIMITS, Limits, raise } from '../limits';
+import { DEFAULT_TIMEZONE } from './_validate';
 import { NameScope } from '../scope';
 import { TypeKind } from '../types';
 import { EmitContext, StdLib } from '../stdlib';
@@ -104,6 +106,8 @@ export interface CodeOps<T> {
    * SQL, where PostgreSQL types every expression before it runs it.
    */
   unproven?(code: T): T;
+  /** `helper(code, 'timezone')`: the answer of the program. */
+  answered?(helper: string, code: T, timezone: string): T;
 }
 
 /** How a target spells each kind of IR node. */
@@ -179,6 +183,25 @@ export interface Emitter<T = string> {
    * holds a value as the tree it is.
    */
   resultHelper?: string;
+  /** The same for a program that is a function: it reads what that answers. */
+  functionHelper?: string;
+  /**
+   * An operand of a call whose type nothing says, before the binding has it.
+   * On SQL, where a column may hold an instant and no helper looks at it.
+   */
+  unknownOperand?(text: T, operand: IRExpr, call: Extract<IRExpr, { type: 'call' }>, timezone: string): T;
+  /**
+   * A free name where a value is passed on: a side of a choice, a value bound
+   * by a `let`, an element of a list. On SQL, which gives the sides one type
+   * and so has to have the column converted before, not the choice after.
+   */
+  passedOn?(text: T, timezone: string): T;
+  /**
+   * A Datetime in the answer of the program, as the instant it is in its
+   * timezone, or a value of unknown type that may be one. On SQL, where the
+   * answer is not walked by `resultHelper`.
+   */
+  answeredDate?(text: T, timezone: string, known: boolean): T;
   /**
    * The helper that checks an operand held for a type, where the target tells
    * apart values that are one kind to Elo: a Date and a Datetime in Ruby.
@@ -203,6 +226,15 @@ export interface WalkOptions<T = string> {
   work?: Work;
   /** The limits of this compile; the defaults when absent. */
   limits?: Limits;
+  /** The timezone of the program, from `timezoneOf`; the host's when absent. */
+  timezone?: string;
+  /**
+   * The answer goes to another program of Elo and not to a host: its dates
+   * stay the calendar dates they are.
+   */
+  calendarAnswer?: boolean;
+  /** The nodes that are dates of the answer, and whether each is known to be a Datetime: see `answeredDate`. */
+  answers?: ReadonlyMap<IRExpr, boolean>;
 }
 
 /**
@@ -227,7 +259,9 @@ export function emit<T = string>(
     (options.work ??= new Work('the emission', limits.maxWorkPerNode)).visit(ir);
     const written = options.memo.get(ir);
     if (written !== undefined) return written;
-    const text = emitNode(ir, emitter, options, requiredHelpers, scope);
+    let text = emitNode(ir, emitter, options, requiredHelpers, scope);
+    const known = options.answers?.get(ir);
+    if (known !== undefined) text = emitter.answeredDate!(text, options.timezone ?? DEFAULT_TIMEZONE, known);
     options.memo.set(ir, text);
     PROVEN.set(ir, builtProven(ir, scope) || isHeld(ir));
     // Checked at every node, and `emitNode` checks what the children add up to
@@ -243,6 +277,17 @@ export function emit<T = string>(
 const LEAVES: ReadonlySet<TypeKind> = new Set<TypeKind>([
   'int', 'float', 'bool', 'null', 'string', 'date', 'datetime', 'duration', 'interval', 'fn',
 ]);
+/** Those of them that a host reads in the timezone of the program. */
+const DATES: ReadonlySet<TypeKind> = new Set<TypeKind>(['date', 'datetime', 'interval']);
+
+/** Whether an answer has to be read before the host has it. */
+function isRead(ir: IRExpr, calendarAnswer: boolean): boolean {
+  // The answer of a function that is itself the answer is read as well.
+  let answer = ir;
+  while (answer.type === 'lambda' || answer.type === 'let' || answer.type === 'guard') answer = answer.body;
+  const kind = inferType(answer).kind;
+  return PROVEN.get(answer) !== true || !LEAVES.has(kind) || kind === 'fn' || (DATES.has(kind) && !calendarAnswer);
+}
 
 /**
  * A whole program: its expression, and its answer read before the host has it.
@@ -259,10 +304,15 @@ export function emitProgram<T = string>(
   requiredHelpers: Set<string>
 ): T {
   const text = emit(ir, emitter, options, requiredHelpers);
-  if (!emitter.resultHelper || !emitter.code.checked) return text;
-  if (PROVEN.get(ir) === true && LEAVES.has(inferType(ir).kind)) return text;
-  requiredHelpers.add(emitter.resultHelper);
-  return emitter.code.checked(emitter.resultHelper, text, []);
+  if (!emitter.resultHelper || !emitter.code.checked || !emitter.code.answered) return text;
+  if (!isRead(ir, options.calendarAnswer === true)) return text;
+  const helper = !options.calendarAnswer && emitter.functionHelper && isFunctionOfProgram(ir)
+    ? emitter.functionHelper
+    : emitter.resultHelper;
+  requiredHelpers.add(helper);
+  return options.calendarAnswer
+    ? emitter.code.checked(helper, text, [])
+    : emitter.code.answered(helper, text, options.timezone ?? DEFAULT_TIMEZONE);
 }
 
 /**
@@ -391,6 +441,13 @@ function emitNode<T>(
     return text;
   };
   const recurse = (child: IRExpr) => emitIn(child, scope);
+  // A column of the answer is read by `answeredDate`, which wants it as it is.
+  const passOn = (child: IRExpr, childScope: NameScope = scope): T => {
+    const text = emitIn(child, childScope);
+    return emitter.passedOn && child.type === 'variable' && child.name !== '_' && !childScope.has(child.name) && !options.answers?.has(child)
+      ? emitter.passedOn(text, options.timezone ?? DEFAULT_TIMEZONE)
+      : text;
+  };
 
   // A stdlib emission may write an operand more than once, and asks for its text
   // each time. The operand is walked once: walked again, it would double the
@@ -423,6 +480,9 @@ function emitNode<T>(
           text = code.checked(helper, text, claimed);
         }
       }
+      if (emitter.unknownOperand && ir.type === 'call' && ir.argTypes[ir.args.indexOf(child)]?.kind === 'any') {
+        text = emitter.unknownOperand(text, child, ir, options.timezone ?? DEFAULT_TIMEZONE);
+      }
       operands.set(child, text);
     }
     return text;
@@ -447,6 +507,7 @@ function emitNode<T>(
     emitCondition,
     emitOnce: recurse,
     requireHelper: (name) => requiredHelpers.add(name),
+    timezone: options.timezone ?? DEFAULT_TIMEZONE,
   };
 
   const refuse = (): never => {
@@ -488,7 +549,7 @@ function emitNode<T>(
       );
 
     case 'array_literal':
-      return emitter.arrayLiteral(ir.elements.map(recurse), ir, ctx);
+      return emitter.arrayLiteral(ir.elements.map(element => passOn(element)), ir, ctx);
 
     case 'variable':
       return emitter.variable(ir.name, scope.has(ir.name));
@@ -509,7 +570,7 @@ function emitNode<T>(
       const inScope = new NameScope(scope);
       while (current.type === 'let') {
         for (const binding of current.bindings) {
-          bindings.push({ name: binding.name, value: emitIn(binding.value, inScope) });
+          bindings.push({ name: binding.name, value: passOn(binding.value, inScope) });
           inScope.add(binding.name, PROVEN.get(binding.value) === true);
         }
         current = current.body;
@@ -521,7 +582,7 @@ function emitNode<T>(
       return emitter.lib.emit(ir.fn, ir.args, ir.argTypes, ctx);
 
     case 'if':
-      return emitter.ifExpr(emitCondition(ir.condition), recurse(ir.then), recurse(ir.else), ir, ctx);
+      return emitter.ifExpr(emitCondition(ir.condition), passOn(ir.then), passOn(ir.else), ir, ctx);
 
     case 'lambda':
       if (!emitter.lambda) return refuse();
@@ -534,7 +595,7 @@ function emitNode<T>(
 
     case 'alternative':
       return emitter.alternative(
-        ir.alternatives.map(node => ({ code: recurse(node), node })),
+        ir.alternatives.map(node => ({ code: passOn(node), node })),
         ir as IRAlternative,
         ctx
       );

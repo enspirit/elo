@@ -5,17 +5,24 @@ import { InputOptions, readInput } from '../input';
 import { Limits, limitsOf } from '../limits';
 import { EloType, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
+import { CONDITIONS, operandKinds } from '../operands';
 import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
-import { assertSafeIdentifier } from './_validate';
+import { assertSafeIdentifier, timezoneOf } from './_validate';
 import {
-  Sql, PgType, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
-  parameter, pathArray, str, toText, typedConstant,
+  Sql, PgType, array, atTimezone, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
+  parameter, pathArray, str, timezone as timezoneCode, toText, typedConstant,
 } from './sql-code';
 
 /**
  * SQL compilation options
  */
 export interface SQLCompileOptions extends InputOptions {
+  /**
+   * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
+   * TODAY are read in it, and Date, Datetime and a declared field convert to
+   * it what says another. The one of the session by default.
+   */
+  timezone?: string;
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
   limits?: Partial<Limits>;
   /** If true, always mark as using input (even if _ is not used) */
@@ -149,9 +156,60 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = toText(emit(ir, emitterFor(options?.columns), { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits) }, new Set()));
+  const code = toText(emit(ir, emitterFor(options?.columns), {
+    stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone),
+    answers: answeredDates(ir),
+  }, new Set()));
 
   return { code, usesInput: needsInput || false };
+}
+
+/** The kinds a choice or a list with a Datetime in it can hold. */
+const TEMPORAL = new Set(['datetime', 'date', 'null', 'any']);
+
+/**
+ * The dates a host finds in the answer, which it is given as instants: the
+ * answer itself, or what stands in the records and lists it is written as. Each
+ * is known to be a Datetime, or may be one: a column next to a Datetime, or a
+ * name bound to a column. PostgreSQL gives the sides of a choice and the
+ * elements of a list one type, so either all of them are converted or none.
+ */
+function answeredDates(ir: IRExpr): ReadonlyMap<IRExpr, boolean> {
+  const found = new Map<IRExpr, boolean>();
+  const bound = new Set<string>();
+  const todo = [ir];
+  while (todo.length > 0) {
+    const node = todo.pop()!;
+    if (node.type === 'object_literal') {
+      for (const property of node.properties) todo.push(property.value);
+      continue;
+    }
+    if (node.type === 'array_literal' && node.elements.some(element => element.type === 'object_literal')) {
+      if (node.elements.every(element => element.type === 'object_literal')) todo.push(...node.elements);
+      continue;
+    }
+    // What one value is a choice of, and what a list is made of.
+    const sides: IRExpr[] = [];
+    const inside: IRExpr[] = [node];
+    while (inside.length > 0) {
+      const side = inside.pop()!;
+      if (side.type === 'let') {
+        for (const binding of side.bindings) bound.add(binding.name);
+        if (side.body.type === 'object_literal' || side.body.type === 'array_literal') todo.push(side.body);
+        else inside.push(side.body);
+      } else if (side.type === 'if') inside.push(side.then, side.else);
+      else if (side.type === 'alternative') inside.push(...side.alternatives);
+      else if (side.type === 'array_literal' && side === node) inside.push(...side.elements);
+      else if (!isFail(side)) sides.push(side);
+    }
+    const kinds = sides.map(side => inferType(side).kind);
+    const [only] = sides;
+    if (kinds.includes('datetime')) {
+      if (!kinds.every(kind => TEMPORAL.has(kind)) || sides.some((side, i) => kinds[i] === 'any' && side.type === 'member_access')) continue;
+      sides.forEach((side, i) => { if (kinds[i] !== 'null') found.set(side, kinds[i] === 'datetime'); });
+    } else if (sides.length === 1 && only.type === 'variable' && kinds[0] === 'any' && bound.has(only.name)) found.set(only, false);
+  }
+  return found;
 }
 
 /**
@@ -188,10 +246,12 @@ function rootedAtInputRow(node: IRExpr): boolean {
  * A datetime goes through the selector, not a cast: the JSON form of a
  * `timestamptz` column carries its offset, which `::timestamp` drops, leaving
  * the wall time of the session's time zone. `elo_datetime` reads the offset
- * and answers the instant, in UTC, as `Datetime('...')` does.
+ * and converts to the timezone of the program, as `Datetime('...')` does, and
+ * `elo_day` answers the day of that.
  */
-function fieldAs(read: Sql, pg: PgType): Sql {
-  return pg === 'timestamp' ? call('elo_datetime', read) : cast(read, pg);
+function fieldAs(read: Sql, pg: PgType, timezone: string): Sql {
+  if (pg === 'timestamp') return call('elo_datetime', read, timezoneCode(timezone));
+  return pg === 'date' ? call('elo_day', read, timezoneCode(timezone)) : cast(read, pg);
 }
 
 /**
@@ -249,6 +309,27 @@ export const sqlEmitter: Emitter<Sql> = {
   // The walk writes a number and a pair of parentheses itself. It has no
   // operand helper to call: PostgreSQL types every expression.
   code: { length: code => code.length, number: num, paren },
+
+  answeredDate: (text, timezone, known) => known ? atTimezone(text, timezone) : call('elo_instant', text, timezoneCode(timezone)),
+  passedOn: (text, timezone) => timezone === 'local' ? text : call('elo_calendar', text, timezoneCode(timezone)),
+
+  // What a column holds is not known here, and a `timestamptz` one is read by
+  // PostgreSQL in the timezone of the session. That is the one of the program
+  // unless it was given one: `elo_calendar` then converts what is an instant,
+  // where it stands for a date. A field of a JSON value is a text, which the
+  // functions that take a date alone read as Datetime(...) does.
+  unknownOperand: (text, operand, ir, timezone) => {
+    if (CONDITIONS.has(ir.fn)) return text;
+    const kinds = operandKinds(ir.fn, ir.args.length)[ir.args.indexOf(operand)];
+    if (kinds && !kinds.includes('DateTime')) return text;
+    if (operand.type === 'member_access') {
+      return kinds?.length === 1 ? call('elo_datetime', text, timezoneCode(timezone)) : text;
+    }
+    if (timezone === 'local' || operand.type !== 'variable' || operand.name === '_') return text;
+    // Next to a number or a text, it is not a date.
+    const other = ir.args.length === 2 ? ir.argTypes[1 - ir.args.indexOf(operand)].kind : 'any';
+    return ['int', 'float', 'string', 'bool'].includes(other) ? text : call('elo_calendar', text, timezoneCode(timezone));
+  },
 
   boolLiteral: (value) => keyword(value ? 'TRUE' : 'FALSE'),
   // An Elo Float is an IEEE double on every target, and a Float column is
@@ -337,7 +418,7 @@ export const sqlEmitter: Emitter<Sql> = {
       // type is known the cast says so and the value composes like any other;
       // a String field needs none, since text is what the read already is.
       const pg = jsonFieldPgType(ir.inferredType);
-      return pg ? fieldAs(paren(read), pg) : textRead(paren(read), ir);
+      return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(paren(read), ir);
     }
 
     // A field of the input is read from the input's JSON form, like a field of
@@ -364,7 +445,7 @@ export const sqlEmitter: Emitter<Sql> = {
     if (list) return listRead(op(call('to_jsonb', object), '#>', array([str(prop)])), list);
     const pg = jsonFieldPgType(ir.inferredType);
     const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
-    return pg ? fieldAs(paren(read), pg) : textRead(read, ir);
+    return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(read, ir);
   },
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot

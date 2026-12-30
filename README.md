@@ -74,9 +74,8 @@ See also the Related work section below.
   - Strings: `'hello'`
   - Null: `null`
   - Dates: `D2024-01-15`
-  - DateTimes: `D2024-01-15T10:30:00Z` — a date or a datetime is a *zone-free*
-    wall clock: it means the time it spells, and the host's timezone never
-    moves it. `NOW` and `TODAY` read the host's local clock, as elsewhere
+  - DateTimes: `D2024-01-15T10:30:00` — a date or a datetime is a *calendar*
+    date: it means the time it spells, and no timezone ever moves it. See [One timezone](#one-timezone)
   - Durations: `P1D`, `PT1H30M`, `P1Y2M3D` (ISO8601)
   - Objects: `{name: 'Alice', age: 30}`
   - Arrays: `[1, 2, 3]`, `['a', 'b']`, `[1, 'mixed', true, null]` (mixed and ragged-nested lists do not compile to SQL — see below)
@@ -325,11 +324,44 @@ statements no host can run as an expression.
 - `--columns <a,b,c>` - With `-t sql`: the columns of the query the expression is put in. Any other name the program does not bind is refused (the option `columns` of `compileToSQL`)
 - `--force-dynamic` - For Elo's own tests: compile as though no operand type
   were known. The answers must be the same
+- `--timezone <name>` - The timezone of the program, such as `Europe/Brussels`
+  (default: the one of the host). See [One timezone](#one-timezone)
 - `--limit <name>=<number>` - Change a limit of the compiler, as in
   `--limit maxDepth=200`; may be given more than once (see
   [The limits of a compile](#the-limits-of-a-compile))
 - `-f, --file <path>` - Output to file instead of stdout
 - `-h, --help` - Show help message
+
+### One timezone
+
+A `Date` and a `Datetime` are calendar dates, not instants, and a program has
+one timezone: the one of the host that runs it, or the one given with
+`--timezone` or the option `timezone` of the compile functions. Give it when the
+same program has to answer the same on several hosts: a browser and a server, a
+server and a database.
+
+The timezone of the host is Luxon's default on JavaScript, `Time.zone` on Ruby
+when it is set (Rails sets it, to `UTC` unless configured), the timezone of the
+machine on Python, and the one of the session on SQL.
+
+```bash
+./bin/elo --timezone Europe/Brussels -e "hour(Datetime('2024-07-01T10:30:00Z'))"   # 12
+```
+
+- `NOW`, `TODAY` and the period boundaries (`SOW`, `EOM`, …) are read in it.
+- `Date(...)`, `Datetime(...)` and the date fields of a schema read text and the
+  dates of the host. A value that says a timezone is converted to the one of the
+  program; a value that says none is in it already.
+- A date of the host with an offset that nothing converted is refused on
+  JavaScript, Ruby and Python, rather than read in a timezone nobody chose. Read
+  the input with a schema, `Date(...)` or `Datetime(...)`. On SQL a
+  `timestamptz` column is converted to the timezone of the program.
+- A date literal says no timezone: `D2024-01-15T10:30:00Z` is refused, and
+  `Datetime('2024-01-15T10:30:00Z')` converts.
+- A program gives its host instants: a Datetime of its answer is the moment it
+  is in the timezone of the program, offset included.
+- Comparisons and arithmetic are those of the calendar: a day is always 24
+  hours, and no hour is skipped or repeated when the clocks change.
 
 ### Type checking
 
@@ -523,6 +555,8 @@ Options:
 - `-f, --input-format <fmt>` - Input data format: `json` (default) or `csv`
 - `-o, --output-format <fmt>` - Output format: `json` (default), `elo`, or `csv`
 - `--lines` - Evaluate each line as its own expression, instead of as one program
+- `--timezone <name>` - The timezone of the program, such as `Europe/Brussels`
+  (default: the one of the host). See [One timezone](#one-timezone)
 - `-h, --help` - Show help message
 
 ## Using Elo in JavaScript/TypeScript
@@ -543,8 +577,8 @@ addTen(5); // => 15
 
 // Temporal expressions work too
 const inThisWeek = compile<(d: unknown) => boolean>(
-  '_ in SOW ... EOW',
-  { runtime: { DateTime, Duration } }
+  'Datetime(_) in SOW ... EOW',
+  { runtime: { DateTime, Duration, Interval }, timezone: 'Europe/Brussels' }
 );
 inThisWeek(DateTime.now()); // => true or false
 ```

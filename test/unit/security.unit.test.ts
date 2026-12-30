@@ -1,6 +1,7 @@
 import { LARGE } from '../support/large';
 import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert';
+import { unreadJavaScript, unreadRuby, unreadSQL } from '../support/unread';
 import { compileToRuby, compileToJavaScript, compileToSQL, compileToPython, compile } from '../../src/index';
 import { dateLiteral, dateTimeLiteral, durationLiteral, literal, typeDef, typeRef, typeSchema } from '../../src/ast';
 import { parse, parseTypeExpr } from '../../src/parser';
@@ -48,56 +49,56 @@ describe('Security - Literal injection prevention', () => {
   describe('Exact output - single-quote injection', () => {
     it('date_literal for JavaScript', () => {
       assert.strictEqual(
-        compileToJavaScript(dateLiteral(sqInjection)),
-        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc" }); })`
+        unreadJavaScript(dateLiteral(sqInjection)),
+        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc", outputCalendar: "gregory" }); })`
       );
     });
 
     it('datetime_literal for JavaScript', () => {
       assert.strictEqual(
-        compileToJavaScript(dateTimeLiteral(sqInjection)),
-        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc" }); })`
+        unreadJavaScript(dateTimeLiteral(sqInjection)),
+        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc", outputCalendar: "gregory" }); })`
       );
     });
 
     it('duration_literal for JavaScript', () => {
       assert.strictEqual(
-        compileToJavaScript(durationLiteral(sqInjection)),
+        unreadJavaScript(durationLiteral(sqInjection)),
         `(function(_) { return Duration.fromISO("'+process.exit(1)+'"); })`
       );
     });
 
     it('date_literal for Ruby', () => {
       assert.strictEqual(
-        compileToRuby(dateLiteral(sqInjection)),
-        `->(_) { Date.parse("'+process.exit(1)+'") }`
+        unreadRuby(dateLiteral(sqInjection)),
+        `->(_) { Date.iso8601("'+process.exit(1)+'", Date::GREGORIAN) }`
       );
     });
 
     it('datetime_literal for Ruby', () => {
       assert.strictEqual(
-        compileToRuby(dateTimeLiteral(sqInjection)),
-        `->(_) { DateTime.parse("'+process.exit(1)+'") }`
+        unreadRuby(dateTimeLiteral(sqInjection)),
+        `->(_) { DateTime.iso8601("'+process.exit(1)+'", Date::GREGORIAN) }`
       );
     });
 
     it('duration_literal for Ruby', () => {
       assert.strictEqual(
-        compileToRuby(durationLiteral(sqInjection)),
+        unreadRuby(durationLiteral(sqInjection)),
         `->(_) { ActiveSupport::Duration.parse("'+process.exit(1)+'") }`
       );
     });
 
     it('date_literal for SQL', () => {
       assert.strictEqual(
-        compileToSQL(dateLiteral(sqInjection)),
+        unreadSQL(dateLiteral(sqInjection)),
         "DATE '''+process.exit(1)+'''"
       );
     });
 
     it('duration_literal for SQL', () => {
       assert.strictEqual(
-        compileToSQL(durationLiteral(sqInjection)),
+        unreadSQL(durationLiteral(sqInjection)),
         "INTERVAL '''+process.exit(1)+'''"
       );
     });
@@ -106,21 +107,21 @@ describe('Security - Literal injection prevention', () => {
   describe('Exact output - double-quote injection', () => {
     it('date_literal for JavaScript', () => {
       assert.strictEqual(
-        compileToJavaScript(dateLiteral(dqInjection)),
-        '(function(_) { return DateTime.fromISO("\\"+process.exit(1)+\\"", { zone: "utc" }); })'
+        unreadJavaScript(dateLiteral(dqInjection)),
+        '(function(_) { return DateTime.fromISO("\\"+process.exit(1)+\\"", { zone: "utc", outputCalendar: "gregory" }); })'
       );
     });
 
     it('date_literal for Ruby', () => {
       assert.strictEqual(
-        compileToRuby(dateLiteral(dqInjection)),
-        '->(_) { Date.parse("\\"+process.exit(1)+\\"") }'
+        unreadRuby(dateLiteral(dqInjection)),
+        '->(_) { Date.iso8601("\\"+process.exit(1)+\\"", Date::GREGORIAN) }'
       );
     });
 
     it('date_literal for SQL', () => {
       assert.strictEqual(
-        compileToSQL(dateLiteral(dqInjection)),
+        unreadSQL(dateLiteral(dqInjection)),
         `DATE '"+process.exit(1)+"'`
       );
     });
@@ -183,8 +184,8 @@ describe('Security - Ruby temporal literal interpolation (RCE)', () => {
   const ivarRead = '2024-01-01#@x';        // #@ivar instance-variable read
   const gvarRead = '2024-01-01#$x';        // #$global read
   const cases: Array<[string, (v: string) => unknown, string]> = [
-    ['date', dateLiteral, 'Date.parse'],
-    ['datetime', dateTimeLiteral, 'DateTime.parse'],
+    ['date', dateLiteral, 'Date.iso8601'],
+    ['datetime', dateTimeLiteral, 'DateTime.iso8601'],
     ['duration', durationLiteral, 'ActiveSupport::Duration.parse'],
   ];
 
@@ -204,7 +205,7 @@ describe('Security - Ruby temporal literal interpolation (RCE)', () => {
   }
 
   it('a plain temporal literal is unchanged', () => {
-    assert.strictEqual(compileToRuby(dateLiteral('2024-01-01')), `->(_) { Date.parse("2024-01-01") }`);
+    assert.strictEqual(unreadRuby(dateLiteral('2024-01-01')), `->(_) { Date.iso8601("2024-01-01", Date::GREGORIAN) }`);
   });
 });
 

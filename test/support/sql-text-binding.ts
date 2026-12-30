@@ -24,7 +24,7 @@ export function sqlBindingAsText(): StdLib<string> {
   const sql = createSQLBinding();
   const standIn = (ir: IRExpr): Sql =>
     ir.type === 'variable' ? column(ir.name, 'stand-in') : str(`<${ir.type}>`);
-  const ctx: EmitContext<Sql> = { emit: standIn, requireHelper: () => {} };
+  const ctx: EmitContext<Sql> = { emit: standIn, requireHelper: () => {}, timezone: 'UTC' };
 
   const text = new StdLib<string>();
   for (const key of sql.signatureKeys()) {
@@ -47,7 +47,7 @@ export function jsBindingAsText(): StdLib<string> {
     const impl = lib.lookup(name, argTypes);
     if (!impl) continue;
     text.register(name, argTypes, (args, outer) => {
-      const ctx: EmitContext<Js> = { emit: standIn, requireHelper: outer.requireHelper };
+      const ctx: EmitContext<Js> = { emit: standIn, requireHelper: outer.requireHelper, timezone: outer.timezone };
       return js.toText(impl(args, ctx));
     });
   }
@@ -66,7 +66,7 @@ export function rubyBindingAsText(): StdLib<string> {
     const impl = lib.lookup(name, argTypes);
     if (!impl) continue;
     text.register(name, argTypes, (args, outer) => {
-      const ctx: EmitContext<Ruby> = { emit: standIn, requireHelper: outer.requireHelper };
+      const ctx: EmitContext<Ruby> = { emit: standIn, requireHelper: outer.requireHelper, timezone: outer.timezone };
       return rb.toText(impl(args, ctx));
     });
   }
@@ -85,7 +85,7 @@ export function pythonBindingAsText(): StdLib<string> {
     const impl = lib.lookup(name, argTypes);
     if (!impl) continue;
     text.register(name, argTypes, (args, outer) => {
-      const ctx: EmitContext<Python> = { emit: standIn, requireHelper: outer.requireHelper };
+      const ctx: EmitContext<Python> = { emit: standIn, requireHelper: outer.requireHelper, timezone: outer.timezone };
       return py.toText(impl(args, ctx));
     });
   }

@@ -184,8 +184,8 @@ describe('Nesting a call in any operand costs its depth, not a power of it', () 
   /** The parser allows 100 levels, and an operator written in parentheses takes two. */
   const DEEPEST = 45;
   const LITERALS: Record<string, string> = {
-    int: '1', float: '1.5', bool: 'true', string: "'a'", date: 'D2024-01-01', datetime: 'D2024-01-01T00:00:00Z',
-    duration: 'P1D', interval: 'Interval({start: D2024-01-01T10:00:00Z, end: D2024-01-01T12:00:00Z})', object: '{a: 1}', array: '[1]',
+    int: '1', float: '1.5', bool: 'true', string: "'a'", date: 'D2024-01-01', datetime: 'D2024-01-01T00:00:00',
+    duration: 'P1D', interval: 'Interval({start: D2024-01-01T10:00:00, end: D2024-01-01T12:00:00})', object: '{a: 1}', array: '[1]',
     fn: 'fn( x ~> x )', null: 'null',
   };
   const OPERATORS: Record<string, string> = {

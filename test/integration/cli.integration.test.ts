@@ -97,32 +97,62 @@ describe('CLI - Basic compilation', () => {
 describe('CLI - Temporal expressions', () => {
   it('should compile TODAY to JavaScript', () => {
     const result = eloc('-e "TODAY" -t js');
-    assert.strictEqual(result, "(function(_) { return DateTime.now().startOf('day'); })");
+    assert.ok(result.endsWith('return kResult(kToday("local"), "local"); })'), result);
   });
 
   it('should compile TODAY to Ruby', () => {
     const result = eloc('-e "TODAY" -t ruby');
-    assert.strictEqual(result, '->(_) { Date.today }');
+    assert.ok(result.endsWith('k_result(k_today("local"), "local") }'), result);
   });
 
   it('should compile TODAY to SQL', () => {
     const result = eloc('-e "TODAY" -t sql');
-    assert.strictEqual(result, 'CURRENT_DATE');
+    assert.strictEqual(result, "elo_today(current_setting('TimeZone'))");
   });
 
   it('should compile NOW to JavaScript', () => {
     const result = eloc('-e "NOW" -t js');
-    assert.strictEqual(result, '(function(_) { return DateTime.now(); })');
+    assert.ok(result.endsWith('return kResult(kNow("local"), "local"); })'), result);
   });
 
   it('should compile NOW to Ruby', () => {
     const result = eloc('-e "NOW" -t ruby');
-    assert.strictEqual(result, '->(_) { DateTime.now }');
+    assert.ok(result.endsWith('k_result(k_now("local"), "local") }'), result);
   });
 
   it('should compile NOW to SQL', () => {
     const result = eloc('-e "NOW" -t sql');
-    assert.strictEqual(result, 'CURRENT_TIMESTAMP');
+    assert.strictEqual(result, "elo_now(current_setting('TimeZone')) AT TIME ZONE current_setting('TimeZone')");
+  });
+});
+
+describe('CLI - The timezone of the program', () => {
+  it('eloc hands it to the clock, on every target', () => {
+    for (const [target, call] of [
+      ['js', 'kNow("Europe/Brussels")'], ['ruby', 'k_now("Europe/Brussels")'],
+      ['python', 'kNow("Europe/Brussels")'], ['sql', "elo_now('Europe/Brussels')"],
+    ]) {
+      const result = eloc(`-e "NOW" -t ${target} --timezone Europe/Brussels`);
+      assert.ok(result.includes(call), result);
+    }
+  });
+
+  it('elo converts to it a date that says another, and no other', () => {
+    const hour = (text: string, args = '') => elo(`-e "hour(Datetime('${text}'))" ${args}`);
+    assert.strictEqual(hour('2024-07-01T12:30:00+02:00', '--timezone UTC'), '10');
+    assert.strictEqual(hour('2024-07-01T12:30:00+02:00', '--timezone Europe/Brussels'), '12');
+    assert.strictEqual(hour('2024-07-01T12:30:00', '--timezone Europe/Brussels'), '12');
+  });
+
+  it('both refuse a name no timezone has, and none at all', () => {
+    for (const run of [eloWithError, elocWithError]) {
+      const unknown = run('-e "NOW" --timezone Europe/Brussel');
+      assert.notStrictEqual(unknown.exitCode, 0);
+      assert.match(unknown.stderr, /Unknown timezone: "Europe\/Brussel"/);
+      const none = run('-e "NOW" --timezone');
+      assert.notStrictEqual(none.exitCode, 0);
+      assert.match(none.stderr, /Invalid timezone/);
+    }
   });
 });
 
@@ -131,13 +161,13 @@ describe('CLI - Prelude inclusion', () => {
     const result = eloc('-e "TODAY" -t ruby -p');
     assert.ok(result.includes("require 'date'"));
     assert.ok(result.includes("require 'active_support/all'"));
-    assert.ok(result.includes('->(_) { Date.today }'));
+    assert.ok(result.includes('k_result(k_today("local"), "local") }'));
   });
 
   it('should include JavaScript prelude', () => {
     const result = eloc('-e "TODAY" -t js -p');
     assert.ok(result.includes("require('luxon')"));
-    assert.ok(result.includes("DateTime.now().startOf('day')"));
+    assert.ok(result.includes('return kResult(kToday("local")'));
     // Note: elo helpers are now embedded in the expression as needed, not in prelude
   });
 

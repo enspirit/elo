@@ -70,7 +70,8 @@ ALLOWED_NAMES = {
     'kUnique',
     # kResult: what the program answers, walked and counted before the host
     # has it. It reads its argument and gives it back.
-    'kResult',
+    # kAnswers: the same for a program that is a function.
+    'kResult', 'kAnswers',
     # kTimes: the product of two numbers, with the size of a whole result
     # checked before it is computed. It was a bare `*`.
     'kTimes',
@@ -100,6 +101,10 @@ ALLOWED_NAMES = {
     'pAny', 'pArray', 'pAssert', 'pBool', 'pData', 'pDate', 'pDatetime',
     'pDuration', 'pFloat', 'pInt', 'pNull', 'pSchema', 'pString', 'pSubtype',
     'pUnion', 'pUnwrap',
+    # The clock and the coercions, in the timezone of the program: each takes
+    # its IANA name, a string the compiler checked. They replace the bare
+    # `_dt.datetime.now()` and `_dt.date.today()`, which read the machine's.
+    'kNow', 'kToday', 'pDateIn', 'pDatetimeIn',
     # Temporal helpers and the classes the prelude defines
     'EloDuration', 'EloInterval', '_dt', '_elo_dt',
     '_elo_start_of_day', '_elo_end_of_day',
@@ -123,7 +128,7 @@ ALLOWED_NAMES = {
 # yields a callable bound to something else.
 ALLOWED_ATTRIBUTES = {
     # EloDuration / EloInterval / datetime
-    'datetime', 'from_iso', 'from_timedelta', 'now', 'start', 'end',
+    'datetime', 'from_iso', 'from_timedelta', 'start', 'end',
     'year', 'month', 'day', 'hour', 'minute',
     'in_days', 'in_hours', 'in_minutes', 'in_months', 'in_quarters',
     'in_seconds', 'in_weeks', 'in_years',
@@ -296,7 +301,7 @@ SELF_TEST = [
      'a range-bound comprehension index'),
     ('accept', '(lambda x: "abcd"[x:x + 2])(1)',
      'a slice, which cannot reach a key however it is spelled'),
-    ('accept', '(lambda _: kAssert(kEq(_dt.now().year, 2026)))(None)', 'an ordinary emission'),
+    ('accept', '(lambda _: kAssert(kEq(kNow("UTC").year, 2026)))(None)', 'an ordinary emission'),
     ('accept', '"abc"[1:3]', 'a constant slice'),
 ]
 

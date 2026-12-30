@@ -1,0 +1,23 @@
+# Elo has one clock: NOW, TODAY and a literal are calendar dates in one timezone.
+#
+# No line names a date or a timezone, so each has to hold whatever the timezone
+# of the machine: test-all.sh runs this directory under several (0313).
+#
+# `let t = NOW` is load-bearing: it takes one clock reading, so an assertion
+# cannot flake when two readings straddle an hour or a midnight boundary.
+
+# NOW and TODAY are the same calendar day.
+assert(let t = NOW in startOfDay(t) == TODAY)
+assert(let t = NOW in Date(t) == TODAY)
+assert(day(NOW) == day(TODAY))
+assert(month(NOW) == month(TODAY))
+assert(year(NOW) == year(TODAY))
+
+# The hour of NOW is the time elapsed since NOW's own day began, so `hour` and
+# `-` must read the same clock.
+assert(let t = NOW in inHours(t - startOfDay(t)) >= hour(t))
+assert(let t = NOW in inHours(t - startOfDay(t)) < hour(t) + 1)
+
+# The same, one unit down: minute(NOW) agrees with the elapsed minutes.
+assert(let t = NOW in inMinutes(t - startOfDay(t)) >= hour(t) * 60 + minute(t))
+assert(let t = NOW in inMinutes(t - startOfDay(t)) < hour(t) * 60 + minute(t) + 1)

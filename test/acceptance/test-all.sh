@@ -102,6 +102,34 @@ fi
 
 echo ""
 
+# One timezone per program, whatever the timezone of the machine. The temporal
+# fixtures run under two more than the one above; SQL is asked for its session
+# timezone on its own, as libpq does not forward TZ. It is left out of the
+# force-dynamic axis for the reason given for SQL above.
+echo "Timezone Tests:"
+if ! node "$SCRIPTS_DIR/test-timezone.js"; then
+    EXIT_CODE=1
+fi
+TIMEZONE_LOG=$(mktemp)
+for zone in America/Los_Angeles Pacific/Chatham; do
+    for dir in "$TEST_DIR/stdlib/date" "$TEST_DIR/stdlib/datetime"; do
+        [ -d "$dir" ] || continue
+        for target in ruby js python sql; do
+            [ "$target" = sql ] && [ -n "${ELO_FORCE_DYNAMIC:-}" ] && continue
+            if TZ="$zone" PGOPTIONS="-c TimeZone=$zone" "$SCRIPTS_DIR/test-$target.sh" "$dir" >"$TIMEZONE_LOG" 2>&1; then
+                echo "  ✓ $target, machine in $zone: $dir"
+            else
+                echo "  ✗ $target, machine in $zone: $dir"
+                sed 's/^/      /' "$TIMEZONE_LOG"
+                EXIT_CODE=1
+            fi
+        done
+    done
+done
+rm -f "$TIMEZONE_LOG"
+
+echo ""
+
 echo "Sandbox Tests:"
 if ! "$SCRIPTS_DIR/test-sandboxes.sh"; then
     EXIT_CODE=1

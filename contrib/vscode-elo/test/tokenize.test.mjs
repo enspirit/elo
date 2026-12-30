@@ -83,7 +83,7 @@ const CAS = [
 
   // littéraux temporels — doivent gagner sur « nom de type »
   ['D1984-02-29', 'constant.numeric.date.elo'],
-  ['D2024-01-15T10:30:00.123Z', 'constant.numeric.datetime.elo'],
+  ['D2024-01-15T10:30:00.123', 'constant.numeric.datetime.elo'],
   ['PT1H30M', 'constant.numeric.duration.elo'],
   ['P1Y2M3D', 'constant.numeric.duration.elo'],
   ['P3D', 'constant.numeric.duration.elo'],

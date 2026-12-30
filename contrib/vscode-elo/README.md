@@ -62,7 +62,7 @@ separate package that the extension then embeds.
 - **Finitio constraints** — in `Int(i | positive: i > 0)`, `i` is a parameter
   and `positive` a constraint label
 - **Lambda parameters** — both `fn(x, y ~> …)` and the `x ~> …` sugar
-- **Temporal literals** — `D2024-01-15`, `D2024-01-15T10:30:00Z`, `P1Y2M3D`,
+- **Temporal literals** — `D2024-01-15`, `D2024-01-15T10:30:00`, `P1Y2M3D`,
   `PT1H30M`, and the keywords `NOW`, `TODAY`, `SOW`, `EOT`, …
 - **Standard library** — `map`, `filter`, `round`, `assert`, `fetch`, … get
   `support.function`; your own calls get `entity.name.function`

@@ -1,3 +1,5 @@
+import { OTHER_NAMES } from '../timezones';
+
 const IDENTIFIER_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
 /**
@@ -74,4 +76,39 @@ export function assertSafeDatapathSegment(segment: unknown): string | number {
   throw new Error(
     `Invalid datapath segment: must be a safe identifier or integer index, got ${JSON.stringify(segment)}`
   );
+}
+
+/**
+ * The timezone of a program that is compiled without one: the one of the host
+ * that runs it, which is not known here. The helpers read it when they run.
+ */
+export const DEFAULT_TIMEZONE = 'local';
+
+/**
+ * The timezone a program is compiled for, checked: the name of one, as the
+ * IANA database writes it, or `local`, the default.
+ *
+ * The four targets write it as a string literal, through their own escaper.
+ * It is held to the characters of a name as well, and to a timezone that
+ * exists, so that a misspelled one is refused here and not by each program.
+ * The hosts look a name up as it is written, so a known name in other capitals
+ * is given back in the capitals of the database.
+ */
+export function timezoneOf(name: unknown): string {
+  if (name === undefined || name === DEFAULT_TIMEZONE) return DEFAULT_TIMEZONE;
+  const said = typeof name === 'string' ? JSON.stringify(name.slice(0, 80)) : typeof name;
+  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(name)) {
+    throw new Error(`Invalid timezone: expected a name such as Europe/Brussels, got ${said}`);
+  }
+  let known: string;
+  try {
+    known = new Intl.DateTimeFormat('en-US', { timeZone: name }).resolvedOptions().timeZone;
+  } catch {
+    throw new Error(`Unknown timezone: ${said}`);
+  }
+  const asked = name.toLowerCase();
+  if (known.toLowerCase() === asked) return known;
+  const other = OTHER_NAMES.find((listed) => listed.toLowerCase() === asked);
+  if (other !== undefined) return other;
+  throw new Error(`Unknown timezone: ${said} is no name of the IANA database, and hosts read it differently (JavaScript as ${known}). Write one such as Europe/London`);
 }

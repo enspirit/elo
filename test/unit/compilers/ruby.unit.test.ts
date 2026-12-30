@@ -127,12 +127,12 @@ describe('Ruby Compiler - Subtype Constraint Label Escaping', () => {
 
 describe('Ruby Compiler - Variables', () => {
   it('should compile input variable _', () => {
-    assert.strictEqual(compileToRuby(variable('_')), wrapRubyWith('k_result(_)', 'k_result'));
+    assert.strictEqual(compileToRuby(variable('_')), wrapRubyWith('k_result(_, "local")', 'k_result'));
   });
 
   it('should compile member access on _', () => {
-    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'price')), wrapRubyWith('k_result((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_))', 'k_result'));
-    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'user_name')), wrapRubyWith('k_result((->(o) { o.is_a?(Hash) ? o[:user_name] : nil }).call(_))', 'k_result'));
+    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'price')), wrapRubyWith('k_result((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), "local")', 'k_result'));
+    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'user_name')), wrapRubyWith('k_result((->(o) { o.is_a?(Hash) ? o[:user_name] : nil }).call(_), "local")', 'k_result'));
   });
 });
 
@@ -216,7 +216,7 @@ describe('Ruby Compiler - Logical Operators', () => {
 
   it('should compile NOT', () => {
     const ast = unary('!', memberAccess(variable('_'), 'active'));
-    assert.ok(compileToRuby(ast).endsWith('k_result(!k_truthy((->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_))) }'));
+    assert.ok(compileToRuby(ast).endsWith('k_result(!k_truthy((->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_)), "local") }'));
   });
 });
 
@@ -235,7 +235,7 @@ describe('Ruby Compiler - Unary Operators', () => {
 
   it('should compile negated variable', () => {
     const ast = unary('-', memberAccess(variable('_'), 'x'));
-    assert.match(compileToRuby(ast), /k_result\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\)\) \}$/);
+    assert.match(compileToRuby(ast), /k_result\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), "local"\) \}$/);
   });
 
   it('refuses a non-number in the dynamic sign helpers', () => {
@@ -282,7 +282,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('+', memberAccess(variable('_'), 'a'), memberAccess(variable('_'), 'b')),
       memberAccess(variable('_'), 'c')
     );
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_result(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:a] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:b] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:c] : nil }).call(_)))`, 'k_add', 'k_mul', 'k_result'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_result(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:a] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:b] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:c] : nil }).call(_)), "local")`, 'k_add', 'k_mul', 'k_result'));
   });
 
   it('should compile _.price * _.quantity - _.discount', () => {
@@ -295,7 +295,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     // Ruby's `-` would give a Rational number of days rather than a duration.
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRubyWith(`k_result(k_sub(k_mul((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_)))`, 'k_mul', 'k_sub', 'k_result')
+      wrapRubyWith(`k_result(k_sub(k_mul((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_)), "local")`, 'k_mul', 'k_sub', 'k_result')
     );
   });
 
@@ -320,7 +320,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRubyWith(`k_result(k_div(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 5), k_sub((->(o) { o.is_a?(Hash) ? o[:y] : nil }).call(_), 3)), 2))`, 'k_add', 'k_div', 'k_mul', 'k_sub', 'k_result')
+      wrapRubyWith(`k_result(k_div(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 5), k_sub((->(o) { o.is_a?(Hash) ? o[:y] : nil }).call(_), 3)), 2), "local")`, 'k_add', 'k_div', 'k_mul', 'k_sub', 'k_result')
     );
   });
 
@@ -368,7 +368,7 @@ describe('Ruby Compiler - Edge Cases', () => {
 
   it('should handle unary with binary', () => {
     const ast = binary('+', unary('-', memberAccess(variable('_'), 'x')), literal(10));
-    assert.match(compileToRuby(ast), /k_result\(k_add\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), 10\)\) \}$/);
+    assert.match(compileToRuby(ast), /k_result\(k_add\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), 10\), "local"\) \}$/);
   });
 });
 

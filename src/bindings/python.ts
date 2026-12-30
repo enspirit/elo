@@ -414,12 +414,15 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
     return py.helperCall('kPatch', ctx.emit(args[0]), ctx.emit(args[1]), ctx.emit(args[2]));
   });
 
-  // Temporal nullary functions
+  // The clock is read in the timezone of the program, which a helper is given.
   pyLib.register('today', [], (_args, ctx) => {
-    ctx.requireHelper('_elo_dt_helpers');
-    return py.today();
+    ctx.requireHelper('kToday');
+    return py.helperCall('kToday', py.str(ctx.timezone));
   });
-  pyLib.register('now', [], () => py.now());
+  pyLib.register('now', [], (_args, ctx) => {
+    ctx.requireHelper('kNow');
+    return py.helperCall('kNow', py.str(ctx.timezone));
+  });
   pyLib.register('bot', [], (_args, ctx) => {
     ctx.requireHelper('_elo_dt_helpers');
     return py.call('_elo_dt', ...[1, 1, 1].map(py.num));
@@ -513,12 +516,12 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
   pyLib.register('Date', [Types.date], identity());
   pyLib.register('Date', [Types.any], (args, ctx) => {
     ctx.requireHelper('kParseDate');
-    return py.helperCall('kParseDate', ctx.emit(args[0]));
+    return py.helperCall('kParseDate', ctx.emit(args[0]), py.str(ctx.timezone));
   });
   pyLib.register('Datetime', [Types.datetime], identity());
   pyLib.register('Datetime', [Types.any], (args, ctx) => {
     ctx.requireHelper('kParseDatetime');
-    return py.helperCall('kParseDatetime', ctx.emit(args[0]));
+    return py.helperCall('kParseDatetime', ctx.emit(args[0]), py.str(ctx.timezone));
   });
   pyLib.register('Duration', [Types.duration], identity());
   pyLib.register('Duration', [Types.any], (args, ctx) => {

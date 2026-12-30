@@ -87,7 +87,8 @@ export const csvAdapter: FormatAdapter = {
 export const eloAdapter: FormatAdapter = {
   parse: (input: string): unknown => {
     const ast = parse(input);
-    const { code } = compileToJavaScriptWithMeta(ast);
+    // Data of a program: a date in it is a calendar date, as it is written.
+    const { code } = compileToJavaScriptWithMeta(ast, { calendarAnswer: true });
     const execFn = new Function('DateTime', 'Duration', 'Interval', `return ${code}`);
     const fn = execFn(DateTime, Duration, Interval);
     return fn(null);

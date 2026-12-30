@@ -4,8 +4,8 @@
 (lambda _: kAssert((kMin([]) is None)))(None)
 
 
-(lambda _: kAssert(kTypeOf(kMin([_elo_start_of_day(_dt.datetime.now()), kSub(_elo_start_of_day(_dt.datetime.now()), EloDuration.from_iso("P1D"))])) == "DateTime"))(None)
-(lambda _: kAssert(kEq(kMin([_elo_start_of_day(_dt.datetime.now()), kSub(_elo_start_of_day(_dt.datetime.now()), EloDuration.from_iso("P1D"))]), kSub(_elo_start_of_day(_dt.datetime.now()), EloDuration.from_iso("P1D")))))(None)
+(lambda _: kAssert(kTypeOf(kMin([_elo_start_of_day(kNow("UTC")), kSub(_elo_start_of_day(kNow("UTC")), EloDuration.from_iso("P1D"))])) == "DateTime"))(None)
+(lambda _: kAssert(kEq(kMin([_elo_start_of_day(kNow("UTC")), kSub(_elo_start_of_day(kNow("UTC")), EloDuration.from_iso("P1D"))]), kSub(_elo_start_of_day(kNow("UTC")), EloDuration.from_iso("P1D")))))(None)
 
 
 

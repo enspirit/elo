@@ -163,7 +163,6 @@ const UNREACHED: Record<string, Record<string, Reason>> = {
   sql: {
     // dynamic
     'Bool:any': 'dynamic',
-    'Date:any': 'dynamic',
     'Datetime:any': 'dynamic',
     'Duration:any': 'dynamic',
     'Float:any': 'dynamic',

@@ -14,8 +14,8 @@
  *   record without fields it was, as the host has not said it is a date.
  * - An instant the host gives with an offset or a zone (a Luxon DateTime, a
  *   Ruby Time or DateTime, a Python datetime) answered the hour of its own
- *   zone, and on Python could not be compared. It is that instant in UTC, as
- *   `Datetime` of a text with an offset is.
+ *   zone, and on Python could not be compared. `Datetime` reads it, and it is
+ *   refused where nothing did.
  * - JavaScript: `unique` wrote every string of a value into the key it files
  *   the value under, so a value holding one long string many times asked for a
  *   string the engine cannot make (RangeError). A long string is in the key as a number
@@ -69,19 +69,18 @@ const CASES = [
   ['a date of the host in a list', 'length(unique([_.d, D2024-03-01])) == 1 and [_.d] == [D2024-03-01] and sort([D2024-03-02, _.d]) == [D2024-03-01, D2024-03-02]', DAY, /^(true|True)$/m],
   ['a date of the host in a field declared Date', 'let T = { d: Date } in year((_ |> T).d)', DAY, /^2024$/m],
   ['a date of the host read as a Datetime', 'hour(Datetime(_.d)) + month(Date(_.d))', DAY, /^3$/m],
-  ['an instant of the host with an offset is that instant in UTC', '[hour(_.d), hour(_.l), minute(_.d)]', ZONED, /10[,\s]+10[,\s]+30/],
-  ['an instant of the host with an offset as a text', 'String(_.d) + String(_.l)', ZONED, /^D2024-03-01T10:30:00D2024-03-01T10:30:00$/m],
-  ['an instant of the host with an offset compared', '_.d > D2024-03-01T10:00:00Z and _.d < D2024-03-01T11:00:00Z and _.d == _.l and _.l == D2024-03-01T10:30:00Z', ZONED, /^(true|True)$/m],
+  // What is not coerced has no timezone: the rest is in test-timezone.js.
+  ['an instant of the host with an offset nothing read', 'hour(_.d)', ZONED, /^refused: .*expected a date without a timezone, got one at \+02:00/m],
   ['an instant of the host in a field declared Datetime', 'let T = { d: Datetime, l: Datetime } in hour((_ |> T).d) + hour((_ |> T).l)', ZONED, /^20$/m],
   // A Date of JavaScript is a Datetime where the program says so, and only there.
   ['a Date of JavaScript read by Datetime', '[hour(Datetime(_.d)), minute(Datetime(_.d)), day(Date(_.d))]', NATIVE, /10[,\s]+30[,\s]+1/],
   ['a Date of JavaScript read by Date, as a text', 'String(Date(_.d)) + String(Datetime(_.d))', NATIVE, /^D2024-03-01D2024-03-01T10:30:00$/m],
-  ['a Date of JavaScript in a field declared Datetime', 'let T = { d: Datetime } in (_ |> T).d + PT30M == D2024-03-01T11:00:00Z', NATIVE, /^true$/m],
+  ['a Date of JavaScript in a field declared Datetime', 'let T = { d: Datetime } in (_ |> T).d + PT30M == D2024-03-01T11:00:00', NATIVE, /^true$/m],
   ['a Date of JavaScript in a field declared Date', 'let T = { d: Date } in String((_ |> T).d)', NATIVE, /^D2024-03-01$/m],
   ['a Date of JavaScript no selector read is not a Datetime', 'year(_.d)', NATIVE, /^refused: expected DateTime, got Tuple/m],
   ['a Date that is no instant is not a Datetime', 'year(Datetime(_.d))', { js: '{ d: new Date(NaN) }' }, /^refused: .*expected Datetime/m],
   ['data that looks like a Date is data', 'String(_.d) + String(_.e)', { js: "{ d: { getTime: 1 }, e: Object.create(Date.prototype) }" }, /^\{getTime: 1\}\{\}$/m],
-  ['an instant of the host whose UTC is off the calendar', 'year(_.d)', { python: "{'d': datetime.datetime(1, 1, 1, tzinfo=datetime.timezone(datetime.timedelta(hours=5)))}" }, /^refused: .*years 1 to 9999/m],
+  ['an instant of the host whose UTC is off the calendar', 'year(Datetime(_.d))', { python: "{'d': datetime.datetime(1, 1, 1, tzinfo=datetime.timezone(datetime.timedelta(hours=5)))}" }, /^refused: .*years 1 to 9999/m],
   ['unique of 1,500 long strings that differ in the middle', "let urls = reduce(split('x' * 1500, ''), [], fn( acc, x ~> acc + ['https://cdn.example.com/customers/acme/' + padStart(String(length(acc)), 8, '0') + '/thumbnail/large/v1/photo-main.jpg'] )) in [length(unique(urls)), length(unique(map(urls, fn( u ~> {u: u} )))), length(unique(urls + urls))]", NONE, /1500[,\s]+1500[,\s]+1500/],
   ['unique of a value holding one long string 700 times', shared + 'length(unique([l, l, [s]]))', NONE, /^2$/m],
   ['unique tells apart long strings that differ in the middle', "let a = 'a' * 100 + 'b' + 'a' * 100, b = 'a' * 100 + 'c' + 'a' * 100 in length(unique([a, b, a, {k: a}, {k: b}, {k: a}]))", NONE, /^4$/m],

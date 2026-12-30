@@ -126,23 +126,26 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     // Written in capitals in the bodies
     'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif', 'position', 'left', 'substr', 'cardinality',
     // The prelude's own
-    'elo_bool', 'elo_date', 'elo_datetime', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
-    'elo_patch', 'elo_position', 'elo_search', 'elo_string', 'elo_cat',
+    'elo_bool', 'elo_date', 'elo_datetime', 'elo_day', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
+    // elo_today is the day of elo_now
+    'elo_now', 'elo_patch', 'elo_position', 'elo_search', 'elo_string', 'elo_cat',
     // Not calls: syntax followed by a parenthesis
-    'in', 'if',
+    'in', 'if', 'return',
   ]);
   const PRELUDE_KEYWORDS = new Set([
     'BEGIN', 'END', 'RAISE', 'EXCEPTION', 'NULL', 'THEN', 'RETURN', 'INTEGER', 'NUMERIC', 'TEXT', 'DOUBLE',
     'PRECISION', 'TRUE', 'FALSE', 'BOOLEAN', 'DATE', 'WHEN', 'OTHERS', 'TIMESTAMPTZ', 'TIME', 'ZONE',
     'TIMESTAMP', 'INTERVAL', 'JSONB', 'DECLARE', 'ELSIF', 'ELSE', 'COALESCE', 'NULLIF',
     'SELECT', 'FROM', 'ARRAY', 'CASE', 'REPLACE', 'LOOP', 'LENGTH', 'BIGINT', 'REPEAT',
-    'SUM', 'UNNEST', 'AS', 'WHERE', 'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'POSITION', 'LEFT', 'SUBSTR', 'CARDINALITY', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
+    'SUM', 'UNNEST', 'AS', 'WHERE', 'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'POSITION', 'LEFT', 'SUBSTR', 'CARDINALITY',
+    // The clock, in elo_now alone
+    'CURRENT_TIMESTAMP', 'IF', 'IS', 'NOT', 'AND', 'OR', 'IN', 'AT', 'FOR',
   ]);
 
   /** The prelude without its comments. */
   const text = getPrelude('sql').replace(/--.*$/gm, '');
   const DEFINITION =
-    /CREATE OR REPLACE FUNCTION (\w+)\(([^)]*)\) RETURNS ([A-Z \[\]]+?) AS \$\$([\s\S]*?)\$\$ LANGUAGE plpgsql (IMMUTABLE|VOLATILE);/g;
+    /CREATE OR REPLACE FUNCTION (\w+)\(([^)]*)\) RETURNS ([A-Z \[\]]+?) AS \$\$([\s\S]*?)\$\$ LANGUAGE (?:plpgsql|sql) (IMMUTABLE|STABLE|VOLATILE);/g;
   const definitions = [...text.matchAll(DEFINITION)].map(([, name, params, returns, body, volatility]) => ({ name, params, returns, body, volatility }));
   /** A body without its string constants: what is left is code. */
   const codeOf = (body: string) => body.replace(/'(?:[^']|'')*'/g, "''");
@@ -158,6 +161,15 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     // answers, and not of the one that only raises.
     const volatile = definitions.filter((definition) => definition.volatility === 'VOLATILE');
     assert.deepStrictEqual(volatile.map((definition) => definition.name), ['elo_raise', 'elo_or_fail', 'elo_assertion_failed']);
+  });
+
+  it('only the functions that read the clock are stable', () => {
+    // Folded into a plan, an IMMUTABLE clock would answer the day the plan was
+    // made. And no other body reads one.
+    const stable = definitions.filter((definition) => definition.volatility === 'STABLE');
+    assert.deepStrictEqual(stable.map((definition) => definition.name), ['elo_now', 'elo_today']);
+    const clocks = definitions.filter((definition) => /\bCURRENT_|\belo_now\b|\bnow\s*\(/i.test(definition.body));
+    assert.deepStrictEqual(clocks.map((definition) => definition.name), ['elo_now', 'elo_today']);
   });
 
   it('every function is elo_*, PL/pgSQL, with no definer rights and no setting', () => {

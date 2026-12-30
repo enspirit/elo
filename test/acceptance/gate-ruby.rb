@@ -70,13 +70,13 @@ ALLOWED_INTERPOLATION_METHODS = %w[inspect class].freeze
 # emitted language may reach.
 ALLOWED_METHODS = %w[
   abs all? any? build call ceil chr class concat downcase empty? end_with?
-  fdiv find first flatten floor gsub inspect is_a? join last
+  fdiv find first flatten floor gsub inspect is_a? iso8601 join last
   length lstrip map match max merge message min new nil? parse reduce reverse
   round rstrip select sort sort_by split start_with? strip sub sum to_f to_i
   to_s to_sym transform_values uniq upcase
   beginning_of_day beginning_of_month beginning_of_quarter beginning_of_week
   beginning_of_year end_of_day end_of_month end_of_quarter end_of_week
-  end_of_year day days hour minute month now seconds to_datetime today year
+  end_of_year day days hour minute month seconds to_datetime year
 ].freeze
 
 # Every bare call — a name with no receiver — the emitted code may make.
@@ -112,9 +112,14 @@ ALLOWED_CALLS = %w[
   # k_type_of: the name of a value's kind, a constant string.
   k_arg k_held_datetime k_type_of
   k_eq k_lt k_gt k_lte k_gte
-  k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains k_result k_times k_plus k_minus
+  k_min k_max k_min2 k_max2 k_sum k_avg k_sort k_sort_by k_unique k_contains k_result k_answers k_times k_plus k_minus
   k_extract k_finite k_index_of k_truthy k_join k_replace k_replace_all k_slice k_split k_substring
   # The selectors: a value of the kind, or a string in the one grammar Elo reads.
+  # k_now, k_today: the clock, in the timezone of the program. They replace the
+  # bare `DateTime.now` and `Date.today`, which read the one of the machine.
+  # p_date_in, p_datetime_in: the parsers of a declared date, for that timezone.
+  # k_at: the midnight a Date starts with, as a DateTime.
+  k_at k_now k_today p_date_in p_datetime_in
   k_int k_date k_datetime k_to_float k_to_bool k_to_duration
   # k_chr: a code point checked to be one. k_data: JSON read, or a typed failure.
   k_chr k_data
@@ -271,7 +276,7 @@ SELF_TEST = [
   [:reject, 'x.instance_variable_get(:@y)', 'reading a host instance variable by name'],
   [:accept, '_t_Integer = ->(v) { v }; _t_Integer.call(1)',
    'the prefixed local the typedef emitter now writes'],
-  [:accept, 'Date.parse("2024-01-01")', 'an ordinary temporal literal'],
+  [:accept, 'Date.iso8601("2024-01-01", Date::GREGORIAN)', 'an ordinary temporal literal'],
   # Wrapped in a lambda so `s` is a bound local: Ripper reports an unbound
   # bare name as a `vcall` (a method call), which the bare-call rule rejects
   # on purpose. The gate runs on whole programs, where it is always bound.

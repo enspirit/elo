@@ -66,12 +66,41 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
-- **An instant the host hands in is read in UTC.** A Luxon `DateTime` in
-  another zone, a Ruby `Time` or `DateTime` with an offset and a Python
-  `datetime` with a `tzinfo` answered the hour of their own zone: `hour(_.d)`
-  of 12:30+02:00 was 12, and is 10 now, on the three targets, as `Datetime`
-  of a text with an offset already was. On Python such a value could not be
-  compared with a date of the program (`TypeError`).
+- **A program has one timezone**, the new option `timezone` of the compile
+  functions and `--timezone` of `eloc` and `elo`: the name of one, such as
+  `Europe/Brussels`. By default it is the one of the host that runs it: Luxon's
+  default, `Time.zone` or else the machine's on Ruby, the machine's on Python,
+  the session's on SQL. A date and a datetime are calendar dates in it.
+  - The name is one of the IANA database, in any capitals. An abbreviation that
+    hosts read differently, such as `BST` or `IST`, is refused.
+  - `NOW`, `TODAY` and the period boundaries are read in it. On Ruby that is
+    `Time.zone` where Rails sets it, and no longer the machine's.
+  - `Date(...)`, `Datetime(...)` and the date fields of a schema convert to it a
+    value that says a timezone, text or date of the host, and leave as it is a
+    value that says none. They converted to UTC. With `timezone:
+    'Europe/Brussels'`, `Datetime` of 12:30+02:00 in July is 12:30 again.
+  - A date of the host with an offset that nothing converted is refused on
+    JavaScript, Ruby and Python: "expected a date without a timezone, got one at
+    +02:00". `hour(_.d)` answered the hour of whichever timezone the value was
+    in. Coerce it: `hour(Datetime(_.d))`, or a schema. An offset of zero is
+    accepted, and the date is the one it spells.
+  - On SQL a `timestamptz` column that nothing coerced is converted to the
+    timezone given, and so is one of a field declared `Date`. They were read in
+    the one of the session.
+  - **A date literal says no timezone**: `D2024-07-01T12:30:00Z` and an offset
+    are refused. The offset was applied on JavaScript and ignored on the other
+    targets. Drop the `Z`, or write `Datetime('2024-07-01T12:30:00Z')`.
+  - **A Datetime in the answer of a program is an instant** in its timezone:
+    12:30 is 12:30+02:00 in Brussels, where JavaScript and Ruby said 12:30 in
+    UTC, and Python and SQL said no timezone. Python hosts receive aware
+    datetimes, and SQL answers a `timestamptz`. A Date stays one on Ruby and
+    SQL. On SQL this holds for a Datetime whose type is known, alone or in a
+    record or list written in the program. An hour the clocks repeat is the
+    second one, and one they skip the one after. An answer given to another program
+    has to be coerced there, as any date of a host.
+- **Ruby, outside UTC**: `D2024-01-15 + PT2H` was computed in the timezone of the
+  machine, and `String` of a datetime compared it with the midnight of the
+  machine.
 - **`String` of a Datetime at midnight is written as its date** on
   JavaScript: `String(D2024-03-01)` is `'D2024-03-01'`, where it was
   `'D2024-03-01T00:00:00'`. Ruby and Python already answered so.
@@ -483,8 +512,8 @@ enumerate what the reports kept finding by hand.
 
 - **JavaScript: `Datetime(...)` and `Date(...)` take a `Date` of the host.**
   The two selectors, and a field declared `Datetime` or `Date` in a schema,
-  read a native `Date` as that instant in UTC, as they read a Luxon
-  `DateTime`. They refused it. A `Date` that no selector and no schema read
+  read a native `Date` as that instant in the timezone of the program, as
+  they read a Luxon `DateTime`. They refused it. A `Date` that no selector and no schema read
   is still not a date to Elo: coerce the input with a schema.
 - **What the last review of the branch found.** `sortBy(items, .price)` compiles
   again: the rule that a call is written only on a function of the program

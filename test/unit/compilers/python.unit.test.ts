@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
+import { unreadPython } from '../../support/unread';
 import { compileToPython } from '../../../src/compilers/python';
 import { literal, stringLiteral, variable, binary, unary, letExpr, memberAccess } from '../../../src/ast';
 
@@ -36,12 +37,12 @@ describe('Python Compiler - String Literals', () => {
 
 describe('Python Compiler - Variables', () => {
   it('should compile input variable _', () => {
-    assert.strictEqual(compileToPython(variable('_')), wrapPy('kResult(_)'));
+    assert.strictEqual(compileToPython(variable('_')), wrapPy('kResult(_, "local")'));
   });
 
   it('should compile member access on _ through kMember', () => {
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('kResult(kMember(_, "price"))'));
-    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('kResult(kMember(_, "userName"))'));
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'price')), wrapPy('kResult(kMember(_, "price"), "local")'));
+    assert.strictEqual(compileToPython(memberAccess(variable('_'), 'userName')), wrapPy('kResult(kMember(_, "userName"), "local")'));
   });
 });
 
@@ -164,12 +165,12 @@ describe('Python Compiler - Let Expressions', () => {
 describe('Python Compiler - Date Arithmetic', () => {
   it('should compile date literal', () => {
     const ast = { type: 'date', value: '2024-01-15' } as const;
-    assert.strictEqual(compileToPython(ast), wrapPy('_elo_dt(2024, 1, 15)'));
+    assert.strictEqual(unreadPython(ast), wrapPy('_elo_dt(2024, 1, 15)'));
   });
 
   it('should compile datetime literal', () => {
-    const ast = { type: 'datetime', value: '2024-01-15T10:30:00Z' } as const;
-    assert.strictEqual(compileToPython(ast), wrapPy('_elo_dt(2024, 1, 15, 10, 30, 0)'));
+    const ast = { type: 'datetime', value: '2024-01-15T10:30:00' } as const;
+    assert.strictEqual(unreadPython(ast), wrapPy('_elo_dt(2024, 1, 15, 10, 30, 0)'));
   });
 
   it('should compile duration literal', () => {

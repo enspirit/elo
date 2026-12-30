@@ -117,6 +117,12 @@ export interface EmitContext<T> {
    * prelude is installed in the database rather than emitted.
    */
   requireHelper: (name: string) => void;
+  /**
+   * The timezone of the program. An emitter passes it to a helper and never
+   * writes a conversion itself: the preludes of Python and SQL are installed
+   * apart from the programs, so the timezone travels with the program.
+   */
+  timezone: string;
 }
 
 /** The `requireHelper` of a target that has no helpers to collect. */

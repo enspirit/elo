@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText } from './limits';
+import { timezoneOf } from './compilers/_validate';
 import { readFileSync, writeFileSync } from 'fs';
 import { parse, parseTypeExpr, TRAILING_INPUT } from './parser';
 import { loadProgram, scopeProgram, hasNoExpression, readProgram } from './modules';
@@ -53,6 +54,8 @@ interface Options {
   columns?: string[];
   /** The limits of the compiler given with --limit. */
   limits?: Partial<Limits>;
+  /** The timezone of the program given with --timezone; the host's by default. */
+  timezone?: string;
 }
 
 function parseArgs(args: string[]): Options {
@@ -110,6 +113,15 @@ function parseArgs(args: string[]): Options {
       case '--optimize':
         console.error(`The option ${arg} is gone: --input-type types the program strictly, and compiles from the types.`);
         process.exit(1);
+
+      case '--timezone':
+        try {
+          options.timezone = timezoneOf(args[++i] ?? '');
+        } catch (error) {
+          console.error(`Error: ${error instanceof Error ? error.message : error}`);
+          process.exit(1);
+        }
+        break;
 
       case '--limit':
         try {
@@ -211,6 +223,10 @@ Options:
                             without the code that checks and converts it
   --force-dynamic           For the tests of Elo: compile as though no operand
                             type were known. The answers must be the same
+  --timezone <name>         The timezone of the program, such as Europe/Brussels
+                            (default: the one of the host). NOW and TODAY are
+                            read in it, and dates that say another are
+                            converted to it
   --limit <name>=<number>   Change a limit of the compiler, which refuses a
                             program past any of them. May be given more than
                             once. Defaults: ${LIMIT_NAMES.map(name => `${name}=${DEFAULT_LIMITS[name]}`).join(',\n                            ')}
@@ -271,10 +287,12 @@ interface CompileOptions {
   /** Which line of that file the source starts on. */
   firstLine?: number;
   limits?: Partial<Limits>;
+  /** The timezone of the program given with --timezone; the host's by default. */
+  timezone?: string;
 }
 
 function compile(source: string, target: Target, options: CompileOptions = {}): string {
-  const { includePrelude = false, execute = false, stripGuards = false, inputType, trustInput, forceDynamic, limits, columns } = options;
+  const { includePrelude = false, execute = false, stripGuards = false, inputType, trustInput, forceDynamic, limits, columns, timezone } = options;
   // Positions are recorded, because every refusal below here reports the line
   // and column it is about.
   const ast = scopeProgram(
@@ -286,24 +304,24 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
   let code: string;
   switch (target) {
     case 'ruby': {
-      const result = compileToRubyWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits });
+      const result = compileToRubyWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
     case 'js': {
-      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits });
+      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
     case 'sql': {
       // SQL doesn't support execute option (no function wrapping)
       // and guards already throw an error, so stripGuards is not needed
-      const result = compileToSQLWithMeta(ast, { inputType, trustInput, forceDynamic, limits, columns });
+      const result = compileToSQLWithMeta(ast, { inputType, trustInput, forceDynamic, limits, columns, timezone });
       code = result.code;
       break;
     }
     case 'python': {
-      const result = compileToPythonWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits });
+      const result = compileToPythonWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
@@ -445,6 +463,7 @@ function main() {
           firstLine: options.lines ? index + 1 : 1,
           forceDynamic: options.forceDynamic,
           limits: options.limits,
+          timezone: options.timezone,
           columns: options.columns,
           inputType,
           trustInput: options.trustInput,

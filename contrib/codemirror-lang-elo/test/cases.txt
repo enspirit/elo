@@ -56,7 +56,7 @@ Expression(DateLiteral)
 
 # DateTime literal
 
-D2024-01-15T10:30:00Z
+D2024-01-15T10:30:00
 
 ==>
 

@@ -131,6 +131,14 @@ native operator on an `any` operand "because the helper would be overkill".
 A type the table declares is a promise about the value: a function that can
 answer null declares `any` (`avg`, `indexOf`, `first`).
 
+**A program has one timezone, and it is an argument.** `ctx.timezone` is handed
+to the helper that needs it (`kNow`, `pDatetimeIn`, `elo_datetime`, …), never
+written into a helper or a prelude, and never taken from the machine or the
+session: no `DateTime.now()`, `Date.today`, `CURRENT_DATE` or bare
+`::timestamptz` in a binding. A date Elo made is a calendar date and carries its
+mark (see `kIsCalendar`), so that it is not converted twice.
+`test/acceptance/test-timezone.js` runs under three machine timezones.
+
 **When you write a string parser** (a selector, a schema type): match the one
 grammar first, then hand the string to the target's parser. `Date.parse`,
 `::timestamp`, `float()` and `Duration.fromISO` each read a different language.

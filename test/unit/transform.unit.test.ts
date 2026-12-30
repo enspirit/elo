@@ -598,9 +598,9 @@ describe('transform - member access', () => {
   });
 
   it('rejects member access on datetime type', () => {
-    // D2024-01-01T00:00:00Z.hour should fail
+    // D2024-01-01T00:00:00.hour should fail
     assert.throws(
-      () => transform(memberAccess(dateTimeLiteral('2024-01-01T00:00:00Z'), 'hour')),
+      () => transform(memberAccess(dateTimeLiteral('2024-01-01T00:00:00'), 'hour')),
       /Member access '\.hour' is not allowed on datetime type/
     );
   });
@@ -656,12 +656,12 @@ describe('transform - method calls (apply on member access)', () => {
   });
 
   it('rejects method call on datetime (caught by member access restriction)', () => {
-    // D2024-01-01T00:00:00Z.diff(D2024-01-02T00:00:00Z) should fail
+    // D2024-01-01T00:00:00.diff(D2024-01-02T00:00:00) should fail
     // The member access '.diff' is rejected before apply is processed
     assert.throws(
       () => transform(apply(
-        memberAccess(dateTimeLiteral('2024-01-01T00:00:00Z'), 'diff'),
-        [dateTimeLiteral('2024-01-02T00:00:00Z')]
+        memberAccess(dateTimeLiteral('2024-01-01T00:00:00'), 'diff'),
+        [dateTimeLiteral('2024-01-02T00:00:00')]
       )),
       /Member access '\.diff' is not allowed on datetime type/
     );

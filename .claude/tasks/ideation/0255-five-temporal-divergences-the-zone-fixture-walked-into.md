@@ -49,6 +49,8 @@ typed one does.
 
 ## 3 — Ruby's `NOW` carries the host offset, its `TODAY` does not
 
+> Fixed by 0314: `NOW` and `TODAY` are read in the timezone of the program.
+
 ```elo
 assert(startOfDay(NOW) == TODAY)
 ```
@@ -75,6 +77,8 @@ Worth a thought about Python and SQL at the same time: Python's
 because the session zone applies to both.
 
 ## 4 — an offset-bearing literal means two different instants
+
+> Done in 0314: a literal that says a timezone is refused.
 
 ```
 $ eloc/elo -e "hour(D2026-01-01T00:30:00+02:00)"

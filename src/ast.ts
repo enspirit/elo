@@ -255,6 +255,20 @@ export function dateLiteral(value: string): DateLiteral {
   return { type: 'date', value };
 }
 
+/**
+ * A date in a program is a calendar date, so it says no timezone: `Z` and an
+ * offset are refused. What carries one is a text, and `Datetime` converts it.
+ * Asked by the parser and by the transform, which an AST reaches on its own.
+ */
+export function assertNoTimezone(value: string): void {
+  // Two searches and not one pattern: `.*T\d.*?` reads a long text once per `T0`.
+  const time = value.search(/T\d/);
+  if (time < 0) return;
+  const said = /(?:[Zz]|[+-][0-9:]*)$/.exec(value.slice(time));
+  if (!said) return;
+  throw new Error(`A date literal has no timezone: write D${value.slice(0, time + said.index)}, or Datetime('${value}') to convert it to the timezone of the program`);
+}
+
 export function dateTimeLiteral(value: string): DateTimeLiteral {
   return { type: 'datetime', value };
 }

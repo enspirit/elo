@@ -105,22 +105,50 @@ import Footer from '../components/Footer.astro';
         </div>
         <h3>Dates &amp; Times</h3>
         <p>
-          A date or a datetime is a <strong>zone-free wall clock</strong>: it
-          means the time it spells, and the timezone of the machine running the
-          compiled code never moves it. So the same expression answers the same
-          thing on a server in Brussels, in a browser in Los Angeles and in
-          PostgreSQL. <code>NOW</code> and <code>TODAY</code> are the exception,
-          and read the host's local clock — that is what they are for.
+          A date or a datetime is a <strong>calendar date</strong>, not an
+          instant: it means the time it spells, and no timezone ever moves it.
+          Arithmetic is that of the calendar: a day
+          is always 24 hours.
+        </p>
+        <p id="timezone">
+          A program has <strong>one timezone</strong>: the one of the host that
+          runs it, or the one it is compiled for, with
+          <code>eloc --timezone Europe/Brussels</code> or the option
+          <code>timezone</code> of <code>compile</code>. Give it when a program
+          has to answer the same in a browser in Los Angeles, on a server in
+          Brussels and in PostgreSQL. <code>NOW</code>, <code>TODAY</code> and
+          the period boundaries are read in it. <code>Date(...)</code>,
+          <code>Datetime(...)</code> and the date fields of a
+          <a href="#data-schemas">schema</a> convert to it a value that says
+          another timezone, and leave as it is a value that says none.
+        </p>
+        <p>
+          On JavaScript, Ruby and Python, a date of the host that has an offset
+          and that no selector and no schema read is refused: coerce the input
+          first. On SQL a <code>timestamptz</code> column is converted to the
+          timezone of the program.
+        </p>
+        <p>
+          A literal says no timezone, so <code>D2024-07-01T12:30:00Z</code> is
+          refused: write <code>Datetime('2024-07-01T12:30:00Z')</code> to
+          convert it. What a program gives its host does say one: compiled for
+          Brussels, <code>D2024-07-01T12:30:00</code> is answered as
+          <code>2024-07-01T12:30:00+02:00</code>.
         </p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Date Literal</div>
           <pre class="language-elo">D2025-12-25</pre>
           <p class="example-desc">ISO date format with <code>D</code> prefix.</p>
         </div>
+        <div class="example" data-action="click->doc#tryExample">
+          <div class="example-header">Converting to the Program's Timezone</div>
+          <pre class="language-elo">hour(Datetime('2024-07-01T12:30:00+02:00'))</pre>
+          <p class="example-desc">Answers <code>12</code> in Brussels and <code>10</code> in <code>UTC</code>.</p>
+        </div>
         <div class="example" id="temporal" data-action="click->doc#tryExample">
           <div class="example-header">Temporal Keywords</div>
           <pre class="language-elo">TODAY &lt; NOW</pre>
-          <p class="example-desc"><code>NOW</code> is the current timestamp, <code>TODAY</code> is midnight today.</p>
+          <p class="example-desc"><code>NOW</code> is the current date and time, <code>TODAY</code> is the current date, both in the timezone of the program.</p>
         </div>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Period Boundaries</div>
@@ -193,7 +221,7 @@ import Footer from '../components/Footer.astro';
             <tr><td><code>Float</code></td><td>a decimal number with an optional exponent: <code>'2.5'</code>, <code>'1e3'</code></td></tr>
             <tr><td><code>Bool</code></td><td><code>'true'</code> or <code>'false'</code></td></tr>
             <tr><td><code>Date</code></td><td><code>'2024-12-25'</code></td></tr>
-            <tr><td><code>Datetime</code></td><td>ISO 8601: <code>'2024-12-25'</code>, <code>'2024-12-25T10:30:00Z'</code>, <code>'2024-12-25T10:30:00+02:00'</code>. An offset is converted to UTC.</td></tr>
+            <tr><td><code>Datetime</code></td><td>ISO 8601: <code>'2024-12-25'</code>, <code>'2024-12-25T10:30:00Z'</code>, <code>'2024-12-25T10:30:00+02:00'</code>. An offset is converted to the <a href="#timezone">timezone of the program</a>.</td></tr>
             <tr><td><code>Duration</code></td><td>ISO 8601, as a duration literal is written: <code>'P1DT2H'</code>, <code>'PT1.5S'</code>. No sign, and a fraction on the seconds only.</td></tr>
           </tbody>
         </table>
