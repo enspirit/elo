@@ -1,5 +1,5 @@
 import { LARGE } from '../support/large';
-import { GIVEN } from '../../src/known';
+import { GIVEN } from '../../src/functions';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { readdirSync, readFileSync, statSync } from 'node:fs';

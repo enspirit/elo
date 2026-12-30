@@ -62,10 +62,14 @@ function pyMethod(method: PythonMethod): FunctionEmitter<Python> {
 /**
  * Create the Python standard library binding
  */
-/** A list function's block, checked to be a function at run time (kFn). */
+/**
+ * A function given to one of the library: checked to be one (kFn), and
+ * counted each time it runs (kRun) unless it is written in place.
+ */
 function fnArg(e: IRExpr, ctx: EmitContext<Python>): Python {
-  ctx.requireHelper('kFn');
-  return py.helperCall('kFn', ctx.emit(e));
+  const helper = e.type === 'lambda' ? 'kFn' : 'kRun';
+  ctx.requireHelper(helper);
+  return py.helperCall(helper, ctx.emit(e));
 }
 
 export function createPythonBinding(): StdLib<Python> {
@@ -177,9 +181,7 @@ export function createPythonBinding(): StdLib<Python> {
   // assertFails - expects function to throw
   pyLib.register('assertFails', [Types.fn], (args, ctx) => {
     ctx.requireHelper('kAssertFails');
-    const emitted = ctx.emit(args[0]);
-    // If arg is already a lambda, pass it directly; otherwise wrap in lambda to defer
-    return py.helperCall('kAssertFails', args[0].type === 'lambda' ? emitted : py.thunk(emitted));
+    return py.helperCall('kAssertFails', args[0].type === 'lambda' ? ctx.emit(args[0]) : fnArg(args[0], ctx));
   });
 
   // Numeric functions

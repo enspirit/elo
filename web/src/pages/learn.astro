@@ -270,10 +270,15 @@ in
           <pre class="language-elo">map([1, 2, 3], x ~> x * 2)</pre>
         </div>
 
+        <h3>Functions That Take Functions</h3>
+        <p>Write a helper once, and hand it the part that changes:</p>
+        <div class="lesson-example" data-action="click->doc#tryExample">
+          <pre class="language-elo">let twice = fn(f, x ~> f(f(x))) in twice(fn(n ~> n * 3), 2)</pre>
+        </div>
+
         <p class="lesson-tip">
           <strong>Functions are values:</strong> You can pass functions to other functions, store them in variables,
-          and return them. Only a function written in your program can be <em>called</em>, though: one that arrives
-          through a parameter or the input cannot, which is how Elo guarantees that every expression finishes. This is key for list processing in Chapter 6.
+          and return them. A function can also call the ones it is given. This is key for list processing in Chapter 6.
           Explore all <a href={url('/stdlib')}>stdlib functions</a>.
         </p>
         <p class="lesson-exercise">

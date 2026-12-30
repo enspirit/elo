@@ -14,18 +14,20 @@ import sys
 
 # now, utcoffset, zoneinfo and ZoneInfo are one timezone per program: kNow reads
 # the clock, and kWall says in the timezone of the program what an instant is.
+# threading, for its `local` alone, holds how many functions of the program are
+# running on the thread that runs it (kEnter).
 ATTRIBUTES = set("""
-FunctionType __init__ __name__ __eq__ _months _ms _years append astimezone bit_length calendar_months ceil count date datetime day
+FunctionType __init__ __name__ __eq__ _months _ms _years append astimezone bit_length calendar_months ceil count local date datetime day
 divide end find floor from_iso from_timedelta fullmatch get group hour inf is_integer isfinite isoformat items join keys
 kind label loads log2 minus minute month monthrange negate now path plus pop reduce replace scale second
 split sqrt start strip time_ms timedelta timezone to_ms total_seconds tzinfo utc utcoffset values weekday year
 """.split())
 NAMES = set("""
-Exception OverflowError RecursionError TypeError ValueError ZoneInfo _Decimal _dt _types abs all any bool calendar
+Exception OverflowError RecursionError TypeError ValueError ZoneInfo _Decimal _dt _threading _types abs all any bool calendar
 chr dict enumerate float functools hash id int isinstance json len list math max min namedtuple range re
 repr set sorted staticmethod str sum super timedelta tuple type zip
 """.split())
-MODULES = {'math', 'functools', 'datetime', 're', 'types', 'decimal', 'collections', 'calendar', 'json', 'zoneinfo'}
+MODULES = {'math', 'functools', 'datetime', 're', 'types', 'decimal', 'collections', 'calendar', 'json', 'zoneinfo', 'threading'}
 
 
 def violations(source):

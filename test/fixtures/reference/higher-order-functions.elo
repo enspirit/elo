@@ -1,0 +1,23 @@
+# A function of the program takes a function, at any level. What each one
+# takes and answers is inferred; what is refused does not compile, so it is
+# in function-types.unit.test.ts.
+assert((let sumBy = fn( xs, get ~> reduce(xs, 0, fn( acc, x ~> acc + get(x) )) ) in sumBy([{total: 10}, {total: 30}], fn( o ~> o.total ))) == 40)
+assert((let countWhere = fn( xs, test ~> length(filter(xs, test)) ) in countWhere([{paid: true}, {paid: false}], fn( o ~> o.paid ))) == 1)
+assert((let ifPresent = fn( v, f ~> if isNull(v) then null else f(v) ) in ifPresent('bob', fn( s ~> upper(s) ))) == 'BOB')
+assert(isNull(let ifPresent = fn( v, f ~> if isNull(v) then null else f(v) ) in ifPresent(null, fn( s ~> upper(s) ))))
+assert((let both = fn( p, q ~> fn( x ~> p(x) && q(x) ) ) in filter([1, 5, 9], both(fn( n ~> n > 1 ), fn( n ~> n < 9 )))) == [5])
+assert((let total = fn( xs, get ~> reduce(xs, 0, fn( acc, x ~> acc + get(x) )) ), report = fn( xs, aggregate ~> {total: aggregate(xs, fn( o ~> o.n ))} ) in report([{n: 1}, {n: 2}], total).total) == 3)
+assert((let show = fn( v, opts ~> opts.format(v) ) in show('a', {format: fn( s ~> upper(s) )})) == 'A')
+assert((let show = fn( v, opts ~> opts.text.format(v) ) in show('a', {text: {format: fn( s ~> upper(s) )}})) == 'A')
+assert((let each = fn( xs, opts ~> map(xs, opts.change) ) in each([1, 2], {change: fn( n ~> n * 10 )})) == [10, 20])
+assert((let compose = fn( f, g ~> fn( x ~> f(g(x)) ) ), inc = fn( x ~> x + 1 ), double = fn( x ~> x * 2 ) in compose(compose(inc, double), inc)(3)) == 9)
+assert((let twice = fn( f ~> fn( x ~> f(f(x)) ) ) in twice(twice)(fn( x ~> x + 1 ))(0)) == 4)
+assert((let id = fn( x ~> x ) in id(id)(fn( y ~> y + 1 ))(1)) == 2)
+assert((let pick = fn( once ~> if once then fn( g, x ~> g(x) ) else fn( g, x ~> g(g(x)) ) ) in pick(false)(fn( x ~> x * 3 ), 2)) == 18)
+assert((let each = fn( xs, g ~> map(xs, g) ) in each([[1], [2]], fn( xs ~> each(xs, fn( x ~> x + 1 )) ))) == [[2], [3]])
+assert((let f = fn( g ~> any([1, 2], g) && !all([1, 2], g) && find([1, 2], g) == 2 ) in f(fn( x ~> x > 1 ))))
+assert((let order = fn( xs, by ~> sortBy(xs, by) ) in order([2, 3, 1], fn( x ~> 0 - x ))) == [3, 2, 1])
+assert((let fold = fn( xs, f ~> reduce(xs, 0, f) ) in fold([1, 2, 3], fn( a, b ~> a + b ))) == 6)
+assert((let deeper = fn( f ~> fn( x ~> f(f(x)) ) ), f = deeper(deeper(deeper(deeper(fn( x ~> x + 1 ))))) in f(0)) == 16)
+assert((let f = fn( ~> assert(1 > 2) ) in assertFails(f)))
+assert((let refuses = fn( g ~> assertFails(g) ) in refuses(fn( ~> assert(1 > 2) ))))

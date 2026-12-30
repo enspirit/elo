@@ -423,19 +423,32 @@ import Footer from '../components/Footer.astro';
           <pre class="language-elo">let double = fn( x ~> x * 2 ) in double(5)</pre>
           <p class="example-desc">Bind a lambda to a name, then call it. Returns 10.</p>
         </div>
-        <h3>Which Functions Can Be Called</h3>
-        <p>A call is written only on a <strong>function of the program</strong>: a lambda, a name bound to one, a field of an object written in the program (which is what an imported function is), what such a function answers, or an <code>if</code> between those. The same holds for the function handed to <code>map</code>, <code>filter</code>, <code>reduce</code>, <code>any</code>, <code>all</code>, <code>find</code>, <code>sortBy</code> and <code>assertFails</code>.</p>
+        <h3>Functions That Take Functions</h3>
+        <p>A function can call the functions it is given, hand them to <code>map</code> and its kin, and answer new ones. There is no type to write: the compiler infers what each function takes.</p>
         <div class="example" data-action="click->doc#tryExample">
-          <div class="example-header">A Function Stored in an Object</div>
-          <pre class="language-elo">let math = &#123;double: fn( x ~> x * 2 )&#125; in map([1, 2], math.double)</pre>
-          <p class="example-desc">The object is written in the program, so its field is known to be that lambda. Returns [2, 4].</p>
+          <div class="example-header">A Function as an Operand</div>
+          <pre class="language-elo">let sumBy = fn( xs, get ~> reduce(xs, 0, fn( acc, x ~> acc + get(x) )) ) in sumBy([&#123;total: 10&#125;, &#123;total: 30&#125;], fn( o ~> o.total ))</pre>
+          <p class="example-desc"><code>get</code> is called, so <code>sumBy</code> takes a function there. Returns 40.</p>
         </div>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">A Function That Answers a Function</div>
-          <pre class="language-elo">let adder = fn( a ~> fn( b ~> a + b ) ) in adder(1)(2)</pre>
-          <p class="example-desc">What <code>adder</code> answers is a lambda of the program too. Returns 3.</p>
+          <pre class="language-elo">let both = fn( p, q ~> fn( x ~> p(x) &amp;&amp; q(x) ) ) in filter([1, 5, 9], both(fn( n ~> n > 1 ), fn( n ~> n < 9 )))</pre>
+          <p class="example-desc">Two rules made one. Returns [5].</p>
         </div>
-        <p>A value received through a lambda parameter, a list or the input is not a function of the program, and calling it does not compile: <code>fn( g ~> g(1) )</code>, <code>fn( g ~> map(xs, g) )</code> and <code>_.callback(1)</code> are refused. A function that receives itself could call itself without end, and this is what makes every Elo expression finish. For the same reason a function is called with the number of operands it takes: <code>map(xs, fn( x, y ~> x ))</code> is refused.</p>
+        <div class="example" data-action="click->doc#tryExample">
+          <div class="example-header">A Function in a Record</div>
+          <pre class="language-elo">let show = fn( v, options ~> options.format(v) ) in show('elo', &#123;format: fn( s ~> upper(s) )&#125;)</pre>
+          <p class="example-desc"><code>show</code> takes a record whose <code>format</code> is a function. Returns 'ELO'.</p>
+        </div>
+        <h3>Which Functions Can Be Called</h3>
+        <p>What is called has to be known to be a <strong>function of the program</strong>. An error writes the type of a function as <code>(Any ~> Any)</code>: what it takes, then what it answers. Everything that is not a function, or a record that holds one, is <code>Any</code>, and <code>Any</code> is never called:</p>
+        <ul>
+          <li>a function read from the input, <code>_.callback(1)</code>, or from a list, <code>first(fs)(1)</code>, does not compile;</li>
+          <li>nor does one that would be given itself: <code>let w = fn( g ~> map([g], g) ) in w(w)</code>. It could call itself without end, and refusing it is what makes every Elo expression finish;</li>
+          <li>a function is called with the number of operands it takes: <code>map(xs, fn( x, y ~> x ))</code> is refused;</li>
+          <li>a parameter named as a function of the library does not replace it: in <code>fn( upper ~> upper('a') )</code>, <code>upper</code> is the one of the library.</li>
+        </ul>
+        <p>Finishing is not finishing soon. Functions that take functions can call each other very deep from a short program, so how deep is <a href="#limits">a limit</a>, <code>maxRunDepth</code>.</p>
         <p class="note"><strong>Note:</strong> Lambdas compile to JavaScript, Ruby, and Python only. SQL does not support function expressions.</p>
       </section>
 
@@ -1346,6 +1359,7 @@ for (const line of readProgram(program.body, true)) &#123;
             <tr><td><code>maxStringLength</code></td><td>1,000,000</td><td>When the code runs: the most one operation builds, in characters of a string or elements of a list (<code>+</code>, repeat, pad, <code>concat</code>, <code>replace</code>, <code>replaceAll</code>, <code>join</code>, <code>flat</code>, <code>patch</code>), and the bits of <code>^</code> on JavaScript. Not a limit on the strings a program is given, nor on what a whole run builds</td></tr>
             <tr><td><code>maxSearchCost</code></td><td>100,000,000</td><td>When the code runs: one search in a text, its length times that of what is looked for</td></tr>
             <tr><td><code>maxAnswerLength</code></td><td>10,000,000</td><td>When the code runs: the characters the strings and the keys of the answer of the program may have together, each counted where it stands</td></tr>
+            <tr><td><code>maxRunDepth</code></td><td>100</td><td>When the code runs: the functions of the program that may be running one inside another. A function that is given functions can call deeper than any host has room for</td></tr>
             <tr><td><code>maxValueDepth</code></td><td>100</td><td>When the code runs: the values that may stand one inside another in a value such an operation walks, and in the answer of the program</td></tr>
             <tr><td><code>maxValueSize</code></td><td>1,000,000</td><td>When the code runs: the values one operation reads when it walks a value to its leaves (<code>==</code>, <code>String</code>, <code>deepMerge</code>, <code>unique</code>, <code>contains</code> on a list, a value checked against a type), and the answer of the program, read once before the host has it. A value built from shared parts counts as it is written out</td></tr>
           </tbody>

@@ -41,15 +41,16 @@ export interface Helpers {
 const HELPERS = new Map<string, Helpers>();
 
 /** The helpers with the limits of a compile written in them. Made once per pair of limits. */
-export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize' | 'maxValueDepth' | 'maxAnswerLength'> = DEFAULT_LIMITS): Helpers {
-  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}/${limits.maxValueDepth}/${limits.maxAnswerLength}`;
+export function helpersFor(limits: Pick<Limits, 'maxStringLength' | 'maxSearchCost' | 'maxValueSize' | 'maxValueDepth' | 'maxAnswerLength' | 'maxRunDepth'> = DEFAULT_LIMITS): Helpers {
+  const key = `${limits.maxStringLength}/${limits.maxSearchCost}/${limits.maxValueSize}/${limits.maxValueDepth}/${limits.maxAnswerLength}/${limits.maxRunDepth}`;
   let helpers = HELPERS.get(key);
   if (helpers === undefined) {
     const refused = `Text search limit (${limits.maxSearchCost}) exceeded: the text and what is looked for are too long together; raise the limit maxSearchCost of the compiler to allow longer ones`;
     const walked = `Value size limit (${limits.maxValueSize}) exceeded: one operation reads no more values than that, and a value built from shared parts counts as it is written out; raise the limit maxValueSize of the compiler to allow larger values`;
     const deep = `Value depth limit (${limits.maxValueDepth}) exceeded: no more values than that may stand one inside another in a value an operation walks or the program answers; raise the limit maxValueDepth of the compiler to allow deeper values`;
     const long = `Answer length limit (${limits.maxAnswerLength}) exceeded: the strings and the keys of the answer of a program have no more characters than that together, each counted where it stands; raise the limit maxAnswerLength of the compiler to allow a longer answer`;
-    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked, limits.maxValueDepth, deep, limits.maxAnswerLength, long] as const;
+    const running = `Run depth limit (${limits.maxRunDepth}) exceeded: no more functions of a program than that may be running one inside another; raise the limit maxRunDepth of the compiler to allow deeper calls`;
+    const given = [limits.maxStringLength, limits.maxSearchCost, refused, limits.maxValueSize, walked, limits.maxValueDepth, deep, limits.maxAnswerLength, long, limits.maxRunDepth, running] as const;
     helpers = { js: jsHelpers(...given), ruby: rubyHelpers(...given), python: pyHelpers(...given) };
     HELPERS.set(key, helpers);
   }
@@ -83,7 +84,7 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
-const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
+const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string, MAX_RUN_DEPTH: number, RUN_REFUSED: string): Record<string, string> => ({
   kSegment: `function kSegment(seg) {
   if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
 }`,
@@ -290,7 +291,21 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kGte: `function kGte(l, r) { l = kCalendar(l); r = kCalendar(r); kOrdered(l, r); return l >= r; }`,
   kApply: `function kApply(f, ...args) {
   if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
-  return f(...args);
+  kEnter();
+  try { return f(...args); } finally { kEnter.running--; }
+}`,
+  /* A function of the program starts, and is counted until it answers or
+     fails. The count is of one run: the helpers are made again for each. */
+  kEnter: `function kEnter() {
+  if (kEnter.running >= ${MAX_RUN_DEPTH}) throw new Error("${RUN_REFUSED}");
+  kEnter.running = (kEnter.running || 0) + 1;
+}`,
+  /* A function handed to a list function by a name, which may be one the
+     program was given and hold any number of others: each call is counted. One
+     written in place runs what is written in it, and is not. */
+  kRun: `function kRun(f) {
+  kFn(f);
+  return (...args) => kApply(f, ...args);
 }`,
   // A list function's block must be a function: anything else is a typed failure.
   kFn: `function kFn(f) {
@@ -963,7 +978,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
  */
-const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
+const rubyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string, MAX_RUN_DEPTH: number, RUN_REFUSED: string): Record<string, string> => ({
   // String#split drops trailing empty parts, and reads ' ' as "any whitespace".
   k_split: `def k_split(s, sep)
   k_search(s, sep)
@@ -1490,7 +1505,26 @@ end`,
   // Applying a value that is not a Proc is a typed failure, not a NoMethodError.
   k_apply: `def k_apply(f, *args)
   p_raise('schema', nil, "expected Function, got #{f.nil? ? 'Null' : f.class}") unless Proc === f
-  f.call(*args)
+  thread = k_enter
+  begin
+    f.call(*args)
+  ensure
+    thread[:elo_running] -= 1
+  end
+end`,
+  // See kEnter in JavaScript. The count is of the thread: the helpers are
+  // methods of the host, which may run a program on each of its threads.
+  k_enter: `def k_enter
+  thread = Thread.current
+  running = thread[:elo_running] || 0
+  raise "${RUN_REFUSED}" if running >= ${MAX_RUN_DEPTH}
+  thread[:elo_running] = running + 1
+  thread
+end`,
+  // See kRun in JavaScript.
+  k_run: `def k_run(f)
+  k_proc(f)
+  ->(*args) { k_apply(f, *args) }
 end`,
   // The product of two numbers. A whole number has no end in Ruby and two of
   // them multiply to twice their length, so the size is checked first, as
@@ -1916,7 +1950,7 @@ end`,
  * These are embedded in compiled Python output when needed.
  * Special entries starting with _ are import statements, not functions.
  */
-const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
+const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string, MAX_RUN_DEPTH: number, RUN_REFUSED: string): Record<string, string> => ({
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(kNum(v))
@@ -2514,7 +2548,22 @@ def _elo_end_of_year(dt):
   kApply: `def kApply(f, *args):
   if not isinstance(f, _types.FunctionType):
     raise EloFailure('expected Function, got ' + ('Null' if f is None else type(f).__name__), 'schema')
-  return f(*args)`,
+  kEnter()
+  try: return f(*args)
+  finally: _running.count -= 1`,
+  // See kEnter in JavaScript. The count is of the thread: the prelude is one
+  // module for every program of the host.
+  _import_threading: `import threading as _threading`,
+  _Running: `class _Running(_threading.local):
+    count = 0`,
+  _running: `_running = _Running()`,
+  kEnter: `def kEnter():
+  if _running.count >= ${MAX_RUN_DEPTH}: raise Exception("${RUN_REFUSED}")
+  _running.count += 1`,
+  // See kRun in JavaScript.
+  kRun: `def kRun(f):
+  kFn(f)
+  return lambda *args: kApply(f, *args)`,
   // A list function's block must be a function: anything else is a typed failure.
   kFn: `def kFn(f):
   if not isinstance(f, _types.FunctionType):
