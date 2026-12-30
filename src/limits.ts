@@ -55,7 +55,8 @@ export interface Limits {
    * The most one operation of the compiled code may build, in characters of
    * a string or elements of a list: `+` and `concat`, a string repeated or
    * padded, what `replace`, `replaceAll`, `join`, `flat` and `String` answer,
-   * the list a `patch` grows, the bits of an exponentiation. It is not a
+   * the list a `patch` grows, the bits of an exponentiation on JavaScript
+   * (on Ruby and Python a whole number is one a float holds: `k_whole`). It is not a
    * limit on the strings a program holds or is given: a host's longer string
    * is read, and what a whole run builds is the host's to bound. Unlike the limits
    * above this one is met when the compiled code runs: it is written into the

@@ -6,7 +6,7 @@
 (lambda _: kAssert(((not True) == True) == False))(None)
 (lambda _: kAssert(kFloat(kTimes(5 + 5, 10 - 3)) / 2 == 35.0))(None)
 (lambda _: kAssert(kEq(kAdd(_elo_dt(2026, 1, 31), kAdd(EloDuration.from_iso("P1M"), EloDuration.from_iso("P1M"))), _elo_dt(2026, 3, 31))))(None)
-(lambda _: kAssert(10 - (4 - 3) == 9))(None)
+(lambda _: kAssert(kMinus(10, 4 - 3) == 9))(None)
 (lambda _: kAssert(kTimes(2, 3 + 4) == 14))(None)
 (lambda _: kAssert(-(2 + 3) == -5))(None)
 (lambda _: kAssert((1 < 2) == (2 < 3)))(None)

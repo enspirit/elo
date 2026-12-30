@@ -235,9 +235,11 @@ import Footer from '../components/Footer.astro';
         Infinity to answer.</p>
         <p class="note"><strong>Integers do not overflow at 2<sup>31</sup>.</strong>
         <code>2147483646 * 40503</code> is <code>86979530113938</code> on every
-        target. Ruby and Python integers have no size limit and JavaScript is
-        exact up to 2<sup>53</sup>, but PostgreSQL types a small literal as a
-        32-bit <code>integer</code> and refuses a result past 2<sup>31</sup>, so
+        target. JavaScript is exact up to 2<sup>53</sup>. Ruby and Python stay exact
+        past it, up to what a float holds (about 1.8e308, 1,024 bits): a larger
+        whole number fails there, where JavaScript answers <code>Infinity</code>.
+        PostgreSQL types a small literal as a
+        32-bit <code>integer</code> and would refuse a result past 2<sup>31</sup>, so
         Elo computes <code>+</code>, <code>-</code> and <code>*</code> on two Ints
         in <code>bigint</code> there. Likewise,
         <code>^</code> runs on <code>double precision</code> in PostgreSQL:
@@ -1287,7 +1289,7 @@ for (const line of readProgram(program.body, true)) &#123;
             <tr><td><code>maxTypeDepth</code></td><td>8</td><td>Types written inside one another: a record, a list, a constraint</td></tr>
             <tr><td><code>maxUnionMembers</code></td><td>8</td><td>Types one union names</td></tr>
             <tr><td><code>maxInferredUnionMembers</code></td><td>32</td><td>Types a value may be one of, in a union the compiler forms: the branches of an <code>if</code>, the elements of a list, unions written through names</td></tr>
-            <tr><td><code>maxStringLength</code></td><td>1,000,000</td><td>When the code runs: the most one operation builds, in characters of a string or elements of a list (<code>+</code>, repeat, pad, <code>concat</code>, <code>replace</code>, <code>replaceAll</code>, <code>join</code>, <code>flat</code>, <code>patch</code>), and the bits of <code>^</code>. Not a limit on the strings a program is given, nor on what a whole run builds</td></tr>
+            <tr><td><code>maxStringLength</code></td><td>1,000,000</td><td>When the code runs: the most one operation builds, in characters of a string or elements of a list (<code>+</code>, repeat, pad, <code>concat</code>, <code>replace</code>, <code>replaceAll</code>, <code>join</code>, <code>flat</code>, <code>patch</code>), and the bits of <code>^</code> on JavaScript. Not a limit on the strings a program is given, nor on what a whole run builds</td></tr>
             <tr><td><code>maxSearchCost</code></td><td>100,000,000</td><td>When the code runs: one search in a text, its length times that of what is looked for</td></tr>
             <tr><td><code>maxAnswerLength</code></td><td>10,000,000</td><td>When the code runs: the characters the strings and the keys of the answer of the program may have together, each counted where it stands</td></tr>
             <tr><td><code>maxValueDepth</code></td><td>100</td><td>When the code runs: the values that may stand one inside another in a value such an operation walks, and in the answer of the program</td></tr>

@@ -146,7 +146,10 @@ export function createRubyBinding(): StdLib<Ruby> {
   rubyLib.register('add', [Types.any, Types.any], helperCall('k_add'));
   for (const leftType of [Types.int, Types.float]) {
     for (const rightType of [Types.int, Types.float]) {
-      rubyLib.register('add', [leftType, rightType], simpleBinaryOp('+'));
+      // The helper holds the sum to a whole number a float holds (k_whole).
+      // Two numbers written in the program are one sum, of their size.
+      rubyLib.register('add', [leftType, rightType], (args, ctx) =>
+        args.every(isNumber) ? simpleBinaryOp('+')(args, ctx) : helperCall('k_plus')(args, ctx));
     }
   }
   rubyLib.register('add', [Types.string, Types.string], helperCall('k_cat'));
@@ -160,7 +163,8 @@ export function createRubyBinding(): StdLib<Ruby> {
   rubyLib.register('sub', [Types.any, Types.any], helperCall('k_sub'));
   for (const leftType of [Types.int, Types.float]) {
     for (const rightType of [Types.int, Types.float]) {
-      rubyLib.register('sub', [leftType, rightType], simpleBinaryOp('-'));
+      rubyLib.register('sub', [leftType, rightType], (args, ctx) =>
+        args.every(isNumber) ? simpleBinaryOp('-')(args, ctx) : helperCall('k_minus')(args, ctx));
     }
   }
   // Numeric multiplication is the native operator; the unknown-type case goes

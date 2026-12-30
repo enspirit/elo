@@ -74,8 +74,12 @@ export function createPythonBinding(): StdLib<Python> {
   // Numeric arithmetic - native Python operators for known numeric types
   for (const leftType of [Types.int, Types.float]) {
     for (const rightType of [Types.int, Types.float]) {
-      pyLib.register('add', [leftType, rightType], simpleBinaryOp('+'));
-      pyLib.register('sub', [leftType, rightType], simpleBinaryOp('-'));
+      // The helpers hold the answer to a whole number a float holds (kWhole).
+      // Two numbers written in the program are one sum, of their size.
+      pyLib.register('add', [leftType, rightType], (args, ctx) =>
+        args.every(isNumber) ? simpleBinaryOp('+')(args, ctx) : helperCall('kPlus')(args, ctx));
+      pyLib.register('sub', [leftType, rightType], (args, ctx) =>
+        args.every(isNumber) ? simpleBinaryOp('-')(args, ctx) : helperCall('kMinus')(args, ctx));
       // The helper checks the size of the product: a whole number has no end
       // in Python. By a number written in the program too, as on Ruby.
       // Two numbers written in the program are one product, of their size.

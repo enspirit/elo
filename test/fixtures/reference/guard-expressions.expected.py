@@ -26,10 +26,10 @@
 (lambda _: kAssert((pAssert(3 > 0, "check", "valid", "check 'valid' failed"), 3)[-1] == 3))(None)
 
 
-(lambda _: kAssert((v_x := 10, (pAssert(v_x > 0, "check", None, "check failed"), v_x + 5)[-1])[-1] == 15))(None)
+(lambda _: kAssert((v_x := 10, (pAssert(v_x > 0, "check", None, "check failed"), kPlus(v_x, 5))[-1])[-1] == 15))(None)
 
 
-(lambda _: kAssert((pAssert(1 > 0, "guard", None, "guard failed"), (v_x := 10, v_y := 20, v_x + v_y)[-1])[-1] == 30))(None)
+(lambda _: kAssert((pAssert(1 > 0, "guard", None, "guard failed"), (v_x := 10, v_y := 20, kPlus(v_x, v_y))[-1])[-1] == 30))(None)
 
 
 (lambda _: kAssert((pAssert(True, "guard", None, "guard failed"), (pAssert(True, "guard", None, "guard failed"), 7)[-1])[-1] == 7))(None)

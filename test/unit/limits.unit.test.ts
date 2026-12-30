@@ -655,6 +655,26 @@ describe('two numbers multiply through the helper on Ruby and Python', () => {
       assert.match(compileToRuby(parse(source)), /k_times\(v_a, (v_a|2)\)/, source);
       assert.match(compileToPython(parse(source)), /kTimes\(v_a, (v_a|2)\)/, source);
     }
-    assert.match(compileToRuby(parse('let a = 3 ^ 4 in a * a'), { limits: { maxStringLength: 123 } }), /size limit \(123 bits\)/);
+  });
+});
+
+describe('a whole number is one a float holds, on Ruby and Python', () => {
+  it('sums and differences go through the helper too, unless both are written in the program', () => {
+    assert.match(compileToRuby(parse('let a = 3 ^ 4 in a + a')), /k_plus\(v_a, v_a\)/);
+    assert.match(compileToRuby(parse('let a = 3 ^ 4 in a - 1')), /k_minus\(v_a, 1\)/);
+    assert.match(compileToPython(parse('let a = 3 ^ 4 in a + a')), /kPlus\(v_a, v_a\)/);
+    assert.match(compileToPython(parse('let a = 3 ^ 4 in a - 1')), /kMinus\(v_a, 1\)/);
+    assert.strictEqual(compileToPython(parse('1 + 2')), '(lambda _: 1 + 2)');
+    assert.ok(compileToRuby(parse('1 - 2')).endsWith('{ 1 - 2 }'));
+  });
+
+  it('is not a limit of the compile: the helpers say 1024 bits whatever maxStringLength is', () => {
+    const code = compileToRuby(parse('let a = 3 ^ 4 in a * a'), { limits: { maxStringLength: 50 } });
+    assert.match(code, /a whole number is one a float holds, of at most 1024 bits/);
+    assert.doesNotMatch(code, /Multiplication result exceeds/);
+  });
+
+  it('leaves JavaScript, which computes in floats, as it was', () => {
+    assert.strictEqual(compile<(i: unknown) => unknown>('10 ^ 400 > 1')(null), true);
   });
 });

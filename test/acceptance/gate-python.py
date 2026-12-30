@@ -74,6 +74,9 @@ ALLOWED_NAMES = {
     # kTimes: the product of two numbers, with the size of a whole result
     # checked before it is computed. It was a bare `*`.
     'kTimes',
+    # kPlus, kMinus: a sum and a difference of two numbers, held to a whole
+    # number a float holds. They were a bare `+` and `-`.
+    'kPlus', 'kMinus',
     # kUnion: the hull of two intervals, with each operand written once; it only
     # reads .start and .end of its arguments and builds an EloInterval.
     'kUnion',

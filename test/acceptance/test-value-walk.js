@@ -94,8 +94,27 @@ const CASES = [
   ['a function in a list of the answer', `[1, [fn(x ~> x)]]`, /refused: .*holds a function/],
   ['a function answered by a function', `let f = fn(x ~> {next: fn(a, b ~> x)}) in f(1)`, /refused: .*holds a function/],
   // A whole number has no end on Ruby and Python, and each square doubles it.
-  ['a whole number squared six times', `let a = 3 ^ 600000, b = a * a, c = b * b, d = c * c, e = d * d, f = e * e, g = f * f in g > 1`, /refused: Multiplication.*maxStringLength/, undefined, ['ruby', 'python']],
-  ['a whole number squared in a reduce', `reduce([1, 2, 3, 4, 5, 6, 7, 8], 3 ^ 600000, fn( acc, x ~> acc * acc )) > 1`, /refused: Multiplication.*maxStringLength/, undefined, ['ruby', 'python']],
+  ['a whole number squared six times', `let a = 3 ^ 600000, b = a * a, c = b * b, d = c * c, e = d * d, f = e * e, g = f * f in g > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a whole number squared in a reduce', `reduce([1, 2, 3, 4, 5, 6, 7, 8], 3 ^ 600000, fn( acc, x ~> acc * acc )) > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  // A whole number is one a float holds, on Ruby and Python: past it Python
+  // raised its own OverflowError in mixed arithmetic.
+  ['10 ^ 400 plus a float', `(10 ^ 400) + 0.5 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['10 ^ 400 minus a float', `(10 ^ 400) - 0.5 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['10 ^ 400 modulo a float', `(10 ^ 400) % 7.5 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['10 ^ 400 to a fractional power', `(10 ^ 400) ^ 0.5 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['10 ^ 400 divided', `(10 ^ 400) / 3 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['sqrt of 10 ^ 400', `sqrt(10 ^ 400) > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['Float of 10 ^ 400', `Float(10 ^ 400) > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['sum with 10 ^ 400', `sum([10 ^ 400, 1.5]) > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a product past a float', `let a = 2 ^ 600 in a * a > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a product past a float, of unknown type', `let f = fn( a, b ~> a * b ), a = 2 ^ 600 in f(a, a) > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a sum past a float', `let a = 2 ^ 1023 in (a + a) + 0.5 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a sum past a float, of unknown type', `let f = fn( a, b ~> a + b ), a = 2 ^ 1023 in f(a, a) + 0.5 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a difference past a float', `let a = 2 ^ 1023 in ((0 - a) - a) + 0.5 < 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a sum past a float in a reduce', `reduce([1, 2, 3, 4, 5, 6, 7, 8], 2 ^ 1020, fn( acc, x ~> acc + acc )) + 0.5 > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a text of 400 digits read as a whole number', `Int('1' + '0' * 400) > 1`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a whole number a float holds, and its sum with a float', `let a = 2 ^ 1023 in a + 0.5 > 1`, /^(true|True)$/m, undefined, ['ruby', 'python']],
+  ['a text of 300 digits read as a whole number', `Int('1' + '0' * 300) > 1`, /^(true|True)$/m, undefined, ['ruby', 'python']],
   // A host writes a whole number digit by digit, and JSON has no number a
   // float cannot hold.
   ['a large whole number held twice in the answer', `let s = 3 ^ 600000, a = [s, s] in a`, /refused: .*whole number/, undefined, ['ruby', 'python']],
@@ -125,6 +144,8 @@ let failures = 0;
 for (const [target, command] of Object.entries(RUN)) {
   for (const [name, source, wanted, limit, targets] of CASES) {
     if (targets && !targets.includes(target)) continue;
+    // ELO_ONLY=<words of a name> runs the cases whose name has them, while working on one.
+    if (process.env.ELO_ONLY && !name.includes(process.env.ELO_ONLY)) continue;
     const [cmd, args] = command(compile(target, source, limit), limit);
     const started = Date.now();
     const run = spawnSync(cmd, args, { encoding: 'utf8', timeout: BUDGET_MS, maxBuffer: 64 * 1024 * 1024 });

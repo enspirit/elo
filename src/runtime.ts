@@ -867,7 +867,10 @@ end`,
   k_int: `def k_int(v)
   return v if Integer === v
   return v.to_i if Numeric === v && !k_duration(v) && v.finite?
-  return v.strip.to_i if String === v && v.match?(/\\A\\s*[+-]?[0-9]+\\s*\\z/)
+  if String === v && v.match?(/\\A\\s*[+-]?[0-9]+\\s*\\z/)
+    p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if v.strip.length > 400
+    return k_whole(v.strip.to_i)
+  end
   raise p_err(".: expected Int, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_segment: `def k_segment(seg)
@@ -1061,8 +1064,24 @@ end`,
   // A BigDecimal is what a database driver hands the host for a numeric
   // column, and a Float to Elo, as a Rational is: the helpers that ask Float
   // its own questions (finite?, Math) take the float of it first.
+  // A whole number is one a float holds. Ruby and Python have no end to one,
+  // JavaScript computes in floats, and past a float Python raises its own
+  // OverflowError as soon as one meets a float. Every whole number Elo makes
+  // or is given passes here: k_num for an operand, and what ^, *, + and -
+  // answer.
+  k_whole: `def k_whole(n)
+  return n unless Integer === n && n.bit_length >= 1024
+  p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if n.bit_length > 1024 || n.abs > ((1 << 53) - 1) << 971
+  n
+end`,
+  k_plus: `def k_plus(l, r)
+  k_whole(l + r)
+end`,
+  k_minus: `def k_minus(l, r)
+  k_whole(l - r)
+end`,
   k_num: `def k_num(v)
-  Numeric === v && !(Integer === v) && !(Float === v) ? v.to_f : v
+  Numeric === v && !(Integer === v) && !(Float === v) ? v.to_f : k_whole(v)
 end`,
   k_arg: `def k_arg(v, *kinds)
   v = k_num(v)
@@ -1178,11 +1197,11 @@ end`,
   l = k_num(l)
   r = k_num(r)
   k_no_operator('^', l, r) unless k_pair(l, r) == 'Float'
-  raise "Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results" if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > ${MAX_STRING_LENGTH}
+  p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if Integer === l && Integer === r && r > 1 && l.abs > 1 && r * Math.log2(l.abs) > 1025
   p_raise('schema', nil, 'a negative number has no fractional power') if l < 0 && Float === r && r.finite? && r != r.floor
   p_raise('schema', nil, 'division by zero') if l == 0 && r < 0
   v = l ** r
-  Rational === v ? v.to_f : v
+  Rational === v ? v.to_f : k_whole(v)
 end`,
   // Elo's `*` on a String is a length-bounded repeat; on the dynamic path the
   // operands are not statically typed, so route a String here rather than let
@@ -1197,8 +1216,8 @@ end`,
   // them multiply to twice their length, so the size is checked first, as
   // k_pow checks its own. Typed and dynamic: a type does not prove the value.
   k_times: `def k_times(l, r)
-  raise "Multiplication result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results" if Integer === l && Integer === r && l.bit_length + r.bit_length > ${MAX_STRING_LENGTH}
-  l * r
+  p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if Integer === l && Integer === r && l.bit_length + r.bit_length > 1025
+  k_whole(l * r)
 end`,
   k_mul: `def k_mul(l, r)
   l = k_num(l)
@@ -1286,7 +1305,8 @@ end`,
   l = k_num(l)
   r = k_num(r)
   k = k_pair(l, r)
-  return l - r if k == 'Float' || k == 'Duration'
+  return k_whole(l - r) if k == 'Float'
+  return l - r if k == 'Duration'
   return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds if k == 'DateTime'
   return k_on_calendar(l - r) if k_type_of(l) == 'DateTime' && k_duration(r)
   k_no_operator('-', l, r)
@@ -1302,7 +1322,8 @@ end`,
   r = k_num(r)
   k = k_pair(l, r)
   return k_cat(l, r) if k == 'String' || k == 'List'
-  return l + r if k == 'Float' || k == 'Duration'
+  return k_whole(l + r) if k == 'Float'
+  return l + r if k == 'Duration'
   return k_on_calendar(l + r) if k_type_of(l) == 'DateTime' && k_duration(r)
   return k_on_calendar(r + l) if k_duration(l) && k_type_of(r) == 'DateTime'
   k_no_operator('+', l, r)
@@ -1575,8 +1596,8 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     if k == 'Int': return v
     if k == 'Float' and math.isfinite(v): return int(v)
     if k == 'String' and re.fullmatch('[+-]?[0-9]+', v.strip()):
-        try: return int(v.strip())
-        except ValueError: pass
+        if len(v.strip()) > 400: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
+        return kWhole(int(v.strip()))
     raise EloFailure('.: expected Int, got ' + (repr(v) if k == 'String' else k), 'schema', '.')`,
   kSegment: `def kSegment(seg):
     if isinstance(seg, str) or (kTypeOf(seg) == 'Int' and seg >= 0): return
@@ -1670,8 +1691,17 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // A decimal is what a database driver hands the host for a numeric column.
   // It is a Float to Elo, and Python refuses to add one to a float: every
   // helper that computes takes the float of it first.
+  // A whole number is one a float holds: see k_whole in Ruby.
+  kWhole: `def kWhole(n):
+    if not isinstance(n, int) or n.bit_length() < 1024: return n
+    if n.bit_length() > 1024 or abs(n) > ((1 << 53) - 1) << 971: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
+    return n`,
+  kPlus: `def kPlus(l, r):
+    return kWhole(l + r)`,
+  kMinus: `def kMinus(l, r):
+    return kWhole(l - r)`,
   kNum: `def kNum(v):
-    return float(v) if isinstance(v, _Decimal) else v`,
+    return float(v) if isinstance(v, _Decimal) else kWhole(v)`,
   kArg: `def kArg(v, *kinds):
     v = kNum(v)
     k = kTypeOf(v)
@@ -2078,7 +2108,7 @@ def _elo_end_of_year(dt):
     r = kNum(r)
     k = kPair(l, r)
     if k in ('String', 'List'): return kCat(l, r)
-    if k == 'Float': return l + r
+    if k == 'Float': return kWhole(l + r)
     if k == 'Duration': return l.plus(r)
     if isinstance(l, _dt.datetime) and isinstance(r, EloDuration): return _elo_dt_plus(l, r)
     if isinstance(l, EloDuration) and isinstance(r, _dt.datetime): return _elo_dt_plus(r, l)
@@ -2087,7 +2117,7 @@ def _elo_end_of_year(dt):
     l = kNum(l)
     r = kNum(r)
     k = kPair(l, r)
-    if k == 'Float': return l - r
+    if k == 'Float': return kWhole(l - r)
     if k == 'Duration': return l.minus(r)
     if k == 'DateTime': return _elo_dt_diff(l, r)
     if isinstance(l, _dt.datetime) and isinstance(r, EloDuration): return _elo_dt_minus_dur(l, r)
@@ -2110,8 +2140,8 @@ def _elo_end_of_year(dt):
     return s[start:max(start, a + n)]`,
   // The product of two numbers: see k_times in Ruby.
   kTimes: `def kTimes(l, r):
-    if isinstance(l, int) and isinstance(r, int) and l.bit_length() + r.bit_length() > ${MAX_STRING_LENGTH}: raise ValueError("Multiplication result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results")
-    return l * r`,
+    if isinstance(l, int) and isinstance(r, int) and l.bit_length() + r.bit_length() > 1025: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
+    return kWhole(l * r)`,
   kMul: `def kMul(l, r):
     l = kNum(l)
     r = kNum(r)
@@ -2175,10 +2205,10 @@ def _elo_end_of_year(dt):
     l = kNum(l)
     r = kNum(r)
     if kPair(l, r) != 'Float': kNoOperator('^', l, r)
-    if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > ${MAX_STRING_LENGTH}: raise ValueError("Exponentiation result exceeds the size limit (${MAX_STRING_LENGTH} bits); raise the limit maxStringLength of the compiler to allow larger results")
+    if isinstance(l, int) and isinstance(r, int) and r > 1 and abs(l) > 1 and r * math.log2(abs(l)) > 1025: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
     if l < 0 and isinstance(r, float) and math.isfinite(r) and not r.is_integer(): raise EloFailure('a negative number has no fractional power', 'schema')
     if l == 0 and r < 0: raise EloFailure('division by zero', 'schema')
-    try: return l ** r
+    try: return kWhole(l ** r)
     except OverflowError: return 0.0 if (abs(l) > 1) != (r > 0) else -math.inf if l < 0 and r % 2 == 1 else math.inf`,
   // math.sqrt would take True as 1, and raises ValueError on a negative number.
   kSqrt: `def kSqrt(x):

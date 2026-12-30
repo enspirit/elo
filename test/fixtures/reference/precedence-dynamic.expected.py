@@ -21,7 +21,7 @@
 
 
 (lambda _: kAssert(kTimes(12, 1 + 2) == 36))(None)
-(lambda _: kAssert(12 - (1 + 2) == 9))(None)
+(lambda _: kAssert(kMinus(12, 1 + 2) == 9))(None)
 (lambda _: kAssert(-(40 + 15) == -55))(None)
 (lambda _: kAssert(kDiv(24, 6 / 2) == 8))(None)
 

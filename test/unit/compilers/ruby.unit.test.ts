@@ -248,7 +248,7 @@ describe('Ruby Compiler - Unary Operators', () => {
 describe('Ruby Compiler - Operator Precedence', () => {
   it('should handle multiplication before addition', () => {
     const ast = binary('+', literal(2), binary('*', literal(3), literal(4)));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('2 + 3 * 4'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_plus(2, 3 * 4)', 'k_plus'));
   });
 
   it('should add parentheses when needed for addition in multiplication', () => {
@@ -258,7 +258,7 @@ describe('Ruby Compiler - Operator Precedence', () => {
 
   it('should handle right-associative subtraction', () => {
     const ast = binary('-', literal(10), binary('-', literal(5), literal(2)));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('10 - (5 - 2)'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_minus(10, 5 - 2)', 'k_minus'));
   });
 
   it('should handle right-associative division', () => {
@@ -271,7 +271,7 @@ describe('Ruby Compiler - Operator Precedence', () => {
 
   it('should handle power precedence', () => {
     const ast = binary('+', binary('^', literal(2), literal(3)), literal(1));
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_pow(2, 3) + 1', 'k_pow'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_plus(k_pow(2, 3), 1)', 'k_pow', 'k_plus'));
   });
 });
 
@@ -358,7 +358,7 @@ describe('Ruby Compiler - Edge Cases', () => {
       ),
       literal(4)
     );
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_times(1 + 2, 3) + 4', 'k_times'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_plus(k_times(1 + 2, 3), 4)', 'k_times', 'k_plus'));
   });
 
   it('should handle multiple unary operators', () => {
@@ -383,7 +383,7 @@ describe('Ruby Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(v_x = 1; v_y = 2; v_x + v_y)'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('(v_x = 1; v_y = 2; k_plus(v_x, v_y))', 'k_plus'));
   });
 
   it('should compile nested let expressions', () => {
@@ -393,7 +393,7 @@ describe('Ruby Compiler - Let Expressions', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby('(v_x = 1; v_y = 2; v_x + v_y)')
+      wrapRubyWith('(v_x = 1; v_y = 2; k_plus(v_x, v_y))', 'k_plus')
     );
   });
 

@@ -70,9 +70,15 @@ enumerate what the reports kept finding by hand.
   unchanged. On Ruby and Python a whole number of more than 1,024 bits
   inside the answer is refused: no float holds it, and a host took seconds
   to write each one.
-- **Ruby and Python: the product of two whole numbers is held to
-  `maxStringLength` bits**, as `^` already was. A whole number has no end on
-  these targets and each square doubles it.
+- **Ruby and Python: a whole number is one a float holds**, about 1.8e308
+  or 1,024 bits. These targets have no end to a whole number, where
+  JavaScript computes in floats: each square doubled one, and past a float
+  Python raised its own `OverflowError` as soon as one met a float
+  (`(10 ^ 400) + 0.5`, `/ 3`, `sqrt`, `Float`, `sum`). `^`, `*`, `+`, `-` and
+  `Int` of a text fail past it, on the typed and the dynamic path, and so
+  does a larger number of the input when an operation reads it. `^` was
+  held to `maxStringLength` bits before; `2 ^ 2000` no longer computes on
+  Ruby and Python. JavaScript still answers `Infinity`.
 - **A value walked goes no deeper than 100 levels**, the option
   `maxValueDepth`, on JavaScript, Ruby and Python. `let b = [a], c = [b], …`
   makes a level per name, and `==`, `String`, `deepMerge`, `contains` and

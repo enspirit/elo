@@ -132,7 +132,7 @@ describe('Python Compiler - Unary Operators', () => {
 describe('Python Compiler - Operator Precedence', () => {
   it('should handle multiplication before addition', () => {
     const ast = binary('+', literal(2), binary('*', literal(3), literal(4)));
-    assert.strictEqual(compileToPython(ast), wrapPy('2 + 3 * 4'));
+    assert.strictEqual(compileToPython(ast), wrapPy('kPlus(2, 3 * 4)'));
   });
 
   it('should preserve precedence with nested expressions', () => {
@@ -142,7 +142,7 @@ describe('Python Compiler - Operator Precedence', () => {
 
   it('should handle power with addition', () => {
     const ast = binary('+', binary('^', literal(2), literal(3)), literal(1));
-    assert.strictEqual(compileToPython(ast), wrapPy('kPow(2, 3) + 1'));
+    assert.strictEqual(compileToPython(ast), wrapPy('kPlus(kPow(2, 3), 1)'));
   });
 });
 
@@ -157,7 +157,7 @@ describe('Python Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToPython(ast), wrapPy('(v_x := 1, v_y := 2, v_x + v_y)[-1]'));
+    assert.strictEqual(compileToPython(ast), wrapPy('(v_x := 1, v_y := 2, kPlus(v_x, v_y))[-1]'));
   });
 });
 
