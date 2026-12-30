@@ -269,7 +269,9 @@ enumerate what the reports kept finding by hand.
   `all`, `find`, `sortBy` or `assertFails`, has to be known to be a function
   of the program: one read from a list or from the input is not, and
   `_.callback(1)` and `assertFails(patch([], .a, 1))` no longer compile; write
-  `assertFails(fn( ~> patch([], .a, 1)))`.
+  `assertFails(fn( ~> patch([], .a, 1)))`. Nor does a program that answers a
+  function which calls what the host gives it, `fn(g ~> g(1))` alone, or a
+  choice between two functions that call their operands differently.
 - **A function can call the functions it is given.** `fn(g ~> g(1))` was
   refused since 1.0.2. `fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x))))`,
   `fn(p, q ~> fn(x ~> p(x) && q(x)))` and `twice(twice)` compile, with nothing
@@ -277,7 +279,8 @@ enumerate what the reports kept finding by hand.
   `fn(v, opts ~> opts.format(v))`.
 - **How deep functions call each other when the code runs is a limit**,
   `maxRunDepth`, 100 by default. Past it, a program fails with an error that
-  names the limit, where it overflowed the stack of the host.
+  names the limit, where it overflowed the stack of the host. A chain of more
+  than 100 functions, each calling the one before, is past it.
 - **Python: `assertFails(f)` calls `f`** when `f` is a name bound to a
   function. It answered that nothing had failed.
 - **Dividing by zero is a failure on every target.** `1 / 0` answered

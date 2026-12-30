@@ -10,7 +10,9 @@ import { readFunctions, showFunctionType } from '../../src/functions';
 import { Limits } from '../../src/limits';
 import { LARGE } from '../support/large';
 
-const typeOf = (source: string) => showFunctionType(readFunctions(parse(source)).type);
+// In a record: what a program answers as such is given what a host has, which is data.
+const typeOf = (source: string) =>
+  showFunctionType(readFunctions(parse(`{it: ${source}}`)).type).replace(/^\{it: (.*)\}$/, '$1');
 
 /** Refused by the transform, and reported by the checker with the same words. */
 function refused(source: string, message: RegExp): void {
@@ -38,7 +40,7 @@ describe('The type of a function is inferred', () => {
   it('a type is cut where it is long, and not written out', () => {
     let source = 'let p0 = fn(x ~> x)';
     for (let i = 1; i < 12; i++) source += `, p${i} = fn(x ~> {a: p${i - 1}, b: p${i - 1}})`;
-    assert.ok(typeOf(`${source} in p11`).length < 400);
+    assert.ok(typeOf(`(${source} in p11)`).length < 400);
   });
 });
 

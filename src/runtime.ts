@@ -84,6 +84,8 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
+const STACK_REFUSED = 'The functions of this program run deeper one inside another than the stack of Python has room for: ' +
+  'nest them less, or raise the recursion limit of the host';
 const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string, MAX_RUN_DEPTH: number, RUN_REFUSED: string): Record<string, string> => ({
   kSegment: `function kSegment(seg) {
   if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
@@ -291,14 +293,18 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kGte: `function kGte(l, r) { l = kCalendar(l); r = kCalendar(r); kOrdered(l, r); return l >= r; }`,
   kApply: `function kApply(f, ...args) {
   if (typeof f !== 'function') pRaise('schema', null, 'expected Function, got ' + (f === null ? 'Null' : typeof f));
-  kEnter();
-  try { return f(...args); } finally { kEnter.running--; }
+  const before = kEnter();
+  try { return f(...args); } finally { kEnter.running = before; }
 }`,
   /* A function of the program starts, and is counted until it answers or
-     fails. The count is of one run: the helpers are made again for each. */
+     fails: the caller puts back the count it is answered. It takes nothing
+     off, so that a host that interrupts a program anywhere (a timeout on Ruby
+     or Python) leaves no count behind once the outermost one is done. The count is of one run: the helpers are made again for each. */
   kEnter: `function kEnter() {
-  if (kEnter.running >= ${MAX_RUN_DEPTH}) throw new Error("${RUN_REFUSED}");
-  kEnter.running = (kEnter.running || 0) + 1;
+  const before = kEnter.running || 0;
+  if (before >= ${MAX_RUN_DEPTH}) throw new Error("${RUN_REFUSED}");
+  kEnter.running = before + 1;
+  return before;
 }`,
   /* A function handed to a list function by a name, which may be one the
      program was given and hold any number of others: each call is counted. One
@@ -1505,21 +1511,20 @@ end`,
   // Applying a value that is not a Proc is a typed failure, not a NoMethodError.
   k_apply: `def k_apply(f, *args)
   p_raise('schema', nil, "expected Function, got #{f.nil? ? 'Null' : f.class}") unless Proc === f
-  thread = k_enter
+  thread = Thread.current
+  before = thread[:elo_running] || 0
   begin
+    k_enter(thread, before)
     f.call(*args)
   ensure
-    thread[:elo_running] -= 1
+    thread[:elo_running] = before
   end
 end`,
   // See kEnter in JavaScript. The count is of the thread: the helpers are
   // methods of the host, which may run a program on each of its threads.
-  k_enter: `def k_enter
-  thread = Thread.current
-  running = thread[:elo_running] || 0
-  raise "${RUN_REFUSED}" if running >= ${MAX_RUN_DEPTH}
-  thread[:elo_running] = running + 1
-  thread
+  k_enter: `def k_enter(thread, before)
+  raise "${RUN_REFUSED}" if before >= ${MAX_RUN_DEPTH}
+  thread[:elo_running] = before + 1
 end`,
   // See kRun in JavaScript.
   k_run: `def k_run(f)
@@ -2548,18 +2553,21 @@ def _elo_end_of_year(dt):
   kApply: `def kApply(f, *args):
   if not isinstance(f, _types.FunctionType):
     raise EloFailure('expected Function, got ' + ('Null' if f is None else type(f).__name__), 'schema')
-  kEnter()
-  try: return f(*args)
-  finally: _running.count -= 1`,
+  before = _running.count
+  try:
+    kEnter(before)
+    return f(*args)
+  except RecursionError: raise Exception("${STACK_REFUSED}") from None
+  finally: _running.count = before`,
   // See kEnter in JavaScript. The count is of the thread: the prelude is one
   // module for every program of the host.
   _import_threading: `import threading as _threading`,
   _Running: `class _Running(_threading.local):
     count = 0`,
   _running: `_running = _Running()`,
-  kEnter: `def kEnter():
-  if _running.count >= ${MAX_RUN_DEPTH}: raise Exception("${RUN_REFUSED}")
-  _running.count += 1`,
+  kEnter: `def kEnter(before):
+  if before >= ${MAX_RUN_DEPTH}: raise Exception("${RUN_REFUSED}")
+  _running.count = before + 1`,
   // See kRun in JavaScript.
   kRun: `def kRun(f):
   kFn(f)

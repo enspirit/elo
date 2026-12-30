@@ -38,3 +38,16 @@ looped and all were refused, 18,442 were accepted and none looped, and every
 program the former rule accepted was accepted.
 
 Found on the way: `assertFails(f)` on Python never called `f`.
+
+## The review
+
+A separate review of the first version found three holes, each a mistake in the
+inference and none in the rule: what a choice between records asks was put off
+past the copy of a `let` type; a choice that failed answered `Any` and forgot
+half of what it had asked; and a walk of a type was counted after it was done.
+A fourth was found while fixing them, a parameter made `Any` where a function
+was wanted of it. They are `function-types-review.unit.test.ts`, seen red
+(the run died out of memory). The random programs above had found none of them.
+A second check reads each accepted program again with every `let` written out,
+and looks for anything unknown that reaches a call: 40 programs of the first
+version, none of 728,000 of this one.

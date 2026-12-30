@@ -199,6 +199,14 @@ it gives, which are `Any`, as is what it is answered. A new node kind is a case
 of `typeOf`, and `Any` is always right. The transform refuses and the checker
 reports what this one reading says, whether `f(x)` is a call of the program is
 asked of it (`calls`), and `function-types.unit.test.ts` lists the doors.
+Inferring is asking things of parameters, and what is asked is never dropped:
+a refusal inside it is thrown and not caught to answer `Any`; what is put off
+(a choice between records) is done by `settle` before a `let` type is copied,
+unless the records are `apart`;
+a parameter that becomes `Any` is fitted again where it was given; and a walk
+of a type is counted at each step (`Work.step`), not at the next node. Each of
+the four was a hole, in `function-types-review.unit.test.ts`. What a host gives
+to the function a program answers is `Any` too (`answered`).
 
 **A function that runs is counted.** A type says that a program ends, not that
 the host has room for it: a call of a function of the program goes through

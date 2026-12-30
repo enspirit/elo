@@ -44,6 +44,8 @@ interface FunctionType {
   result: FnType;
   /** Whether a variable may stand in it: one that has none is never copied nor searched. */
   open: boolean;
+  /** Whether a choice stands in it that is not made yet: see `settle`. */
+  pending: boolean;
 }
 
 /** A record written in the program. Its fields are typed when they are read: it may hold hundreds. */
@@ -52,6 +54,14 @@ interface RecordType {
   names: ReadonlySet<string>;
   field(name: string): FnType;
   open: boolean;
+  pending: boolean;
+  /**
+   * Whether it was written outside every function. No parameter is in scope
+   * there, and a `let` name is typed afresh at each mention, so no variable of
+   * a field stands in another field or anywhere else: a choice between two
+   * such records may wait until a field is read, whatever was copied before.
+   */
+  apart: boolean;
 }
 
 /**
@@ -72,16 +82,28 @@ function openIn(type: FnType): boolean {
   return type.kind === 'variable' || (type.kind !== 'any' && type.open);
 }
 
-function functionType(params: FnType[], result: FnType): FunctionType {
-  return { kind: 'fn', params, result, open: openIn(result) || params.some(openIn) };
+function pendingIn(type: FnType): boolean {
+  return (type.kind === 'fn' || type.kind === 'record') && type.pending;
 }
 
-function recordType(names: ReadonlySet<string>, open: boolean, read: (name: string) => FnType): RecordType {
+function functionType(params: FnType[], result: FnType): FunctionType {
+  return {
+    kind: 'fn', params, result,
+    open: openIn(result) || params.some(openIn),
+    pending: pendingIn(result) || params.some(pendingIn),
+  };
+}
+
+function recordType(
+  names: ReadonlySet<string>, { open, pending, apart }: Pick<RecordType, 'open' | 'pending' | 'apart'>, read: (name: string) => FnType
+): RecordType {
   const fields = new Map<string, FnType>();
   return {
     kind: 'record',
     names,
     open,
+    pending,
+    apart,
     field(name) {
       if (!names.has(name)) return ANY;
       let type = fields.get(name);
@@ -125,14 +147,22 @@ class Unfit extends Error {}
 /** The one that is not a mismatch of two types: there is no type to write. */
 const ITSELF = 'gives a function to itself, which could then call itself without end';
 
+/**
+ * The steps the walks of the types may take, whatever the program and per
+ * visit it is allowed. A type that names the one before twice is as large as
+ * two to the number of names, and it is walked inside one node.
+ */
+const TYPE_STEPS = 100_000;
+const TYPE_STEPS_PER_VISIT = 16;
+
 class Inference {
   private deep = 0;
 
-  constructor(private readonly maxDepth: number) {}
+  constructor(private readonly maxDepth: number, private readonly work: Work) {}
 
   /** Every walk of a type goes through here: counted, and no deeper than a program nests. */
   private walk<T>(step: () => T): T {
-    spend();
+    this.work.step(TYPE_STEPS, TYPE_STEPS_PER_VISIT);
     if (++this.deep > this.maxDepth) {
       throw new Error(`The types of the functions of this program are nested more than ${this.maxDepth} deep: ${raise('maxDepth')}`);
     }
@@ -164,18 +194,22 @@ class Inference {
     return found;
   }
 
-  private bind(variable: Variable, type: FnType): void {
+  private bind(variable: Variable, type: FnType, isGiven: boolean): void {
     type = settled(type);
     if (type === variable) return;
+    let is = type;
     if (this.holds(type, variable, new Set())) {
       // A record that holds what is read of it is data, and data has a type:
       // `Any`. A function that holds itself has none.
       if (type.kind === 'fn') throw new Unfit(ITSELF);
-      type = ANY;
+      is = ANY;
     }
-    variable.is = type;
+    variable.is = is;
     // What was asked of its fields is asked of what it turns out to be.
-    for (const [name, asked] of variable.fields ?? []) this.fit(this.field(type, name), asked);
+    for (const [name, asked] of variable.fields ?? []) this.fit(this.field(is, name), asked);
+    // Anything may be given where data is taken. Where the variable is what is
+    // given, it is data now, and what takes it may want a function of it.
+    if (is !== type && isGiven) this.fit(is, type);
   }
 
   /** The type of a field. Of a parameter, it is asked for; of a function, a list or a number there is none. */
@@ -206,8 +240,8 @@ class Inference {
     const from = given;
     const to = taken;
     this.walk(() => {
-      if (to.kind === 'variable') return this.bind(to, from);
-      if (from.kind === 'variable') return this.bind(from, to);
+      if (to.kind === 'variable') return this.bind(to, from, false);
+      if (from.kind === 'variable') return this.bind(from, to, true);
       if (from.kind === 'fn' && to.kind === 'fn') {
         if (from.params.length !== to.params.length) throw new Unfit('');
         from.params.forEach((param, index) => this.fitOnce(to.params[index], param, done));
@@ -224,6 +258,10 @@ class Inference {
   /**
    * The type of a choice: what holds of both sides. A side that is a parameter
    * is `Any`: which function it is given says nothing of the other side.
+   *
+   * Two functions are one function, so they take the same: what that asks of
+   * their parameters stays asked. A choice between records is made field by
+   * field when one is read, or by `settle`.
    */
   either(one: FnType, other: FnType): FnType {
     const a = settled(one);
@@ -238,7 +276,9 @@ class Inference {
             this.fit(b.params[index], param);
           });
         } catch (error) {
-          if (error instanceof Unfit) return ANY;
+          // Not `Any`: half of what was asked has been noted, and forgetting
+          // the other half is how a program came to call what it was given.
+          if (error instanceof Unfit) throw new Error(DISAGREE);
           throw error;
         }
         const result = this.either(a.result, b.result);
@@ -246,10 +286,45 @@ class Inference {
       });
     }
     if (a.kind === 'record' && b.kind === 'record') {
-      return recordType(namesOfBoth(a.names, b.names), a.open || b.open, (name) =>
+      const open = a.open || b.open;
+      const apart = a.apart && b.apart;
+      return recordType(namesOfBoth(a.names, b.names), { open, pending: open && !apart, apart }, (name) =>
         this.walk(() => this.either(a.field(name), b.field(name))));
     }
     return ANY;
+  }
+
+  /**
+   * Makes every choice that stands in a type. Making one notes something about
+   * the variables of its sides, so it is done before they are copied: a copy
+   * would be of a variable of which nothing is known yet.
+   */
+  settle(type: FnType): void {
+    type = settled(type);
+    if ((type.kind !== 'fn' && type.kind !== 'record') || !type.pending) return;
+    type.pending = false;
+    // What stands in a record written outside every function is settled when it is read.
+    const parts = type.kind === 'fn' ? [...type.params, type.result] : [...type.names].map((name) => (type as RecordType).field(name));
+    for (const part of parts) this.walk(() => this.settle(part));
+  }
+
+  /** What a host gives to the function a program answers is data: nothing of it is called. */
+  answered(type: FnType): void {
+    let answer = settled(type);
+    for (; answer.kind === 'fn'; answer = settled(answer.result)) {
+      for (const [index, param] of answer.params.entries()) {
+        const words = showFunctionType(param);
+        try {
+          this.fit(ANY, param);
+        } catch (error) {
+          if (!(error instanceof Unfit)) throw error;
+          throw new Error(
+            `Operand ${index + 1} of the function this program answers has to be ${words}, and is given by the host: ` +
+            'it is not known to be a function of the program, so it is not called.'
+          );
+        }
+      }
+    }
   }
 
   /** The type of a name bound by `let`, afresh: what was made in its value is made again. */
@@ -258,6 +333,7 @@ class Inference {
     if (!openIn(type)) return type;
     const before = made.get(type);
     if (before !== undefined) return before;
+    this.settle(type);
     const again = (part: FnType) => this.walk(() => this.afresh(part, bound, level, made));
     if (type.kind === 'variable') {
       if (type.level <= bound) return type;
@@ -272,7 +348,7 @@ class Inference {
     const of = type;
     let copy: FnType = ANY;
     if (of.kind === 'fn') copy = functionType(of.params.map(again), again(of.result));
-    else if (of.kind === 'record') copy = recordType(of.names, of.open, (name) => again(of.field(name)));
+    else if (of.kind === 'record') copy = recordType(of.names, of, (name) => again(of.field(name)));
     made.set(of, copy);
     return copy;
   }
@@ -284,7 +360,12 @@ class Inference {
       // A parameter that is called is a function that takes what it is given here.
       const params = given.map((): FnType => ({ kind: 'variable', level }));
       const taken = functionType(params, { kind: 'variable', level });
-      this.bind(fn, taken);
+      try {
+        this.bind(fn, taken, true);
+      } catch (error) {
+        if (!(error instanceof Unfit)) throw error;
+        throw new Error(error.message === ITSELF ? `${what} ${ITSELF}` : `${what} is called, and so is a field read of it: a function has no fields`);
+      }
       fn = taken;
     }
     if (fn.kind !== 'fn') throw new Error(unknownFunction(what));
@@ -317,6 +398,8 @@ class Inference {
     }
   }
 }
+
+const DISAGREE = "The branches of an 'if' are functions that do not take the same operands";
 
 /** What a callee without a name is called in a refusal. */
 const UNNAMED = 'This value';
@@ -457,7 +540,7 @@ export interface Functions {
 /** Reads the type of every function of a program, and refuses what has none. */
 export function readFunctions(program: Expr, options: FunctionsOptions = {}): Functions {
   const reader = new Reader(options);
-  const type = reader.read(program, undefined, 0, 0);
+  const type = reader.program(program);
   return {
     type,
     calls: (call) => reader.called.get(call) === true,
@@ -475,12 +558,24 @@ class Reader {
   private readonly maxDepth: number;
   private readonly work: Work;
   private readonly infer: Inference;
+  /** How many functions the node being read stands in. */
+  private functionsAround = 0;
 
   constructor(private readonly options: FunctionsOptions) {
     this.limits = options.limits === undefined ? DEFAULT_LIMITS : limitsOf(options.limits);
     this.maxDepth = options.maxDepth ?? this.limits.maxDepth;
     this.work = new Work('the types of its functions', this.limits.maxWorkPerNode);
-    this.infer = new Inference(this.maxDepth);
+    this.infer = new Inference(this.maxDepth, this.work);
+  }
+
+  program(program: Expr): FnType {
+    const type = this.read(program, undefined, 0, 0);
+    this.attempt(program, () => {
+      this.infer.settle(type);
+      this.infer.answered(type);
+      return ANY;
+    });
+    return type;
   }
 
   /** The type of a node. `level` counts the `let` values around it, `depth` the nodes. */
@@ -527,7 +622,10 @@ class Reader {
         expr.params.forEach((name, index) => {
           within = { name, type: params[index], called: false, outer: within };
         });
-        return functionType(params, read(expr.body, within));
+        this.functionsAround++;
+        const result = read(expr.body, within);
+        this.functionsAround--;
+        return functionType(params, result);
       }
 
       case 'apply': {
@@ -544,6 +642,10 @@ class Reader {
         let within = names;
         for (const binding of expr.bindings) {
           const type = this.read(binding.value, within, level + 1, depth);
+          this.attempt(binding.value, () => {
+            this.infer.settle(type);
+            return ANY;
+          });
           within = { name: binding.name, type, above: level, called: settled(type).kind === 'fn', outer: within };
         }
         return read(expr.body, within);
@@ -559,8 +661,13 @@ class Reader {
       case 'object': {
         const types = new Map(expr.properties.map((property) => [property.key, read(property.value)]));
         const holding = [...types].filter(([, type]) => settled(type).kind !== 'any');
-        if (holding.length === 0) return recordType(new Set(types.keys()), false, () => ANY);
-        return recordType(new Set(types.keys()), holding.some(([, type]) => openIn(type)), (name) => types.get(name) ?? ANY);
+        if (holding.length === 0) return recordType(new Set(types.keys()), { open: false, pending: false, apart: true }, () => ANY);
+        const apart = this.functionsAround === 0;
+        return recordType(new Set(types.keys()), {
+          open: holding.some(([, type]) => openIn(type)),
+          pending: !apart && holding.some(([, type]) => pendingIn(type)),
+          apart,
+        }, (name) => types.get(name) ?? ANY);
       }
 
       case 'member_access':
@@ -636,6 +743,7 @@ class Reader {
           afresh = true;
         }
         type = this.infer.field(type, name);
+        if (!afresh) this.infer.settle(type);
       }
       return afresh ? type : this.infer.afresh(type, bound!.above!, level);
     });
