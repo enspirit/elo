@@ -261,9 +261,12 @@ export function dateLiteral(value: string): DateLiteral {
  * Asked by the parser and by the transform, which an AST reaches on its own.
  */
 export function assertNoTimezone(value: string): void {
-  const said = /^(.*T\d.*?)([Zz]|[+-][0-9:]*)$/.exec(value);
+  // Two searches and not one pattern: `.*T\d.*?` reads a long text once per `T0`.
+  const time = value.search(/T\d/);
+  if (time < 0) return;
+  const said = /(?:[Zz]|[+-][0-9:]*)$/.exec(value.slice(time));
   if (!said) return;
-  throw new Error(`A date literal has no timezone: write D${said[1]}, or Datetime('${value}') to convert it to the timezone of the program`);
+  throw new Error(`A date literal has no timezone: write D${value.slice(0, time + said.index)}, or Datetime('${value}') to convert it to the timezone of the program`);
 }
 
 export function dateTimeLiteral(value: string): DateTimeLiteral {

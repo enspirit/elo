@@ -734,6 +734,12 @@ describe('Temporal - a literal carries no timezone', () => {
     }
   });
 
+  it('reads a long value once', () => {
+    const started = Date.now();
+    try { compileToJavaScript(dateTimeLiteral('T0'.repeat(100000) + '\n')); } catch { /* refused or not: only the time counts */ }
+    assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+  });
+
   it('still reads a duration taken from a datetime', () => {
     const ast = parse('D2024-01-15T10:30:00-P1D');
     assert.ok(ast.type === 'binary' && ast.operator === '-');
