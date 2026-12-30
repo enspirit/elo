@@ -59,17 +59,17 @@ function identity(): FunctionEmitter<Js> {
 }
 
 /**
- * Helper for type selector using Finitio parser + pUnwrap.
- * Generates: pUnwrap(pParser(value, ''))
+ * Helper for type selector using Finitio parser + pRead.
+ * Generates: pRead(pParser, value)
  * This throws on parse failure instead of returning null.
  */
-function parserUnwrap(parserName: string): FunctionEmitter<Js> {
+function readBy(parserName: string): FunctionEmitter<Js> {
   return (args, ctx) => {
     ctx.requireHelper(parserName);
-    ctx.requireHelper('pUnwrap');
-    const emittedArg = ctx.emit(args[0]);
-    const zone = parserName === 'pDate' || parserName === 'pDatetime' ? [js.str(ctx.timezone)] : [];
-    return js.helperCall('pUnwrap', js.helperCall(parserName, emittedArg, js.word(''), ...zone));
+    ctx.requireHelper('pRead');
+    const zoned = parserName === 'pDateIn' || parserName === 'pDatetimeIn';
+    const parser = zoned ? js.helperCall(parserName, js.str(ctx.timezone)) : js.helper(parserName);
+    return js.helperCall('pRead', parser, ctx.emit(args[0]));
   };
 }
 
@@ -586,7 +586,7 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   jsLib.register('chr', [Types.int], helperCall('kChr'));
   jsLib.register('Int', [Types.int], identity());
   jsLib.register('Int', [Types.float], ofFinite('Math.trunc'));
-  jsLib.register('Int', [Types.string], parserUnwrap('pInt'));
+  jsLib.register('Int', [Types.string], readBy('pInt'));
   // An untyped value may still be a Float, which Int() truncates — the schema
   // parser alone would refuse it, and the typed emission above does not.
   jsLib.register('Int', [Types.any], (args, ctx) => {
@@ -597,28 +597,28 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   // Float - identity for float/int, parse for string
   jsLib.register('Float', [Types.float], identity());
   jsLib.register('Float', [Types.int], identity()); // JS numbers are already floats
-  jsLib.register('Float', [Types.string], parserUnwrap('pFloat'));
-  jsLib.register('Float', [Types.any], parserUnwrap('pFloat'));
+  jsLib.register('Float', [Types.string], readBy('pFloat'));
+  jsLib.register('Float', [Types.any], readBy('pFloat'));
 
   // Bool - identity for bool, parse "true"/"false" for string
   jsLib.register('Bool', [Types.bool], identity());
-  jsLib.register('Bool', [Types.string], parserUnwrap('pBool'));
-  jsLib.register('Bool', [Types.any], parserUnwrap('pBool'));
+  jsLib.register('Bool', [Types.string], readBy('pBool'));
+  jsLib.register('Bool', [Types.any], readBy('pBool'));
 
   // Date - identity for date, parse ISO for string
   jsLib.register('Date', [Types.date], identity());
-  jsLib.register('Date', [Types.string], parserUnwrap('pDate'));
-  jsLib.register('Date', [Types.any], parserUnwrap('pDate'));
+  jsLib.register('Date', [Types.string], readBy('pDateIn'));
+  jsLib.register('Date', [Types.any], readBy('pDateIn'));
 
   // Datetime - identity for datetime, parse ISO for string
   jsLib.register('Datetime', [Types.datetime], identity());
-  jsLib.register('Datetime', [Types.string], parserUnwrap('pDatetime'));
-  jsLib.register('Datetime', [Types.any], parserUnwrap('pDatetime'));
+  jsLib.register('Datetime', [Types.string], readBy('pDatetimeIn'));
+  jsLib.register('Datetime', [Types.any], readBy('pDatetimeIn'));
 
   // Duration - identity for duration, parse ISO for string
   jsLib.register('Duration', [Types.duration], identity());
-  jsLib.register('Duration', [Types.string], parserUnwrap('pDuration'));
-  jsLib.register('Duration', [Types.any], parserUnwrap('pDuration'));
+  jsLib.register('Duration', [Types.string], readBy('pDuration'));
+  jsLib.register('Duration', [Types.any], readBy('pDuration'));
 
   // Interval - construct from object with start/end properties
   jsLib.register('Interval', [Types.interval], identity());
@@ -659,8 +659,8 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
   // Data - identity for non-strings, parse JSON for strings
   jsLib.register('Data', [Types.array], identity());
   jsLib.register('Data', [Types.object], identity());
-  jsLib.register('Data', [Types.string], parserUnwrap('pData'));
-  jsLib.register('Data', [Types.any], parserUnwrap('pData'));
+  jsLib.register('Data', [Types.string], readBy('pData'));
+  jsLib.register('Data', [Types.any], readBy('pData'));
 
   // String - convert any value to string (Elo literal format for complex types)
   jsLib.register('String', [Types.string], identity());

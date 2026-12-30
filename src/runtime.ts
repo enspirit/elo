@@ -541,9 +541,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      since a key the author wrote is an own property that shadows any namesake
      on the prototype. This is the one guard; the name denylists in kFetch and
      kPatch are the older, narrower layer kept behind it. */
+  kOwn: `function kOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; }`,
   kMember: `function kMember(o, k) {
   if (o === null || typeof o !== 'object' || kTypeOf(o) !== 'Tuple') return null;
-  return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null;
+  return kOwn(o, k);
 }`,
   kFetch: `function kFetch(data, path) {
   var FORBIDDEN = ['constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__'];
@@ -637,7 +638,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // Type selectors. The Int() selector on a value the compiler could not type:
   // a number truncates, as the typed Int(Float) emission does; anything else
   // goes through the schema parser, which is strict about what a String holds.
-  kInt: `function kInt(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : pUnwrap(pInt(v, '')); }`,
+  kInt: `function kInt(v) { return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : pRead(pInt, v); }`,
   kBool: `function kBool(v) {
   if (v === null || v === undefined) return null;
   if (typeof v === 'boolean') return v;
@@ -739,7 +740,6 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // ('missing'), or a named constraint that did not hold ('constraint', with
   // its label). They are set by the site that fails, so rewording a message
   // leaves them alone.
-  pOk: `function pOk(v, p) { return { success: true, path: p, message: '', value: v, cause: [] }; }`,
   /* Store a key as data, whatever it is called. `o['__proto__'] = v` runs the
      [[Prototype]] setter rather than storing anything: a primitive is dropped
      and an object becomes the result's prototype. Every helper that builds an
@@ -748,60 +748,69 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (k === '__proto__') { Object.defineProperty(o, k, { value: v, writable: true, enumerable: true, configurable: true }); return; }
   o[k] = v;
 }`,
-  pFail: `function pFail(p, m, c, k, l) { return { success: false, path: p, message: m || '', value: null, cause: c || [], kind: k || 'schema', label: l }; }`,
-  pAny: `function pAny(v, p) { return pOk(v, p); }`,
-  pNull: `function pNull(v, p) {
-  if (v === null || v === undefined) return pOk(null, p);
-  return pFail(p, 'expected Null, got ' + typeof v);
+  /* A parser reads a value and answers what it holds: `(v, w) => value`, where
+     w is the walk's count, its depth and its failure. A refusal is written in
+     w[2] and nowhere else: the answer of a parser is always a value, so no
+     value a host or a program hands over can pass for a failure, and one that
+     somebody forgot to look at is still there for pRead to raise. The path is
+     built on the way out, from the inside, so that a value that is accepted
+     pays nothing for it. */
+  pFail: `function pFail(w, m, k, l) { w[2] = { path: '', message: m, kind: k || 'schema', label: l }; return null; }`,
+  // The failure of a part, seen from the value that holds it.
+  pUnder: `function pUnder(w, k) { w[2].path = '.' + k + w[2].path; return null; }`,
+  pAny: `function pAny(v, w) { return v; }`,
+  pNull: `function pNull(v, w) {
+  if (v === null || v === undefined) return null;
+  return pFail(w, 'expected Null, got ' + typeof v);
 }`,
-  pString: `function pString(v, p) {
-  if (typeof v === 'string') return pOk(v, p);
-  return pFail(p, 'expected String, got ' + (v === null ? 'Null' : typeof v));
+  pString: `function pString(v, w) {
+  if (typeof v === 'string') return v;
+  return pFail(w, 'expected String, got ' + (v === null ? 'Null' : typeof v));
 }`,
-  pInt: `function pInt(v, p) {
-  if (typeof v === 'number' && Number.isInteger(v)) return pOk(v, p);
+  pInt: `function pInt(v, w) {
+  if (typeof v === 'number' && Number.isInteger(v)) return v;
   if (typeof v === 'string' && /^[+-]?\\d+$/.test(v.trim())) {
     const n = parseInt(v.trim(), 10);
-    return Number.isFinite(n) ? pOk(n, p) : pFail(p, 'a whole number is one a float holds, of at most 1024 bits');
+    return Number.isFinite(n) ? n : pFail(w, 'a whole number is one a float holds, of at most 1024 bits');
   }
-  return pFail(p, 'expected Int, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  return pFail(w, 'expected Int, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
-  pBool: `function pBool(v, p) {
-  if (typeof v === 'boolean') return pOk(v, p);
-  if (v === 'true') return pOk(true, p);
-  if (v === 'false') return pOk(false, p);
-  return pFail(p, 'expected Bool, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  pBool: `function pBool(v, w) {
+  if (typeof v === 'boolean') return v;
+  if (v === 'true') return true;
+  if (v === 'false') return false;
+  return pFail(w, 'expected Bool, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
-  pDatetime: `function pDatetime(v, p, tz) {
+  pDatetime: `function pDatetime(v, w, tz) {
   const d = kReadDatetime(v, tz);
-  if (kIsYear(d)) return pOk(d, p);
-  return pFail(p, 'expected Datetime, got ' + (v === null ? 'Null' : typeof v === 'string' ? 'invalid datetime ' + JSON.stringify(v) : typeof v));
+  if (kIsYear(d)) return d;
+  return pFail(w, 'expected Datetime, got ' + (v === null ? 'Null' : typeof v === 'string' ? 'invalid datetime ' + JSON.stringify(v) : typeof v));
 }`,
   /* The parser of a declared field, which a schema calls with a value and its
      path: the timezone of the program is held here. */
-  pDatetimeIn: `function pDatetimeIn(tz) { return (v, p) => pDatetime(v, p, tz); }`,
-  pFloat: `function pFloat(v, p) {
-  if (typeof v === 'number') return pOk(v, p);
-  if (typeof v === 'string' && /^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return pOk(parseFloat(v.trim()), p);
-  return pFail(p, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  pDatetimeIn: `function pDatetimeIn(tz) { return (v, w) => pDatetime(v, w, tz); }`,
+  pFloat: `function pFloat(v, w) {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string' && /^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return parseFloat(v.trim());
+  return pFail(w, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
-  pDate: `function pDate(v, p, tz) {
+  pDate: `function pDate(v, w, tz) {
   const d = typeof v !== 'string' || /^\\d{4}-\\d{2}-\\d{2}$/.test(v) ? kReadDatetime(v, tz) : null;
-  if (kIsYear(d)) return pOk(d.startOf('day'), p);
-  return pFail(p, 'expected Date (YYYY-MM-DD), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  if (kIsYear(d)) return d.startOf('day');
+  return pFail(w, 'expected Date (YYYY-MM-DD), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
-  pDateIn: `function pDateIn(tz) { return (v, p) => pDate(v, p, tz); }`,
-  pDuration: `function pDuration(v, p) {
-  if (kIsDuration(v)) return pOk(v, p);
+  pDateIn: `function pDateIn(tz) { return (v, w) => pDate(v, w, tz); }`,
+  pDuration: `function pDuration(v, w) {
+  if (kIsDuration(v)) return v;
   /* Duration(interval) is the interval's length on the typed path, so the
      unknown-type path has to answer the same rather than refuse. */
-  if (kIsInterval(v)) return pOk(v.end.diff(v.start), p);
-  if (typeof v === 'string' && kIsoDuration(v)) { const d = Duration.fromISO(v); if (d.isValid) return pOk(d, p); }
-  return pFail(p, 'expected Duration (ISO 8601), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
+  if (kIsInterval(v)) return v.end.diff(v.start);
+  if (typeof v === 'string' && kIsoDuration(v)) { const d = Duration.fromISO(v); if (d.isValid) return d; }
+  return pFail(w, 'expected Duration (ISO 8601), got ' + (v === null ? 'Null' : typeof v === 'string' ? JSON.stringify(v) : typeof v));
 }`,
-  pData: `function pData(v, p) {
-  if (typeof v === 'string') { try { return pOk(JSON.parse(v), p); } catch { return pFail(p, 'invalid JSON: ' + JSON.stringify(v)); } }
-  return pOk(v, p);
+  pData: `function pData(v, w) {
+  if (typeof v === 'string') { try { return JSON.parse(v); } catch { return pFail(w, 'invalid JSON: ' + JSON.stringify(v)); } }
+  return v;
 }`,
   /* `__proto__` is a legal Elo identifier, so it is a legal schema key and a
      legal data key. In JavaScript it is neither by default: reading v['__proto__']
@@ -811,75 +820,79 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      attacker's data. kMember and pSet keep it a data key on both sides, as
      kFetchObject, kPatch and kDeepMerge already do. */
   pSchema: `function pSchema(props, extrasMode, extrasParser) {
-  const known = props.map(pr => pr[0]);
-  return (v, p, w = [0, 0]) => {
-    if (typeof v !== 'object' || v === null || kTypeOf(v) !== 'Tuple') return pFail(p, 'expected object, got ' + (v === null ? 'Null' : typeof v));
+  const known = new Map(props);
+  return (v, w) => {
+    if (typeof v !== 'object' || v === null || kTypeOf(v) !== 'Tuple') return pFail(w, 'expected object, got ' + (v === null ? 'Null' : typeof v));
     const o = {};
     for (const [key, parser, optional] of props) {
       kWalk(w);
-      if (optional && kMember(v, key) == null) continue;
-      const r = parser(kMember(v, key), p + '.' + key, w);
-      if (!r.success) return pFail(p, null, [Object.prototype.hasOwnProperty.call(v, key) ? r : { ...r, kind: 'missing' }]);
-      pSet(o, key, r.value);
+      const x = kOwn(v, key);
+      if (optional && x == null) continue;
+      const r = parser(x, w);
+      if (w[2]) {
+        if (!Object.prototype.hasOwnProperty.call(v, key)) w[2].kind = 'missing';
+        return pUnder(w, key);
+      }
+      pSet(o, key, r);
     }
     if (extrasMode === 'closed') {
-      for (const k in v) if (!known.includes(k)) return pFail(p + '.' + k, 'unexpected attribute');
+      for (const k in v) if (!known.has(k)) { pFail(w, 'unexpected attribute'); return pUnder(w, k); }
     } else if (extrasMode === 'typed' && extrasParser) {
       for (const k in v) {
-        if (known.includes(k)) continue;
+        if (known.has(k)) continue;
         kWalk(w);
-        const re = extrasParser(kMember(v, k), p + '.' + k, w);
-        if (!re.success) return pFail(p, null, [re]);
-        pSet(o, k, re.value);
+        const r = extrasParser(kOwn(v, k), w);
+        if (w[2]) return pUnder(w, k);
+        pSet(o, k, r);
       }
     }
-    return pOk(o, p);
+    return o;
   };
 }`,
   pArray: `function pArray(elemParser) {
-  return (v, p, w = [0, 0]) => {
-    if (!Array.isArray(v)) return pFail(p, 'expected array, got ' + (v === null ? 'Null' : typeof v));
+  return (v, w) => {
+    if (!Array.isArray(v)) return pFail(w, 'expected array, got ' + (v === null ? 'Null' : typeof v));
     const a = [];
     for (let i = 0; i < v.length; i++) {
       kWalk(w);
-      const r = elemParser(v[i], p + '.' + i, w);
-      if (!r.success) return pFail(p, null, [r]);
-      a.push(r.value);
+      const r = elemParser(v[i], w);
+      if (w[2]) return pUnder(w, i);
+      a.push(r);
     }
-    return pOk(a, p);
+    return a;
   };
 }`,
   pUnion: `function pUnion(parsers) {
-  return (v, p, w = [0, 0]) => {
-    const causes = [];
+  return (v, w) => {
     for (const up of parsers) {
-      const r = up(v, p, w);
-      if (r.success) return r;
-      causes.push(r);
+      const r = up(v, w);
+      if (!w[2]) return r;
+      w[2] = null;
     }
-    return pFail(p, 'no union alternative matched', causes);
+    return pFail(w, 'no union alternative matched');
   };
 }`,
   pSubtype: `function pSubtype(baseParser, checks) {
-  return (v, p, w = [0, 0]) => {
-    const r = baseParser(v, p, w);
-    if (!r.success) return r;
+  return (v, w) => {
+    const r = baseParser(v, w);
+    if (w[2]) return null;
     for (const [message, label, fn] of checks) {
-      if (!fn(r.value)) return pFail(p, message, [], 'constraint', label);
+      if (!fn(r)) return pFail(w, message, 'constraint', label);
     }
     return r;
   };
 }`,
   // The message is for a human and is not promised to anyone; `kind`, `path`
   // and `label` are the host's, and carry what it used to read out of the prose.
-  pUnwrap: `function pUnwrap(r) {
-  if (r.success) return r.value;
-  function findError(e) { if (e.message) return e; if (e.cause && e.cause[0]) return findError(e.cause[0]); return e; }
-  const err = findError(r);
-  const e = new Error((err.path || '.') + ': ' + (err.message || 'type error'));
-  e.kind = err.kind || 'schema';
-  e.path = err.path || '.';
-  if (err.label) e.label = err.label;
+  pRead: `function pRead(parser, v) {
+  const w = [0, 0, null];
+  const r = parser(v, w);
+  if (!w[2]) return r;
+  const { path, message, kind, label } = w[2];
+  const e = new Error((path || '.') + ': ' + message);
+  e.kind = kind;
+  e.path = path || '.';
+  if (label) e.label = label;
   throw e;
 }`,
   // A guard or a check: no path, since it is about the expression it guards
@@ -1608,8 +1621,15 @@ end`,
   e = [a.last, b.last].min
   s >= e ? (s..s) : (s..e)
 end`,
-  p_ok: `def p_ok(v, p) { success: true, path: p, message: '', value: v, cause: [] } end`,
-  p_fail: `def p_fail(p, m = nil, c = nil, k = nil, l = nil) { success: false, path: p, message: m || '', value: nil, cause: c || [], kind: k || 'schema', label: l } end`,
+  // A parser is `(v, w)` and answers the value; see pFail in JavaScript.
+  p_fail: `def p_fail(w, m, k = 'schema', l = nil)
+  w[2] = { path: '', message: m, kind: k, label: l }
+  nil
+end`,
+  p_under: `def p_under(w, k)
+  w[2][:path] = ".#{k}#{w[2][:path]}"
+  nil
+end`,
   /* A failure carrying what a host branches on. Ruby cannot open a class here
      — these helpers are defined inside the lambda the expression compiles to,
      and `class` is not allowed in a body — so the readers are attached to the
@@ -1622,64 +1642,69 @@ end`,
   e
 end`,
   p_schema: `def p_schema(props, extras_mode, extras_parser = nil)
-  known = props.map { |pr| pr[0] }
-  lambda do |v, p, w = [0, 0]|
-    return p_fail(p, "expected object, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Hash)
+  known = {}
+  props.each { |pr| known[pr[0]] = true }
+  lambda do |v, w|
+    return p_fail(w, "expected object, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Hash)
     o = {}
     props.each do |key, parser, optional|
-      next if optional && v[key].nil?
       k_walk(w)
-      r = parser.call(v[key], "#{p}.#{key}", w)
-      return p_fail(p, nil, [v.key?(key) ? r : r.merge(kind: 'missing')]) unless r[:success]
-      o[key] = r[:value]
+      x = v[key]
+      next if optional && x.nil?
+      r = parser.call(x, w)
+      if w[2]
+        w[2][:kind] = 'missing' unless v.key?(key)
+        return p_under(w, key)
+      end
+      o[key] = r
     end
     if extras_mode == 'closed'
       v.each_key do |k|
-        return p_fail("#{p}.#{k}", 'unexpected attribute') unless known.include?(k)
+        next if known.key?(k)
+        p_fail(w, 'unexpected attribute')
+        return p_under(w, k)
       end
     elsif extras_mode == 'typed' && !extras_parser.nil?
       v.each_key do |k|
-        next if known.include?(k)
+        next if known.key?(k)
         k_walk(w)
-        re = extras_parser.call(v[k], "#{p}.#{k}", w)
-        return p_fail(p, nil, [re]) unless re[:success]
-        o[k] = re[:value]
+        r = extras_parser.call(v[k], w)
+        return p_under(w, k) if w[2]
+        o[k] = r
       end
     end
-    p_ok(o, p)
+    o
   end
 end`,
   p_array: `def p_array(elem_parser)
-  lambda do |v, p, w = [0, 0]|
-    return p_fail(p, "expected array, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Array)
+  lambda do |v, w|
+    return p_fail(w, "expected array, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Array)
     a = []
     v.each_with_index do |e, i|
       k_walk(w)
-      r = elem_parser.call(e, "#{p}.#{i}", w)
-      return p_fail(p, nil, [r]) unless r[:success]
-      a << r[:value]
+      r = elem_parser.call(e, w)
+      return p_under(w, i) if w[2]
+      a << r
     end
-    p_ok(a, p)
+    a
   end
 end`,
   p_union: `def p_union(parsers)
-  lambda do |v, p, w = [0, 0]|
-    causes = []
+  lambda do |v, w|
     parsers.each do |up|
-      r = up.call(v, p, w)
-      return r if r[:success]
-      causes << r
+      r = up.call(v, w)
+      return r unless w[2]
+      w[2] = nil
     end
-    p_fail(p, 'no union alternative matched', causes)
+    p_fail(w, 'no union alternative matched')
   end
 end`,
   p_subtype: `def p_subtype(base_parser, checks)
-  lambda do |v, p, w = [0, 0]|
-    r = base_parser.call(v, p, w)
-    return r unless r[:success]
-    val = r[:value]
+  lambda do |v, w|
+    r = base_parser.call(v, w)
+    return nil if w[2]
     checks.each do |message, label, fn|
-      return p_fail(p, message, [], 'constraint', label) unless fn.call(val)
+      return p_fail(w, message, 'constraint', label) unless fn.call(r)
     end
     r
   end
@@ -1687,80 +1712,72 @@ end`,
   p_raise: `def p_raise(k, l, m)
   raise p_err(m, k, nil, l)
 end`,
-  p_any: `def p_any(v, p, _w = nil) p_ok(v, p) end`,
-  p_null: `def p_null(v, p, _w = nil)
-  return p_ok(nil, p) if v.nil?
-  p_fail(p, "expected Null, got #{v.class}")
+  p_any: `def p_any(v, w) v end`,
+  p_null: `def p_null(v, w)
+  return nil if v.nil?
+  p_fail(w, "expected Null, got #{v.class}")
 end`,
-  p_string: `def p_string(v, p, _w = nil)
-  return p_ok(v, p) if v.is_a?(String)
-  p_fail(p, "expected String, got #{v.nil? ? 'Null' : v.class}")
+  p_string: `def p_string(v, w)
+  return v if v.is_a?(String)
+  p_fail(w, "expected String, got #{v.nil? ? 'Null' : v.class}")
 end`,
-  p_int: `def p_int(v, p, _w = nil)
-  return p_ok(k_whole(v), p) if Integer === v rescue nil
-  return p_fail(p, 'a whole number is one a float holds, of at most 1024 bits') if Integer === v
-  return p_ok(k_int(v), p) if String === v rescue nil
-  p_fail(p, "expected Int, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_int: `def p_int(v, w)
+  return k_whole(v) if Integer === v rescue nil
+  return p_fail(w, 'a whole number is one a float holds, of at most 1024 bits') if Integer === v
+  return k_int(v) if String === v rescue nil
+  p_fail(w, "expected Int, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_bool: `def p_bool(v, p, _w = nil)
-  return p_ok(v, p) if v == true || v == false
-  return p_ok(true, p) if v == 'true'
-  return p_ok(false, p) if v == 'false'
-  p_fail(p, "expected Bool, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_bool: `def p_bool(v, w)
+  return v if v == true || v == false
+  return true if v == 'true'
+  return false if v == 'false'
+  p_fail(w, "expected Bool, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_datetime: `def p_datetime(v, p, tz)
-  return p_ok(k_datetime(v, tz), p) if Date === v || Time === v || String === v rescue nil
-  p_fail(p, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + v.inspect : v.class}")
+  p_datetime: `def p_datetime(v, w, tz)
+  return k_datetime(v, tz) if Date === v || Time === v || String === v rescue nil
+  p_fail(w, "expected Datetime, got #{v.nil? ? 'Null' : v.is_a?(String) ? 'invalid datetime ' + v.inspect : v.class}")
 end`,
   p_datetime_in: `def p_datetime_in(tz)
-  ->(v, p, _w = nil) { p_datetime(v, p, tz) }
+  ->(v, w) { p_datetime(v, w, tz) }
 end`,
-  p_float: `def p_float(v, p, _w = nil)
-  return p_ok(k_num(v), p) if Numeric === v
-  return p_ok(k_float(v), p) if v.is_a?(String) rescue nil
-  p_fail(p, "expected Float, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_float: `def p_float(v, w)
+  return v if Float === v
+  return k_num(v) if Numeric === v
+  return k_float(v) if v.is_a?(String) rescue nil
+  p_fail(w, "expected Float, got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
   p_date_in: `def p_date_in(tz)
-  ->(v, p, _w = nil) { p_date(v, p, tz) }
+  ->(v, w) { p_date(v, w, tz) }
 end`,
-  p_date: `def p_date(v, p, tz)
-  return p_ok(k_date(v, tz), p) if Date === v || Time === v || String === v rescue nil
-  p_fail(p, "expected Date (YYYY-MM-DD), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  p_date: `def p_date(v, w, tz)
+  return k_date(v, tz) if Date === v || Time === v || String === v rescue nil
+  p_fail(w, "expected Date (YYYY-MM-DD), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
   // An interval stands for its length, as Duration(interval) does.
-  p_duration: `def p_duration(v, p, _w = nil)
-  return p_ok(k_to_duration(v), p) if k_duration(v) || Range === v
+  p_duration: `def p_duration(v, w)
+  return k_to_duration(v) if k_duration(v) || Range === v
   d = k_parse_duration(v)
-  return p_ok(d, p) if d
-  p_fail(p, "expected Duration (ISO 8601), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
+  return d if d
+  p_fail(w, "expected Duration (ISO 8601), got #{v.nil? ? 'Null' : v.is_a?(String) ? v.inspect : v.class}")
 end`,
-  p_data: `def p_data(v, p, _w = nil)
+  p_data: `def p_data(v, w)
   if v.is_a?(String)
     begin
-      return p_ok(JSON.parse(v, symbolize_names: true), p)
+      return JSON.parse(v, symbolize_names: true)
     rescue
-      return p_fail(p, "invalid JSON: #{v.inspect}")
+      return p_fail(w, "invalid JSON: #{v.inspect}")
     end
   end
-  p_ok(v, p)
+  v
 end`,
-  // `||` is not a default here, because an **empty string is truthy in Ruby**
-  // where it is falsy in JavaScript and Python. `err[:path] || '.'` therefore
-  // left the root path empty on this target alone, and `{a: 1} |> [{a: Int}]`
-  // reported `path: ''` where the other two report `.` — the same program
-  // meaning two things, which is the one thing Elo must not do. Read the two
-  // fields through something that treats empty as absent.
-  p_unwrap: `def p_unwrap(r)
-  return r[:value] if r[:success]
-  find_error = ->(e) {
-    return e if e[:message] && !e[:message].empty?
-    return find_error.call(e[:cause][0]) if e[:cause] && e[:cause][0]
-    e
-  }
-  err = find_error.call(r)
-  given = ->(v, fallback) { v.nil? || (v.respond_to?(:empty?) && v.empty?) ? fallback : v }
-  path = given.call(err[:path], '.')
-  raise p_err("#{path}: #{given.call(err[:message], 'type error')}", given.call(err[:kind], 'schema'), path, err[:label])
+  // An empty string is truthy in Ruby, so the root path is asked for by name:
+  // `path || '.'` would leave it empty on this target alone.
+  p_read: `def p_read(parser, v)
+  w = [0, 0, nil]
+  r = parser.call(v, w)
+  return r unless w[2]
+  path = w[2][:path].empty? ? '.' : w[2][:path]
+  raise p_err("#{path}: #{w[2][:message]}", w[2][:kind], path, w[2][:label])
 end`,
   // Block forms: a replacement string would read \\' and \\\\ as back-references.
   k_string: `def k_string(v, w = [0, 0])
@@ -2515,23 +2532,19 @@ def _elo_end_of_year(dt):
         except (ValueError, OverflowError, EloFailure): pass
     raise EloFailure('.: expected Datetime, got ' + ('invalid datetime ' + repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   // Parser helpers - return Result: { "success": bool, "path": str, "message": str, "value": any, "cause": list }
-  pOk: `def pOk(v, p):
-    return {"success": True, "path": p, "message": "", "value": v, "cause": []}`,
-  pFail: `def pFail(p, m=None, c=None, k=None, l=None):
-    return {"success": False, "path": p, "message": m or "", "value": None, "cause": c or [], "kind": k or "schema", "label": l}`,
-  pUnwrap: `def pUnwrap(r):
-    if r["success"]: return r["value"]
-    def find_error(e):
-        if e.get("message"): return e
-        if e.get("cause") and len(e["cause"]) > 0: return find_error(e["cause"][0])
-        return e
-    err = find_error(r)
-    raise EloFailure(
-        (err.get("path") or ".") + ": " + (err.get("message") or "type error"),
-        err.get("kind") or "schema",
-        err.get("path") or ".",
-        err.get("label"),
-    )`,
+  // A parser is `(v, w)` and answers the value; see pFail in JavaScript.
+  pFail: `def pFail(w, m, k="schema", l=None):
+    w[2] = {"path": "", "message": m, "kind": k, "label": l}
+    return None`,
+  pUnder: `def pUnder(w, k):
+    w[2]["path"] = "." + str(k) + w[2]["path"]
+    return None`,
+  pRead: `def pRead(parser, v):
+    w = [0, 0, None]
+    r = parser(v, w)
+    if w[2] is None: return r
+    path = w[2]["path"] or "."
+    raise EloFailure(path + ": " + w[2]["message"], w[2]["kind"], path, w[2]["label"])`,
   // A failure carrying what a host branches on: the message is prose and is
   // not promised to anyone, `kind`, `path` and `label` are the interface.
   EloFailure: `class EloFailure(Exception):
@@ -2547,118 +2560,115 @@ def _elo_end_of_year(dt):
   pAssert: `def pAssert(cond, k, l, m):
     if not cond: raise EloFailure(m, k, None, l)
     return True`,
-  pAny: `def pAny(v, p, w=None):
-    return pOk(v, p)`,
-  pNull: `def pNull(v, p, w=None):
-    if v is None: return pOk(None, p)
-    return pFail(p, "expected Null, got " + type(v).__name__)`,
-  pString: `def pString(v, p, w=None):
-    if isinstance(v, str): return pOk(v, p)
-    return pFail(p, "expected String, got " + ("Null" if v is None else type(v).__name__))`,
-  pInt: `def pInt(v, p, w=None):
-    if isinstance(v, bool): return pFail(p, "expected Int, got Bool")
+  pAny: `def pAny(v, w):
+    return v`,
+  pNull: `def pNull(v, w):
+    if v is None: return None
+    return pFail(w, "expected Null, got " + type(v).__name__)`,
+  pString: `def pString(v, w):
+    if isinstance(v, str): return v
+    return pFail(w, "expected String, got " + ("Null" if v is None else type(v).__name__))`,
+  pInt: `def pInt(v, w):
+    if isinstance(v, bool): return pFail(w, "expected Int, got Bool")
     if isinstance(v, int):
-        try: return pOk(kWhole(v), p)
-        except EloFailure as e: return pFail(p, str(e))
+        try: return kWhole(v)
+        except EloFailure as e: return pFail(w, str(e))
     if isinstance(v, str):
-        try: return pOk(kInt(v), p)
+        try: return kInt(v)
         except: pass
-    return pFail(p, "expected Int, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pFloat: `def pFloat(v, p, w=None):
-    if isinstance(v, bool): return pFail(p, "expected Float, got Bool")
-    if isinstance(v, (int, float, _Decimal)): return pOk(float(kNum(v)), p)
+    return pFail(w, "expected Int, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+  pFloat: `def pFloat(v, w):
+    if type(v) is float: return v
+    if isinstance(v, bool): return pFail(w, "expected Float, got Bool")
+    if isinstance(v, (int, float, _Decimal)): return float(kNum(v))
     if isinstance(v, str):
-        try: return pOk(kFloat(v), p)
+        try: return kFloat(v)
         except: pass
-    return pFail(p, "expected Float, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pBool: `def pBool(v, p, w=None):
-    if isinstance(v, bool): return pOk(v, p)
-    if v == "true": return pOk(True, p)
-    if v == "false": return pOk(False, p)
-    return pFail(p, "expected Bool, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pDuration: `def pDuration(v, p, w=None):
+    return pFail(w, "expected Float, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+  pBool: `def pBool(v, w):
+    if isinstance(v, bool): return v
+    if v == "true": return True
+    if v == "false": return False
+    return pFail(w, "expected Bool, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+  pDuration: `def pDuration(v, w):
     # An interval stands for its length, as Duration(interval) does.
-    if isinstance(v, (EloDuration, EloInterval)): return pOk(kParseDuration(v), p)
+    if isinstance(v, (EloDuration, EloInterval)): return kParseDuration(v)
     if isinstance(v, str):
-        try: return pOk(EloDuration.from_iso(v), p)
+        try: return EloDuration.from_iso(v)
         except: pass
-    return pFail(p, "expected Duration (ISO 8601), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
-  pData: `def pData(v, p, w=None):
+    return pFail(w, "expected Duration (ISO 8601), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+  pData: `def pData(v, w):
     import json
     if isinstance(v, str):
-        try: return pOk(json.loads(v), p)
-        except: return pFail(p, "invalid JSON: " + repr(v))
-    return pOk(v, p)`,
-  pDate: `def pDate(v, p, tz):
-    try: return pOk(kParseDate(v, tz), p)
-    except EloFailure: return pFail(p, "expected Date (YYYY-MM-DD), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
+        try: return json.loads(v)
+        except: return pFail(w, "invalid JSON: " + repr(v))
+    return v`,
+  pDate: `def pDate(v, w, tz):
+    try: return kParseDate(v, tz)
+    except EloFailure: return pFail(w, "expected Date (YYYY-MM-DD), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
   pDateIn: `def pDateIn(tz):
-    return lambda v, p, w=None: pDate(v, p, tz)`,
-  pDatetime: `def pDatetime(v, p, tz):
-    try: return pOk(kParseDatetime(v, tz), p)
-    except EloFailure: return pFail(p, "expected Datetime, got " + ("Null" if v is None else "invalid datetime " + repr(v) if isinstance(v, str) else type(v).__name__))`,
+    return lambda v, w: pDate(v, w, tz)`,
+  pDatetime: `def pDatetime(v, w, tz):
+    try: return kParseDatetime(v, tz)
+    except EloFailure: return pFail(w, "expected Datetime, got " + ("Null" if v is None else "invalid datetime " + repr(v) if isinstance(v, str) else type(v).__name__))`,
   pDatetimeIn: `def pDatetimeIn(tz):
-    return lambda v, p, w=None: pDatetime(v, p, tz)`,
+    return lambda v, w: pDatetime(v, w, tz)`,
   pSchema: `def pSchema(props, extras_mode, extras_parser=None):
-    known_keys = [p[0] for p in props]
-    def parser(v, p, w=None):
-        w = kWalk(w)
-        if not isinstance(v, dict): return pFail(p, "expected object, got " + ("Null" if v is None else type(v).__name__))
+    known = {p[0] for p in props}
+    def parser(v, w):
+        if not isinstance(v, dict): return pFail(w, "expected object, got " + ("Null" if v is None else type(v).__name__))
         o = {}
         for key, prop_parser, optional in props:
-            val = v.get(key)
-            if optional and val is None:
-                continue
             kWalk(w)
-            r = prop_parser(val, p + "." + key, w)
-            if not r["success"]:
+            x = v.get(key)
+            if optional and x is None: continue
+            r = prop_parser(x, w)
+            if w[2] is not None:
                 # A key that never arrived is a different event from one that
                 # arrived and was refused, and only the schema can tell them
                 # apart: a dict answers None for both.
-                return pFail(p, None, [r if key in v else dict(r, kind="missing")])
-            o[key] = r["value"]
+                if key not in v: w[2]["kind"] = "missing"
+                return pUnder(w, key)
+            o[key] = r
         if extras_mode == "closed":
             for k in v:
-                if k not in known_keys: return pFail(p + "." + k, "unexpected attribute")
+                if k not in known:
+                    pFail(w, "unexpected attribute")
+                    return pUnder(w, k)
         elif extras_mode == "typed" and extras_parser is not None:
             for k in v:
-                if k not in known_keys:
-                    kWalk(w)
-                    re = extras_parser(v[k], p + "." + k, w)
-                    if not re["success"]: return pFail(p, None, [re])
-                    o[k] = re["value"]
-        return pOk(o, p)
+                if k in known: continue
+                kWalk(w)
+                r = extras_parser(v[k], w)
+                if w[2] is not None: return pUnder(w, k)
+                o[k] = r
+        return o
     return parser`,
   pArray: `def pArray(elem_parser):
-    def parser(v, p, w=None):
-        w = kWalk(w)
-        if not isinstance(v, list): return pFail(p, "expected array, got " + ("Null" if v is None else type(v).__name__))
+    def parser(v, w):
+        if not isinstance(v, list): return pFail(w, "expected array, got " + ("Null" if v is None else type(v).__name__))
         a = []
         for i, e in enumerate(v):
             kWalk(w)
-            r = elem_parser(e, p + "." + str(i), w)
-            if not r["success"]: return pFail(p, None, [r])
-            a.append(r["value"])
-        return pOk(a, p)
+            r = elem_parser(e, w)
+            if w[2] is not None: return pUnder(w, i)
+            a.append(r)
+        return a
     return parser`,
   pUnion: `def pUnion(parsers):
-    def parser(v, p, w=None):
-        w = kWalk(w)
-        causes = []
+    def parser(v, w):
         for up in parsers:
-            r = up(v, p, w)
-            if r["success"]: return r
-            causes.append(r)
-        return pFail(p, "no union alternative matched", causes)
+            r = up(v, w)
+            if w[2] is None: return r
+            w[2] = None
+        return pFail(w, "no union alternative matched")
     return parser`,
   pSubtype: `def pSubtype(base_parser, checks):
-    def parser(v, p, w=None):
-        w = kWalk(w)
-        r = base_parser(v, p, w)
-        if not r["success"]: return r
-        val = r["value"]
+    def parser(v, w):
+        r = base_parser(v, w)
+        if w[2] is not None: return None
         for message, label, check in checks:
-            if not check(val): return pFail(p, message, [], "constraint", label)
+            if not check(r): return pFail(w, message, "constraint", label)
         return r
     return parser`,
 });

@@ -352,7 +352,7 @@ export function letBlock(bindings: ReadonlyArray<readonly [string, Ruby]>, body:
 export function typedefBlock(definitions: ReadonlyArray<readonly [string, Ruby]>, body: Ruby): Ruby {
   const declarations = definitions.map(([defined, parser]) => {
     const safe = bindingName(defined, 'typedef name');
-    return `_p_${safe} = ${t(parser)}; ${safe} = ->(v) { ${helperName('p_unwrap')}(_p_${safe}.call(v, '')) }`;
+    return `_p_${safe} = ${t(parser)}; ${safe} = ->(v) { ${helperName('p_read')}(_p_${safe}, v) }`;
   }).join('; ');
   return make(`(${declarations}; ${t(body)})`);
 }

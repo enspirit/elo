@@ -33,7 +33,7 @@
 (lambda _: kAssert(kEq(kFetch(kData("{\"true\": 1}"), [True]), None)))(None)
 (lambda _: kAssert(kEq(kFetch({"a": 1}, [["a"]]), None)))(None)
 (lambda _: kAssert(kEq(kFetch({"a": 1}, [{"toString": lambda : "a"}]), None)))(None)
-(lambda _: kAssertFails(lambda : (_p_v_F := pFloat, v_F := lambda v: pUnwrap(_p_v_F(v, '')), kApply(v_F, EloDuration.from_iso("P2D")))[-1]))(None)
+(lambda _: kAssertFails(lambda : (_p_v_F := pFloat, v_F := lambda v: pRead(_p_v_F, v), kApply(v_F, EloDuration.from_iso("P2D")))[-1]))(None)
 (lambda _: kAssert(kToString(kData("{\"a: 1, b\": 2}")) == "{'a: 1, b': 2}"))(None)
 (lambda _: kAssert(kToString(kData("{\"a\": {\"it's\": 2}, \"b_1\": 3}")) == "{a: {'it\\'s': 2}, b_1: 3}"))(None)
 (lambda _: kAssert(kEq(kSum([[1], [2, 3]], []), [1, 2, 3])))(None)

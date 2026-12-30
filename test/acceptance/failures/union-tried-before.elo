@@ -1,0 +1,1 @@
+let T = [{ v: { a: Int }|String }] in [{ v: { a: 1 } }, { v: 'x' }, { v: { a: 'y' } }] |> T

@@ -171,7 +171,11 @@ with `ctx.emit`.
 options `inputType` and `trustInput` are resolved in one place, `readInput`
 (`src/input.ts`), which every compile function calls: strict typing, then `let _
 = _ |> T` written around the program, so an input is read by the schemas the
-language has. There is no second way to check a value: do not write one. What
+language has. There is no second way to check a value: do not write one. A parser of the prelude is
+`(v, w)` and answers the value; a refusal is written in `w[2]` by `pFail`, the
+path is added on the way out by `pUnder`, and `pRead` raises. Do not make a
+parser answer an object that says whether it succeeded: a schema would build one
+per field of every record it accepts. What
 that proves is followed by `src/held.ts`: a field of the input, an element of
 one of its lists, a name of either. It is read off how a node is built, never
 off a type the checker gave, and it is on only under a declared input. A new
@@ -275,7 +279,7 @@ guarded reads and the `defineProperty` writes live. That exemption is the
 harness's biggest blind spot — six of the security issues fixed since 1.0 are
 inside one — so `test/unit/helper-region.unit.test.ts` holds the JavaScript
 helpers to one rule: **only the kernel reads or writes by a runtime key** —
-`kMember` (a field), `pSet` (a keyed write), `kAt` (an element), and
+`kOwn` (a field, through `kMember` where the value may not be a record), `pSet` (a keyed write), `kAt` (an element), and
 `kFlagged` / `kInherits`, called with a name written in source. Every other
 helper indexes by a number written in its source or a loop counter, and calls
 the kernel for the rest. What a helper may reach is a list on the three targets:

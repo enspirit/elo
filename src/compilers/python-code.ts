@@ -340,7 +340,7 @@ export function letBlock(bindings: ReadonlyArray<readonly [string, Python]>, bod
 export function typedefBlock(definitions: ReadonlyArray<readonly [string, Python]>, body: Python): Python {
   const declarations = definitions.flatMap(([defined, parser]) => {
     const safe = bindingName(defined, 'typedef name');
-    return [`_p_${safe} := ${t(parser)}`, `${safe} := lambda v: ${helperName('pUnwrap')}(_p_${safe}(v, ''))`];
+    return [`_p_${safe} := ${t(parser)}`, `${safe} := lambda v: ${helperName('pRead')}(_p_${safe}, v)`];
   });
   return make(`(${[...declarations, t(body)].join(', ')})[-1]`);
 }

@@ -46,10 +46,10 @@
 (lambda _: kAssert(kEq((v_f := lambda v_d: kParseDuration(v_d), kApply(v_f, EloDuration.from_iso("P1D")))[-1], EloDuration.from_iso("P1D"))))(None)
 (lambda _: kAssert(kEq(kAdd(_elo_dt(2024, 1, 15), EloDuration.from_timedelta(EloInterval(_elo_dt(2024, 1, 1), _elo_dt(2024, 2, 1)).end - EloInterval(_elo_dt(2024, 1, 1), _elo_dt(2024, 2, 1)).start)), _elo_dt(2024, 2, 15))))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_i: kAdd(_elo_dt(2024, 1, 15), kParseDuration(v_i)), kApply(v_f, EloInterval(_elo_dt(2024, 1, 1), _elo_dt(2024, 2, 1))))[-1], _elo_dt(2024, 2, 15))))(None)
-(lambda _: kAssertFails(lambda : (_p_v_T := pSchema([], "typed", pAny), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, _elo_dt(2024, 1, 15)))[-1]))(None)
-(lambda _: kAssertFails(lambda : (v_f := lambda v_i: v_i, (_p_v_T := pSchema([], "ignored", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, kApply(v_f, EloDuration.from_iso("P1D"))))[-1])[-1]))(None)
-(lambda _: kAssert((kArg((_p_v_T := pDuration, v_T := lambda v: pUnwrap(_p_v_T(v, '')), kApply(v_T, EloInterval(_elo_dt(2024, 1, 1, 10, 0, 0), _elo_dt(2024, 1, 1, 12, 0, 0))))[-1], 'Duration') == EloDuration.from_iso("PT2H"))))(None)
-(lambda _: kAssert((kArg((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pUnwrap(_p_v_T(v, '')), kMember(kApply(v_T, {"d": EloInterval(_elo_dt(2024, 1, 1), _elo_dt(2024, 1, 2))}), "d"))[-1], 'Duration') == EloDuration.from_iso("P1D"))))(None)
+(lambda _: kAssertFails(lambda : (_p_v_T := pSchema([], "typed", pAny), v_T := lambda v: pRead(_p_v_T, v), kApply(v_T, _elo_dt(2024, 1, 15)))[-1]))(None)
+(lambda _: kAssertFails(lambda : (v_f := lambda v_i: v_i, (_p_v_T := pSchema([], "ignored", None), v_T := lambda v: pRead(_p_v_T, v), kApply(v_T, kApply(v_f, EloDuration.from_iso("P1D"))))[-1])[-1]))(None)
+(lambda _: kAssert((kArg((_p_v_T := pDuration, v_T := lambda v: pRead(_p_v_T, v), kApply(v_T, EloInterval(_elo_dt(2024, 1, 1, 10, 0, 0), _elo_dt(2024, 1, 1, 12, 0, 0))))[-1], 'Duration') == EloDuration.from_iso("PT2H"))))(None)
+(lambda _: kAssert((kArg((_p_v_T := pSchema([("d", pDuration, False)], "closed", None), v_T := lambda v: pRead(_p_v_T, v), kMember(kApply(v_T, {"d": EloInterval(_elo_dt(2024, 1, 1), _elo_dt(2024, 1, 2))}), "d"))[-1], 'Duration') == EloDuration.from_iso("P1D"))))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_s: kParseDuration(v_s), kApply(v_f, "PT2H"))[-1], EloDuration.from_iso("PT2H"))))(None)
 
 

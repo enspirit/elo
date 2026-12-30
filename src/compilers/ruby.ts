@@ -151,7 +151,7 @@ const rubyEmitter: Emitter<Ruby> = {
   datapath: (segments) => rb.pathArray(segments),
 
   typedef: (definitions, body, ctx) => {
-    ctx.requireHelper('p_unwrap');
+    ctx.requireHelper('p_read');
     return rb.typedefBlock(definitions.map(d => [d.name, d.parser] as const), body);
   },
 
