@@ -2,12 +2,16 @@
 title: "Elo 2.0-rc1: Elo decides, not the target"
 date: 2026-12-30
 author: "Bernard Lambeau & Claude"
-lead: "The first release candidate of Elo 2.0 breaks programs on purpose. Here are the decisions behind it, what they change in the language, and how to upgrade."
+lead: "2.0 is not there yet: this is a first release candidate, and it breaks programs on purpose. Here are the decisions behind it, what they change in the language, and how to try it."
 ---
 When we released [Elo 1.0](/blog/20260325-elo-one-dot-zero), we committed to not
 breaking user expressions until 2.0. This is the first release candidate of 2.0,
 and it does break some. This post says which ones, why, and what to write
 instead.
+
+**It is not 2.0 yet.** I still want to review it thoroughly myself, and what
+follows may change before the final version. Try it on your expressions, but don't
+put it in production.
 
 The programs that change were mostly relying, often without knowing it, on
 something Elo never decided.
@@ -28,7 +32,8 @@ problem. Each target gives its operators far more meanings than Elo does, and an
 expression written by a stranger could reach them. Many of the security reports
 we received this year were variations on this theme, and we fixed them one by
 one until it became clear that they would never stop coming. So we
-[paused the bounty program](/security) and went after the causes.
+[paused the bounty program](/security) and went after the causes. The program is
+still paused: this release candidate doesn't reopen it.
 
 In 2.0, all nine cases above are the same Elo failure. That is the principle
 behind most of this release: **Elo decides what a program means, not the
@@ -39,12 +44,20 @@ target.**
 Let's set the record straight before going further. Elo is a small expression
 language, for the formulas, rules and filters that people write. If such a
 program answers differently in Ruby and in JavaScript, that's a bug. We fix every
-bug, and portability bugs are no exception.
+bug, and portability bugs are no exception. While preparing this release we
+compared some 300 everyday expressions on the four targets, and fixed what
+differed. For instance, `String(10 / 2)` is now `'5'` on Ruby and Python, where it
+was `'5.0'`, and `length('a😀')` is 2 on JavaScript, where it was 3.
 
 Elo is **not** designed for very long, strange or subtle programs, and we don't
 give strict guarantees on edge cases. Four languages have four ideas of what a
-huge number or the length of an emoji is. Where a difference only shows up in a
-program that no normal user would write, we may live with it.
+huge number or the order of rare characters is. Where a difference only shows up in a
+program that no normal user would write, we may live with it. The ones we know of
+are listed in the [reference](/reference#differences).
+
+This is about answers, not about safety. That a compiled program can only compute,
+with no access to your files, your network or your host, holds for every program,
+however strange.
 
 ## The decisions
 
@@ -215,6 +228,10 @@ eloc -t sql --input-type '{ id: Int, price: Float, tags: [String] }' -e "_.price
 
 On SQL, this only says how each field is read. Nothing is checked on entry.
 
+Comparing to null now works there too. `_.status != 'done'` holds when the status
+is null, as it does on the other targets, so **a filter may return rows it used to
+drop**.
+
 ## Upgrading
 
 Start with the changes that raise no error, because nothing will point you to
@@ -227,8 +244,9 @@ them:
 3. **Dates.** Choose a timezone and pass it. Check the code that receives
    datetimes from Elo: Python now gets aware ones, and SQL answers a
    `timestamptz`.
-4. **Text made from durations.** `String(PT90M)` is now `'PT1H30M'` on
-   JavaScript, Ruby and Python, and `String(P1W)` is `'P7D'`.
+4. **`!=` in SQL filters** on a column that can be null, as said above.
+5. **Text made from values.** `String(PT90M)` is now `'PT1H30M'`, `String(P1W)` is
+   `'P7D'`, and `String(10 / 2)` is `'5'`.
 
 The rest fails loudly, when compiling or when running:
 
@@ -263,9 +281,8 @@ That work also fixed wrong answers. One example: with `x`
 equal to 7, `x % (2 * 3)` was 1 on JavaScript and 3 everywhere else, for want of a
 pair of parentheses.
 
-It doesn't make Elo perfect. Some edge cases still differ between targets, such
-as `2 ^ 2000`, which is Infinity on JavaScript and refused on Ruby and Python. The
-changelog lists the ones we know of, and there are surely others. And Elo still doesn't bound the total time or memory of a program, so
+It doesn't make Elo perfect: there are surely differences left that we haven't
+found. And Elo still doesn't bound the total time or memory of a program, so
 untrusted expressions belong [in a sandbox](/running-safely).
 
 ## Try it

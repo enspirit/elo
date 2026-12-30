@@ -4,6 +4,9 @@ All notable changes to Elo are documented in this file.
 
 ## [2.0.0-rc1] - 2026-12-30
 
+This is a release candidate: 2.0 is not final, and the language may still change
+before it is. The bug bounty program stays paused.
+
 In this major version Elo decides what a program means, where the target language
 often did. Many security reports received since 1.0 had one cause:
 where Elo did not know the type of a value, an operation meant whatever it means
@@ -37,8 +40,9 @@ Elo is a small language for the expressions that people write: formulas, rules,
 filters. On such programs, a different answer from one target to another is a
 bug, and we fix every bug. Elo is not designed for very long, strange or subtle
 programs, and gives no strict guarantee on edge cases: some differences between
-the targets remain there, and we may live with them. See
-[Known differences](#known-differences-between-the-targets).
+the targets remain there, and we may live with them. The ones we know are in the
+[reference](https://elo-lang.org/reference#differences). What a program can reach
+is another matter: it can only compute, and that holds for every program.
 
 ### Breaking: the language
 
@@ -103,6 +107,13 @@ own error.
   back the text of the literal, and Ruby a number of seconds.
 - **`String` of a Datetime at midnight is its date** on JavaScript too:
   `'D2024-03-01'`, no longer `'D2024-03-01T00:00:00'`.
+- **`String` of a whole Float has no `.0`**: `String(10 / 2)` is `'5'`. It was
+  `'5.0'` on Ruby and Python.
+- **JavaScript counts an emoji as one character**, as the others do, in `length`,
+  `substring`, `slice`, `indexOf`, `reverse`, `padStart`, `padEnd`, `split` and
+  `replaceAll`: `length('a😀')` was 3 and is 2.
+- **An interval that ends before it starts is refused.** JavaScript answered an
+  invalid one, and Ruby and Python kept it.
 - **`String(null)` is `'null'`** on Ruby and SQL too. It was empty on Ruby and
   NULL on SQL.
 - **`String` quotes a field name that is not an identifier**, so that a record
@@ -222,7 +233,7 @@ preludes with them. A refusal names the limit it met.
 | `maxStringLength` | 1,000,000 | 10,000,000 | at run time: characters or elements one operation builds |
 | `maxSearchCost` | 100,000,000 | none | at run time: length of a text times that of what is searched |
 | `maxValueSize` | 1,000,000 | none | at run time: values one operation reads, and values of the answer |
-| `maxValueDepth` | 100 | none | at run time: levels of a value that is walked, and of the answer |
+| `maxValueDepth` | 100 | none | at run time: levels of a value that is walked, of the path of a `patch`, and of the answer |
 | `maxAnswerLength` | 10,000,000 | none | at run time: characters in the answer |
 
 - **`maxStringLength` now holds for whatever builds**: `+` on two strings or two
@@ -255,6 +266,9 @@ preludes with them. A refusal names the limit it met.
   with `--input-type '{tags: [String]}'`, `length(_.tags)` works on both. Without
   the declaration it no longer does. The input is not checked on entry on this
   target: the type says what each field is read as.
+- **Comparing to `null` works.** `x == null` compiled to `x = NULL`, which is never
+  true. `x != 'a'` and `!(x == 'a')` hold when `x` is null, as on the other
+  targets, so a filter keeps rows it used to drop.
 - **A failed `assert` is an error, and the connection stays open.** It ended its
   own session.
 - **A free name is always a column.** `current_user`, `current_date` and the like
@@ -283,6 +297,7 @@ preludes with them. A refusal names the limit it met.
   its whole row.
 - **JavaScript: `Datetime(...)`, `Date(...)` and the date fields of a schema take
   a native `Date`**, as they take a Luxon `DateTime`.
+- **`-P1M` compiles**: the opposite of a duration.
 - **Ruby and Python: a field of type `Duration` takes an interval**, as
   `Duration(i)` does.
 
@@ -330,7 +345,9 @@ preludes with them. A refusal names the limit it met.
     is a Date;
   - `sortBy` takes a path, `join` takes numbers, and `flat` of a `let` is valid
     Python;
-  - `sum` of many lists or texts costs what its answer says, not its square.
+  - `sum` of many lists or texts costs what its answer says, not its square;
+  - `Data('NaN')` is refused, and `String` of a date before the year 1000 has the
+    four digits of its year.
 - **SQL:**
   - `endsWith` used `LIKE`, so `endsWith(email, '%')` was true for every string;
   - `padStart` and `padEnd` never cut the text;
@@ -338,21 +355,16 @@ preludes with them. A refusal names the limit it met.
     `let` and after `|`;
   - a name bound to the input reads a row too (`let x = _ in x.price`);
   - the time between a date and a date moved by hours was refused;
-  - `Int` of a Float truncates, and `Datetime` no longer drops an offset.
+  - `Int` of a Float truncates, and `Datetime` no longer drops an offset;
+  - `String` of dates and durations, `slice` with a negative bound, `substring`
+    with a negative count, `join` of Bools and nulls, `replaceAll` of an empty text
+    and `round(x, n)` answer as on the other targets;
+  - an interval that ends where it starts keeps its bounds, and one built from a
+    record compiles.
 - An empty string repeated more times than the host can count raised an error of
   the host on Ruby and Python.
 - A number used as a receiver is parenthesised on JavaScript and Python, and a
   negative number under a cast on SQL.
-
-### Known differences between the targets
-
-Edge cases we know of. The list is not complete.
-
-- A whole number too large for a float is refused on Ruby and Python, and is
-  Infinity on JavaScript.
-- `String` of a duration is PostgreSQL's own text on SQL.
-- `typeOf(3.0)`, `trim` of the character 0 and the length of a text with emoji
-  still differ.
 
 ### Security
 
