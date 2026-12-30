@@ -374,13 +374,13 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kDown(w);
   try {
   if (x === null || x === undefined) return 'N';
-  if (typeof x === 'string') return 'S' + x.length + ':' + x;
+  if (typeof x === 'string') return 'S' + x.length + ':' + (x.length > 64 ? x.substring(0, 32) + x.substring(x.length - 32) : x);
   if (typeof x === 'boolean') return x ? 'B1' : 'B0';
   if (typeof x === 'number') return Number.isFinite(x) ? 'F' + x : 'F?';
   if (typeof x !== 'object') return typeof x;
   if (Array.isArray(x)) return '[' + x.map(e => kKey(e, w)).join(',') + ']';
   const kind = kTypeOf(x);
-  if (kind === 'Tuple') return '{' + Object.keys(x).sort().map(k => k + ':' + kKey(kMember(x, k), w)).join(',') + '}';
+  if (kind === 'Tuple') return '{' + Object.keys(x).sort().map(k => kKey(k, w) + kKey(kMember(x, k), w)).join(',') + '}';
   return kind === 'DateTime' || kind === 'Duration' ? kind + x.toMillis() : kind;
   } finally { w[1]--; }
 }`,
@@ -852,6 +852,7 @@ end`,
   s[from...[from, to].max] || ''
 end`,
   k_datetime: `def k_datetime(v)
+  return v.to_datetime if v.instance_of?(Date)
   return v if Date === v || Time === v
   if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?\\z/)
     d = (DateTime.iso8601(v) rescue nil)
@@ -1157,12 +1158,12 @@ end`,
 end`,
   // Ruby's to_f stops at a dot no digit follows, so `1.e2` was 1: the dot goes first.
   k_to_float: `def k_to_float(v)
-  return v.to_f if Numeric === v
+  return k_whole(v).to_f if Numeric === v
   return v.strip.sub(/[.](?=[eE]|\\z)/, '').to_f if String === v && v.strip.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
   raise p_err(".: expected Float, got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_float: `def k_float(v)
-  return v.to_f if Numeric === v
+  return k_whole(v).to_f if Numeric === v
   s = v.to_s.strip
   raise ArgumentError, "not a Float: #{s.inspect}" unless s.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
   s.sub(/[.](?=[eE]|\\z)/, '').to_f
@@ -1588,7 +1589,7 @@ end`,
 const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string): Record<string, string> => ({
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
-    if k in ('Int', 'Float'): return float(v)
+    if k in ('Int', 'Float'): return float(kNum(v))
     if k == 'String' and re.fullmatch('[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?', v.strip()): return float(v.strip())
     raise EloFailure('.: expected Float, got ' + (repr(v) if k == 'String' else k), 'schema', '.')`,
   kInt: `def kInt(v):
@@ -1655,7 +1656,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // The keys are held to one comparable kind in one pass, and Python orders
   // them then. A list of one is never compared, and never was.
   kSortBy: `def kSortBy(a, f):
-    keyed = [(f(x), x) for x in a]
+    keyed = [(kNum(f(x)), x) for x in a]
     if len(keyed) > 1:
         for k in keyed: kOrdered(keyed[0][0], k[0])
     return [x[1] for x in sorted(keyed, key=lambda x: x[0])]`,
@@ -1700,7 +1701,10 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     return kWhole(l + r)`,
   kMinus: `def kMinus(l, r):
     return kWhole(l - r)`,
+  // What the host hands in, as the value of Elo it is: a Decimal is the Float
+  // it says, a date (what a driver gives for a date column) is that day.
   kNum: `def kNum(v):
+    if type(v) is _dt.date: return _dt.datetime(v.year, v.month, v.day)
     return float(v) if isinstance(v, _Decimal) else kWhole(v)`,
   kArg: `def kArg(v, *kinds):
     v = kNum(v)
@@ -1954,7 +1958,7 @@ def _elo_end_of_year(dt):
     if isinstance(v, list): return 'List'
     if isinstance(v, dict): return 'Tuple'
     if isinstance(v, EloDuration): return 'Duration'
-    if isinstance(v, _dt.datetime): return 'DateTime'
+    if isinstance(v, _dt.date): return 'DateTime'
     if isinstance(v, EloInterval): return 'Interval'
     if isinstance(v, _types.FunctionType): return 'Function'
     return 'Unknown'`,
@@ -2228,6 +2232,7 @@ def _elo_end_of_year(dt):
         if v == 'false': return False
     raise EloFailure('.: expected Bool, got ' + (repr(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
   kParseDate: `def kParseDate(v):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return _elo_dt(v.year, v.month, v.day)
     if isinstance(v, str) and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', v):
         try: return _elo_dt(*[int(x) for x in v.split('-')])
@@ -2244,6 +2249,7 @@ def _elo_end_of_year(dt):
     if isinstance(v, EloInterval): return EloDuration.from_timedelta(v.end - v.start)
     return EloDuration.from_iso(v)`,
   kParseDatetime: `def kParseDatetime(v):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return v
     m = re.fullmatch('([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:[.]([0-9]+))?)?(?:Z|([+-])([0-9]{2}):([0-9]{2}))?)?', v) if isinstance(v, str) else None
     if m:
@@ -2304,7 +2310,7 @@ def _elo_end_of_year(dt):
     return pFail(p, "expected Int, got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
   pFloat: `def pFloat(v, p, w=None):
     if isinstance(v, bool): return pFail(p, "expected Float, got Bool")
-    if isinstance(v, (int, float, _Decimal)): return pOk(float(v), p)
+    if isinstance(v, (int, float, _Decimal)): return pOk(float(kNum(v)), p)
     if isinstance(v, str):
         try: return pOk(kFloat(v), p)
         except: pass
@@ -2327,12 +2333,14 @@ def _elo_end_of_year(dt):
         except: return pFail(p, "invalid JSON: " + repr(v))
     return pOk(v, p)`,
   pDate: `def pDate(v, p, w=None):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return pOk(kParseDate(v), p)
     if isinstance(v, str):
         try: return pOk(kParseDate(v), p)
         except: pass
     return pFail(p, "expected Date (YYYY-MM-DD), got " + ("Null" if v is None else repr(v) if isinstance(v, str) else type(v).__name__))`,
   pDatetime: `def pDatetime(v, p, w=None):
+    v = kNum(v)
     if isinstance(v, _dt.datetime): return pOk(v, p)
     if isinstance(v, str):
         try: return pOk(kParseDatetime(v), p)

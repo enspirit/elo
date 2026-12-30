@@ -191,6 +191,14 @@ export function unknownFunction(what: string): string {
  */
 export const PATH_FUNCTIONS: readonly string[] = ['fetch', 'patch'];
 
+/**
+ * Whether `sortBy` was handed a path written in place, `sortBy(xs, .price)`:
+ * each target orders by what `fetch` reads there, and calls nothing.
+ */
+export function isSortPath(name: string, operand: { type: string }): boolean {
+  return name === 'sortBy' && operand.type === 'datapath';
+}
+
 const CALLED_OPERANDS = new Map<string, number[]>();
 for (const name of eloTypeDefs.functionNames()) {
   if (PATH_FUNCTIONS.includes(name)) continue;

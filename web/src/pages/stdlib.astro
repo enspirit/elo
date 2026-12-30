@@ -434,7 +434,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">sortBy</div>
             <div class="fn-sig">(list: List, fn | DataPath) → List</div>
-            <p class="fn-desc">Returns a new list sorted by the value of the given function or path. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Returns a new list sorted by the value of the given function or path, as in <code>sortBy(items, .price)</code>. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">sortBy(['banana', 'apple', 'cherry'], fn(x ~> length(x)))</code><span class="fn-result">→ ['apple', 'banana', 'cherry']</span></div>
           </div>
         </div>

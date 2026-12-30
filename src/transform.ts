@@ -53,6 +53,7 @@ import {
   calledOperands,
   GIVEN,
   isKnownFunction,
+  isSortPath,
   miscounted,
   isStandardFunction,
   knownFunction,
@@ -924,6 +925,7 @@ function transformFunctionCall(
   }
 
   for (const index of calledOperands(name, argsIR.length)) {
+    if (isSortPath(name, argsIR[index])) continue;
     assertKnownFunction(argsIR[index], `Operand ${index + 1} of ${name}()`, GIVEN[name]);
   }
 

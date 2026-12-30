@@ -19,6 +19,9 @@ enumerate what the reports kept finding by hand.
 
 ### Changed (breaking)
 
+- **`String` of a Datetime at midnight is written as its date** on
+  JavaScript: `String(D2024-03-01)` is `'D2024-03-01'`, where it was
+  `'D2024-03-01T00:00:00'`. Ruby and Python already answered so.
 - **A date is of the years 1 to 9999**, the ones a date can be written in, on
   JavaScript, Ruby and Python. A duration that takes it further is refused:
   JavaScript answered an invalid date, which compares as false with any date,
@@ -114,7 +117,7 @@ enumerate what the reports kept finding by hand.
   (`maxLiteralDepth`, 8), functions inside one another (`maxLambdaDepth`, 4),
   calls inside one another (`maxCallDepth`, 8), guards and checks inside one
   another (`maxGuardDepth`, 8), types inside one another (`maxTypeDepth`, 8), and the types one union names
-  (`maxUnionMembers`, 8). `maxImportDepth` goes from 16 to 8. A program past
+  (`maxUnionMembers`, 8). A program past
   one of them is refused by name, and a host raises it with `limits` or
   `--limit`.
 - **`maxStringLength` is the most one operation builds, whatever builds it.**
@@ -292,7 +295,7 @@ enumerate what the reports kept finding by hand.
 - **SQL: a free name is always a column.** It is emitted as a quoted,
   lower-cased identifier, so `current_user`, `session_user`, `current_date`
   and the other values PostgreSQL computes from a bare keyword are columns of
-  the data, as on every other name. `Price` still means the column `price`.
+  the data, as on every other name.
 - **SQL: a field of the input is read from its JSON form.** `_.name` was
   emitted as `$1.name`, which is a column only when the host binds `$1` as a
   row that has it. Bound as a text, PostgreSQL reads it as `name($1)`:
@@ -310,7 +313,7 @@ enumerate what the reports kept finding by hand.
   expression a person wrote: the values of an AST 1,000,000 → 100,000
   (`maxAstValues`), the code of one expression 10,000,000 → 1,000,000
   characters (`maxOutputLength`), the modules of a program 200 → 50
-  (`maxModules`), the depth of imports 32 → 16 (`maxImportDepth`). Unchanged:
+  (`maxModules`), the depth of imports 32 → 8 (`maxImportDepth`). Unchanged:
   nesting 100 (`maxDepth`), an imported type written out 10,000
   (`maxTypeSize`), reads per part 16 (`maxWorkPerNode`). **New: a source of
   more than 100,000 characters is refused before it is read**
@@ -424,6 +427,16 @@ enumerate what the reports kept finding by hand.
 
 ### Fixed
 
+- **What the last review of the branch found.** `sortBy(items, .price)` compiles
+  again: the rule that a call is written only on a function of the program
+  refused the path, which calls nothing. Python sorts by a path too, where it
+  raised. On Python a `datetime.date` from the host is the Date it says (it
+  was of no kind Elo knows), and a whole number no float holds, read as a
+  Float, is an Elo failure on Ruby and Python (Python raised `OverflowError`,
+  Ruby answered `Infinity`). On Ruby `Datetime` of a `Date` from the host is a
+  Datetime (`hour` of it raised `NoMethodError`). On JavaScript `unique` of a
+  value that holds one long string many times no longer asks for a string the
+  engine cannot make.
 - **Ruby: a Duration is not a Float.** `let F = Float in P2D |> F` answered two
   days, and `fetch(list, [P0D])` the first element.
 - **`round(x, 400)` is `x`.** JavaScript answered NaN, Ruby and Python raised

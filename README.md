@@ -652,7 +652,7 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxValueDepth` | 100 | When the code runs: the values that may stand one inside another in a value such an operation walks, and in the answer of the program |
 | `maxValueSize` | 1,000,000 | When the code runs: the values one operation reads when it walks a value to its leaves (`==`, `String`, `deepMerge`, `unique`, `contains` on a list, a value checked against a type), and the answer of the program, read once before the host has it. A value built from shared parts counts as it is written out |
 
-The last three are met by the compiled code, so they are written into it: into
+The last five are met by the compiled code, so they are written into it: into
 the helpers JavaScript and Ruby embed, and into the Python and SQL preludes.
 Make the prelude with the limits you compile with
 (`getPrelude('sql', { limits })`, or
@@ -662,7 +662,7 @@ maxStringLength=…` is how a command line says it.
 
 A name that is not a limit, or a value that is not a whole number of at least
 one, is refused: a limit misspelled would be a limit not applied. Give the same
-limits to every call of one compile. Apart from the last two, these bound the
+limits to every call of one compile. Apart from the last five, these bound the
 *compiler*; what the compiled code may cost in all when it runs is the host's
 to bound, see
 [Security](#security).

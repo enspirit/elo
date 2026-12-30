@@ -1427,6 +1427,13 @@ describe('transform - only a function written in the program is called (0273)', 
     ['a field a typed list is said to hold', 'fn(l ~> map([fn(a ~> 1)] + l, fn(g ~> g(l))))'],
     ['a parameter of a lambda handed to map', 'map([fn(a ~> 1)], fn(g ~> g(1)))'],
   ];
+  it('sortBy takes a path written in place, which calls nothing', () => {
+    assert.doesNotThrow(() => transform(parse('sortBy([{p: 2}, {p: 1}], .p)')));
+    assert.doesNotThrow(() => transform(parse('fn(xs ~> sortBy(xs, .a.b))')));
+    assert.throws(() => transform(parse('let p = .p in sortBy([{p: 2}], p)')), refused);
+    assert.throws(() => transform(parse('map([{p: 2}], .p)')), refused);
+  });
+
   for (const [what, source] of doors) {
     it(`refuses ${what}`, () => {
       assert.throws(() => transform(parse(source)), refused);

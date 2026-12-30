@@ -48,6 +48,7 @@ import { assertNesting } from './nesting';
 import {
   Known,
   calledOperands,
+  isSortPath,
   GIVEN,
   isKnownFunction,
   isStandardFunction,
@@ -729,6 +730,7 @@ class Checker {
     }
 
     for (const index of calledOperands(name, args.length)) {
+      if (isSortPath(name, args[index])) continue;
       const what = `Operand ${index + 1} of ${name}()`;
       if (!this.reportUnknownFunction(this.known.get(args[index]), what, GIVEN[name], loc)) return Types.any;
     }
