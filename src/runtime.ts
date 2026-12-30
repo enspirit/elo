@@ -160,8 +160,11 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kIsCalendar: `function kIsCalendar(v) { return v.zoneName === 'UTC' && v.outputCalendar === 'gregory'; }`,
   /* The calendar date a DateTime reads as in its own timezone. */
   kWall: `function kWall(v) { return v.setZone('utc', { keepLocalTime: true }).reconfigure({ outputCalendar: 'gregory' }); }`,
+  /* The calendar date an instant is in the timezone of the program: 'local' is
+     the one of the host, which Luxon lets a host set as its default. */
+  kIn: `function kIn(v, tz) { return kWall(v.setZone(tz === 'local' ? 'default' : tz)); }`,
   /* The clock, in the timezone of the program. */
-  kNow: `function kNow(tz) { return kWall(DateTime.now().setZone(tz)); }`,
+  kNow: `function kNow(tz) { return kIn(DateTime.now(), tz); }`,
   kToday: `function kToday(tz) { return kNow(tz).startOf('day'); }`,
   /* Asked of every operand, where its kind is checked. A date of the host that
      nothing coerced and that has another offset than UTC is refused: which day
@@ -181,10 +184,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      data cannot carry. */
   kHost: `function kHost(v, tz) {
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return v;
-  if (kIsDateTime(v)) return kIsCalendar(v) ? v : kWall(v.setZone(tz));
+  if (kIsDateTime(v)) return kIsCalendar(v) ? v : kIn(v, tz);
   let ms;
   try { ms = Date.prototype.getTime.call(v); } catch (e) { return v; }
-  return ms === ms ? kWall(DateTime.fromMillis(ms, { zone: tz })) : v;
+  return ms === ms ? kIn(DateTime.fromMillis(ms), tz) : v;
 }`,
   /* A text that names no offset is a calendar date already. One that names an
      offset is converted, as a date of the host is. */
@@ -912,9 +915,11 @@ end`,
   s[from...[from, to].max] || ''
 end`,
   // The calendar date an instant reads as in the timezone of the program: a
-  // DateTime at offset 0, as a literal is.
+  // DateTime at offset 0, as a literal is. 'local' is the timezone of the host:
+  // Time.zone, which Rails sets, or else the one of the machine.
   k_wall: `def k_wall(v, tz)
-  v.in_time_zone(ActiveSupport::TimeZone[tz]).to_datetime.change(offset: 0)
+  zone = tz == 'local' ? Time.zone : ActiveSupport::TimeZone[tz]
+  (zone ? v.in_time_zone(zone) : v.getutc.getlocal).to_datetime.change(offset: 0)
 end`,
   k_now: `def k_now(tz)
   k_wall(Time.now, tz)
@@ -1803,8 +1808,10 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
         return v.replace(tzinfo=None)
     return float(v) if isinstance(v, _Decimal) else kWhole(v)`,
   // UTC is asked of datetime: where the system has no database of timezones,
-  // zoneinfo does not know it.
+  // zoneinfo does not know it. 'local' is the timezone of the host, which
+  // astimezone takes when it is given none.
   kZone: `def kZone(tz):
+    if tz == 'local': return None
     from zoneinfo import ZoneInfo
     return _dt.timezone.utc if tz == 'UTC' else ZoneInfo(tz)`,
   // The calendar date a datetime with an offset reads as in the timezone of

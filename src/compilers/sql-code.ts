@@ -73,6 +73,8 @@ const FUNCTIONS = [
   'COALESCE', 'NULLIF',
   // time
   'date_trunc', 'tsrange', 'lower', 'upper',
+  // the timezone of the session, in `timezone` below
+  'current_setting',
   // json and types
   'to_jsonb', 'pg_typeof',
   // the prelude
@@ -273,6 +275,15 @@ export function paren(x: Sql): Sql {
 export function call(name: SqlFunction, ...args: Sql[]): Sql {
   if (name === 'LEAST' || name === 'GREATEST') refuseTextOrder(args, name === 'LEAST' ? 'min' : 'max');
   return make(`${listed(FUNCTIONS, name, 'a function')}(${list(args)})`);
+}
+
+/**
+ * The timezone of the program, as the prelude takes it. `local` is the one of
+ * the session, and is asked for here: the functions that convert stay a matter
+ * of their operands alone, and IMMUTABLE.
+ */
+export function timezone(name: string): Sql {
+  return name === 'local' ? call('current_setting', str('TimeZone')) : str(name);
 }
 
 /** `left op right`. */

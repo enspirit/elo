@@ -62,7 +62,7 @@ export interface CompileOptions {
   /**
    * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
    * TODAY are read in it, and Date, Datetime and a declared field convert to
-   * it what says another. UTC by default.
+   * it what says another. The one of the host by default.
    */
   timezone?: string;
 }

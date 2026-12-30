@@ -106,17 +106,17 @@ import Footer from '../components/Footer.astro';
         <h3>Dates &amp; Times</h3>
         <p>
           A date or a datetime is a <strong>calendar date</strong>, not an
-          instant: it means the time it spells, and the timezone of the machine
-          running the compiled code never moves it. So the same expression
-          answers the same thing on a server in Brussels, in a browser in Los
-          Angeles and in PostgreSQL. Arithmetic is that of the calendar: a day
+          instant: it means the time it spells, and no timezone ever moves it.
+          Arithmetic is that of the calendar: a day
           is always 24 hours.
         </p>
         <p id="timezone">
-          A program has <strong>one timezone</strong>, given when it is compiled:
-          <code>eloc --timezone Europe/Brussels</code>, or the option
-          <code>timezone</code> of <code>compile</code>. It is
-          <code>UTC</code> by default. <code>NOW</code>, <code>TODAY</code> and
+          A program has <strong>one timezone</strong>: the one of the host that
+          runs it, or the one it is compiled for, with
+          <code>eloc --timezone Europe/Brussels</code> or the option
+          <code>timezone</code> of <code>compile</code>. Give it when a program
+          has to answer the same in a browser in Los Angeles, on a server in
+          Brussels and in PostgreSQL. <code>NOW</code>, <code>TODAY</code> and
           the period boundaries are read in it. <code>Date(...)</code>,
           <code>Datetime(...)</code> and the date fields of a
           <a href="#data-schemas">schema</a> convert to it a value that says
@@ -135,7 +135,7 @@ import Footer from '../components/Footer.astro';
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Converting to the Program's Timezone</div>
           <pre class="language-elo">hour(Datetime('2024-07-01T12:30:00+02:00'))</pre>
-          <p class="example-desc">Answers <code>10</code> in <code>UTC</code>, the default, and <code>12</code> when compiled with <code>--timezone Europe/Brussels</code>.</p>
+          <p class="example-desc">Answers <code>12</code> in Brussels and <code>10</code> in <code>UTC</code>.</p>
         </div>
         <div class="example" id="temporal" data-action="click->doc#tryExample">
           <div class="example-header">Temporal Keywords</div>

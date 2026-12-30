@@ -8,7 +8,7 @@ import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType
 import { assertSafeIdentifier, timezoneOf } from './_validate';
 import {
   Sql, PgType, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
-  parameter, pathArray, str, toText, typedConstant,
+  parameter, pathArray, str, timezone as timezoneCode, toText, typedConstant,
 } from './sql-code';
 
 /**
@@ -18,7 +18,7 @@ export interface SQLCompileOptions {
   /**
    * The timezone of the program, by its IANA name: `Europe/Brussels`. NOW and
    * TODAY are read in it, and Date, Datetime and a declared field convert to
-   * it what says another. UTC by default.
+   * it what says another. The one of the session by default.
    */
   timezone?: string;
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
@@ -198,7 +198,7 @@ function rootedAtInputRow(node: IRExpr): boolean {
  * and converts to the timezone of the program, as `Datetime('...')` does.
  */
 function fieldAs(read: Sql, pg: PgType, timezone: string): Sql {
-  return pg === 'timestamp' ? call('elo_datetime', read, str(timezone)) : cast(read, pg);
+  return pg === 'timestamp' ? call('elo_datetime', read, timezoneCode(timezone)) : cast(read, pg);
 }
 
 /**

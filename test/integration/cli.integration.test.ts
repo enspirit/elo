@@ -97,32 +97,32 @@ describe('CLI - Basic compilation', () => {
 describe('CLI - Temporal expressions', () => {
   it('should compile TODAY to JavaScript', () => {
     const result = eloc('-e "TODAY" -t js');
-    assert.ok(result.endsWith('return kToday("UTC"); })'), result);
+    assert.ok(result.endsWith('return kToday("local"); })'), result);
   });
 
   it('should compile TODAY to Ruby', () => {
     const result = eloc('-e "TODAY" -t ruby');
-    assert.ok(result.endsWith('k_today("UTC") }'), result);
+    assert.ok(result.endsWith('k_today("local") }'), result);
   });
 
   it('should compile TODAY to SQL', () => {
     const result = eloc('-e "TODAY" -t sql');
-    assert.strictEqual(result, "elo_today('UTC')");
+    assert.strictEqual(result, "elo_today(current_setting('TimeZone'))");
   });
 
   it('should compile NOW to JavaScript', () => {
     const result = eloc('-e "NOW" -t js');
-    assert.ok(result.endsWith('return kNow("UTC"); })'), result);
+    assert.ok(result.endsWith('return kNow("local"); })'), result);
   });
 
   it('should compile NOW to Ruby', () => {
     const result = eloc('-e "NOW" -t ruby');
-    assert.ok(result.endsWith('k_now("UTC") }'), result);
+    assert.ok(result.endsWith('k_now("local") }'), result);
   });
 
   it('should compile NOW to SQL', () => {
     const result = eloc('-e "NOW" -t sql');
-    assert.strictEqual(result, "elo_now('UTC')");
+    assert.strictEqual(result, "elo_now(current_setting('TimeZone'))");
   });
 });
 
@@ -139,7 +139,7 @@ describe('CLI - The timezone of the program', () => {
 
   it('elo converts to it a date that says another, and no other', () => {
     const hour = (text: string, args = '') => elo(`-e "hour(Datetime('${text}'))" ${args}`);
-    assert.strictEqual(hour('2024-07-01T12:30:00+02:00'), '10');
+    assert.strictEqual(hour('2024-07-01T12:30:00+02:00', '--timezone UTC'), '10');
     assert.strictEqual(hour('2024-07-01T12:30:00+02:00', '--timezone Europe/Brussels'), '12');
     assert.strictEqual(hour('2024-07-01T12:30:00', '--timezone Europe/Brussels'), '12');
   });
@@ -161,13 +161,13 @@ describe('CLI - Prelude inclusion', () => {
     const result = eloc('-e "TODAY" -t ruby -p');
     assert.ok(result.includes("require 'date'"));
     assert.ok(result.includes("require 'active_support/all'"));
-    assert.ok(result.includes('k_today("UTC") }'));
+    assert.ok(result.includes('k_today("local") }'));
   });
 
   it('should include JavaScript prelude', () => {
     const result = eloc('-e "TODAY" -t js -p');
     assert.ok(result.includes("require('luxon')"));
-    assert.ok(result.includes('return kToday("UTC")'));
+    assert.ok(result.includes('return kToday("local")'));
     // Note: elo helpers are now embedded in the expression as needed, not in prelude
   });
 

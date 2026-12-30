@@ -193,7 +193,7 @@ for (const suite of testSuites) {
         // Test JavaScript compilation (if expected file exists)
         // Fixtures are generated with --execute, so we use { execute: true }
         if (suite.expectedJS) {
-          const actualJS = compileToJavaScript(ast, { execute: true });
+          const actualJS = compileToJavaScript(ast, { execute: true, timezone: 'UTC' });
           const expectedJS = suite.expectedJS[i].trim();
           assert.strictEqual(
             actualJS,
@@ -205,7 +205,7 @@ for (const suite of testSuites) {
         // Test Ruby compilation (if expected file exists)
         // Fixtures are generated with --execute, so we use { execute: true }
         if (suite.expectedRuby) {
-          const actualRuby = compileToRuby(ast, { execute: true });
+          const actualRuby = compileToRuby(ast, { execute: true, timezone: 'UTC' });
           const expectedRuby = suite.expectedRuby[i].trim();
           assert.strictEqual(
             actualRuby,
@@ -216,7 +216,7 @@ for (const suite of testSuites) {
 
         // Test SQL compilation (if expected file exists)
         if (suite.expectedSQL) {
-          const actualSQL = compileToSQL(ast);
+          const actualSQL = compileToSQL(ast, { timezone: 'UTC' });
           const expectedSQL = suite.expectedSQL[i].trim();
           assert.strictEqual(
             actualSQL,
@@ -227,7 +227,7 @@ for (const suite of testSuites) {
 
         // Test Python compilation (if expected file exists)
         if (suite.expectedPython) {
-          const actualPython = compileToPython(ast, { execute: true });
+          const actualPython = compileToPython(ast, { execute: true, timezone: 'UTC' });
           const expectedPython = suite.expectedPython[i].trim();
           assert.strictEqual(
             actualPython,

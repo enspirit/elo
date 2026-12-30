@@ -39,7 +39,7 @@ for gate in "ruby:ruby:gate-ruby.rb:ruby" "python:python3:gate-python.py:py"; do
         while IFS= read -r -d '' file; do
             # A line the checker reported on is emitted unannotated and exits 1;
             # that is the documented refusal, not a failure to gate.
-            $ELOC -t "$target" --lines -x --optimize "${file%.expected.*}.elo" \
+            $ELOC -t "$target" --lines -x --timezone UTC --optimize "${file%.expected.*}.elo" \
                 2>/dev/null >> "$EMITTED" || true
         done < <(find "$TEST_DIR" -type f -name "*.expected.$suffix" -print0 | sort -z)
         if ! "$runner" "$SCRIPTS_DIR/$script" "$EMITTED"; then

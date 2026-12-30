@@ -37,11 +37,11 @@ enumerate what the reports kept finding by hand.
 
 - **A program has one timezone**, the new option `timezone` of the compile
   functions and `--timezone` of `eloc` and `elo`: the name of one, such as
-  `Europe/Brussels`, and `UTC` by default. A date and a datetime are calendar
-  dates in it, and the timezone of the machine or of the SQL session is never
-  read.
-  - `NOW`, `TODAY` and the period boundaries are read in it. They read the clock
-    of the machine: a program that relied on that now says its timezone.
+  `Europe/Brussels`. By default it is the one of the host that runs it: Luxon's
+  default, `Time.zone` or else the machine's on Ruby, the machine's on Python,
+  the session's on SQL. A date and a datetime are calendar dates in it.
+  - `NOW`, `TODAY` and the period boundaries are read in it. On Ruby that is
+    `Time.zone` where Rails sets it, and no longer the machine's.
   - `Date(...)`, `Datetime(...)` and the date fields of a schema convert to it a
     value that says a timezone, text or date of the host, and leave as it is a
     value that says none. They converted to UTC. With `timezone:

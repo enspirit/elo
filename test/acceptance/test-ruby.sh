@@ -32,11 +32,11 @@ ELO_FORCE_DYNAMIC="${ELO_FORCE_DYNAMIC:-}"
 emit() {
     local file=$1
     if [ -n "$ELO_FORCE_DYNAMIC" ]; then
-        $ELOC -t ruby --lines -x --force-dynamic "${file%.expected.*}.elo" 2>/dev/null || true
+        $ELOC -t ruby --lines -x --timezone UTC --force-dynamic "${file%.expected.*}.elo" 2>/dev/null || true
     elif [ -n "$ELO_OPTIMIZE" ]; then
         # A line the checker reported on is emitted unannotated and exits 1;
         # that is the documented refusal, not a test failure.
-        $ELOC -t ruby --lines -x --optimize "${file%.expected.*}.elo" 2>/dev/null || true
+        $ELOC -t ruby --lines -x --timezone UTC --optimize "${file%.expected.*}.elo" 2>/dev/null || true
     else
         cat "$file"
     fi

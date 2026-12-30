@@ -12,7 +12,7 @@ import {
   array, arrayAggOrdered, assertFailsUnsupported, call, caseOf, caseWhen, cast, castAs, equalsAny, extract,
   fromDistinctList, fromList, fromMatch, fromNumberedList, fromRow, isNotNull, isNull, jsonObject, jsonText, ordered,
   keyword, like, listName, not, num, op, paren, rowColumn, sign, str, subquery, subscript, substring,
-  typedConstant,
+  timezone, typedConstant,
 } from '../compilers/sql-code';
 import { parseExtractTemplate, buildExtractPattern } from '../extract';
 
@@ -374,9 +374,10 @@ export function createSQLBinding(): StdLib<Sql> {
   const fetchPath = (data: Sql, path: Sql): Sql =>
     op(cast(paren(data), 'jsonb'), '#>', cast(paren(path), 'text[]'));
 
-  // The clock is read in the timezone of the program, and not in the session's.
-  sqlLib.register('today', [], (_args, ctx) => call('elo_today', str(ctx.timezone)));
-  sqlLib.register('now', [], (_args, ctx) => call('elo_now', str(ctx.timezone)));
+  // The clock is read in the timezone of the program, which is the session's
+  // only when the program is given none.
+  sqlLib.register('today', [], (_args, ctx) => call('elo_today', timezone(ctx.timezone)));
+  sqlLib.register('now', [], (_args, ctx) => call('elo_now', timezone(ctx.timezone)));
   sqlLib.register('bot', [], nullary(typedConstant('TIMESTAMP', '0001-01-01 00:00:00')));
   sqlLib.register('eot', [], nullary(typedConstant('TIMESTAMP', '9999-12-31 23:59:59')));
 
@@ -915,13 +916,13 @@ sqlLib.register('isNotNull', [Types.any], (args, ctx) => isNotNull(ctx.emit(args
 
   // Date - identity for date, parse ISO for string
   sqlLib.register('Date', [Types.date], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Date', [Types.string], (args, ctx) => call('elo_date', ctx.emit(args[0]), str(ctx.timezone)));
-  sqlLib.register('Date', [Types.any], (args, ctx) => call('elo_date', ctx.emit(args[0]), str(ctx.timezone)));
+  sqlLib.register('Date', [Types.string], (args, ctx) => call('elo_date', ctx.emit(args[0]), timezone(ctx.timezone)));
+  sqlLib.register('Date', [Types.any], (args, ctx) => call('elo_date', ctx.emit(args[0]), timezone(ctx.timezone)));
 
   // Datetime - identity for datetime, parse ISO for string
   sqlLib.register('Datetime', [Types.datetime], (args, ctx) => ctx.emit(args[0]));
-  sqlLib.register('Datetime', [Types.string], (args, ctx) => call('elo_datetime', ctx.emit(args[0]), str(ctx.timezone)));
-  sqlLib.register('Datetime', [Types.any], (args, ctx) => call('elo_datetime', ctx.emit(args[0]), str(ctx.timezone)));
+  sqlLib.register('Datetime', [Types.string], (args, ctx) => call('elo_datetime', ctx.emit(args[0]), timezone(ctx.timezone)));
+  sqlLib.register('Datetime', [Types.any], (args, ctx) => call('elo_datetime', ctx.emit(args[0]), timezone(ctx.timezone)));
 
   // Duration - identity for duration, parse ISO for string
   sqlLib.register('Duration', [Types.duration], (args, ctx) => ctx.emit(args[0]));

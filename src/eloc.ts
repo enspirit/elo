@@ -63,7 +63,7 @@ interface Options {
   columns?: string[];
   /** The limits of the compiler given with --limit. */
   limits?: Partial<Limits>;
-  /** The timezone of the program given with --timezone; UTC by default. */
+  /** The timezone of the program given with --timezone; the host's by default. */
   timezone?: string;
 }
 
@@ -237,8 +237,9 @@ Options:
                             runtime dispatcher. The two must answer the same;
                             a difference between them is a bug in Elo
   --timezone <name>         The timezone of the program, such as Europe/Brussels
-                            (default: UTC). NOW and TODAY are read in it, and
-                            dates that say another are converted to it
+                            (default: the one of the host). NOW and TODAY are
+                            read in it, and dates that say another are
+                            converted to it
   --limit <name>=<number>   Change a limit of the compiler, which refuses a
                             program past any of them. May be given more than
                             once. Defaults: ${LIMIT_NAMES.map(name => `${name}=${DEFAULT_LIMITS[name]}`).join(',\n                            ')}
@@ -301,7 +302,7 @@ interface CompileOptions {
   /** Which line of that file the source starts on. */
   firstLine?: number;
   limits?: Partial<Limits>;
-  /** The timezone of the program given with --timezone; UTC by default. */
+  /** The timezone of the program given with --timezone; the host's by default. */
   timezone?: string;
 }
 

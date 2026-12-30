@@ -203,7 +203,7 @@ export interface WalkOptions<T = string> {
   work?: Work;
   /** The limits of this compile; the defaults when absent. */
   limits?: Limits;
-  /** The timezone of the program, from `timezoneOf`; UTC when absent. */
+  /** The timezone of the program, from `timezoneOf`; the host's when absent. */
   timezone?: string;
 }
 

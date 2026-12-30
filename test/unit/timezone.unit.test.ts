@@ -12,8 +12,9 @@ import { parse } from '../../src/parser';
  * it with its own escaper; the name is held to the characters of a name too.
  */
 describe('timezoneOf', () => {
-  it('is UTC when nothing is said', () => {
-    assert.strictEqual(timezoneOf(undefined), 'UTC');
+  it('is the one of the host when nothing is said', () => {
+    assert.strictEqual(timezoneOf(undefined), 'local');
+    assert.strictEqual(timezoneOf('local'), 'local');
   });
 
   it('accepts the names that exist', () => {
@@ -71,8 +72,9 @@ describe('The timezone reaches every target', () => {
     target === 'sql' ? read : `Event = { at: Datetime, on: Date }\n[_ |> Event, ${read}]`;
 
   for (const [target, { compile, now }] of Object.entries(targets)) {
-    it(`${target}: as an argument of the clock, UTC by default`, () => {
-      assert.ok(compile(parse('NOW')).includes(now('UTC')));
+    it(`${target}: as an argument of the clock, the host's by default`, () => {
+      assert.ok(compile(parse('NOW')).includes(target === 'sql' ? "elo_now(current_setting('TimeZone'))" : now('local')));
+      assert.ok(compile(parse('NOW'), { timezone: 'UTC' }).includes(now('UTC')));
       assert.ok(compile(parse('NOW'), { timezone: zone }).includes(now(zone)));
     });
 

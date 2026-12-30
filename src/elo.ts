@@ -21,7 +21,7 @@ type OutputFormat = 'json' | 'elo' | 'csv';
 interface Options {
   /** The limits of the compiler given with --limit. */
   limits?: Partial<Limits>;
-  /** The timezone of the program given with --timezone; UTC by default. */
+  /** The timezone of the program given with --timezone; the host's by default. */
   timezone?: string;
   expression?: string;
   inputFile?: string;
@@ -149,8 +149,9 @@ Options:
   --lines                   Evaluate each line as its own expression, instead
                             of the whole source as one program
   --timezone <name>         The timezone of the program, such as Europe/Brussels
-                            (default: UTC). NOW and TODAY are read in it, and
-                            dates that say another are converted to it
+                            (default: the one of the host). NOW and TODAY are
+                            read in it, and dates that say another are
+                            converted to it
   --limit <name>=<number>   Change a limit of the compiler (see eloc --help)
   -v, --version             Show version number
   -h, --help                Show this help message

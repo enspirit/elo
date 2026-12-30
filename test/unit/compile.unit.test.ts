@@ -65,7 +65,8 @@ describe('compile - temporal expressions using _', () => {
   it('reads and converts in the timezone of the program', () => {
     const instant = DateTime.fromISO('2024-07-01T12:30:00+02:00', { setZone: true });
     const hourIn = (timezone?: string) => compile<(d: unknown) => number>('hour(Datetime(_))', { runtime, timezone })(instant);
-    assert.strictEqual(hourIn(), 10);
+    assert.strictEqual(hourIn(), instant.toLocal().hour);
+    assert.strictEqual(hourIn('UTC'), 10);
     assert.strictEqual(hourIn('Europe/Brussels'), 12);
     assert.strictEqual(hourIn('America/New_York'), 6);
   });

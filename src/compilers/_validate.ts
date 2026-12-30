@@ -76,12 +76,15 @@ export function assertSafeDatapathSegment(segment: unknown): string | number {
   );
 }
 
-/** The timezone of a program that is compiled without one. */
-export const DEFAULT_TIMEZONE = 'UTC';
+/**
+ * The timezone of a program that is compiled without one: the one of the host
+ * that runs it, which is not known here. The helpers read it when they run.
+ */
+export const DEFAULT_TIMEZONE = 'local';
 
 /**
  * The timezone a program is compiled for, checked: the name of one, as the
- * IANA database writes it.
+ * IANA database writes it, or `local`, the default.
  *
  * The four targets write it as a string literal, through their own escaper.
  * It is held to the characters of a name as well, and to a timezone that
@@ -90,7 +93,7 @@ export const DEFAULT_TIMEZONE = 'UTC';
  * is given back in the capitals of the database.
  */
 export function timezoneOf(name: unknown): string {
-  if (name === undefined) return DEFAULT_TIMEZONE;
+  if (name === undefined || name === DEFAULT_TIMEZONE) return DEFAULT_TIMEZONE;
   const said = typeof name === 'string' ? JSON.stringify(name.slice(0, 80)) : typeof name;
   if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(name)) {
     throw new Error(`Invalid timezone: expected a name such as Europe/Brussels, got ${said}`);

@@ -14,16 +14,16 @@
 
 require 'ripper'
 
-# change, in_time_zone, now and TimeZone are one timezone per program: k_now reads
+# change, getlocal, in_time_zone, zone, now and TimeZone are one timezone per program: k_now reads
 # the clock, and k_wall says in the timezone of the program what an instant is.
 METHODS = %w[
   === abs ajd all? any? bit_length call captures change chars chr class compact define_singleton_method
   dup each each_key each_value each_with_index empty? escape fdiv finite? first
-  flatten floor getutc gsub in_time_zone include? index inspect instance_of? is_a? iso8601 join key?
+  flatten floor getlocal getutc gsub in_time_zone include? index inspect instance_of? is_a? iso8601 join key?
   last length ljust log2 map match match? max merge min new new_offset nil? now offset
   parse build pop push reduce respond_to? rjust round scan seconds select sort
   sort_by split sqrt strftime strip sub sum to_date to_datetime to_f to_i to_s
-  to_sym to_time transform_values utc_offset valid_date? value year
+  to_sym to_time transform_values utc_offset valid_date? value year zone
 ].freeze
 CONSTANTS = %w[
   ActiveSupport ArgumentError Array Date DateTime Duration Encoding Float Hash

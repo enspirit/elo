@@ -75,8 +75,7 @@ See also the Related work section below.
   - Null: `null`
   - Dates: `D2024-01-15`
   - DateTimes: `D2024-01-15T10:30:00Z` — a date or a datetime is a *calendar*
-    date: it means the time it spells, and the timezone of the machine never
-    moves it. See [One timezone](#one-timezone)
+    date: it means the time it spells, and no timezone ever moves it. See [One timezone](#one-timezone)
   - Durations: `P1D`, `PT1H30M`, `P1Y2M3D` (ISO8601)
   - Objects: `{name: 'Alice', age: 30}`
   - Arrays: `[1, 2, 3]`, `['a', 'b']`, `[1, 'mixed', true, null]` (mixed and ragged-nested lists do not compile to SQL — see below)
@@ -326,7 +325,7 @@ statements no host can run as an expression.
   must answer the same; a difference is a bug in Elo, and Elo's own suite runs
   the whole corpus through both
 - `--timezone <name>` - The timezone of the program, such as `Europe/Brussels`
-  (default: `UTC`). See [One timezone](#one-timezone)
+  (default: the one of the host). See [One timezone](#one-timezone)
 - `--limit <name>=<number>` - Change a limit of the compiler, as in
   `--limit maxDepth=200`; may be given more than once (see
   [The limits of a compile](#the-limits-of-a-compile))
@@ -336,9 +335,14 @@ statements no host can run as an expression.
 ### One timezone
 
 A `Date` and a `Datetime` are calendar dates, not instants, and a program has
-one timezone, which it is compiled for: `UTC`, or the one given with
-`--timezone` or the option `timezone` of the compile functions. The timezone of
-the machine is never read.
+one timezone: the one of the host that runs it, or the one given with
+`--timezone` or the option `timezone` of the compile functions. Give it when the
+same program has to answer the same on several hosts: a browser and a server, a
+server and a database.
+
+The timezone of the host is Luxon's default on JavaScript, `Time.zone` on Ruby
+when it is set (Rails sets it, to `UTC` unless configured), the timezone of the
+machine on Python, and the one of the session on SQL.
 
 ```bash
 ./bin/elo --timezone Europe/Brussels -e "hour(Datetime('2024-07-01T10:30:00Z'))"   # 12
@@ -559,7 +563,7 @@ Options:
 - `-o, --output-format <fmt>` - Output format: `json` (default), `elo`, or `csv`
 - `--lines` - Evaluate each line as its own expression, instead of as one program
 - `--timezone <name>` - The timezone of the program, such as `Europe/Brussels`
-  (default: `UTC`). See [One timezone](#one-timezone)
+  (default: the one of the host). See [One timezone](#one-timezone)
 - `-h, --help` - Show help message
 
 ## Using Elo in JavaScript/TypeScript

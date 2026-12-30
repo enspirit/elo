@@ -17,7 +17,8 @@
 ## Design
 
 - The option `timezone` of the compile functions, `--timezone` of `eloc` and
-  `elo`: the name of a timezone, checked by `timezoneOf`, `UTC` by default.
+  `elo`: the name of a timezone, checked by `timezoneOf`. By default `local`, the one
+  of the host when the program runs. The fixtures are compiled for `UTC`.
 - It is an argument of the helpers that need it, never written in a helper nor
   in a prelude: a timezone known only at run time is another argument there.
 - A date Elo made is not converted again. What marks it: the output calendar of

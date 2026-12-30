@@ -48,11 +48,11 @@ ELO_FORCE_DYNAMIC="${ELO_FORCE_DYNAMIC:-}"
 emit() {
     local file=$1
     if [ -n "$ELO_FORCE_DYNAMIC" ]; then
-        $ELOC -t sql --lines --force-dynamic "${file%.expected.*}.elo" 2>/dev/null || true
+        $ELOC -t sql --lines --timezone UTC --force-dynamic "${file%.expected.*}.elo" 2>/dev/null || true
     elif [ -n "$ELO_OPTIMIZE" ]; then
         # A line the checker reported on is emitted unannotated and exits 1;
         # that is the documented refusal, not a test failure.
-        $ELOC -t sql --lines --optimize "${file%.expected.*}.elo" 2>/dev/null || true
+        $ELOC -t sql --lines --timezone UTC --optimize "${file%.expected.*}.elo" 2>/dev/null || true
     else
         cat "$file"
     fi
@@ -249,7 +249,7 @@ DECLARED_PROBES=(
 )
 declared_probe() {
     local expr=$1 binding=$2 emitted
-    emitted=$($ELOC -t sql --optimize --input-type '{title: String, n: Float, at: Datetime}' -e "$expr" 2>/dev/null) || return 1
+    emitted=$($ELOC -t sql --timezone UTC --optimize --input-type '{title: String, n: Float, at: Datetime}' -e "$expr" 2>/dev/null) || return 1
     if [ "$binding" = row ]; then
         printf 'BEGIN;\nSET LOCAL TIME ZONE %s;\nCREATE TYPE elo_probe_row AS (title text, n numeric, at timestamptz);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(%s, 9.5, %s)::elo_probe_row);\nROLLBACK;\n' \
             "'Asia/Tokyo'" "$emitted" "'a'" "'2024-01-15T10:00:00+02:00'" | psql_run >/dev/null 2>&1
