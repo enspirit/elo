@@ -60,8 +60,16 @@ def run_elo(src, input, cpu_s: 1, mem_mb: 512, wall_s: 2, max_answer: 10_000_000
 
     JSON.parse(payload, symbolize_names: true, allow_nan: true, max_nesting: false)[0]
   rescue Timeout::Error
-    Process.kill('KILL', pid)
-    Process.waitpid(pid) rescue nil
+    # Killed only while it is still our child: once reaped, its pid is gone, or
+    # is another process.
+    begin
+      unless Process.waitpid(pid, Process::WNOHANG)
+        Process.kill('KILL', pid)
+        Process.waitpid(pid)
+      end
+    rescue Errno::ECHILD
+      # It ended, and was reaped, just as its time was up.
+    end
     raise 'Elo: evaluation timed out'
   ensure
     reader.close
@@ -85,6 +93,19 @@ if __FILE__ == $PROGRAM_NAME
   check.call('a text outside ASCII', run_elo('->(_) { 233.chr(Encoding::UTF_8) }', nil) == 233.chr(Encoding::UTF_8))
   check.call('a failure is reported', refused.call("->(_) { raise 'no' }", /no/))
   check.call('a runaway is killed', refused.call('->(_) { loop {} }', /timed out|no output/, wall_s: 1))
+
+  # The child may end by itself just as its time is up: here, the time runs out
+  # once it is reaped and before the answer is returned.
+  slow = Module.new do
+    def waitpid(pid, flags = 0) = super.tap { sleep 1 if flags.zero? }
+  end
+  Process.singleton_class.prepend(slow)
+  check.call('a child that is gone when its time is up', begin
+    refused.call('->(_) { 1 }', /timed out/, wall_s: 0.5)
+  rescue SystemCallError
+    false
+  end)
+  slow.send(:remove_method, :waitpid)
 
   # The answer is data: what the child sends is parsed, never unmarshalled into
   # objects of the host.

@@ -1,6 +1,6 @@
 # The acceptance suite only passes when the machine's timezone is UTC
 
-> Answered by 0313: neither. A period boundary is a calendar date, in the one
+> Answered by 0314: neither. A period boundary is a calendar date, in the one
 > timezone of the program. The temporal fixtures run under two machine timezones
 > that are not UTC.
 

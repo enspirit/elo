@@ -417,9 +417,9 @@ if isNotNull(k.a) then k.a + 1 else 0
 guard isNotNull(k.a) in k.a + 1         # guarded
 ```
 
-Narrowing is deliberately narrow: `isNull`/`isNotNull` on a path, `&&`-chained,
-plus the `|` operator. The checker does no boolean algebra, so
-`isNotNull(a) || isNotNull(b)` establishes nothing — use `|`.
+Narrowing is deliberately narrow: `isNull`/`isNotNull` on a path, combined with
+`!`, `&&` and `||`, plus the `|` operator. The right side of `&&` and `||` knows
+what the left side tested, as in `isNotNull(k.a) && k.a > 1`.
 
 `--input-type` is the same thing supplied from outside, for a host that already
 knows the shape of its data and would rather not make the author restate it. It
@@ -434,7 +434,15 @@ takes an Elo type expression, so there is one spelling of a schema:
 practice means *declare your input*. It is how a host can require the idiomatic
 form and then promise that a saved formula will not fail at evaluation for type
 reasons. Functions that genuinely accept anything — `isNull`, `typeOf`,
-`assert`, `fetch` — stay quiet under it.
+`fetch` — stay quiet under it. Strict typing also:
+
+- checks a function with the arguments of each call, so `let vat = fn(x ~> x *
+  1.21) in vat(_.total)` needs no declaration;
+- says when a result can be null: `first`, `last`, `at`, `find`, `indexOf`,
+  `avg`, `extract`, and `min` and `max` of a list. Write `first(xs) | 0`;
+- follows written paths in `fetch` and `patch`, and combines fields in `merge`;
+- requires `<` to order two values of one kind, a `Bool` on both sides of `&&`
+  and `||`, and list elements that `sum`, `sort` or `join` can take.
 
 ### Compiling with the checker's types
 

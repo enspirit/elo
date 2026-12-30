@@ -96,6 +96,12 @@ export interface EloType {
   members?: readonly EloType[];
   /** What a `fn` returns. */
   result?: EloType;
+  /**
+   * Which function or path of the program a `fn` is, for the checker in strict
+   * mode. Two of them are two types whatever they return, so that a choice
+   * between two functions keeps both.
+   */
+  origin?: number;
 }
 
 /**
@@ -283,6 +289,23 @@ export function structurallyEquals(a: EloType, b: EloType): boolean {
   return interner.idOf(a) === interner.idOf(b);
 }
 
+/** A number two types share exactly when they are structurally equal, for the compile in progress. */
+export function typeId(type: EloType): number {
+  return sharedInterner().idOf(type);
+}
+
+/** A type and every type it is built from, each once. */
+export function typesWithin(type: EloType): ReadonlySet<EloType> {
+  const found = new Set([type]);
+  // A set visits what is added to it on the way.
+  for (const each of found) {
+    const children = childrenOf(each);
+    spend(children.length);
+    for (const child of children) found.add(child);
+  }
+  return found;
+}
+
 /**
  * Numbers each distinct structure once, so equality is a comparison of ids.
  *
@@ -357,6 +380,7 @@ class TypeInterner {
     if (t.members !== undefined) sig += `m${t.members.length}(${t.members.map(id).join(',')})`;
     if (t.element !== undefined) sig += `e${id(t.element)}`;
     if (t.result !== undefined) sig += `r${id(t.result)}`;
+    if (t.origin !== undefined) sig += `o${t.origin}`;
     if (t.extras !== undefined) {
       sig += typeof t.extras === 'string' ? `x${text(t.extras)}` : `X${id(t.extras)}`;
     }

@@ -17,6 +17,22 @@ enumerate what the reports kept finding by hand.
   the running-safely guide and the README now say so. The hardening of the
   SQL target stays, for programs a host does trust.
 
+### Strict typing
+
+- **`--strict` keeps its promise when the input type is declared.** It refused
+  good formulas and accepted some that fail. A function is now checked with
+  the arguments of each call; a choice keeps the types of all its branches;
+  `fetch` and `patch` follow a written path and `merge` combines fields; a
+  result that can be null says so (`first`, `last`, `at`, `find`, `indexOf`,
+  `avg`, `extract`, `min` and `max` of a list); comparisons, `&&`, `||` and the
+  elements of a list are checked; and nothing of unknown type passes in
+  silence. **Breaking** for programs checked with `--strict`: `first(xs) + 1`
+  is refused, `(first(xs) | 0) + 1` is accepted.
+- **A null test is followed through `!` and `||`**, and to the right side of
+  `&&` and `||`, by `--typecheck` as well.
+- **A name bound again is another value**: inside `if isNotNull(k.a) then (let k
+  = _ in …)`, `k.a` was still taken as not null.
+
 ### Changed (breaking)
 
 - **A program has one timezone**, the new option `timezone` of the compile

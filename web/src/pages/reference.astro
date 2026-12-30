@@ -1029,10 +1029,10 @@ People = [Person]
         </table>
         <p>
           That knowledge is deliberately narrow: <code>isNull</code> and
-          <code>isNotNull</code> applied to a path, <code>&amp;&amp;</code>-chained,
-          plus the <code>|</code> operator. The checker does no boolean algebra,
-          so <code>isNotNull(a) || isNotNull(b)</code> establishes nothing about
-          either — you should not have to work out what the checker knows.
+          <code>isNotNull</code> applied to a path, combined with
+          <code>!</code>, <code>&amp;&amp;</code> and <code>||</code>, plus the
+          <code>|</code> operator. The right side of <code>&amp;&amp;</code>
+          and <code>||</code> knows what the left side tested.
         </p>
 
         <h3>Requiring a declaration</h3>
@@ -1043,8 +1043,23 @@ People = [Person]
           require the idiomatic form and then promise that a saved formula will
           not fail at evaluation for type reasons. Functions that genuinely
           accept anything — <code>isNull</code>, <code>typeOf</code>,
-          <code>assert</code>, <code>fetch</code> — stay quiet under it.
+          <code>fetch</code> — stay quiet under it. A function you write is
+          checked with the arguments of each call, so it needs no declaration:
         </p>
+        <div class="example" data-action="click->doc#tryExample" data-input='{"total": 100, "tags": []}' data-expected='121'>
+          <div class="example-header">Checked at each call</div>
+          <pre class="language-elo">let vat = fn(x ~&gt; x * 1.21) in vat(_.total)</pre>
+        </div>
+        <p>Strict typing also refuses what works only on some inputs:</p>
+        <table class="type-table">
+          <thead><tr><th>Refused</th><th>Because</th><th>Write</th></tr></thead>
+          <tbody>
+            <tr><td><code class="language-elo" data-invalid>first(_.tags) + '!'</code></td><td>an empty list has no first element; the same goes for <code>last</code>, <code>at</code>, <code>find</code>, <code>indexOf</code>, <code>avg</code>, <code>extract</code>, and <code>min</code> and <code>max</code> of a list</td><td><code class="language-elo" data-invalid>(first(_.tags) | '') + '!'</code></td></tr>
+            <tr><td><code class="language-elo" data-invalid>_.day &lt; 5</code></td><td><code>&lt;</code> orders two values of one kind</td><td><code class="language-elo" data-invalid>_.day &lt; TODAY</code></td></tr>
+            <tr><td><code class="language-elo" data-invalid>_.paid &amp;&amp; _.note</code></td><td>both sides must be <code>Bool</code></td><td><code class="language-elo" data-invalid>_.paid &amp;&amp; isNotNull(_.note)</code></td></tr>
+            <tr><td><code class="language-elo" data-invalid>fetch(_, .totl)</code></td><td>a written path is followed through the declared fields</td><td><code class="language-elo" data-invalid>fetch(_, .total)</code></td></tr>
+          </tbody>
+        </table>
         <p>
           <code>--input-type</code> supplies the declaration from outside, for
           a host that already knows the shape of its data. It takes an Elo type
