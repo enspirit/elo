@@ -10,7 +10,9 @@
  * `maxWorkPerNode`), and those bounds are high because they are about any
  * program. These are about the programs people write, and are low: a program
  * that passes them is refused nowhere else for its shape, and one that does
- * not is refused here, at once, by name.
+ * not is refused here, at once, by name. Calls are the exception
+ * (`maxCallDepth`, 256): a call in a call is measured cheap on every target,
+ * and a pipe of ten steps is ten of them.
  *
  * Called on what the parser answers and wherever an AST enters the compiler,
  * since an AST given to the API never met the parser. The walk keeps its own

@@ -105,7 +105,12 @@ export interface Limits {
   maxLiteralDepth: number;
   /** How many functions may be written inside one another. */
   maxLambdaDepth: number;
-  /** How many calls may be written inside one another: a call in an operand of a call. */
+  /**
+   * How many calls may be written inside one another: a call in an operand of
+   * a call, which is what each step of a pipe is. Not low like its neighbours:
+   * a nested call is measured cheap on every target, and `maxDepth` stops a
+   * program before this does unless a host raises it.
+   */
   maxCallDepth: number;
   /** How many guards and checks may be written inside one another. */
   maxGuardDepth: number;
@@ -139,7 +144,7 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxLetDepth: 8,
   maxLiteralDepth: 8,
   maxLambdaDepth: 4,
-  maxCallDepth: 8,
+  maxCallDepth: 256,
   maxGuardDepth: 8,
   maxTypeDepth: 8,
   maxUnionMembers: 8,

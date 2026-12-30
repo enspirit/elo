@@ -49,7 +49,7 @@ describe('Limits - the defaults', () => {
       maxLetDepth: 8,
       maxLiteralDepth: 8,
       maxLambdaDepth: 4,
-      maxCallDepth: 8,
+      maxCallDepth: 256,
       maxGuardDepth: 8,
       maxTypeDepth: 8,
       maxUnionMembers: 8,
@@ -478,21 +478,29 @@ describe('Limits - nesting and unions', () => {
     const most = DEFAULT_LIMITS[limit];
     it(`${limit}: ${shape(2)} … accepted to ${most}, refused past it, by name`, () => {
       const named = new RegExp(`${refusal.source}.*'${limit}'`, 's');
+      // A limit past `maxDepth` is met only by a host that raised that one.
+      const base = most >= DEFAULT_LIMITS.maxDepth ? { maxDepth: 4 * most } : {};
       // The default refuses
-      assert.doesNotThrow(() => compileToJavaScript(parse(shape(most))), shape(most));
-      assert.throws(() => parse(shape(most + 2)), named);
+      assert.doesNotThrow(() => compileToJavaScript(parse(shape(most), { limits: base }), { limits: base }), shape(most));
+      assert.throws(() => parse(shape(most + 2), { limits: base }), named);
       // Lowered, sooner
       assert.throws(() => parse(shape(4), { limits: { [limit]: 2 } }), named);
       // Raised, accepted: by the parser and by what compiles its answer
-      const limits = { [limit]: most + 4 };
+      const limits = { ...base, [limit]: most + 4 };
       const ast = parse(shape(most + 2), { limits });
       for (const compileTo of [compileToJavaScript, compileToRuby, compileToPython]) assert.doesNotThrow(() => compileTo(ast, { limits }));
       // An AST never met the parser: every door refuses it with the default
-      assert.throws(() => compileToJavaScript(ast), named);
-      assert.throws(() => compileToSQL(ast), named);
-      assert.throws(() => typecheck(ast), named);
+      assert.throws(() => compileToJavaScript(ast, { limits: base }), named);
+      assert.throws(() => compileToSQL(ast, { limits: base }), named);
+      assert.throws(() => typecheck(ast, { limits: base }), named);
     });
   }
+
+  it('a pipe of many steps is not refused: each step is a call in a call, and calls are cheap', () => {
+    const pipe = "' ab '" + ' |> trim |> upper'.repeat(12);
+    for (const compileTo of [compileToJavaScript, compileToRuby, compileToPython, compileToSQL]) assert.doesNotThrow(() => compileTo(parse(pipe)));
+    assert.throws(() => parse(pipe, { limits: { maxCallDepth: 8 } }), /calls inside one another.*'maxCallDepth'/s);
+  });
 
   it('the names of one let are not nested, nor are the elements of one list', () => {
     const names = Array.from({ length: 40 }, (_, i) => `a${i} = ${i}`).join(', ');

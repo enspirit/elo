@@ -118,10 +118,11 @@ enumerate what the reports kept finding by hand.
   `contains` and the other list functions work on the field, bound as a row
   or as jsonb. PostgreSQL refused them all: the field was read as a text.
 - **A program nests no deeper than a person writes it.** Seven new limits of
-  the compile, low on purpose and checked on what the parser answers: `let`
+  the compile, low on purpose (but for calls, which are measured cheap and
+  which a pipe of ten steps nests ten deep) and checked on what the parser answers: `let`
   inside `let` (`maxLetDepth`, 8), records and lists inside one another
   (`maxLiteralDepth`, 8), functions inside one another (`maxLambdaDepth`, 4),
-  calls inside one another (`maxCallDepth`, 8), guards and checks inside one
+  calls inside one another (`maxCallDepth`, 256), guards and checks inside one
   another (`maxGuardDepth`, 8), types inside one another (`maxTypeDepth`, 8), and the types one union names
   (`maxUnionMembers`, 8). A program past
   one of them is refused by name, and a host raises it with `limits` or

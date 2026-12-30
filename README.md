@@ -641,7 +641,7 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxLetDepth` | 8 | `let` written inside `let`. The names of one `let` are not nested |
 | `maxLiteralDepth` | 8 | Records and lists written inside one another |
 | `maxLambdaDepth` | 4 | Functions written inside one another |
-| `maxCallDepth` | 8 | Calls written inside one another: a call in an operand of a call |
+| `maxCallDepth` | 256 | Calls written inside one another: a call in an operand of a call, which each step of a pipe is. `maxDepth` is met first unless it is raised |
 | `maxGuardDepth` | 8 | Guards and checks written inside one another |
 | `maxTypeDepth` | 8 | Types written inside one another: a record, a list, a constraint |
 | `maxUnionMembers` | 8 | Types one union names |
