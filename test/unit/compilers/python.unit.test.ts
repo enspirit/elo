@@ -173,6 +173,13 @@ describe('Python Compiler - Date Arithmetic', () => {
     assert.strictEqual(unreadPython(ast), wrapPy('_elo_dt(2024, 1, 15, 10, 30, 0)'));
   });
 
+  it('should compile the fraction of a second as whole microseconds', () => {
+    const at = (value: string) => unreadPython({ type: 'datetime', value } as const);
+    assert.strictEqual(at('2024-01-15T10:30:15.25'), wrapPy('_elo_dt(2024, 1, 15, 10, 30, 15, 250000)'));
+    assert.strictEqual(at('2024-01-15T10:30:15.0501'), wrapPy('_elo_dt(2024, 1, 15, 10, 30, 15, 50000)'));
+    assert.strictEqual(at('2024-01-15T10:30:15.000'), wrapPy('_elo_dt(2024, 1, 15, 10, 30, 15)'));
+  });
+
   it('should compile duration literal', () => {
     const ast = { type: 'duration', value: 'P1D' } as const;
     assert.strictEqual(compileToPython(ast), wrapPy('EloDuration.from_iso("P1D")'));

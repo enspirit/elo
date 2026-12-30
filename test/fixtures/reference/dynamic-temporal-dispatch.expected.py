@@ -61,3 +61,7 @@
 (lambda _: kAssert(kEq((v_f := lambda v_x: kParseDatetime(v_x, "UTC"), kApply(v_f, _elo_dt(2026, 1, 15, 10, 0, 0)))[-1], _elo_dt(2026, 1, 15, 10, 0, 0))))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x: kParseDatetime(v_x, "UTC"), kArg(kApply(v_f, kApply(v_f, "2026-01-15T10:00:00+01:00")), 'DateTime').hour)[-1], 9)))(None)
 (lambda _: kAssert(kEq((v_f := lambda v_x: kParseDate(v_x, "UTC"), kApply(v_f, _elo_dt(2026, 1, 15, 23, 30, 0)))[-1], _elo_dt(2026, 1, 15))))(None)
+
+
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kGt(v_x, v_y), kApply(v_f, _elo_dt(2024, 7, 1, 12, 30, 15, 250000), _elo_dt(2024, 7, 1, 12, 30, 15)))[-1], True)))(None)
+(lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kEq(v_x, v_y), kApply(v_f, _elo_dt(2024, 7, 1, 12, 30, 15, 250000), kParseDatetime("2024-07-01T12:30:15.250", "UTC")))[-1], True)))(None)

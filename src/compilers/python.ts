@@ -110,8 +110,12 @@ const pyEmitter: Emitter<Python> = {
     const [datePart, timePart] = value.replace(/Z$/, '').split('T');
     const date = datePart.split('-').map(Number);
     if (!timePart) return py.call('_elo_dt', ...date.map(py.num));
-    const [th, tm, ts] = timePart.split(':').map(Number);
-    return py.call('_elo_dt', ...[...date, th, tm, ts || 0].map(py.num));
+    // To the millisecond, as Datetime(...) reads a text. The seconds are a whole
+    // number to Python: it takes the rest as microseconds.
+    const [time, fraction = ''] = timePart.split('.');
+    const [th, tm, ts] = time.split(':').map(Number);
+    const micros = Number(fraction.slice(0, 3).padEnd(3, '0')) * 1000;
+    return py.call('_elo_dt', ...[...date, th, tm, ts || 0, ...(micros ? [micros] : [])].map(py.num));
   },
 
   durationLiteral: (value) => py.call('EloDuration.from_iso', py.str(value)),
