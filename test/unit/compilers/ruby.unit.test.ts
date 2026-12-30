@@ -253,7 +253,7 @@ describe('Ruby Compiler - Operator Precedence', () => {
 
   it('should add parentheses when needed for addition in multiplication', () => {
     const ast = binary('*', binary('+', literal(2), literal(3)), literal(4));
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(2 + 3) * 4'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_times(2 + 3, 4)', 'k_times'));
   });
 
   it('should handle right-associative subtraction', () => {
@@ -358,7 +358,7 @@ describe('Ruby Compiler - Edge Cases', () => {
       ),
       literal(4)
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(1 + 2) * 3 + 4'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_times(1 + 2, 3) + 4', 'k_times'));
   });
 
   it('should handle multiple unary operators', () => {
@@ -402,6 +402,6 @@ describe('Ruby Compiler - Let Expressions', () => {
       [{ name: 'x', value: binary('+', literal(1), literal(2)) }],
       binary('*', variable('x'), literal(3))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRuby('(v_x = 1 + 2; v_x * 3)'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('(v_x = 1 + 2; k_times(v_x, 3))', 'k_times'));
   });
 });

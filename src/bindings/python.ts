@@ -76,10 +76,11 @@ export function createPythonBinding(): StdLib<Python> {
     for (const rightType of [Types.int, Types.float]) {
       pyLib.register('add', [leftType, rightType], simpleBinaryOp('+'));
       pyLib.register('sub', [leftType, rightType], simpleBinaryOp('-'));
-      // By a number written in the program, the bare operator; otherwise the
-      // helper, which checks the size: a whole number has no end in Python.
+      // The helper checks the size of the product: a whole number has no end
+      // in Python. By a number written in the program too, as on Ruby.
+      // Two numbers written in the program are one product, of their size.
       pyLib.register('mul', [leftType, rightType], (args, ctx) =>
-        args.some(isNumber) ? simpleBinaryOp('*')(args, ctx) : helperCall('kTimes')(args, ctx));
+        args.every(isNumber) ? simpleBinaryOp('*')(args, ctx) : helperCall('kTimes')(args, ctx));
       // By a number written in the program and not zero, the bare operator;
       // otherwise the helper, which refuses zero as an Elo failure.
       pyLib.register('div', [leftType, rightType], (args, ctx) =>

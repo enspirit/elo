@@ -11,7 +11,7 @@
 (lambda _: kAssert(7.0 / 2 == 3.5))(None)
 (lambda _: kAssert(1.0 / 4 == 0.25))(None)
 (lambda _: kAssert(10.0 / 4 == 2.5))(None)
-(lambda _: kAssert(3.0 / 2 * 2 == 3))(None)
+(lambda _: kAssert(kTimes(3.0 / 2, 2) == 3))(None)
 (lambda _: kAssert(5.0 / 2 == 2.5))(None)
 (lambda _: kAssert(1.0 / 3 > 0.33))(None)
 (lambda _: kAssert((v_n := 2, kDiv(5.0, v_n))[-1] == 2.5))(None)

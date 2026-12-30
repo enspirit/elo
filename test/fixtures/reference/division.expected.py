@@ -10,7 +10,7 @@
 (lambda _: kAssert(1 / 4 == 0.25))(None)
 (lambda _: kAssert(10 / 4 == 2.5))(None)
 (lambda _: kAssert(1 / 3 > 0.33))(None)
-(lambda _: kAssert(3 / 2 * 2 == 3))(None)
+(lambda _: kAssert(kTimes(3 / 2, 2) == 3))(None)
 (lambda _: kAssert(100 / 8 == 12.5))(None)
 (lambda _: kAssert(-7 / 2 == -3.5))(None)
 (lambda _: kAssert(0 / 5 == 0))(None)

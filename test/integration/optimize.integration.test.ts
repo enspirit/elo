@@ -160,7 +160,7 @@ describe('Compiling with the checker\'s types', () => {
     it('types a lambda parameter from the element type of a declared list', () => {
       const code = optimized("let S = { xs: [Int] }, s = _ |> S in map(s.xs, fn( x ~> x * 2 ))", 'python');
       // Typed from the checker and not proven: a bare `*`, on a value held to Int.
-      assert.match(code, /kArg\(v_x, 'Int'\) \* 2/);
+      assert.match(code, /kTimes\(kArg\(v_x, 'Int'\), 2\)/);
     });
 
     it('types a let-bound value carrying a schema field through', () => {

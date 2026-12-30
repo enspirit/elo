@@ -24,7 +24,7 @@
 
 (lambda _: kAssert(kArg(kMember({"a": 1}, "a"), 'Int') + 1 == 2))(None)
 (lambda _: kAssert(kArg(kMember({"a": 7}, "a"), 'Int') - 2 == 5))(None)
-(lambda _: kAssert(kArg(kMember({"a": 3}, "a"), 'Int') * 3 == 9))(None)
+(lambda _: kAssert(kTimes(kArg(kMember({"a": 3}, "a"), 'Int'), 3) == 9))(None)
 (lambda _: kAssert(kArg(kMember({"a": 10}, "a"), 'Int') / 4 == 2.5))(None)
 (lambda _: kAssert(kArg(kMember({"a": 1, "b": 2}, "a"), 'Int') + kArg(kMember({"a": 1, "b": 2}, "b"), 'Int') == 3))(None)
 
@@ -57,7 +57,7 @@
 
 (lambda _: kAssert(kArg((v_o := {"n": 10}, v_n := kMember(v_o, "n"), v_n)[-1], 'Int') == 10))(None)
 (lambda _: kAssert((v_o := {"n": 10}, v_n := kMember(v_o, "n"), kArg(v_n, 'Int') + 5)[-1] == 15))(None)
-(lambda _: kAssert((v_o := {"n": 10}, v_n := kMember(v_o, "n"), v_m := v_n, kArg(v_m, 'Int') * 2)[-1] == 20))(None)
+(lambda _: kAssert((v_o := {"n": 10}, v_n := kMember(v_o, "n"), v_m := v_n, kTimes(kArg(v_m, 'Int'), 2))[-1] == 20))(None)
 (lambda _: kAssert((v_o := {"n": 10}, v_n := kMember(v_o, "n"), v_m := v_n, kArg(v_m, 'Int') > 9)[-1] == True))(None)
 (lambda _: kAssert(kArg((v_o := {"f": 1.5}, v_f := kMember(v_o, "f"), v_f)[-1], 'Int', 'Float') == 1.5))(None)
 (lambda _: kAssert(kArg((v_o := {"b": True}, v_b := kMember(v_o, "b"), v_b)[-1], 'Bool') == True))(None)

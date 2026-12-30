@@ -43,3 +43,11 @@ A field named `__proto__` in the answer is an own data property, as
 prototype. Elo holds that a key named `__proto__` is data (four tests say
 so), so the answer is not refused: the running-safely guide says to treat
 the answer as parsed JSON.
+
+## Added after the analysis re-ran its attacks
+
+On Ruby and Python a whole number of more than 1,024 bits inside the answer
+is refused, and the digits of the others are counted with the characters:
+`let s = 3 ^ 600000, a = [s, s, ...] in a` answered in 0.02 s and the host's
+`to_json` took 6 s for ten references. An answer that is one whole number,
+built by Elo, is not walked and is at most `maxStringLength` bits.

@@ -17,7 +17,7 @@
 (lambda _: kAssert((pAssert(5 > 0, "guard", "positive", "guard 'positive' failed"), pAssert(5 < 10, "guard", "small", "guard 'small' failed"), 5)[-1] == 5))(None)
 
 
-(lambda _: kAssert((v_x := 5, (pAssert(v_x > 0, "guard", None, "guard failed"), v_x * 2)[-1])[-1] == 10))(None)
+(lambda _: kAssert((v_x := 5, (pAssert(v_x > 0, "guard", None, "guard failed"), kTimes(v_x, 2))[-1])[-1] == 10))(None)
 
 
 (lambda _: kAssert((pAssert(True, "check", None, "check failed"), 99)[-1] == 99))(None)

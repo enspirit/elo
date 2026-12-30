@@ -137,7 +137,7 @@ describe('Python Compiler - Operator Precedence', () => {
 
   it('should preserve precedence with nested expressions', () => {
     const ast = binary('*', binary('+', literal(2), literal(3)), literal(4));
-    assert.strictEqual(compileToPython(ast), wrapPy('(2 + 3) * 4'));
+    assert.strictEqual(compileToPython(ast), wrapPy('kTimes(2 + 3, 4)'));
   });
 
   it('should handle power with addition', () => {

@@ -73,7 +73,8 @@ for (const [target, { compile, check }] of Object.entries(TARGETS)) {
 
     it('a parameter the checker typed is not, even under the name of a proven binding', () => {
       const code = optimized('let x = 1 in map(_.xs, fn( x ~> x * 2 ))', '{xs: [Int]}');
-      assert.match(code, new RegExp(`${check}\\(v_x(__2)?, 'Int'\\) \\* 2`));
+      // The product is the bare operator on JavaScript and a helper where a whole number has no end.
+      assert.match(code, new RegExp(`${check}\\(v_x(__2)?, 'Int'\\)( \\* 2|, 2\\))`));
     });
   });
 }

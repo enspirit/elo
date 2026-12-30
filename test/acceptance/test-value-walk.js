@@ -96,6 +96,10 @@ const CASES = [
   // A whole number has no end on Ruby and Python, and each square doubles it.
   ['a whole number squared six times', `let a = 3 ^ 600000, b = a * a, c = b * b, d = c * c, e = d * d, f = e * e, g = f * f in g > 1`, /refused: Multiplication.*maxStringLength/, undefined, ['ruby', 'python']],
   ['a whole number squared in a reduce', `reduce([1, 2, 3, 4, 5, 6, 7, 8], 3 ^ 600000, fn( acc, x ~> acc * acc )) > 1`, /refused: Multiplication.*maxStringLength/, undefined, ['ruby', 'python']],
+  // A host writes a whole number digit by digit, and JSON has no number a
+  // float cannot hold.
+  ['a large whole number held twice in the answer', `let s = 3 ^ 600000, a = [s, s] in a`, /refused: .*whole number/, undefined, ['ruby', 'python']],
+  ['a whole number a float holds in the answer', `[3 ^ 600, {a: 2 ^ 1000}]`, /^size \d+$/m, undefined, ['ruby', 'python']],
   // How deep a value goes is the program's choice too, and a walk that calls
   // itself per level ended in the host's own stack error.
   ['== of two values 50 deep', `let ${deep('a', 50)}, ${deep('b', 50)} in a50 == b50`, /^(true|True)$/m],

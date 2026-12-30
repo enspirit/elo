@@ -13,7 +13,12 @@ floats and is not concerned.
 
 A helper `k_times` / `kTimes` refuses two whole numbers whose bit lengths
 add up to more than `maxStringLength`, and multiplies. `k_mul` / `kMul` call
-it for two numbers, and the typed binding of `*` on two numbers calls it too, unless one operand is a number written in the program
+it for two numbers, and the typed binding of `*` on two numbers calls it too.
+
+(First written with an exemption, removed after the analysis re-ran its
+attacks: a product by a written number inside a function given to `reduce`
+happens as often as the list is long, and ran for seconds.) The exemption
+read: unless one operand is a number written in the program
 (`isNumber`): the product is then that many bits longer, not twice as long.
 A type does not prove the value, so Float operands go through the helper as
 well.

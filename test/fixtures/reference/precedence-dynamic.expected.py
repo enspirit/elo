@@ -20,7 +20,7 @@
 (lambda _: kAssert(kEq((v_f := lambda v_x, v_y: kDiv(24, kDiv(v_x, v_y)), kApply(v_f, 6, 2))[-1], 8)))(None)
 
 
-(lambda _: kAssert(12 * (1 + 2) == 36))(None)
+(lambda _: kAssert(kTimes(12, 1 + 2) == 36))(None)
 (lambda _: kAssert(12 - (1 + 2) == 9))(None)
 (lambda _: kAssert(-(40 + 15) == -55))(None)
 (lambda _: kAssert(kDiv(24, 6 / 2) == 8))(None)

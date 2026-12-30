@@ -649,11 +649,11 @@ describe('the answer of a program is data of a bounded length', () => {
   });
 });
 
-describe('two whole numbers multiply through the helper on Ruby and Python', () => {
-  it('unless one is a number written in the program', () => {
-    for (const [source, helper] of [['let a = 3 ^ 4 in a * a', true], ['let a = 3 ^ 4 in a * 2', false], ['let a = 1.5 + 1 in a * a', true]] as const) {
-      assert.strictEqual(/k_times\(v_a, v_a\)/.test(compileToRuby(parse(source))), helper, source);
-      assert.strictEqual(/kTimes\(v_a, v_a\)/.test(compileToPython(parse(source))), helper, source);
+describe('two numbers multiply through the helper on Ruby and Python', () => {
+  it('whatever the operands are, a number written in the program too', () => {
+    for (const source of ['let a = 3 ^ 4 in a * a', 'let a = 3 ^ 4 in a * 2', 'let a = 1.5 + 1 in a * a']) {
+      assert.match(compileToRuby(parse(source)), /k_times\(v_a, (v_a|2)\)/, source);
+      assert.match(compileToPython(parse(source)), /kTimes\(v_a, (v_a|2)\)/, source);
     }
     assert.match(compileToRuby(parse('let a = 3 ^ 4 in a * a'), { limits: { maxStringLength: 123 } }), /size limit \(123 bits\)/);
   });

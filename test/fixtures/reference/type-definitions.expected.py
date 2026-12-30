@@ -44,15 +44,15 @@
 (lambda _: kAssert(kEq(kArg((_p_v_Person := pSchema([("name", pString, False), ("age", pSubtype(pInt, [("constraint failed", None, lambda v_i: kGt(v_i, 0))]), False)], "closed", None), v_Person := lambda v: pUnwrap(_p_v_Person(v, '')), _p_v_Persons := pArray(_p_v_Person), v_Persons := lambda v: pUnwrap(_p_v_Persons(v, '')), kApply(v_Persons, [{"name": "Bernard", "age": "18"}, {"name": "Louis", "age": "10"}]))[-1], 'List'), [{"name": "Bernard", "age": 18}, {"name": "Louis", "age": 10}])))(None)
 (lambda _: kAssert(kEq(kArg((_p_v_Item := pSchema([("id", pInt, False)], "closed", None), v_Item := lambda v: pUnwrap(_p_v_Item(v, '')), _p_v_Items := pArray(_p_v_Item), v_Items := lambda v: pUnwrap(_p_v_Items(v, '')), kApply(v_Items, [{"id": "1"}, {"id": "2"}]))[-1], 'List'), [{"id": 1}, {"id": 2}])))(None)
 
-(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, v_x * 2)[-1])[-1] == 10))(None)
+(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, kTimes(v_x, 2))[-1])[-1] == 10))(None)
 (lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, v_y := 3, v_x + v_y)[-1])[-1] == 8))(None)
 
 
-(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, v_x * 2)[-1])[-1] == 10))(None)
-(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, (pAssert(v_x > 0, "guard", None, "guard failed"), v_x * 2)[-1])[-1])[-1] == 10))(None)
-(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, (pAssert(v_x > 0, "check", None, "check failed"), v_x * 2)[-1])[-1])[-1] == 10))(None)
-(lambda _: kAssert((v_x := 5, (pAssert(v_x > 0, "guard", None, "guard failed"), v_x * 2)[-1])[-1] == 10))(None)
-(lambda _: kAssert((v_x := 5, (pAssert(v_x > 0, "check", None, "check failed"), v_x * 2)[-1])[-1] == 10))(None)
+(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, kTimes(v_x, 2))[-1])[-1] == 10))(None)
+(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, (pAssert(v_x > 0, "guard", None, "guard failed"), kTimes(v_x, 2))[-1])[-1])[-1] == 10))(None)
+(lambda _: kAssert((_p_v_T := pInt, v_T := lambda v: pUnwrap(_p_v_T(v, '')), (v_x := 5, (pAssert(v_x > 0, "check", None, "check failed"), kTimes(v_x, 2))[-1])[-1])[-1] == 10))(None)
+(lambda _: kAssert((v_x := 5, (pAssert(v_x > 0, "guard", None, "guard failed"), kTimes(v_x, 2))[-1])[-1] == 10))(None)
+(lambda _: kAssert((v_x := 5, (pAssert(v_x > 0, "check", None, "check failed"), kTimes(v_x, 2))[-1])[-1] == 10))(None)
 
 
 

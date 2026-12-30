@@ -957,6 +957,9 @@ end`,
     x, d = todo.pop
     raise "${DEPTH_REFUSED}" if d > ${MAX_VALUE_DEPTH}
     if x.is_a?(String) then text += x.length
+    elsif Integer === x
+      raise "The answer of a program holds a whole number of more than 1024 bits, which no float holds and a host cannot write as a number: it is refused" if x.bit_length > 1024
+      text += x.bit_length / 3
     elsif x.is_a?(Proc) && d > 1 then raise "The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused"
     elsif x.is_a?(Array) then x.each { |e| k_walk(w); todo.push([e, d + 1]) }
     elsif x.is_a?(Hash)
@@ -1867,6 +1870,9 @@ def _elo_end_of_year(dt):
         x, d = todo.pop()
         if d > ${MAX_VALUE_DEPTH}: raise ValueError("${DEPTH_REFUSED}")
         if isinstance(x, str): text += len(x)
+        elif isinstance(x, int):
+            if x.bit_length() > 1024: raise ValueError("The answer of a program holds a whole number of more than 1024 bits, which no float holds and a host cannot write as a number: it is refused")
+            text += x.bit_length() // 3
         elif isinstance(x, _types.FunctionType) and d > 1: raise ValueError("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused")
         elif isinstance(x, list):
             for e in x:

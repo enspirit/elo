@@ -67,11 +67,12 @@ enumerate what the reports kept finding by hand.
   answer is refused: a host has protocols of its own for one (`toJSON`,
   `then`, `toString`), and `{amount: 10, toJSON: fn(k ~> {amount: 999})}`
   read as 10 and was saved as 999. An answer that is itself a function is
-  unchanged.
+  unchanged. On Ruby and Python a whole number of more than 1,024 bits
+  inside the answer is refused: no float holds it, and a host took seconds
+  to write each one.
 - **Ruby and Python: the product of two whole numbers is held to
   `maxStringLength` bits**, as `^` already was. A whole number has no end on
-  these targets and each square doubles it. `*` by a number written in the
-  program stays the bare operator.
+  these targets and each square doubles it.
 - **A value walked goes no deeper than 100 levels**, the option
   `maxValueDepth`, on JavaScript, Ruby and Python. `let b = [a], c = [b], …`
   makes a level per name, and `==`, `String`, `deepMerge`, `contains` and

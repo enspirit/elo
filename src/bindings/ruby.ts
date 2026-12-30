@@ -169,11 +169,12 @@ export function createRubyBinding(): StdLib<Ruby> {
   rubyLib.register('mul', [Types.any, Types.any], helperCall('k_mul'));
   for (const leftType of [Types.int, Types.float]) {
     for (const rightType of [Types.int, Types.float]) {
-      // By a number written in the program, the bare operator: the product is
-      // that many bits longer. Two values multiply to twice their length, and
-      // a whole number has no end in Ruby, so the helper checks the size.
+      // A whole number has no end in Ruby, so the helper checks the size of
+      // the product. By a number written in the program too: a function given
+      // to reduce multiplies as often as its list is long.
+      // Two numbers written in the program are one product, of their size.
       rubyLib.register('mul', [leftType, rightType], (args, ctx) =>
-        args.some(isNumber) ? simpleBinaryOp('*')(args, ctx) : helperCall('k_times')(args, ctx));
+        args.every(isNumber) ? simpleBinaryOp('*')(args, ctx) : helperCall('k_times')(args, ctx));
     }
   }
   // Ruby truncates Integer / Integer, where Elo's `/` is real division in
