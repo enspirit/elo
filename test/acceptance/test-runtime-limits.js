@@ -79,11 +79,11 @@ for (const [target, command] of Object.entries(RUN)) {
 // A host may leave less of its stack than maxRunDepth takes. Python answers
 // that with a RecursionError, which has to come out as an error of Elo.
 {
-  const source = 'let twice = fn(f ~> fn(x ~> f(f(x)))) in twice(twice)(twice)(twice)(fn(x ~> x + 1))(0)';
-  const code = compile('python', source, ['maxRunDepth=1000']);
-  const run = spawnSync('python3', ['-c', `${prelude('python', ['maxRunDepth=1000'])}
+  const chain = Array.from({ length: 60 }, (_, i) => `f${i + 1} = fn(x ~> f${i}(x))`).join(', ');
+  const code = compile('python', `let f0 = fn(x ~> x), ${chain} in f60(1)`, []);
+  const run = spawnSync('python3', ['-c', `${prelude('python', [])}
 import sys
-sys.setrecursionlimit(40)
+sys.setrecursionlimit(100)
 try: print((${code})(None))
 except Exception as e: print(type(e).__name__ + ': ' + str(e))`], { encoding: 'utf8', timeout: 20000 });
   const ok = /^Exception: The functions of this program run deeper .* stack of Python/m.test(run.stdout);
