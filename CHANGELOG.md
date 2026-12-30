@@ -510,6 +510,9 @@ enumerate what the reports kept finding by hand.
 
 ### Fixed
 
+- **A datetime literal keeps its fraction of a second.** `D2024-07-01T12:30:15.250`
+  failed with a `TypeError` on Python, and lost the fraction without a word on
+  SQL, where it was equal to `D2024-07-01T12:30:15`.
 - **JavaScript: `Datetime(...)` and `Date(...)` take a `Date` of the host.**
   The two selectors, and a field declared `Datetime` or `Date` in a schema,
   read a native `Date` as that instant in the timezone of the program, as

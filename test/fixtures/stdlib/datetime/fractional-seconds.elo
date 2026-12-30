@@ -1,0 +1,16 @@
+# A datetime literal with fractions of a second is that moment on every target,
+# and the one Datetime('...') reads from the same text.
+assert(minute(D2024-07-01T12:30:15.250) == 30)
+assert(D2024-07-01T12:30:15.250 == Datetime('2024-07-01T12:30:15.250'))
+assert(D2024-07-01T12:30:15.250 > D2024-07-01T12:30:15)
+assert(D2024-07-01T12:30:15.250 < D2024-07-01T12:30:16)
+assert(D2024-07-01T12:30:15.250 - PT15.25S == D2024-07-01T12:30:00)
+
+# One digit is tenths, and a leading zero counts.
+assert(D2024-07-01T12:30:15.5 == D2024-07-01T12:30:15.500)
+assert(D2024-07-01T12:30:15.05 == D2024-07-01T12:30:15.050)
+assert(D2024-07-01T12:30:15.05 < D2024-07-01T12:30:15.5)
+assert(D2024-07-01T12:30:15.000 == D2024-07-01T12:30:15)
+
+# More digits than a millisecond.
+assert(D2024-07-01T12:30:15.123456 == Datetime('2024-07-01T12:30:15.123456'))

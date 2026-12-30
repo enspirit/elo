@@ -2044,8 +2044,8 @@ def _elo_dt_minus_dur(dt, dur):
 def _elo_dt_diff(a, b):
     diff = a - b
     return EloDuration(diff.total_seconds() * 1000)
-def _elo_dt(y, mo, d, h=0, mi=0, s=0):
-    return _dt.datetime(y, mo, d, h, mi, s)
+def _elo_dt(y, mo, d, h=0, mi=0, s=0, us=0):
+    return _dt.datetime(y, mo, d, h, mi, s, us)
 def _elo_start_of_day(dt):
     return dt.replace(hour=0, minute=0, second=0, microsecond=0)
 def _elo_end_of_day(dt):

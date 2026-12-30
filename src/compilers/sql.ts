@@ -351,11 +351,8 @@ export const sqlEmitter: Emitter<Sql> = {
   // quote and let trailing bytes become SQL (AST-API injection).
   dateLiteral: (value) => typedConstant('DATE', value),
 
-  // ISO8601 to the PostgreSQL TIMESTAMP format
-  datetimeLiteral: (value) => {
-    const formatted = value.replace('T', ' ').replace('Z', '').split('.')[0];
-    return typedConstant('TIMESTAMP', formatted);
-  },
+  // ISO8601 to the PostgreSQL TIMESTAMP format, fractions of a second included
+  datetimeLiteral: (value) => typedConstant('TIMESTAMP', value.replace('T', ' ').replace('Z', '')),
 
   durationLiteral: (value) => typedConstant('INTERVAL', value),
 
