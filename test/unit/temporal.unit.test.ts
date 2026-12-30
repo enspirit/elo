@@ -195,10 +195,9 @@ describe('Temporal - Date Arithmetic', () => {
       compileToJavaScript(ast),
       wrapJS("Duration.fromMillis(Duration.fromISO(\"P2D\").toMillis() / 2)")
     );
-    assert.strictEqual(
-      compileToRuby(ast),
-      wrapRuby("ActiveSupport::Duration.parse(\"P2D\") / 2")
-    );
+    // Not a bare `/`: ActiveSupport divides a whole number of seconds and drops
+    // the rest.
+    assert.match(compileToRuby(ast), /k_div\(ActiveSupport::Duration\.parse\("P2D"\), 2\)/);
     assert.strictEqual(
       compileToSQL(ast),
       "INTERVAL 'P2D' / 2"

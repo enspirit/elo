@@ -1,0 +1,3 @@
+assert((let f = fn( x, y ~> x + y ) in f(D2024-02-29, P1Y2M)) == D2025-04-29)
+assert((let f = fn( x, y ~> x + y ) in f(P1Y2M, D2024-02-29)) == D2025-04-29)
+assert((let f = fn( x, y ~> x - y ) in f(D2024-02-29, P1Y2M)) == D2022-12-29)

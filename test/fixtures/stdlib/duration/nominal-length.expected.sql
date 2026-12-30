@@ -1,0 +1,22 @@
+CASE WHEN (EXTRACT(EPOCH FROM INTERVAL 'PT1H' / 8) / 3600.0) = 0.125::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN INTERVAL 'PT1S' / 8 = INTERVAL 'PT0.125S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN INTERVAL 'PT1.5S' * 2 = INTERVAL 'PT3S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN EXTRACT(EPOCH FROM INTERVAL 'PT1.5S') = 1.5::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN EXTRACT(EPOCH FROM INTERVAL 'PT10S' / 4) = 2.5::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM INTERVAL 'P1M') / 86400.0) = 30 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN INTERVAL 'P1M' = INTERVAL 'P30D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN INTERVAL 'P1M' > INTERVAL 'P29D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN INTERVAL 'P1M' * 2 = INTERVAL 'P60D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM INTERVAL 'P1M' / 2) / 86400.0) = 15 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM INTERVAL 'P1M' * 1.5::double precision) / 86400.0) = 45 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (INTERVAL 'P1M' + INTERVAL 'P1D') / 2 = INTERVAL 'P15DT12H' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN DATE '2024-01-01' + INTERVAL 'P1M' / 2 = DATE '2024-01-16' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN DATE '2024-01-31' + INTERVAL 'P1M' * 2 = DATE '2024-03-31' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN DATE '2024-01-31' + INTERVAL 'P1M' * 1.0::double precision = DATE '2024-02-29' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN DATE '2024-01-01' + INTERVAL 'P1D' * 1.5::double precision = TIMESTAMP '2024-01-02 12:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN INTERVAL 'P1D' * 1.5::double precision + DATE '2024-01-01' = TIMESTAMP '2024-01-02 12:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN DATE '2024-01-02' - INTERVAL 'P1D' / 2 = TIMESTAMP '2024-01-01 12:00:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN TIMESTAMP '2024-01-01 00:00:01.500' - TIMESTAMP '2024-01-01 00:00:00' = INTERVAL 'PT1.5S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (upper(tsrange(TIMESTAMP '2024-01-01 00:00:00', TIMESTAMP '2024-01-01 00:00:01.500')) - lower(tsrange(TIMESTAMP '2024-01-01 00:00:00', TIMESTAMP '2024-01-01 00:00:01.500'))) = INTERVAL 'PT1.5S' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN LEAST(INTERVAL 'P1M', INTERVAL 'P30DT1H') = INTERVAL 'P30D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN CAST(DATE '2024-01-01' AS timestamp) - CAST(DATE '2024-01-01' + INTERVAL 'PT1H' AS timestamp) = INTERVAL 'PT1H' * -1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

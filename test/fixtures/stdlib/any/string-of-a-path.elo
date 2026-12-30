@@ -1,0 +1,1 @@
+assert(String(.a.b) == '[\'a\', \'b\']')

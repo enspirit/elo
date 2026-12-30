@@ -129,7 +129,7 @@ export interface Emitter<T = string> {
   stringLiteral(value: string): T;
   dateLiteral(value: string): T;
   datetimeLiteral(value: string): T;
-  durationLiteral(value: string): T;
+  durationLiteral(value: string, ctx: EmitContext<T>): T;
 
   objectLiteral(properties: EmittedProperty<T>[]): T;
   arrayLiteral(elements: T[], ir: IRArrayLiteral, ctx: EmitContext<T>): T;
@@ -541,7 +541,7 @@ function emitNode<T>(
       return emitter.datetimeLiteral(ir.value);
 
     case 'duration_literal':
-      return emitter.durationLiteral(ir.value);
+      return emitter.durationLiteral(ir.value, ctx);
 
     case 'object_literal':
       return emitter.objectLiteral(

@@ -8,12 +8,12 @@
 
 
 CASE WHEN (EXTRACT(EPOCH FROM date_trunc('day', CAST(DATE '2026-03-11' AS timestamp)) - date_trunc('day', CAST(DATE '2026-01-10' AS timestamp))) / 86400.0) = 60 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (EXTRACT(EPOCH FROM (DATE '2026-03-11' - DATE '2026-01-10') * INTERVAL '1 day') / 86400.0) = 60 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (EXTRACT(EPOCH FROM (DATE '2026-11-02' - DATE '2026-10-01') * INTERVAL '1 day') / 86400.0) = 32 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM CAST(DATE '2026-03-11' AS timestamp) - CAST(DATE '2026-01-10' AS timestamp)) / 86400.0) = 60 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM CAST(DATE '2026-11-02' AS timestamp) - CAST(DATE '2026-10-01' AS timestamp)) / 86400.0) = 32 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
-CASE WHEN (EXTRACT(EPOCH FROM (DATE '2026-03-30' - DATE '2026-03-28') * INTERVAL '1 day') / 86400.0) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (EXTRACT(EPOCH FROM (DATE '2026-10-26' - DATE '2026-10-24') * INTERVAL '1 day') / 86400.0) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM CAST(DATE '2026-03-30' AS timestamp) - CAST(DATE '2026-03-28' AS timestamp)) / 86400.0) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM CAST(DATE '2026-10-26' AS timestamp) - CAST(DATE '2026-10-24' AS timestamp)) / 86400.0) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
 CASE WHEN EXTRACT(YEAR FROM TIMESTAMP '2026-01-01 00:30:00') = 2026 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
@@ -34,4 +34,4 @@ CASE WHEN date_trunc('day', CAST((SELECT MIN(v) FROM UNNEST(ARRAY[TIMESTAMP '202
 
 
 CASE WHEN EXTRACT(DAY FROM elo_datetime('2026-01-01T00:30:00Z', 'UTC')) = 1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (EXTRACT(EPOCH FROM (elo_date('2026-03-11', 'UTC') - elo_date('2026-01-10', 'UTC')) * INTERVAL '1 day') / 86400.0) = 60 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (EXTRACT(EPOCH FROM CAST(elo_date('2026-03-11', 'UTC') AS timestamp) - CAST(elo_date('2026-01-10', 'UTC') AS timestamp)) / 86400.0) = 60 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

@@ -56,6 +56,20 @@ enumerate what the reports kept finding by hand.
   message quotes at most 100 characters of a string. A type of 200 characters
   that stands for thousands of alternatives took 35 seconds on Ruby to refuse one
   long string.
+- **Ruby: a duration has the length it has on the other targets.** Dividing one
+  or multiplying it by a fraction dropped what is less than a second, and a date
+  plus `P1D * 1.5` was given to the host as a date, without its hours. A month was
+  30.44 days long, where the reference says 30. `P1Y2M` shifted a date by a year
+  and then by two months, which from 29 February answered the 28th. The time
+  between two datetimes lost its milliseconds.
+- **`String` of a duration is one text** on JavaScript, Ruby and Python, however
+  the duration was made: `String(PT90M)` is `PT1H30M`, and `String(P1W)` is `P7D`
+  (**breaking** where it was the text of the literal).
+- **`String(null)` is `null`** on Ruby and SQL too, and `String(.a)` answers on Ruby.
+- **SQL: the time between a date and a date moved by hours** was refused by
+  PostgreSQL.
+- **Ruby and Python: an empty string repeated** more times than the host can
+  count raised an error of the host.
 - **Ruby and Python: a field of type `Duration` takes an interval**, as
   `Duration(i)` does and as JavaScript did.
 - **A type refuses a whole number no float holds**: `|> Int` let one through, and

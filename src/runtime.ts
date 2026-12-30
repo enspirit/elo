@@ -676,7 +676,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   if (typeof v === 'boolean') return v ? 'true' : 'false';
   if (typeof v === 'number') return String(v);
   if (typeof v === 'string') return "'" + v.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, "\\\\'") + "'";
-  if (kIsDuration(v)) return v.toISO();
+  if (kIsDuration(v)) return kIso(v);
   if (kIsDateTime(v)) {
     const iso = v.toISO();
     return iso.substring(11, 19) !== '00:00:00' ? 'D' + iso.substring(0, 19) : 'D' + iso.substring(0, 10);
@@ -694,6 +694,19 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      `String:string` is the identity; this is what makes the dynamic path agree
      with it. The two helpers are both needed: a string *nested* in a list is
      still rendered. */
+  /* A duration as text, one for a length whatever wrote it: PT90M and PT1H * 1.5
+     are PT1H30M on every target. Years and months stay apart, as a month is not
+     a number of days, and each part has its own sign. */
+  kIso: `function kIso(d) {
+  const { years = 0, months = 0 } = d.toObject();
+  let ms = Math.floor(d.toMillis() - (years * 365 + months * 30) * 86400000 + 0.5);
+  const sign = ms < 0 ? -1 : 1;
+  ms = Math.abs(ms);
+  const part = (n, unit) => (n === 0 ? '' : n + unit);
+  const day = part(years, 'Y') + part(months, 'M') + part(sign * Math.floor(ms / 86400000), 'D');
+  const time = part(sign * (Math.floor(ms / 3600000) % 24), 'H') + part(sign * (Math.floor(ms / 60000) % 60), 'M') + part(sign * (ms % 60000) / 1000, 'S');
+  return day === '' && time === '' ? 'PT0S' : 'P' + day + (time === '' ? '' : 'T' + time);
+}`,
   kToString: `function kToString(v) {
   return typeof v === 'string' ? v : kString(v);
 }`,
@@ -1290,6 +1303,8 @@ end`,
   k_is_calendar(v = v.to_datetime) ? v : v.new_start(Date::GREGORIAN)
 end`,
   k_num: `def k_num(v)
+  return v if Float === v
+  return k_nominal(v) if k_duration(v)
   return k_calendar(v) if Time === v || (defined?(DateTime) && DateTime === v)
   Numeric === v && !(Integer === v) && !(Float === v) ? v.to_f : k_whole(v)
 end`,
@@ -1349,12 +1364,27 @@ end`,
   k_parse_duration: `def k_parse_duration(s)
   m = String === s ? s.match(/\\AP(?=\\d|T\\d)(?:(\\d{1,15})Y)?(?:(\\d{1,15})M)?(?:(\\d{1,15})W)?(?:(\\d{1,15})D)?(?:T(?=\\d)(?:(\\d{1,15})H)?(?:(\\d{1,15})M)?(?:(\\d{1,15}(?:\\.\\d+)?)S)?)?\\z/) : nil
   return nil unless m
-  return ActiveSupport::Duration.parse(s) if m[3].nil? || m.captures.compact.length == 1
-  ActiveSupport::Duration.parse("P#{m[1].to_i}Y#{m[2].to_i}M#{m[3].to_i * 7 + m[4].to_i}DT#{m[5].to_i}H#{m[6].to_i}M#{m[7] || 0}S")
+  return k_nominal(ActiveSupport::Duration.parse(s)) if m[3].nil? || m.captures.compact.length == 1
+  k_nominal(ActiveSupport::Duration.parse("P#{m[1].to_i}Y#{m[2].to_i}M#{m[3].to_i * 7 + m[4].to_i}DT#{m[5].to_i}H#{m[6].to_i}M#{m[7] || 0}S"))
+end`,
+  // The length ActiveSupport gives a month is a twelfth of an average year. A
+  // month of Elo is 30 days long and a year 365, where a length is asked: the
+  // parts stay what they are, and still shift a date by the calendar.
+  k_nominal: `def k_nominal(d)
+  parts = d.parts
+  return d unless parts.key?(:years) || parts.key?(:months)
+  days = { years: 365, months: 30, weeks: 7, days: 1 }
+  seconds = { hours: 3600, minutes: 60, seconds: 1 }
+  ActiveSupport::Duration.new(parts.sum { |unit, n| n * (days.key?(unit) ? days[unit] * 86400 : seconds[unit]) }, parts)
+end`,
+  // A length in seconds, to the millisecond, whole when it is.
+  k_seconds: `def k_seconds(x)
+  s = (x * 1000).round / 1000.0
+  ActiveSupport::Duration.seconds(s == s.to_i ? s.to_i : s)
 end`,
   k_to_duration: `def k_to_duration(v)
-  return v if k_duration(v)
-  return ActiveSupport::Duration.seconds(((v.last - v.first) * 86400).to_i) if Range === v
+  return k_nominal(v) if k_duration(v)
+  return k_seconds((v.last - v.first) * 86400) if Range === v
   d = k_parse_duration(v)
   return d if d
   raise p_err(".: expected Duration (ISO 8601), got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
@@ -1378,7 +1408,7 @@ end`,
   s.sub(/[.](?=[eE]|\\z)/, '').to_f
 end`,
   k_str_mul: `def k_str_mul(s, n)
-  return '' if n <= 0
+  return '' if n <= 0 || s.empty?
   raise "String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings" if s.length * n > ${MAX_STRING_LENGTH}
   s * n
 end`,
@@ -1436,7 +1466,10 @@ end`,
   return k_times(l, r) if k_pair(l, r) == 'Float'
   return k_str_mul(l, r) if String === l && Integer === r
   return k_str_mul(r, l) if String === r && Integer === l
-  return l * r if k_duration(l) && Numeric === r && k_finite(l.to_f * r)
+  if k_duration(l) && Numeric === r
+    k_finite(l.to_f * r)
+    return r == r.to_i ? l * r.to_i : ActiveSupport::Duration.seconds(l.to_f * r)
+  end
   return k_mul(r, l) if k_duration(r) && Numeric === l
   k_no_operator('*', l, r)
 end`,
@@ -1517,9 +1550,17 @@ end`,
   k = k_pair(l, r)
   return k_whole(l - r) if k == 'Float'
   return l - r if k == 'Duration'
-  return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds if k == 'DateTime'
-  return k_on_calendar(k_day_or_hour(l, r) - r) if k_type_of(l) == 'DateTime' && k_duration(r)
+  return k_seconds((l.to_datetime - r.to_datetime) * 86400) if k == 'DateTime'
+  return k_on_calendar(k_day_or_hour(l, r) - k_shift(r)) if k_type_of(l) == 'DateTime' && k_duration(r)
   k_no_operator('-', l, r)
+end`,
+  // ActiveSupport shifts by one part after the other, as they were written: a year
+  // from 29 February is the 28th, and two months more the 28th again. Months go
+  // first, and at once.
+  k_shift: `def k_shift(d)
+  months = (d.parts[:years] || 0) * 12 + (d.parts[:months] || 0)
+  return d if months == 0
+  ActiveSupport::Duration.new(d.value, { months: months }.merge(d.parts.select { |unit, _| unit != :years && unit != :months }))
 end`,
   // A Date moved by hours is a Datetime. Given a Date, ActiveSupport counts them
   // in the timezone of the machine, where an hour may be skipped.
@@ -1539,8 +1580,8 @@ end`,
   return k_cat(l, r) if k == 'String' || k == 'List'
   return k_whole(l + r) if k == 'Float'
   return l + r if k == 'Duration'
-  return k_on_calendar(k_day_or_hour(l, r) + r) if k_type_of(l) == 'DateTime' && k_duration(r)
-  return k_on_calendar(k_day_or_hour(r, l) + l) if k_duration(l) && k_type_of(r) == 'DateTime'
+  return k_on_calendar(k_day_or_hour(l, r) + k_shift(r)) if k_type_of(l) == 'DateTime' && k_duration(r)
+  return k_on_calendar(k_day_or_hour(r, l) + k_shift(l)) if k_duration(l) && k_type_of(r) == 'DateTime'
   k_no_operator('+', l, r)
 end`,
   // Durations are tested first and by class: see the note at the top. With
@@ -1551,7 +1592,7 @@ end`,
   l = k_num(l)
   r = k_num(r)
   p_raise('schema', nil, 'division by zero') if (Integer === r || Float === r) && r == 0 && (k_duration(l) || k_pair(l, r) == 'Float')
-  return l / r if k_duration(l) && Numeric === r && k_finite(l.to_f / r)
+  return ActiveSupport::Duration.seconds(k_finite(l.to_f / r)) if k_duration(l) && Numeric === r
   return l.fdiv(r) if k_pair(l, r) == 'Float'
   k_no_operator('/', l, r)
 end`,
@@ -1787,6 +1828,20 @@ end`,
   path = w[2][:path].empty? ? '.' : w[2][:path]
   raise p_err("#{path}: #{w[2][:message]}", w[2][:kind], path, w[2][:label])
 end`,
+  // A duration as text: see kIso in JavaScript.
+  k_iso: `def k_iso(d)
+  d = k_nominal(d)
+  years = (d.parts[:years] || 0)
+  months = (d.parts[:months] || 0)
+  ms = ((d.to_f - (years * 365 + months * 30) * 86400) * 1000 + 0.5).floor
+  sign = ms < 0 ? -1 : 1
+  ms = ms.abs
+  s = ms % 60000
+  part = ->(n, unit) { n == 0 ? '' : "#{n}#{unit}" }
+  day = part.call(years, 'Y') + part.call(months, 'M') + part.call(sign * (ms / 86400000), 'D')
+  time = part.call(sign * (ms / 3600000 % 24), 'H') + part.call(sign * (ms / 60000 % 60), 'M') + part.call(sign * (s % 1000 == 0 ? s / 1000 : s / 1000.0), 'S')
+  day.empty? && time.empty? ? 'PT0S' : 'P' + day + (time.empty? ? '' : 'T' + time)
+end`,
   // Block forms: a replacement string would read \\' and \\\\ as back-references.
   k_string: `def k_string(v, w = [0, 0])
   k_walk(w)
@@ -1796,8 +1851,9 @@ end`,
   return 'null' if v.nil?
   return v ? 'true' : 'false' if v == true || v == false
   return v.to_s if Numeric === v
+  return k_iso(v) if k_duration(v)
+  v = v.to_s if Symbol === v
   return "'" + v.gsub("\\\\") { "\\\\\\\\" }.gsub("'") { "\\\\'" } + "'" if v.is_a?(String)
-  return v.iso8601 if k_duration(v)
   return v.strftime(v.strftime('%H%M%S%L') == '000000000' ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
   k_refuse('a value with a text form', v) unless v.is_a?(Array) || v.is_a?(Hash)
   parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| (k.to_s.match?(/\\A[a-zA-Z_][a-zA-Z0-9_]*\\z/) ? k.to_s : k_string(k.to_s, w)) + ': ' + k_string(val, w) }
@@ -1963,7 +2019,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     if k == 'Float' and 'Int' in kinds and v.is_integer(): return int(v)
     kRefuse(' or '.join(kinds), v)`,
   kStrMul: `def kStrMul(s, n):
-    if n <= 0: return ""
+    if n <= 0 or s == "": return ""
     if len(s) * n > ${MAX_STRING_LENGTH}: raise ValueError("String length limit (${MAX_STRING_LENGTH}) exceeded; raise the limit maxStringLength of the compiler to allow larger strings")
     return s * n`,
   kPad: `def kPad(s, n, p, at_start):
@@ -2365,27 +2421,16 @@ def _elo_end_of_year(dt):
         kBounded(sum(len(part) + 2 for part in parts) + 2)
         return '[' + ', '.join(parts) + ']' if isinstance(v, list) else '{' + ', '.join(parts) + '}'
     finally: w[1] -= 1`,
+  // A duration as text: see kIso in JavaScript.
   _elo_dur_to_iso: `def _elo_dur_to_iso(d):
-    mos = d.calendar_months()
-    ms = d.time_ms()
-    if mos and ms and (mos < 0) != (ms < 0): mos, ms = 0, d.to_ms()
-    if mos == 0 and ms == 0: return 'PT0S'
-    neg = mos < 0 or ms < 0
-    mos = abs(mos)
+    ms = int((d.time_ms() + 0.5) // 1)
+    sign = -1 if ms < 0 else 1
     ms = abs(ms)
-    secs = ms / 1000
-    days = int(secs // 86400); secs -= days * 86400
-    hours = int(secs // 3600); secs -= hours * 3600
-    mins = int(secs // 60); secs -= mins * 60
-    s = '-P' if neg else 'P'
-    if mos // 12: s += str(mos // 12) + 'Y'
-    if mos % 12: s += str(mos % 12) + 'M'
-    if days: s += str(days) + 'D'
-    if hours or mins or secs: s += 'T'
-    if hours: s += str(hours) + 'H'
-    if mins: s += str(mins) + 'M'
-    if secs: s += str(int(secs) if secs == int(secs) else secs) + 'S'
-    return s`,
+    s = ms % 60000
+    part = lambda n, unit: '' if n == 0 else str(n) + unit
+    day = part(d._years, 'Y') + part(d._months, 'M') + part(sign * (ms // 86400000), 'D')
+    time = part(sign * (ms // 3600000 % 24), 'H') + part(sign * (ms // 60000 % 60), 'M') + part(sign * (s // 1000 if s % 1000 == 0 else s / 1000), 'S')
+    return 'PT0S' if day + time == '' else 'P' + day + ('T' + time if time else '')`,
   kAdd: `def kAdd(l, r):
     l = kNum(l)
     r = kNum(r)
