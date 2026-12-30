@@ -14,7 +14,7 @@ console.log();
 
 // Example 2: DateTime literals
 console.log('Example 2: DateTime literals');
-const expr2 = 'D2024-01-15T10:30:00Z';
+const expr2 = 'D2024-01-15T10:30:00';
 const ast2 = parse(expr2);
 console.log(`Expression: ${expr2}`);
 console.log(`Ruby:       ${compileToRuby(ast2)}`);
@@ -104,7 +104,7 @@ console.log();
 
 // Example 11: Datetime with time arithmetic
 console.log('Example 11: Datetime + duration');
-const expr11 = 'D2024-01-15T09:00:00Z + PT2H30M';
+const expr11 = 'D2024-01-15T09:00:00 + PT2H30M';
 const ast11 = parse(expr11);
 console.log(`Expression: ${expr11}`);
 console.log(`Ruby:       ${compileToRuby(ast11)}`);

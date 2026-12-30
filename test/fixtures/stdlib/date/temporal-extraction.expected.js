@@ -6,9 +6,9 @@
 (function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15", { zone: "utc", outputCalendar: "gregory" }).day == 15)) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(DateTime.fromISO("2024-12-25", { zone: "utc", outputCalendar: "gregory" }).day == 25)) throw new Error("Assertion failed"); return true; })(); })(null);
 (function(_) { return (function() { if (!(DateTime.fromISO("2024-01-01", { zone: "utc", outputCalendar: "gregory" }).day == 1)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T14:30:00Z", { zone: "utc", outputCalendar: "gregory" }).toUTC().hour == 14)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T00:00:00Z", { zone: "utc", outputCalendar: "gregory" }).toUTC().hour == 0)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T23:59:59Z", { zone: "utc", outputCalendar: "gregory" }).toUTC().hour == 23)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T14:30:00Z", { zone: "utc", outputCalendar: "gregory" }).toUTC().minute == 30)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T00:00:00Z", { zone: "utc", outputCalendar: "gregory" }).toUTC().minute == 0)) throw new Error("Assertion failed"); return true; })(); })(null);
-(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T23:59:59Z", { zone: "utc", outputCalendar: "gregory" }).toUTC().minute == 59)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T14:30:00", { zone: "utc", outputCalendar: "gregory" }).toUTC().hour == 14)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T00:00:00", { zone: "utc", outputCalendar: "gregory" }).toUTC().hour == 0)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T23:59:59", { zone: "utc", outputCalendar: "gregory" }).toUTC().hour == 23)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T14:30:00", { zone: "utc", outputCalendar: "gregory" }).toUTC().minute == 30)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T00:00:00", { zone: "utc", outputCalendar: "gregory" }).toUTC().minute == 0)) throw new Error("Assertion failed"); return true; })(); })(null);
+(function(_) { return (function() { if (!(DateTime.fromISO("2024-06-15T23:59:59", { zone: "utc", outputCalendar: "gregory" }).toUTC().minute == 59)) throw new Error("Assertion failed"); return true; })(); })(null);

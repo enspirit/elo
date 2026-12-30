@@ -1,6 +1,6 @@
 import { assertNesting } from './nesting';
 import { Limits, limitsOf, raise } from './limits';
-import { BinaryOp, Expr, literal, nullLiteral, stringLiteral, variable, binary, unary, dateLiteral, dateTimeLiteral, durationLiteral, temporalKeyword, functionCall, memberAccess, letExpr, ifExpr, lambda, LetBinding, objectLiteral, ObjectProperty, arrayLiteral, alternative, apply, dataPath, TypeExpr, TypeSchemaProperty, typeRef, typeSchema, typeDef, subtypeConstraint, arrayType, unionType, Constraint, guardExpr, TypeBinding, withTypeDefs, ImportDecl, Located, locate, SourceLocation, formatSourceLocation } from './ast';
+import { BinaryOp, Expr, literal, nullLiteral, stringLiteral, variable, binary, unary, dateLiteral, dateTimeLiteral, assertNoTimezone, durationLiteral, temporalKeyword, functionCall, memberAccess, letExpr, ifExpr, lambda, LetBinding, objectLiteral, ObjectProperty, arrayLiteral, alternative, apply, dataPath, TypeExpr, TypeSchemaProperty, typeRef, typeSchema, typeDef, subtypeConstraint, arrayType, unionType, Constraint, guardExpr, TypeBinding, withTypeDefs, ImportDecl, Located, locate, SourceLocation, formatSourceLocation } from './ast';
 
 /**
  * Token types
@@ -211,7 +211,7 @@ class Lexer {
   }
 
   private readDateOrDateTime(): string {
-    // Read ISO8601 date or datetime: 2024-01-15 or 2024-01-15T10:30:00.123Z
+    // Read ISO8601 date or datetime: 2024-01-15 or 2024-01-15T10:30:00.123
     let dateStr = '';
     // Read YYYY-MM-DD part
     while (this.current && /[0-9\-]/.test(this.current)) {
@@ -237,12 +237,12 @@ class Lexer {
           this.advance();
         }
       }
-      // Optional timezone (Z or +/-HH:MM)
+      // A timezone (Z or +/-HH:MM), which the parser refuses by name
       const cur = this.current as string;
       if (cur === 'Z') {
         dateStr += cur;
         this.advance();
-      } else if (cur === '+' || cur === '-') {
+      } else if ((cur === '+' || cur === '-') && /[0-9]/.test(this.peek())) {
         dateStr += cur;
         this.advance();
         while (this.current && /[0-9:]/.test(this.current)) {
@@ -303,7 +303,7 @@ class Lexer {
       return { type: 'NUMBER', value: this.readNumber(), position: pos, line, column: col };
     }
 
-    // Date/DateTime literals: D2024-01-15 or D2024-01-15T10:30:00Z
+    // Date/DateTime literals: D2024-01-15 or D2024-01-15T10:30:00
     if (this.current === 'D') {
       const nextChar = this.peek();
       if (/[0-9]/.test(nextChar)) {
@@ -859,6 +859,11 @@ export class Parser {
 
     if (token.type === 'DATETIME') {
       this.eat('DATETIME');
+      try {
+        assertNoTimezone(token.value);
+      } catch (error) {
+        throw locate(error, this.locationOf(token));
+      }
       return dateTimeLiteral(token.value);
     }
 

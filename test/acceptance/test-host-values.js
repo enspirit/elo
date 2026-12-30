@@ -75,7 +75,7 @@ const CASES = [
   // A Date of JavaScript is a Datetime where the program says so, and only there.
   ['a Date of JavaScript read by Datetime', '[hour(Datetime(_.d)), minute(Datetime(_.d)), day(Date(_.d))]', NATIVE, /10[,\s]+30[,\s]+1/],
   ['a Date of JavaScript read by Date, as a text', 'String(Date(_.d)) + String(Datetime(_.d))', NATIVE, /^D2024-03-01D2024-03-01T10:30:00$/m],
-  ['a Date of JavaScript in a field declared Datetime', 'let T = { d: Datetime } in (_ |> T).d + PT30M == D2024-03-01T11:00:00Z', NATIVE, /^true$/m],
+  ['a Date of JavaScript in a field declared Datetime', 'let T = { d: Datetime } in (_ |> T).d + PT30M == D2024-03-01T11:00:00', NATIVE, /^true$/m],
   ['a Date of JavaScript in a field declared Date', 'let T = { d: Date } in String((_ |> T).d)', NATIVE, /^D2024-03-01$/m],
   ['a Date of JavaScript no selector read is not a Datetime', 'year(_.d)', NATIVE, /^refused: expected DateTime, got Tuple/m],
   ['a Date that is no instant is not a Datetime', 'year(Datetime(_.d))', { js: '{ d: new Date(NaN) }' }, /^refused: .*expected Datetime/m],

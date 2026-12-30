@@ -82,6 +82,22 @@ enumerate what the reports kept finding by hand.
     +02:00". `hour(_.d)` answered the hour of whichever timezone the value was
     in. Coerce it: `hour(Datetime(_.d))`, or a schema. An offset of zero is
     accepted, and the date is the one it spells.
+  - On SQL a `timestamptz` column that nothing coerced is converted to the
+    timezone given, and so is one of a field declared `Date`. They were read in
+    the one of the session.
+  - **A date literal says no timezone**: `D2024-07-01T12:30:00Z` and an offset
+    are refused. The offset was applied on JavaScript and ignored on the other
+    targets. Drop the `Z`, or write `Datetime('2024-07-01T12:30:00Z')`.
+  - **A Datetime in the answer of a program is an instant** in its timezone:
+    12:30 is 12:30+02:00 in Brussels, where JavaScript and Ruby said 12:30 in
+    UTC, and Python and SQL said no timezone. Python hosts receive aware
+    datetimes, and SQL answers a `timestamptz`. A Date stays one on Ruby and
+    SQL. On SQL this holds for a Datetime whose type is known, alone or in a
+    record or list written in the program. An answer given to another program
+    has to be coerced there, as any date of a host.
+- **Ruby, outside UTC**: `D2024-01-15 + PT2H` was computed in the timezone of the
+  machine, and `String` of a datetime compared it with the midnight of the
+  machine.
 - **`String` of a Datetime at midnight is written as its date** on
   JavaScript: `String(D2024-03-01)` is `'D2024-03-01'`, where it was
   `'D2024-03-01T00:00:00'`. Ruby and Python already answered so.

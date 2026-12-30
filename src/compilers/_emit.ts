@@ -31,6 +31,7 @@
 import { locate } from '../ast';
 import { isHeld } from '../held';
 import { ownEntry } from '../lookup';
+import { isFunctionOfProgram } from '../transform';
 import {
   inferType,
   IRAlternative,
@@ -105,6 +106,8 @@ export interface CodeOps<T> {
    * SQL, where PostgreSQL types every expression before it runs it.
    */
   unproven?(code: T): T;
+  /** `helper(code, 'timezone')`: the answer of the program. */
+  answered?(helper: string, code: T, timezone: string): T;
 }
 
 /** How a target spells each kind of IR node. */
@@ -180,6 +183,18 @@ export interface Emitter<T = string> {
    * holds a value as the tree it is.
    */
   resultHelper?: string;
+  /** The same for a program that is a function: it reads what that answers. */
+  functionHelper?: string;
+  /**
+   * An operand of a call whose type nothing says, before the binding has it.
+   * On SQL, where a column may hold an instant and no helper looks at it.
+   */
+  unknownOperand?(text: T, operand: IRExpr, call: Extract<IRExpr, { type: 'call' }>, timezone: string): T;
+  /**
+   * A Datetime in the answer of the program, as the instant it is in its
+   * timezone. On SQL, where the answer is not walked by `resultHelper`.
+   */
+  answeredDate?(text: T, timezone: string): T;
   /**
    * The helper that checks an operand held for a type, where the target tells
    * apart values that are one kind to Elo: a Date and a Datetime in Ruby.
@@ -206,6 +221,13 @@ export interface WalkOptions<T = string> {
   limits?: Limits;
   /** The timezone of the program, from `timezoneOf`; the host's when absent. */
   timezone?: string;
+  /**
+   * The answer goes to another program of Elo and not to a host: its dates
+   * stay the calendar dates they are.
+   */
+  calendarAnswer?: boolean;
+  /** The nodes that are Datetimes of the answer: see `answeredDate`. */
+  answers?: ReadonlySet<IRExpr>;
 }
 
 /**
@@ -230,7 +252,8 @@ export function emit<T = string>(
     (options.work ??= new Work('the emission', limits.maxWorkPerNode)).visit(ir);
     const written = options.memo.get(ir);
     if (written !== undefined) return written;
-    const text = emitNode(ir, emitter, options, requiredHelpers, scope);
+    let text = emitNode(ir, emitter, options, requiredHelpers, scope);
+    if (options.answers?.has(ir)) text = emitter.answeredDate!(text, options.timezone ?? DEFAULT_TIMEZONE);
     options.memo.set(ir, text);
     PROVEN.set(ir, builtProven(ir, scope) || isHeld(ir));
     // Checked at every node, and `emitNode` checks what the children add up to
@@ -246,6 +269,17 @@ export function emit<T = string>(
 const LEAVES: ReadonlySet<TypeKind> = new Set<TypeKind>([
   'int', 'float', 'bool', 'null', 'string', 'date', 'datetime', 'duration', 'interval', 'fn',
 ]);
+/** Those of them that a host reads in the timezone of the program. */
+const DATES: ReadonlySet<TypeKind> = new Set<TypeKind>(['date', 'datetime', 'interval']);
+
+/** Whether an answer has to be read before the host has it. */
+function isRead(ir: IRExpr, calendarAnswer: boolean): boolean {
+  // The answer of a function that is itself the answer is read as well.
+  let answer = ir;
+  while (answer.type === 'lambda' || answer.type === 'let' || answer.type === 'guard') answer = answer.body;
+  const kind = inferType(answer).kind;
+  return PROVEN.get(answer) !== true || !LEAVES.has(kind) || kind === 'fn' || (DATES.has(kind) && !calendarAnswer);
+}
 
 /**
  * A whole program: its expression, and its answer read before the host has it.
@@ -262,10 +296,15 @@ export function emitProgram<T = string>(
   requiredHelpers: Set<string>
 ): T {
   const text = emit(ir, emitter, options, requiredHelpers);
-  if (!emitter.resultHelper || !emitter.code.checked) return text;
-  if (PROVEN.get(ir) === true && LEAVES.has(inferType(ir).kind)) return text;
-  requiredHelpers.add(emitter.resultHelper);
-  return emitter.code.checked(emitter.resultHelper, text, []);
+  if (!emitter.resultHelper || !emitter.code.checked || !emitter.code.answered) return text;
+  if (!isRead(ir, options.calendarAnswer === true)) return text;
+  const helper = !options.calendarAnswer && emitter.functionHelper && isFunctionOfProgram(ir)
+    ? emitter.functionHelper
+    : emitter.resultHelper;
+  requiredHelpers.add(helper);
+  return options.calendarAnswer
+    ? emitter.code.checked(helper, text, [])
+    : emitter.code.answered(helper, text, options.timezone ?? DEFAULT_TIMEZONE);
 }
 
 /**
@@ -425,6 +464,9 @@ function emitNode<T>(
           requiredHelpers.add(helper);
           text = code.checked(helper, text, claimed);
         }
+      }
+      if (emitter.unknownOperand && ir.type === 'call' && ir.argTypes[ir.args.indexOf(child)]?.kind === 'any') {
+        text = emitter.unknownOperand(text, child, ir, options.timezone ?? DEFAULT_TIMEZONE);
       }
       operands.set(child, text);
     }

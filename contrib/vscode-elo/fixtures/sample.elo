@@ -13,7 +13,7 @@ let
   ratio    = 3.14,
   count_   = 42,
   born     = D1984-02-29,
-  stamp    = D2024-01-15T10:30:00.123Z,
+  stamp    = D2024-01-15T10:30:00.123,
   shift    = PT1H30M,
   span     = P1Y2M3D,
   deadline = TODAY + P3D,

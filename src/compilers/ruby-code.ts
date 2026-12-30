@@ -42,7 +42,7 @@ const t = kit.text;
 
 /** The functions of a constant an emission may call. */
 const GLOBAL_FUNCTIONS = [
-  'Date.parse', 'DateTime.parse', 'DateTime.new', 'ActiveSupport::Duration.parse', 'ActiveSupport::Duration.seconds',
+  'Date.iso8601', 'DateTime.iso8601', 'DateTime.new', 'ActiveSupport::Duration.parse', 'ActiveSupport::Duration.seconds',
 ] as const;
 export type RubyGlobalFunction = typeof GLOBAL_FUNCTIONS[number];
 
@@ -192,7 +192,12 @@ export function helperCall(value: string, ...args: Ruby[]): Ruby {
   return make(`${helperName(value)}(${list(args)})`);
 }
 
-/** `Date.parse(a)`. */
+/** The calendar the dates of Elo are counted in, which marks them: see `k_is_calendar` in the helpers. */
+export function calendar(): Ruby {
+  return make('Date::GREGORIAN');
+}
+
+/** `Date.iso8601(a)`. */
 export function globalCall(value: RubyGlobalFunction, ...args: Ruby[]): Ruby {
   return make(`${listed(GLOBAL_FUNCTIONS, value, 'a function')}(${provenList(args, value)})`);
 }
@@ -327,9 +332,12 @@ export function assertionOfFailure(fn: Ruby): Ruby {
   );
 }
 
-/** A failure, with its message. */
+/**
+ * A failure, with its message. In parentheses: `k_result(raise x, 'UTC')` gives
+ * both to `raise`.
+ */
 export function failure(message: Ruby): Ruby {
-  return make(`raise ${t(message)}`, 0);
+  return make(`(raise ${t(message)})`);
 }
 
 /** `(a = 1; b = 2; body)`: a chain of `let`. */

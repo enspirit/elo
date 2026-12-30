@@ -87,8 +87,8 @@ describe('The timezone reaches every target', () => {
     it(`${target}: written nowhere but as the last operand of a call`, () => {
       const code = compile(parse(program(target)), { timezone: zone });
       const written = code.split(zone).length - 1;
-      const asOperand = [...code.matchAll(/\b(?:[kp]_?\w+|elo_\w+)\(/g)].length;
-      const last = [...code.matchAll(new RegExp(`["']${zone}["']\\)`, 'g'))].length;
+      const asOperand = [...code.matchAll(/\b(?:[kp]_?\w+|elo_\w+)\(|AT TIME ZONE/g)].length;
+      const last = [...code.matchAll(new RegExp(`(?:, |\\(|AT TIME ZONE )["']${zone}["']`, 'g'))].length;
       assert.ok(written >= 5 && asOperand >= written, code);
       assert.strictEqual(last, written, code);
       assert.ok(!compile(parse(program(target))).includes(zone));

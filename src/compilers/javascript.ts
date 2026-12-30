@@ -25,6 +25,12 @@ export interface JavaScriptCompileOptions extends InputOptions {
   timezone?: string;
   /** The limits of this compile, where they differ from the defaults: see `Limits`. */
   limits?: Partial<Limits>;
+  /**
+   * The answer goes to another program of Elo and not to a host: its dates stay
+   * calendar dates, where a host is given the instants they are in the timezone
+   * of the program.
+   */
+  calendarAnswer?: boolean;
   /** If true, always wrap output as a function (even if _ is not used) */
   asFunction?: boolean;
   /** If true, immediately execute the function with null as input */
@@ -81,7 +87,7 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
   const limits = limitsOf(options?.limits);
-  const code = emitProgram(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits, timezone: timezoneOf(options?.timezone) }, requiredHelpers);
+  const code = emitProgram(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits, timezone: timezoneOf(options?.timezone), calendarAnswer: options?.calendarAnswer }, requiredHelpers);
 
   const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true, limits);
   return { code: text, usesInput: actuallyUsesInput };
@@ -101,12 +107,14 @@ const jsEmitter: Emitter<Js> = {
   operandHelper: 'kArg',
   truthHelper: 'kTruthy',
   resultHelper: 'kResult',
+  functionHelper: 'kAnswers',
   code: {
     length: code => code.length,
     number: js.num,
     paren: js.paren,
     unproven: js.unproven,
     checked: (helper, code, kinds) => js.helperCall(helper, code, ...kinds.map(js.kind)),
+    answered: (helper, code, timezone) => js.helperCall(helper, code, js.str(timezone)),
   },
 
   boolLiteral: (value) => js.keyword(value ? 'true' : 'false'),

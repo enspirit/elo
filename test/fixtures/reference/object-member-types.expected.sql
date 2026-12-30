@@ -18,7 +18,7 @@ CASE WHEN (jsonb_build_object('a', 1.0::double precision)->>'a')::numeric = 1 TH
 CASE WHEN (jsonb_build_object('a', TRUE)->>'a')::boolean = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('a', FALSE)->>'a')::boolean <> TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (jsonb_build_object('a', 'x')->>'a') = 'x' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (jsonb_build_object('a', DATE '2024-01-15')->>'a')::date = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_day((jsonb_build_object('a', DATE '2024-01-15')->>'a'), 'UTC') = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_datetime((jsonb_build_object('a', TIMESTAMP '2024-01-15 10:30:00')->>'a'), 'UTC') = TIMESTAMP '2024-01-15 10:30:00' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
@@ -48,7 +48,7 @@ CASE WHEN TRIM((jsonb_build_object('a', ' x ')->>'a')) = 'x' THEN TRUE ELSE elo_
 
 CASE WHEN (SELECT (to_jsonb(v_o)->>'n')::numeric FROM (SELECT jsonb_build_object('n', 10) AS v_o) AS _let) = 10 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT CAST((to_jsonb(v_o)->>'n')::numeric AS bigint) + 5 FROM (SELECT jsonb_build_object('n', 10) AS v_o) AS _let) = 15 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT elo_int(COALESCE((to_jsonb(v_o)->>'x'), (0)::text)) FROM (SELECT jsonb_build_object('x', '12') AS v_o) AS _let) = 12 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT elo_int(elo_calendar(COALESCE((to_jsonb(v_o)->>'x'), (0)::text), 'UTC')) FROM (SELECT jsonb_build_object('x', '12') AS v_o) AS _let) = 12 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 
 
@@ -61,7 +61,7 @@ CASE WHEN (SELECT (SELECT (SELECT CAST(v_m AS bigint) * 2 FROM (SELECT v_n AS v_
 CASE WHEN (SELECT (SELECT (SELECT v_m > 9 FROM (SELECT v_n AS v_m) AS _let) FROM (SELECT (to_jsonb(v_o)->>'n')::numeric AS v_n) AS _let) FROM (SELECT jsonb_build_object('n', 10) AS v_o) AS _let) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT (SELECT v_f FROM (SELECT (to_jsonb(v_o)->>'f')::numeric AS v_f) AS _let) FROM (SELECT jsonb_build_object('f', 1.5::double precision) AS v_o) AS _let) = 1.5::double precision THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT (SELECT v_b FROM (SELECT (to_jsonb(v_o)->>'b')::boolean AS v_b) AS _let) FROM (SELECT jsonb_build_object('b', TRUE) AS v_o) AS _let) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT (SELECT v_d FROM (SELECT (to_jsonb(v_o)->>'d')::date AS v_d) AS _let) FROM (SELECT jsonb_build_object('d', DATE '2024-01-15') AS v_o) AS _let) = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT (SELECT v_d FROM (SELECT elo_day((to_jsonb(v_o)->>'d'), 'UTC') AS v_d) AS _let) FROM (SELECT jsonb_build_object('d', DATE '2024-01-15') AS v_o) AS _let) = DATE '2024-01-15' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 
 CASE WHEN (SELECT (SELECT elo_cat(v_s, '-a') FROM (SELECT (to_jsonb(v_o)->>'s') AS v_s) AS _let) FROM (SELECT jsonb_build_object('s', 'x') AS v_o) AS _let) = 'x-a' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT (SELECT (SELECT v_s < v_t FROM (SELECT (to_jsonb(v_o)->>'t') AS v_t) AS _let) FROM (SELECT (to_jsonb(v_o)->>'s') AS v_s) AS _let) FROM (SELECT jsonb_build_object('s', 'a', 't', 'b') AS v_o) AS _let) = TRUE THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

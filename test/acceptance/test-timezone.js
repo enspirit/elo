@@ -42,6 +42,7 @@ const INPUT = {
   ruby: `{
     d: Time.new(2024, 7, 1, 12, 30, 0, '+02:00'), u: Time.utc(2024, 7, 1, 10, 30, 0),
     z: DateTime.new(2024, 7, 1, 0, 30, 0, '+02:00'), n: ActiveSupport::TimeZone['Asia/Tokyo'].local(2024, 7, 1, 19, 30, 0),
+    r: DateTime.new(2024, 7, 1, 10, 30, 0),
     now: Time.now, wall: WALL, t: '2024-07-01T12:30:00+02:00' }`,
   python: `{
     'd': datetime.datetime(2024, 7, 1, 12, 30, tzinfo=TWO), 'u': datetime.datetime(2024, 7, 1, 10, 30, tzinfo=datetime.timezone.utc),
@@ -111,6 +112,19 @@ const CASES = [
   ['a declared field given a calendar date', BXL, 'let T = { d: Datetime } in hour(({d: Datetime(_.d)} |> T).d)', '12', HOSTS],
   // Calendar arithmetic
   ['days across a change of the clocks', BXL, "inDays(Datetime('2024-04-01T00:00:00+02:00') - Datetime('2024-03-01T00:00:00+01:00'))", '31'],
+  ['a duration of hours after a day', undefined, 'D2024-03-31 + PT2H30M == D2024-03-31T02:30:00 and PT12H30M + D2024-07-01 == D2024-07-01T12:30:00 and D2024-07-02 - PT1H == D2024-07-01T23:00:00', 'true'],
+  ['the text of a midnight and of another hour', undefined, "String(D2024-07-01T00:00:00) == 'D2024-07-01' and String(D2024-07-01T07:00:00) == 'D2024-07-01T07:00:00' and String(D2024-07-01T16:00:00) == 'D2024-07-01T16:00:00'", 'true', HOSTS],
+  // Ruby has one class for an instant in UTC and for a calendar date of Elo
+  ['a DateTime of the host in UTC', BXL, 'hour(Datetime(_.r)) * 100 + day(Date(_.r))', '1201', ['ruby']],
+  // A column of type timestamptz, which PostgreSQL reads in the session's timezone
+  ['a column nothing coerced: a part', BXL, 'hour(_.d) * 100 + day(_.z)', '1201', ['sql']],
+  ['a column nothing coerced: a day', BXL, 'startOfDay(_.z) == D2024-07-01', 'true', ['sql']],
+  ['a column nothing coerced: an order', BXL, '_.d > D2024-07-01T12:29:00 and _.d < D2024-07-01T12:31:00', 'true', ['sql']],
+  ['a column nothing coerced: an equality', BXL, '_.d == D2024-07-01T12:30:00 and _.d == Datetime(_.t)', 'true', ['sql']],
+  ['a column nothing coerced: arithmetic', BXL, '_.d + P1D == D2024-07-02T12:30:00 and inHours(_.d - D2024-07-01T00:30:00) == 12', 'true', ['sql']],
+  ['a column nothing coerced: a name', BXL, 'let x = _.d in hour(x) * 100 + hour(if true then x else NOW)', '1212', ['sql']],
+  ['a column nothing coerced: the session', undefined, 'hour(_.d)', HOST('10', '3', '23'), ['sql']],
+  ['a column nothing coerced: a range', BXL, '_.z in D2024-07-01 ... D2024-07-02', 'true', ['sql']],
   // Not coerced
   ['an offset nothing coerced: a part', BXL, 'hour(_.d)', REFUSED, HOSTS],
   ['an offset nothing coerced: a day', 'UTC', 'startOfDay(_.z)', REFUSED, HOSTS],
@@ -179,6 +193,72 @@ for (const [target, [cmd, source]] of Object.entries(SAID)) {
   const right = run.stdout.trim() === '16';
   if (!right) failures += 1;
   console.log(`  ${right ? '✓' : '✗'} ${target}, the timezone set in ${target === 'js' ? 'Luxon' : 'Time.zone'}${right ? '' : `: wanted 16, got ${run.stdout.trim()} ${run.stderr.slice(0, 300)}`}`);
+}
+// What a program answers: a date comes out as the instant it is in the
+// timezone of the program, and says it. PostgreSQL writes a timestamptz in the
+// timezone of the session, so only the instant is compared there.
+const AT = '2024-07-01T12:30:00';
+const ANSWERS = [
+  ['a literal', `D${AT}`, '2024-07-01T12:30:00+02:00'],
+  ['a converted text', "Datetime('2024-01-15T10:00:00Z')", '2024-01-15T11:00:00+01:00'],
+  ['a name', `let x = D${AT} in x + PT1H`, '2024-07-01T13:30:00+02:00'],
+  ['a choice', `if 1 == 1 then D${AT} else D2024-01-01T00:00:00`, '2024-07-01T12:30:00+02:00'],
+  ['a boundary', `startOfDay(D${AT})`, '2024-07-01T00:00:00+02:00'],
+  ['a boundary of a day', 'startOfMonth(D2024-07-14)', '2024-07-01T00:00:00+02:00'],
+  ['a record', `{ a: { at: D${AT} }, b: 1 }`, { a: { at: '2024-07-01T12:30:00+02:00' }, b: 1 }],
+  ['a list', `[D${AT}, D2024-01-01T00:00:00]`, ['2024-07-01T12:30:00+02:00', '2024-01-01T00:00:00+01:00']],
+  ['a value used twice', `let x = { at: D${AT} } in [x, x]`, [{ at: '2024-07-01T12:30:00+02:00' }, { at: '2024-07-01T12:30:00+02:00' }], HOSTS],
+  ['an hour the clocks skip', 'D2024-03-31T02:30:00', '2024-03-31T03:30:00+02:00'],
+  ['the end of time', 'startOfDay(EOT)', '9999-12-31T00:00:00+01:00', HOSTS],
+  ['a function', `fn( x ~> D${AT} + x )`, '2024-07-01T13:30:00+02:00', HOSTS],
+];
+const WRITE = {
+  js: programs => ['node', ['-'], `const { DateTime, Duration, Interval } = require('luxon');
+    for (const f of [${programs.join(',\n')}]) { let v = f(null); if (typeof v === 'function') v = v(Duration.fromISO('PT1H')); console.log(JSON.stringify(v)) }`],
+  ruby: programs => ['ruby', ['-ractive_support/all', '-'], `[${programs.join(',\n')}].each { |f| v = f.call(nil); v = v.call(1.hour) if Proc === v; puts v.to_json }`],
+  python: programs => ['python3', ['-'], `${elo.getPrelude('python')}\nimport json\nfor f in [${programs.join(',\n')}]:
+    v = f(None)
+    if callable(v): v = v(EloDuration.from_iso('PT1H'))
+    print(json.dumps(v, default=lambda d: d.isoformat()))
+`],
+  sql: programs => ['psql', ['-h', process.env.PGHOST || 'localhost', '-U', process.env.PGUSER || 'elo', '-d', process.env.PGDATABASE || 'elo', '-tA',
+    ...programs.flatMap(p => ['-c', `SELECT to_json(${p})`])]],
+};
+const instants = (value, offsets) => JSON.stringify(value, (_, v) => {
+  const m = typeof v === 'string' && /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.0+)?(Z|[+-]\d\d:\d\d)$/.exec(v);
+  return m ? (offsets ? m[1] + m[2] : new Date(v).toISOString()) : v;
+});
+for (const target of ALL) {
+  const cases = ANSWERS.filter(([, , , targets]) => (targets || ALL).includes(target));
+  const [cmd, args, source] = WRITE[target](cases.map(([, program]) => code(target, BXL, program)));
+  const env = { ...process.env, TZ: 'America/Los_Angeles', PGPASSWORD: process.env.PGPASSWORD || 'elo', PGOPTIONS: '-c TimeZone=America/Los_Angeles' };
+  const run = spawnSync(cmd, args, { cwd: root, env, input: source, encoding: 'utf8', timeout: 60000 });
+  if (run.error && run.error.code === 'ENOENT') continue;
+  const answers = run.stdout.trim().split('\n');
+  const wrong = answers.length !== cases.length ? [`${answers.length} answers for ${cases.length} programs: ${run.stderr.slice(0, 600)}`]
+    : cases.flatMap(([what, program, wanted], i) => {
+      const offsets = target !== 'sql';
+      const got = instants(JSON.parse(answers[i]), offsets);
+      return got === instants(wanted, offsets) ? [] : [`${what}: ${program}\n        wanted ${instants(wanted, offsets)}, got ${got}`];
+    });
+  failures += wrong.length;
+  console.log(`  ${wrong.length === 0 ? '✓' : '✗'} ${target}, answers: ${cases.length - wrong.length} of ${cases.length}`);
+  wrong.forEach(w => console.log('      ' + w));
+}
+
+// A field of the input declared a Date or a Datetime, over a timestamptz column.
+{
+  const { typecheckWithAnnotations } = require(path.join(root, 'dist/src/typecheck.js'));
+  const ast = elo.parse('[day(_.z), hour(_.d)]');
+  const { types } = typecheckWithAnnotations(ast, { inputType: elo.parseTypeExpr ? elo.parseTypeExpr('{ z: Date, d: Datetime }') : require(path.join(root, 'dist/src/parser.js')).parseTypeExpr('{ z: Date, d: Datetime }') });
+  const read = elo.compileToSQL(ast, { types, timezone: BXL }).replace(/\$1/g, 'input');
+  const run = spawnSync('psql', ['-h', process.env.PGHOST || 'localhost', '-U', process.env.PGUSER || 'elo', '-d', process.env.PGDATABASE || 'elo', '-tA', '-c', `SELECT to_json(${read}) FROM ${INPUT.sql.replace('WALL', "''")}`],
+    { env: { ...process.env, PGPASSWORD: process.env.PGPASSWORD || 'elo', PGOPTIONS: '-c TimeZone=America/Los_Angeles' }, encoding: 'utf8' });
+  if (!run.error) {
+    const right = run.stdout.trim() === '[1,12]';
+    if (!right) failures += 1;
+    console.log(`  ${right ? '✓' : '✗'} sql, a declared field${right ? '' : `: wanted [1,12], got ${run.stdout.trim()} ${run.stderr.slice(0, 300)} from ${read}`}`);
+  }
 }
 console.log(failures === 0 ? '\nTimezone: all pass' : `\nTimezone: ${failures} failed`);
 process.exit(failures === 0 ? 0 : 1);

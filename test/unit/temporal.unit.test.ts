@@ -2,7 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { resolveHelpers } from '../../src/compilers/_emit';
 import { RUBY_HELPERS } from '../../src/runtime';
-import { parse, compileToRuby, compileToJavaScript, compileToSQL } from '../../src/index';
+import { parse } from '../../src/index';
+import { compileToJavaScript as withTimezone } from '../../src/index';
+import { unreadRuby as compileToRuby, unreadJavaScript as compileToJavaScript, unreadSQL as compileToSQL } from '../support/unread';
 import { dateLiteral, dateTimeLiteral, durationLiteral } from '../../src/ast';
 
 /**
@@ -35,7 +37,7 @@ describe('Temporal - Date Literals', () => {
 
   it('should compile date to Ruby', () => {
     const ast = dateLiteral('2024-01-15');
-    assert.strictEqual(compileToRuby(ast), wrapRuby("Date.parse(\"2024-01-15\")"));
+    assert.strictEqual(compileToRuby(ast), wrapRuby("Date.iso8601(\"2024-01-15\", Date::GREGORIAN)"));
   });
 
   it('should compile date to JavaScript', () => {
@@ -51,25 +53,25 @@ describe('Temporal - Date Literals', () => {
 
 describe('Temporal - DateTime Literals', () => {
   it('should parse datetime literal', () => {
-    const ast = parse('D2024-01-15T10:30:00Z');
+    const ast = parse('D2024-01-15T10:30:00');
     assert.strictEqual(ast.type, 'datetime');
     if (ast.type === 'datetime') {
-      assert.strictEqual(ast.value, '2024-01-15T10:30:00Z');
+      assert.strictEqual(ast.value, '2024-01-15T10:30:00');
     }
   });
 
   it('should compile datetime to Ruby', () => {
-    const ast = dateTimeLiteral('2024-01-15T10:30:00Z');
-    assert.strictEqual(compileToRuby(ast), wrapRuby("DateTime.parse(\"2024-01-15T10:30:00Z\")"));
+    const ast = dateTimeLiteral('2024-01-15T10:30:00');
+    assert.strictEqual(compileToRuby(ast), wrapRuby("DateTime.iso8601(\"2024-01-15T10:30:00\", Date::GREGORIAN)"));
   });
 
   it('should compile datetime to JavaScript', () => {
-    const ast = dateTimeLiteral('2024-01-15T10:30:00Z');
-    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15T10:30:00Z\", { zone: \"utc\", outputCalendar: \"gregory\" })"));
+    const ast = dateTimeLiteral('2024-01-15T10:30:00');
+    assert.strictEqual(compileToJavaScript(ast), wrapJS("DateTime.fromISO(\"2024-01-15T10:30:00\", { zone: \"utc\", outputCalendar: \"gregory\" })"));
   });
 
   it('should compile datetime to SQL', () => {
-    const ast = dateTimeLiteral('2024-01-15T10:30:00Z');
+    const ast = dateTimeLiteral('2024-01-15T10:30:00');
     assert.strictEqual(compileToSQL(ast), "TIMESTAMP '2024-01-15 10:30:00'");
   });
 });
@@ -137,7 +139,7 @@ describe('Temporal - Date Arithmetic', () => {
   it('should compile date + duration', () => {
     const ast = parse('D2024-01-15 + P1D');
     // Through a helper on both: a sum past the year 9999 is refused.
-    assert.ok(compileToRuby(ast).endsWith('k_add(Date.parse("2024-01-15"), ActiveSupport::Duration.parse("P1D")) }'));
+    assert.ok(compileToRuby(ast).endsWith('k_add(Date.iso8601("2024-01-15", Date::GREGORIAN), ActiveSupport::Duration.parse("P1D")) }'));
     assert.ok(compileToJavaScript(ast).endsWith('return kAdd(DateTime.fromISO("2024-01-15", { zone: "utc", outputCalendar: "gregory" }), Duration.fromISO("P1D")); })'));
     assert.strictEqual(
       compileToSQL(ast),
@@ -217,7 +219,7 @@ describe('Temporal - Date Comparisons', () => {
     const ast = parse('D2024-01-15 < D2024-12-31');
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby("Date.parse(\"2024-01-15\") < Date.parse(\"2024-12-31\")")
+      wrapRuby("Date.iso8601(\"2024-01-15\", Date::GREGORIAN) < Date.iso8601(\"2024-12-31\", Date::GREGORIAN)")
     );
     // The untyped ordering is guarded; the call is what matters here.
     assert.match(
@@ -690,10 +692,10 @@ describe('Temporal - Invalid Duration Formats (missing T for time components)', 
 
 describe('Temporal - Edge Cases', () => {
   it('should handle datetime with milliseconds', () => {
-    const ast = parse('D2024-01-15T10:30:00.123Z');
+    const ast = parse('D2024-01-15T10:30:00.123');
     assert.strictEqual(ast.type, 'datetime');
     if (ast.type === 'datetime') {
-      assert.strictEqual(ast.value, '2024-01-15T10:30:00.123Z');
+      assert.strictEqual(ast.value, '2024-01-15T10:30:00.123');
     }
   });
 
@@ -711,5 +713,57 @@ describe('Temporal - Edge Cases', () => {
     if (ast.type === 'duration') {
       assert.strictEqual(ast.value, 'P2W');
     }
+  });
+});
+
+describe('Temporal - a literal carries no timezone', () => {
+  it('refuses Z and an offset, and says what to write', () => {
+    for (const said of ['Z', '+02:00', '-0530']) {
+      assert.throws(
+        () => parse(`1 +\n D2024-01-15T10:30:00${said}`),
+        (error: Error) => /A date literal has no timezone: write D2024-01-15T10:30:00, or Datetime\('/.test(error.message)
+          && /line 2/.test(error.message),
+        said
+      );
+    }
+  });
+
+  it('refuses it in an AST that no parser made', () => {
+    for (const value of ['2024-01-15T10:30:00Z', '2024-01-15T10:30:00+02:00', '2024-W03-1T10:30z']) {
+      assert.throws(() => compileToJavaScript(dateTimeLiteral(value)), /A date literal has no timezone/, value);
+    }
+  });
+
+  it('still reads a duration taken from a datetime', () => {
+    const ast = parse('D2024-01-15T10:30:00-P1D');
+    assert.ok(ast.type === 'binary' && ast.operator === '-');
+  });
+});
+
+describe('Temporal - what a host is given', () => {
+  // The answer of `compile`, with a program written as one that gives a date
+  const { DateTime, Duration, Interval } = require('luxon');
+  const run = (source: string, options: object, input: unknown = null) =>
+    new Function('DateTime', 'Duration', 'Interval', `return ${withTimezone(parse(source), options)}`)(DateTime, Duration, Interval)(input);
+
+  it('is the instant in the timezone of the program', () => {
+    const answer = run('{ at: D2024-07-15T10:00:00, all: [D2024-01-15] }', { timezone: 'Europe/Brussels' });
+    assert.strictEqual(answer.at.toISO(), '2024-07-15T10:00:00.000+02:00');
+    assert.strictEqual(answer.all[0].toISO(), '2024-01-15T00:00:00.000+01:00');
+  });
+
+  it('is also what a function of the program answers, however deep', () => {
+    const answer = run('fn(x ~> fn(y ~> D2024-07-15T10:00:00))', { timezone: 'Europe/Brussels' })(1)(2);
+    assert.strictEqual(answer.toISO(), '2024-07-15T10:00:00.000+02:00');
+  });
+
+  it('is a function of the host as the host gave it', () => {
+    const own = () => 1;
+    assert.strictEqual(run('_.f', { timezone: 'UTC' }, { f: own }), own);
+  });
+
+  it('is the calendar date itself for the formats of Elo', () => {
+    const answer = run('D2024-07-15T10:00:00', { timezone: 'Europe/Brussels', calendarAnswer: true });
+    assert.strictEqual(answer.toISO(), '2024-07-15T10:00:00.000Z');
   });
 });

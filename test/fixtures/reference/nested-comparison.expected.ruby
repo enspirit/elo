@@ -35,4 +35,4 @@
 ->(_) { (raise "Assertion failed" unless ((1 == 1) == true) == true; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ("a" == "a") == true; true) }.call(nil);
 ->(_) { (raise "Assertion failed" unless ((nil).nil? == true) == true; true) }.call(nil);
-->(_) { (raise "Assertion failed" unless (Date.parse("2024-01-15") == Date.parse("2024-01-15")) == true; true) }.call(nil);
+->(_) { (raise "Assertion failed" unless (Date.iso8601("2024-01-15", Date::GREGORIAN) == Date.iso8601("2024-01-15", Date::GREGORIAN)) == true; true) }.call(nil);

@@ -74,7 +74,7 @@ See also the Related work section below.
   - Strings: `'hello'`
   - Null: `null`
   - Dates: `D2024-01-15`
-  - DateTimes: `D2024-01-15T10:30:00Z` — a date or a datetime is a *calendar*
+  - DateTimes: `D2024-01-15T10:30:00` — a date or a datetime is a *calendar*
     date: it means the time it spells, and no timezone ever moves it. See [One timezone](#one-timezone)
   - Durations: `P1D`, `PT1H30M`, `P1Y2M3D` (ISO8601)
   - Objects: `{name: 'Alice', age: 30}`
@@ -354,7 +354,12 @@ machine on Python, and the one of the session on SQL.
   program; a value that says none is in it already.
 - A date of the host with an offset that nothing converted is refused on
   JavaScript, Ruby and Python, rather than read in a timezone nobody chose. Read
-  the input with a schema, `Date(...)` or `Datetime(...)`.
+  the input with a schema, `Date(...)` or `Datetime(...)`. On SQL a
+  `timestamptz` column is converted to the timezone of the program.
+- A date literal says no timezone: `D2024-01-15T10:30:00Z` is refused, and
+  `Datetime('2024-01-15T10:30:00Z')` converts.
+- A program gives its host instants: a Datetime of its answer is the moment it
+  is in the timezone of the program, offset included.
 - Comparisons and arithmetic are those of the calendar: a day is always 24
   hours, and no hour is skipped or repeated when the clocks change.
 

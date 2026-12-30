@@ -96,8 +96,8 @@ export function createRubyBinding(): StdLib<Ruby> {
   // The clock is read in the timezone of the program, which a helper is given.
   rubyLib.register('today', [], zonedCall('k_today'));
   rubyLib.register('now', [], zonedCall('k_now'));
-  rubyLib.register('bot', [], nullary(rb.globalCall('DateTime.new', ...[1, 1, 1, 0, 0, 0].map(rb.num))));
-  rubyLib.register('eot', [], nullary(rb.globalCall('DateTime.new', ...[9999, 12, 31, 23, 59, 59].map(rb.num))));
+  rubyLib.register('bot', [], nullary(rb.globalCall('DateTime.new', ...[1, 1, 1, 0, 0, 0, 0].map(rb.num), rb.calendar())));
+  rubyLib.register('eot', [], nullary(rb.globalCall('DateTime.new', ...[9999, 12, 31, 23, 59, 59, 0].map(rb.num), rb.calendar())));
 
   // Period boundary functions
   const periodBoundaryMap: Record<string, RubyMethod> = {
@@ -131,12 +131,12 @@ export function createRubyBinding(): StdLib<Ruby> {
   }
   for (const [fn, method] of Object.entries(camelCaseMap)) {
     rubyLib.register(fn, [Types.datetime], (args, ctx) => rb.method(receiverOf(args[0], ctx), method));
-    rubyLib.register(fn, [Types.date], (args, ctx) => rb.method(rb.method(receiverOf(args[0], ctx), 'to_datetime'), method));
+    rubyLib.register(fn, [Types.date], (args, ctx) => rb.method(helperCall('k_at')(args, ctx), method));
     // An unknown type must not fall back to the Datetime emission: `Date#end_of_week`
     // yields a Date at midnight, where the boundary is the last instant of the day.
-    // `to_datetime` is the identity on a DateTime, so the Date emission is the one
+    // `k_at` is the identity on a DateTime, so the Date emission is the one
     // that is correct for both.
-    rubyLib.register(fn, [Types.any], (args, ctx) => rb.method(rb.method(receiverOf(args[0], ctx), 'to_datetime'), method));
+    rubyLib.register(fn, [Types.any], (args, ctx) => rb.method(helperCall('k_at')(args, ctx), method));
   }
 
   // Ruby uses native operators for all types due to operator overloading

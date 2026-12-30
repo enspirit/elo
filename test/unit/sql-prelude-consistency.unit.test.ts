@@ -126,7 +126,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     // Written in capitals in the bodies
     'length', 'repeat', 'replace', 'lpad', 'rpad', 'nullif', 'position', 'left', 'substr', 'cardinality',
     // The prelude's own
-    'elo_bool', 'elo_date', 'elo_datetime', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
+    'elo_bool', 'elo_date', 'elo_datetime', 'elo_day', 'elo_deep_merge', 'elo_duration', 'elo_float', 'elo_int',
     // elo_today is the day of elo_now
     'elo_now', 'elo_patch', 'elo_position', 'elo_search', 'elo_string', 'elo_cat',
     // Not calls: syntax followed by a parenthesis
@@ -145,7 +145,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
   /** The prelude without its comments. */
   const text = getPrelude('sql').replace(/--.*$/gm, '');
   const DEFINITION =
-    /CREATE OR REPLACE FUNCTION (\w+)\(([^)]*)\) RETURNS ([A-Z \[\]]+?) AS \$\$([\s\S]*?)\$\$ LANGUAGE plpgsql (IMMUTABLE|STABLE|VOLATILE);/g;
+    /CREATE OR REPLACE FUNCTION (\w+)\(([^)]*)\) RETURNS ([A-Z \[\]]+?) AS \$\$([\s\S]*?)\$\$ LANGUAGE (?:plpgsql|sql) (IMMUTABLE|STABLE|VOLATILE);/g;
   const definitions = [...text.matchAll(DEFINITION)].map(([, name, params, returns, body, volatility]) => ({ name, params, returns, body, volatility }));
   /** A body without its string constants: what is left is code. */
   const codeOf = (body: string) => body.replace(/'(?:[^']|'')*'/g, "''");

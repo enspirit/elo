@@ -70,7 +70,8 @@ ALLOWED_NAMES = {
     'kUnique',
     # kResult: what the program answers, walked and counted before the host
     # has it. It reads its argument and gives it back.
-    'kResult',
+    # kAnswers: the same for a program that is a function.
+    'kResult', 'kAnswers',
     # kTimes: the product of two numbers, with the size of a whole result
     # checked before it is computed. It was a bare `*`.
     'kTimes',

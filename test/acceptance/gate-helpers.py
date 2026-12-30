@@ -16,13 +16,13 @@ import sys
 # the clock, and kWall says in the timezone of the program what an instant is.
 ATTRIBUTES = set("""
 FunctionType __init__ __name__ __eq__ _months _ms _years append astimezone bit_length calendar_months ceil count date datetime day
-divide end find floor from_iso from_timedelta fullmatch get group hour inf is_integer isfinite join keys
+divide end find floor from_iso from_timedelta fullmatch get group hour inf is_integer isfinite items join keys
 kind label loads log2 minus minute month monthrange negate now path plus pop reduce replace scale second
 split sqrt start strftime strip time_ms timedelta timezone to_ms total_seconds tzinfo utc utcoffset values weekday year
 """.split())
 NAMES = set("""
 Exception OverflowError RecursionError TypeError ValueError ZoneInfo _Decimal _dt _types abs all any bool calendar
-chr dict enumerate float functools hash int isinstance json len list math max min namedtuple range re
+chr dict enumerate float functools hash id int isinstance json len list math max min namedtuple range re
 repr set sorted staticmethod str sum super timedelta tuple type zip
 """.split())
 MODULES = {'math', 'functools', 'datetime', 're', 'types', 'decimal', 'collections', 'calendar', 'json', 'zoneinfo'}

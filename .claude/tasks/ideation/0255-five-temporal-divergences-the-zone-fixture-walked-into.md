@@ -78,6 +78,8 @@ because the session zone applies to both.
 
 ## 4 — an offset-bearing literal means two different instants
 
+> Done in 0314: a literal that says a timezone is refused.
+
 ```
 $ eloc/elo -e "hour(D2026-01-01T00:30:00+02:00)"
 22          # JavaScript

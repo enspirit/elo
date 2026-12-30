@@ -97,12 +97,12 @@ describe('CLI - Basic compilation', () => {
 describe('CLI - Temporal expressions', () => {
   it('should compile TODAY to JavaScript', () => {
     const result = eloc('-e "TODAY" -t js');
-    assert.ok(result.endsWith('return kToday("local"); })'), result);
+    assert.ok(result.endsWith('return kResult(kToday("local"), "local"); })'), result);
   });
 
   it('should compile TODAY to Ruby', () => {
     const result = eloc('-e "TODAY" -t ruby');
-    assert.ok(result.endsWith('k_today("local") }'), result);
+    assert.ok(result.endsWith('k_result(k_today("local"), "local") }'), result);
   });
 
   it('should compile TODAY to SQL', () => {
@@ -112,17 +112,17 @@ describe('CLI - Temporal expressions', () => {
 
   it('should compile NOW to JavaScript', () => {
     const result = eloc('-e "NOW" -t js');
-    assert.ok(result.endsWith('return kNow("local"); })'), result);
+    assert.ok(result.endsWith('return kResult(kNow("local"), "local"); })'), result);
   });
 
   it('should compile NOW to Ruby', () => {
     const result = eloc('-e "NOW" -t ruby');
-    assert.ok(result.endsWith('k_now("local") }'), result);
+    assert.ok(result.endsWith('k_result(k_now("local"), "local") }'), result);
   });
 
   it('should compile NOW to SQL', () => {
     const result = eloc('-e "NOW" -t sql');
-    assert.strictEqual(result, "elo_now(current_setting('TimeZone'))");
+    assert.strictEqual(result, "elo_now(current_setting('TimeZone')) AT TIME ZONE current_setting('TimeZone')");
   });
 });
 
@@ -161,13 +161,13 @@ describe('CLI - Prelude inclusion', () => {
     const result = eloc('-e "TODAY" -t ruby -p');
     assert.ok(result.includes("require 'date'"));
     assert.ok(result.includes("require 'active_support/all'"));
-    assert.ok(result.includes('k_today("local") }'));
+    assert.ok(result.includes('k_result(k_today("local"), "local") }'));
   });
 
   it('should include JavaScript prelude', () => {
     const result = eloc('-e "TODAY" -t js -p');
     assert.ok(result.includes("require('luxon')"));
-    assert.ok(result.includes('return kToday("local")'));
+    assert.ok(result.includes('return kResult(kToday("local")'));
     // Note: elo helpers are now embedded in the expression as needed, not in prelude
   });
 

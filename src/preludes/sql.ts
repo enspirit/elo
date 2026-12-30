@@ -154,6 +154,18 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql STABLE;
 
+-- A column whose type the program does not say: a timestamptz is an instant,
+-- which reads as the calendar date it is in the timezone of the program and not
+-- in the session's. Anything else is what it is. In SQL and not PL/pgSQL, so
+-- that the planner writes it in place, and an index of the column is still used.
+CREATE OR REPLACE FUNCTION elo_calendar(v ANYELEMENT, tz TEXT) RETURNS ANYELEMENT AS $$
+  SELECT v;
+$$ LANGUAGE sql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_calendar(v TIMESTAMPTZ, tz TEXT) RETURNS TIMESTAMP AS $$
+  SELECT v AT TIME ZONE tz;
+$$ LANGUAGE sql IMMUTABLE;
+
 -- Type selector: Date - parse ISO date string, throws on failure
 CREATE OR REPLACE FUNCTION elo_date(v TEXT, tz TEXT) RETURNS DATE AS $$
 BEGIN
@@ -190,6 +202,17 @@ BEGIN
   RETURN v::TIMESTAMP;
 EXCEPTION WHEN OTHERS THEN
   RAISE EXCEPTION '.: expected Datetime, got invalid datetime %', coalesce(quote_literal(v), 'Null');
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- A field of the input declared a Date, read from the JSON form of the input:
+-- the text of a timestamptz column is an instant, and its day is the one it has
+-- in the timezone of the program.
+CREATE OR REPLACE FUNCTION elo_day(v TEXT, tz TEXT) RETURNS DATE AS $$
+BEGIN
+  IF v IS NULL THEN RETURN NULL; END IF;
+  IF v ~ 'T' THEN RETURN elo_datetime(v, tz)::DATE; END IF;
+  RETURN elo_date(v, tz);
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 

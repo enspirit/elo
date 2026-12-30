@@ -22,7 +22,7 @@ const tests = [
   'assert(true && true)',
   'assert(!false)',
   'assert(D2024-01-15 > D2024-01-10)',
-  'assert(D2024-01-15T10:30:00Z > D2024-01-15T09:00:00Z)',
+  'assert(D2024-01-15T10:30:00 > D2024-01-15T09:00:00)',
 ];
 
 console.log('Generated Test Code:\n');

@@ -90,12 +90,14 @@ const pyEmitter: Emitter<Python> = {
   operandHelper: 'kArg',
   truthHelper: 'kTruthy',
   resultHelper: 'kResult',
+  functionHelper: 'kAnswers',
   code: {
     length: code => code.length,
     number: py.num,
     paren: py.paren,
     unproven: py.unproven,
     checked: (helper, code, kinds) => py.helperCall(helper, code, ...kinds.map(py.kind)),
+    answered: (helper, code, timezone) => py.helperCall(helper, code, py.str(timezone)),
   },
 
   boolLiteral: (value) => py.keyword(value ? 'True' : 'False'),

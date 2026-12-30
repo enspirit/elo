@@ -10,7 +10,7 @@
  */
 
 import { assertNesting } from './nesting';
-import { Expr, locate } from './ast';
+import { Expr, assertNoTimezone, locate } from './ast';
 import {
   IRExpr,
   IRTypeExpr,
@@ -348,6 +348,11 @@ function openBinding(name: string, emitted: string, ctx: TransformContext): void
 
 const KNOWN = new WeakMap<IRExpr, Known>();
 
+/** Whether a node is a function the program wrote, and not one of its host. */
+export function isFunctionOfProgram(ir: IRExpr): boolean {
+  return isKnownFunction(KNOWN.get(ir));
+}
+
 /**
  * Records what a node just built is known to be, from what its operands were
  * recorded as. One step per node, as the node is built: nothing here walks.
@@ -444,6 +449,7 @@ function transformNode(
       return irDate(expr.value);
 
     case 'datetime':
+      assertNoTimezone(expr.value);
       return irDateTime(expr.value);
 
     case 'duration':

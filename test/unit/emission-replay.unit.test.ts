@@ -249,9 +249,9 @@ const RUBY: Target = {
     {
       bug: 'Code execution through `#{…}` in a date, datetime or duration literal (0.9.7, 1.2.4)',
       was: 'return `Date.parse(${JSON.stringify(literal.value)})`;',
-      rewritten: "return rb.globalCall('Date.parse', rb.str(literal.value));",
-      run: () => R(rb.globalCall('Date.parse', rb.str('2024-01-01#{`id`}'))),
-      harmless: /^Date\.parse\("2024-01-01\\#\{`id`\}"\)$/,
+      rewritten: "return rb.globalCall('Date.iso8601', rb.str(literal.value));",
+      run: () => R(rb.globalCall('Date.iso8601', rb.str('2024-01-01#{`id`}'))),
+      harmless: /^Date\.iso8601\("2024-01-01\\#\{`id`\}"\)$/,
     },
     {
       bug: 'Code execution through `#{…}` in an extract template (1.2.4)',

@@ -242,7 +242,7 @@ DECLARED_PROBES=(
     "assert(_.n > 9)"
     "assert((let x = _ in x.n) * 2 == 19)"
     "assert((let x = _ in x.title) == 'a')"
-    "assert(_.at == D2024-01-15T08:00:00Z)"
+    "assert(_.at == D2024-01-15T08:00:00)"
     "assert(hour(_.at) == 8)"
 )
 declared_probe() {

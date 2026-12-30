@@ -50,7 +50,7 @@ const LITERAL: Record<string, string> = {
   string: "'a'",
   null: 'null',
   date: 'D2020-01-01',
-  datetime: 'D2020-01-01T00:00:00Z',
+  datetime: 'D2020-01-01T00:00:00',
   duration: 'P1D',
   array: '[1]',
   object: '{a: 1}',

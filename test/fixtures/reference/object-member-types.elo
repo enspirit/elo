@@ -19,7 +19,7 @@ assert({a: true}.a == true)
 assert({a: false}.a != true)
 assert({a: 'x'}.a == 'x')
 assert({a: D2024-01-15}.a == D2024-01-15)
-assert({a: D2024-01-15T10:30:00Z}.a == D2024-01-15T10:30:00Z)
+assert({a: D2024-01-15T10:30:00}.a == D2024-01-15T10:30:00)
 
 # Arithmetic, where comparing as text would have been wrong rather than absent
 assert({a: 1}.a + 1 == 2)

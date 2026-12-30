@@ -125,7 +125,15 @@ import Footer from '../components/Footer.astro';
         <p>
           On JavaScript, Ruby and Python, a date of the host that has an offset
           and that no selector and no schema read is refused: coerce the input
-          first.
+          first. On SQL a <code>timestamptz</code> column is converted to the
+          timezone of the program.
+        </p>
+        <p>
+          A literal says no timezone, so <code>D2024-07-01T12:30:00Z</code> is
+          refused: write <code>Datetime('2024-07-01T12:30:00Z')</code> to
+          convert it. What a program gives its host does say one: compiled for
+          Brussels, <code>D2024-07-01T12:30:00</code> is answered as
+          <code>2024-07-01T12:30:00+02:00</code>.
         </p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Date Literal</div>

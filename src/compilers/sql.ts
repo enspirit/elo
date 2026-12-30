@@ -5,10 +5,11 @@ import { InputOptions, readInput } from '../input';
 import { Limits, limitsOf } from '../limits';
 import { EloType, TypeAnnotations } from '../types';
 import { Emitter, emit } from './_emit';
+import { CONDITIONS, operandKinds } from '../operands';
 import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier, timezoneOf } from './_validate';
 import {
-  Sql, PgType, array, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
+  Sql, PgType, array, atTimezone, binding, call, caseWhen, cast, column, jsonObject, jsonText, keyword, textOfUnknownType, letChain, num, op, paren,
   parameter, pathArray, str, timezone as timezoneCode, toText, typedConstant,
 } from './sql-code';
 
@@ -155,10 +156,35 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = toText(emit(ir, emitterFor(options?.columns), { stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone) }, new Set()));
+  const code = toText(emit(ir, emitterFor(options?.columns), {
+    stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone),
+    answers: answeredDates(ir),
+  }, new Set()));
 
   return { code, usesInput: needsInput || false };
 }
+
+/**
+ * The Datetimes a host finds in the answer, which it is given as instants: the
+ * answer itself, or what stands in the records and lists it is written as. A
+ * list is of one type in PostgreSQL, so either all of its elements are or none.
+ */
+function answeredDates(ir: IRExpr): ReadonlySet<IRExpr> {
+  const found = new Set<IRExpr>();
+  const todo = [ir];
+  while (todo.length > 0) {
+    const node = todo.pop()!;
+    if (node.type === 'let') todo.push(node.body);
+    else if (node.type === 'object_literal') for (const property of node.properties) todo.push(property.value);
+    else if (node.type === 'array_literal') {
+      if (node.elements.every(element => element.type === 'object_literal' || inferType(element).kind === 'datetime')) todo.push(...node.elements);
+    } else if (inferType(node).kind === 'datetime') found.add(node);
+  }
+  return found;
+}
+
+/** The nodes that answer what one of their parts does, or a name. */
+const PASSED_ON: readonly IRExpr['type'][] = ['variable', 'if', 'alternative', 'let'];
 
 /**
  * How PostgreSQL spells each kind of IR node.
@@ -194,10 +220,12 @@ function rootedAtInputRow(node: IRExpr): boolean {
  * A datetime goes through the selector, not a cast: the JSON form of a
  * `timestamptz` column carries its offset, which `::timestamp` drops, leaving
  * the wall time of the session's time zone. `elo_datetime` reads the offset
- * and converts to the timezone of the program, as `Datetime('...')` does.
+ * and converts to the timezone of the program, as `Datetime('...')` does, and
+ * `elo_day` answers the day of that.
  */
 function fieldAs(read: Sql, pg: PgType, timezone: string): Sql {
-  return pg === 'timestamp' ? call('elo_datetime', read, timezoneCode(timezone)) : cast(read, pg);
+  if (pg === 'timestamp') return call('elo_datetime', read, timezoneCode(timezone));
+  return pg === 'date' ? call('elo_day', read, timezoneCode(timezone)) : cast(read, pg);
 }
 
 /**
@@ -255,6 +283,26 @@ export const sqlEmitter: Emitter<Sql> = {
   // The walk writes a number and a pair of parentheses itself. It has no
   // operand helper to call: PostgreSQL types every expression.
   code: { length: code => code.length, number: num, paren },
+
+  answeredDate: atTimezone,
+
+  // What a column holds is not known here, and a `timestamptz` one is read by
+  // PostgreSQL in the timezone of the session. That is the one of the program
+  // unless it was given one: `elo_calendar` then converts what is an instant,
+  // where it stands for a date. A field of a JSON value is a text, which the
+  // functions that take a date alone read as Datetime(...) does.
+  unknownOperand: (text, operand, ir, timezone) => {
+    if (CONDITIONS.has(ir.fn)) return text;
+    const kinds = operandKinds(ir.fn, ir.args.length)[ir.args.indexOf(operand)];
+    if (kinds && !kinds.includes('DateTime')) return text;
+    if (operand.type === 'member_access') {
+      return kinds?.length === 1 ? call('elo_datetime', text, timezoneCode(timezone)) : text;
+    }
+    if (timezone === 'local' || !PASSED_ON.includes(operand.type) || (operand.type === 'variable' && operand.name === '_')) return text;
+    // Next to a number or a text, it is not a date.
+    const other = ir.args.length === 2 ? ir.argTypes[1 - ir.args.indexOf(operand)].kind : 'any';
+    return ['int', 'float', 'string', 'bool'].includes(other) ? text : call('elo_calendar', text, timezoneCode(timezone));
+  },
 
   boolLiteral: (value) => keyword(value ? 'TRUE' : 'FALSE'),
   // An Elo Float is an IEEE double on every target, and a Float column is

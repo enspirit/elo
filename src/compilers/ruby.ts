@@ -100,6 +100,7 @@ const rubyEmitter: Emitter<Ruby> = {
   operandHelper: 'k_arg',
   truthHelper: 'k_truthy',
   resultHelper: 'k_result',
+  functionHelper: 'k_answers',
   claimHelpers: { datetime: 'k_held_datetime' },
   code: {
     length: code => code.length,
@@ -107,6 +108,7 @@ const rubyEmitter: Emitter<Ruby> = {
     paren: rb.paren,
     unproven: rb.unproven,
     checked: (helper, code, kinds) => rb.helperCall(helper, code, ...kinds.map(rb.kind)),
+    answered: (helper, code, timezone) => rb.helperCall(helper, code, rb.str(timezone)),
   },
 
   boolLiteral: (value) => rb.keyword(value ? 'true' : 'false'),
@@ -115,8 +117,8 @@ const rubyEmitter: Emitter<Ruby> = {
   // escapeRubyDQ, not JSON.stringify: a double-quoted Ruby string interpolates
   // `#{...}`, `#@ivar` and `#$global`, and JSON.stringify does not escape `#`.
   // A value reaching here through the AST API would otherwise execute code.
-  dateLiteral: (value) => rb.globalCall('Date.parse', rb.str(value)),
-  datetimeLiteral: (value) => rb.globalCall('DateTime.parse', rb.str(value)),
+  dateLiteral: (value) => rb.globalCall('Date.iso8601', rb.str(value), rb.calendar()),
+  datetimeLiteral: (value) => rb.globalCall('DateTime.iso8601', rb.str(value), rb.calendar()),
   durationLiteral: (value) => rb.globalCall('ActiveSupport::Duration.parse', rb.str(value)),
 
   objectLiteral: (properties) =>

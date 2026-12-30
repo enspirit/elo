@@ -43,7 +43,7 @@ Lambdas, pipes, and stdlib:
 Dates, durations, and temporal keywords:
 
 ```elo
-let deadline = D2026-12-31T23:59:59Z in
+let deadline = D2026-12-31T23:59:59 in
 let remaining = deadline - NOW in
 remaining |> inDays
 ```

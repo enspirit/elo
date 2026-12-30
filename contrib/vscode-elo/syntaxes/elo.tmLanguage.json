@@ -50,7 +50,7 @@
     },
 
     "datetime-literal": {
-      "comment": "D2024-01-15T10:30:00.123Z, D2024-01-15T10:30:00+02:00",
+      "comment": "D2024-01-15T10:30:00.123",
       "match": "\\bD\\d{4}-\\d{2}-\\d{2}T[\\d:]+(?:\\.\\d+)?(?:Z|[+-][\\d:]+)?",
       "name": "constant.numeric.datetime.elo"
     },

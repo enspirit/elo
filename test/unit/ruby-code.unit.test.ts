@@ -12,7 +12,7 @@ describe('What the Ruby constructors write', () => {
     assert.strictEqual(toText(str('#{1}')), '"\\#{1}"');
     assert.strictEqual(toText(str('#@x #@@y #$z')), '"\\#@x \\#@@y \\#$z"');
     assert.strictEqual(toText(str('a"b\\')), '"a\\"b\\\\"');
-    assert.strictEqual(toText(rb.globalCall('Date.parse', str('2020-01-01#{exit}'))), 'Date.parse("2020-01-01\\#{exit}")');
+    assert.strictEqual(toText(rb.globalCall('Date.iso8601', str('2020-01-01#{exit}'))), 'Date.iso8601("2020-01-01\\#{exit}")');
   });
 
   it('a name only when it is one, and a method only when it is listed', () => {

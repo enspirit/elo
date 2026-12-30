@@ -47,7 +47,7 @@ let x = 42 in
 
 - Keywords: `let`, `in`, `if`, `then`, `else`, `fn`, `guard`, `check`, `and`, `or`, `not`
 - Literals: booleans, null, numbers, strings (single-quoted)
-- Date/datetime literals: `D2024-01-15`, `D2024-01-15T10:30:00Z`
+- Date/datetime literals: `D2024-01-15`, `D2024-01-15T10:30:00`
 - Duration literals: `P1D`, `PT1H30M`
 - Temporal keywords: `NOW`, `TODAY`, `TOMORROW`, `YESTERDAY`, `BOT`, `EOT`, etc.
 - Type selectors: `Int`, `Float`, `Bool`, `String`, `Date`, `Datetime`, etc.

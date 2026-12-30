@@ -411,7 +411,7 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
     // timestamp[]. Refusing those would be stricter than PostgreSQL for no
     // reason.
     assert.strictEqual(sql('[1, 1.5]'), 'ARRAY[1, 1.5::double precision]');
-    assert.strictEqual(sql('[D2024-01-01, D2024-01-01T10:00:00Z]'),
+    assert.strictEqual(sql('[D2024-01-01, D2024-01-01T10:00:00]'),
       "ARRAY[DATE '2024-01-01', TIMESTAMP '2024-01-01 10:00:00']");
   });
 

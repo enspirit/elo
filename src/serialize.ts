@@ -15,7 +15,7 @@ interface DateTimeInterface {
   millisecond: number;
   offset: number;
   zoneName: string | null;
-  toISO(): string | null;
+  toISO(options?: { includeOffset?: boolean }): string | null;
   toISODate(): string | null;
 }
 
@@ -138,8 +138,8 @@ export function toEloCode(value: unknown): string {
       const dateStr = value.toISODate();
       return dateStr ? `D${dateStr}` : 'null';
     }
-    // Render as datetime literal: D2024-01-15T10:30:00Z
-    const isoStr = value.toISO();
+    // Render as datetime literal: D2024-01-15T10:30:00, which has no timezone
+    const isoStr = value.toISO({ includeOffset: false });
     return isoStr ? `D${isoStr}` : 'null';
   }
 

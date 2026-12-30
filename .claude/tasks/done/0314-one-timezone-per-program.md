@@ -30,19 +30,33 @@
 
 Taken from the branch `feat/context-parameter`, which predates 1.3.
 
+## The five differences between the targets
+
+- A literal says no timezone: `Z` and an offset are refused by the parser, and
+  by the transform for an AST. JavaScript applied the offset, the others did not.
+- SQL: a `timestamptz` that nothing coerced goes through `elo_calendar`, and a
+  field declared `Date` through `elo_day`, in the timezone of the program.
+- Ruby: the mark of a calendar date is the Gregorian calendar (`start`), so a
+  `DateTime` of the host at +00:00 is converted by `Datetime(...)` like another instant.
+- The answer: `kResult` gives each date as the instant it is in the timezone of
+  the program. Elo's own data format keeps the calendar date (`calendarAnswer`).
+  An hour the clocks skip is the one after.
+- A program that is a function: its answers are read the same way (`kAnswers`).
+  A function of the host is given back as it is.
+
 ## Not done
 
-- The context parameter (`$.timezone`).
-- Writing a date out as an instant of the program's timezone.
-- An offset in a literal: `D2024-07-01T12:30:00+02:00` is 10:30 on JavaScript
-  and 12:30 on the others, whatever the timezone.
-- SQL: a `timestamptz` column that nothing coerced is read in the timezone of
-  the session, and so is one of a field declared `Date`.
-- Ruby: a `DateTime` of the host at +00:00 is a calendar date, since that is how
-  Elo writes its own. A `Time` is always an instant.
+- The context parameter (`$.timezone`): see `ideation/0315`.
+- SQL: a Datetime of the answer that is in a computed list, or whose type nothing
+  says, is a `timestamp` without a timezone.
 
 ## Red first
 
 `test/acceptance/test-timezone.js`, on a machine in UTC: 20 of 39 programs red on
 JavaScript, 23 on Ruby, 20 on Python; on SQL only 19 of 23 programs answered,
 and not all as expected.
+
+The five differences: on a machine in UTC 49 of 50 programs on Ruby; the 12
+answers all red on JavaScript, Ruby and Python. Two more came out on Ruby with
+the machine elsewhere: hours added to a Date, and `String` of a datetime. The SQL
+ones were not seen red: the database was down when they were first run.

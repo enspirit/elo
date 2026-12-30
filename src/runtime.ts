@@ -376,7 +376,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   /* What a program answers, read as its host will write it: every value of
      it once per place it stands, counted like any walk. Without a recursion,
      because how deep a value goes is the program's choice too. */
-  kResult: `function kResult(v) {
+  kResult: `function kResult(v, tz) {
   const w = [0, 0], todo = [v], depths = [1];
   let text = 0;
   kWalk(w);
@@ -393,7 +393,42 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     }
     if (text > ${MAX_ANSWER_LENGTH}) throw new Error("${ANSWER_REFUSED}");
   }
-  return v;
+  return tz === undefined ? v : kLeave(v, tz, new Map());
+}`,
+  /* A program that is a function: what its host reads is what it answers. One
+     the host handed in is not wrapped, and comes out as it went in. */
+  kAnswers: `function kAnswers(f, tz) {
+  return (...args) => { const r = f(...args); return typeof r === 'function' ? kAnswers(r, tz) : kResult(r, tz); };
+}`,
+  /* A date of the answer is the instant it is in the timezone of the program,
+     and says it: a DateTime of Luxon has a timezone whatever it is, and the UTC
+     that carries a calendar date is not the one of the program. Read again by
+     Datetime(...), it is the same calendar date. An hour the clocks skip is the
+     one after. A value without a date is the one it was, and one that stands at
+     two places is converted once. */
+  kLeave: `function kLeave(v, tz, seen) {
+  if (v === null || typeof v !== 'object') return v;
+  if (kIsDateTime(v)) return kIsCalendar(v) ? DateTime.fromMillis(v.setZone(tz === 'local' ? 'default' : tz, { keepLocalTime: true }).toMillis(), { zone: tz === 'local' ? 'default' : tz }) : v;
+  if (seen.has(v)) return seen.get(v);
+  let out = v;
+  if (kIsInterval(v)) {
+    const start = kLeave(v.start, tz, seen), end = kLeave(v.end, tz, seen);
+    if (start !== v.start || end !== v.end) out = Interval.fromDateTimes(start, end);
+  } else if (Array.isArray(v)) {
+    const all = v.map(x => kLeave(x, tz, seen));
+    if (all.some((x, i) => x !== kAt(v, i))) out = all;
+  } else if (kTypeOf(v) === 'Tuple') {
+    const all = {};
+    let changed = false;
+    for (const k of Object.keys(v)) {
+      const x = kMember(v, k), y = kLeave(x, tz, seen);
+      if (x !== y) changed = true;
+      pSet(all, k, y);
+    }
+    if (changed) out = all;
+  }
+  seen.set(v, out);
+  return out;
 }`,
   kEq: `function kEq(l, r, w = [0, 0]) {
   kWalk(w);
@@ -922,7 +957,7 @@ end`,
   // Time.zone, which Rails sets, or else the one of the machine.
   k_wall: `def k_wall(v, tz)
   zone = tz == 'local' ? Time.zone : ActiveSupport::TimeZone[tz]
-  (zone ? v.in_time_zone(zone) : v.getutc.getlocal).to_datetime.change(offset: 0)
+  (zone ? v.in_time_zone(zone) : v.getutc.getlocal).to_datetime.change(offset: 0).new_start(Date::GREGORIAN)
 end`,
   k_now: `def k_now(tz)
   k_wall(Time.now, tz)
@@ -930,17 +965,16 @@ end`,
   k_today: `def k_today(tz)
   k_now(tz).to_date
 end`,
-  // A Time is an instant, whatever its offset. A DateTime at offset 0 is what
-  // Ruby makes of a date given no offset, and a calendar date of Elo.
+  // A Time and a DateTime are instants, unless the DateTime is one of Elo's.
   k_host: `def k_host(v, tz)
-  return v.to_datetime if v.instance_of?(Date)
-  return k_wall(v, tz) if Time === v || (DateTime === v && v.offset != 0)
+  return k_at(v) if v.instance_of?(Date)
+  return k_wall(v, tz) if Time === v || (DateTime === v && !k_is_calendar(v))
   v
 end`,
   k_datetime: `def k_datetime(v, tz)
   d = k_host(v, tz)
   if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?\\z/)
-    d = (DateTime.iso8601(v) rescue nil)
+    d = (DateTime.iso8601(v, Date::GREGORIAN) rescue nil)
     d = k_wall(d, tz) if d && v.match?(/(Z|[+-][0-9]{2}:[0-9]{2})\\z/)
   end
   return d if DateTime === d && d.year >= 1 && d.year <= 9999
@@ -949,7 +983,7 @@ end`,
   k_date: `def k_date(v, tz)
   return v if v.instance_of?(Date)
   return k_datetime(v, tz).to_date if Date === v || Time === v
-  return Date.iso8601(v) if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z/) && Date.valid_date?(*v.split('-').map { |part| part.to_i })
+  return Date.iso8601(v, Date::GREGORIAN) if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z/) && Date.valid_date?(*v.split('-').map { |part| part.to_i })
   raise p_err(".: expected Date (YYYY-MM-DD), got #{String === v ? v.inspect : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_int: `def k_int(v)
@@ -1039,7 +1073,7 @@ end`,
 end`,
   // What a program answers, read as its host will write it: see kResult in
   // JavaScript.
-  k_result: `def k_result(v)
+  k_result: `def k_result(v, tz)
   w = [0, 0]
   todo = [[v, 1]]
   text = 0
@@ -1062,7 +1096,51 @@ end`,
     end
     raise "${ANSWER_REFUSED}" if text > ${MAX_ANSWER_LENGTH}
   end
-  v
+  k_leave(v, tz, {}.compare_by_identity)
+end`,
+  // A program that is a function: see kAnswers in JavaScript.
+  k_answers: `def k_answers(f, tz)
+  lambda do |*args|
+    r = f.call(*args)
+    r.is_a?(Proc) ? k_answers(r, tz) : k_result(r, tz)
+  end
+end`,
+  // A date of the answer, as the instant it is in the timezone of the program:
+  // see kLeave in JavaScript. A Date has no timezone in Ruby, and stays one.
+  k_leave: `def k_leave(v, tz, seen)
+  return k_instant(v, tz) if defined?(DateTime) && DateTime === v
+  return v unless v.is_a?(Array) || v.is_a?(Hash) || v.instance_of?(Range)
+  return seen[v] if seen.key?(v)
+  out = v
+  if v.is_a?(Array)
+    all = v.map { |x| k_leave(x, tz, seen) }
+    out = all unless all.each_with_index.all? { |x, i| x.equal?(v[i]) }
+  elsif v.is_a?(Hash)
+    all = v.transform_values { |x| k_leave(x, tz, seen) }
+    out = all unless all.all? { |k, x| x.equal?(v[k]) }
+  else
+    from = k_leave(v.first, tz, seen)
+    to = k_leave(v.last, tz, seen)
+    out = Range.new(from, to, v.exclude_end?) unless from.equal?(v.first) && to.equal?(v.last)
+  end
+  seen[v] = out
+end`,
+  k_instant: `def k_instant(v, tz)
+  return v unless k_is_calendar(v)
+  zone = tz == 'local' ? Time.zone : ActiveSupport::TimeZone[tz]
+  parts = [v.year, v.month, v.day, v.hour, v.minute, v.sec + v.sec_fraction]
+  t = zone ? zone.local(*parts) : Time.local(*parts)
+  DateTime.new(t.year, t.month, t.day, t.hour, t.min, t.sec + v.sec_fraction, Rational(t.utc_offset, 86400))
+end`,
+  // A calendar date is a DateTime at offset 0, which is what the host's own in
+  // UTC is. Elo's are marked by the calendar they are counted in, the Gregorian
+  // one for all time, which every operation on a DateTime keeps.
+  k_is_calendar: `def k_is_calendar(v)
+  v.start == Date::GREGORIAN && v.offset == 0
+end`,
+  // The midnight a day starts with.
+  k_at: `def k_at(v)
+  v.instance_of?(Date) ? DateTime.new(v.year, v.month, v.day, 0, 0, 0, 0, Date::GREGORIAN) : v
 end`,
   k_eq: `def k_eq(l, r, w = [0, 0])
   k_walk(w)
@@ -1171,7 +1249,7 @@ end`,
   // A date of the host that nothing coerced: see kCalendar in JavaScript.
   k_calendar: `def k_calendar(v)
   p_raise('schema', nil, "expected a date without a timezone, got one at #{v.strftime('%:z')}: read it with Datetime(...), Date(...) or a schema") if v.strftime('%z').to_i != 0
-  Time === v ? v.to_datetime : v
+  k_is_calendar(v = v.to_datetime) ? v : v.new_start(Date::GREGORIAN)
 end`,
   k_num: `def k_num(v)
   return k_calendar(v) if Time === v || (defined?(DateTime) && DateTime === v)
@@ -1402,8 +1480,13 @@ end`,
   return k_whole(l - r) if k == 'Float'
   return l - r if k == 'Duration'
   return ((l.to_datetime - r.to_datetime) * 86400).to_i.seconds if k == 'DateTime'
-  return k_on_calendar(l - r) if k_type_of(l) == 'DateTime' && k_duration(r)
+  return k_on_calendar(k_day_or_hour(l, r) - r) if k_type_of(l) == 'DateTime' && k_duration(r)
   k_no_operator('-', l, r)
+end`,
+  // A Date moved by hours is a Datetime. Given a Date, ActiveSupport counts them
+  // in the timezone of the machine, where an hour may be skipped.
+  k_day_or_hour: `def k_day_or_hour(d, by)
+  by.parts.keys.all? { |unit| [:years, :months, :weeks, :days].include?(unit) } ? d : k_at(d)
 end`,
   // Elo's `+` on a Duration and a Date reads the same either way round, but
   // ActiveSupport only defines Date + Duration — `P1D + D2024-01-15` raised
@@ -1418,8 +1501,8 @@ end`,
   return k_cat(l, r) if k == 'String' || k == 'List'
   return k_whole(l + r) if k == 'Float'
   return l + r if k == 'Duration'
-  return k_on_calendar(l + r) if k_type_of(l) == 'DateTime' && k_duration(r)
-  return k_on_calendar(r + l) if k_duration(l) && k_type_of(r) == 'DateTime'
+  return k_on_calendar(k_day_or_hour(l, r) + r) if k_type_of(l) == 'DateTime' && k_duration(r)
+  return k_on_calendar(k_day_or_hour(r, l) + l) if k_duration(l) && k_type_of(r) == 'DateTime'
   k_no_operator('+', l, r)
 end`,
   // Durations are tested first and by class: see the note at the top. With
@@ -1671,7 +1754,7 @@ end`,
   return v.to_s if Numeric === v
   return "'" + v.gsub("\\\\") { "\\\\\\\\" }.gsub("'") { "\\\\'" } + "'" if v.is_a?(String)
   return v.iso8601 if k_duration(v)
-  return v.strftime(v.to_time == v.to_date.to_time ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
+  return v.strftime(v.strftime('%H%M%S%L') == '000000000' ? 'D%Y-%m-%d' : 'D%Y-%m-%dT%H:%M:%S') if v.is_a?(Date) || v.is_a?(DateTime) || v.is_a?(Time)
   k_refuse('a value with a text form', v) unless v.is_a?(Array) || v.is_a?(Hash)
   parts = v.is_a?(Array) ? v.map { |e| k_string(e, w) } : v.map { |k, val| (k.to_s.match?(/\\A[a-zA-Z_][a-zA-Z0-9_]*\\z/) ? k.to_s : k_string(k.to_s, w)) + ': ' + k_string(val, w) }
   k_bounded(parts.sum { |part| part.length + 2 } + 2)
@@ -2019,7 +2102,7 @@ def _elo_end_of_year(dt):
     finally: w[1] -= 1`,
   // What a program answers, read as its host will write it: see kResult in
   // JavaScript.
-  kResult: `def kResult(v):
+  kResult: `def kResult(v, tz=None):
     w = kWalk(None)
     todo = [(v, 1)]
     text = 0
@@ -2030,7 +2113,7 @@ def _elo_end_of_year(dt):
         elif isinstance(x, int):
             if x.bit_length() > 1024: raise ValueError("The answer of a program holds a whole number of more than 1024 bits, which no float holds and a host cannot write as a number: it is refused")
             text += x.bit_length() // 3
-        elif isinstance(x, _types.FunctionType) and d > 1: raise ValueError("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused")
+        elif isinstance(x, _types.FunctionType) and d > 1: raise Exception("The answer of a program holds a function inside a record or a list: a host has protocols of its own for such a value, so it is refused")
         elif isinstance(x, list):
             for e in x:
                 kWalk(w)
@@ -2041,7 +2124,35 @@ def _elo_end_of_year(dt):
                 text += len(str(k))
                 todo.append((x[k], d + 1))
         if text > ${MAX_ANSWER_LENGTH}: raise ValueError("${ANSWER_REFUSED}")
-    return v`,
+    return v if tz is None else kLeave(v, tz, {})`,
+  // A program that is a function: see kAnswers in JavaScript.
+  kAnswers: `def kAnswers(f, tz):
+    def answer(*args):
+        r = f(*args)
+        return kAnswers(r, tz) if isinstance(r, _types.FunctionType) else kResult(r, tz)
+    return answer`,
+  // A date of the answer, as the instant it is in the timezone of the program:
+  // see kLeave in JavaScript.
+  kLeave: `def kLeave(v, tz, seen):
+    if isinstance(v, _dt.datetime): return v if v.tzinfo is not None else kInstant(v, tz)
+    if not isinstance(v, (list, dict, EloInterval)): return v
+    if id(v) in seen: return seen[id(v)]
+    out = v
+    if isinstance(v, EloInterval): out = EloInterval(kLeave(v.start, tz, seen), kLeave(v.end, tz, seen))
+    elif isinstance(v, list):
+        every = [kLeave(x, tz, seen) for x in v]
+        if any(x is not y for x, y in zip(every, v)): out = every
+    else:
+        every = {k: kLeave(x, tz, seen) for k, x in v.items()}
+        if any(x is not v[k] for k, x in every.items()): out = every
+    seen[id(v)] = out
+    return out`,
+  // Read back from UTC, an hour the clocks skip is the one after. The first and
+  // the last day of time have no such instant everywhere, and keep their hour.
+  kInstant: `def kInstant(v, tz):
+    zone = kZone(tz)
+    try: return (v.astimezone(_dt.timezone.utc) if zone is None else v.replace(tzinfo=zone).astimezone(_dt.timezone.utc)).astimezone(zone)
+    except (OverflowError, ValueError): return v.replace(tzinfo=zone or _dt.timezone.utc)`,
   kUnique: `def kUnique(a):
     seen = {}
     out = []

@@ -86,13 +86,13 @@ import Footer from '../components/Footer.astro';
             <div class="fn-sig">(value: String | Duration | Interval) → Duration</div>
             <p class="fn-desc">Parses an ISO 8601 duration string, or returns the length of an interval. Throws on invalid input.</p>
             <div class="fn-example"><code class="language-elo">Duration('P1D')</code><span class="fn-result">→ P1D</span></div>
-            <div class="fn-example"><code class="language-elo">Duration(Interval(&#123;start: D2024-01-01T10:00:00Z, end: D2024-01-01T12:00:00Z&#125;))</code><span class="fn-result">→ PT2H</span></div>
+            <div class="fn-example"><code class="language-elo">Duration(Interval(&#123;start: D2024-01-01T10:00:00, end: D2024-01-01T12:00:00&#125;))</code><span class="fn-result">→ PT2H</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">Interval</div>
             <div class="fn-sig">(value: &#123;start: DateTime, end: DateTime&#125;) → Interval</div>
             <p class="fn-desc">Constructs an interval from an object with <code>start</code> and <code>end</code> datetime properties. Use <code>start()</code> and <code>end()</code> to access boundaries.</p>
-            <div class="fn-example"><code class="language-elo">start(Interval(&#123;start: D2024-01-15T10:00:00Z, end: D2024-01-15T18:00:00Z&#125;))</code><span class="fn-result">→ D2024-01-15T10:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">start(Interval(&#123;start: D2024-01-15T10:00:00, end: D2024-01-15T18:00:00&#125;))</code><span class="fn-result">→ D2024-01-15T10:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">Data</div>
@@ -180,37 +180,37 @@ import Footer from '../components/Footer.astro';
             <div class="fn-name">+</div>
             <div class="fn-sig">(DateTime, Duration) → DateTime</div>
             <p class="fn-desc">Adds a duration to a datetime.</p>
-            <div class="fn-example"><code class="language-elo">D2024-01-15T10:00:00Z + PT2H</code><span class="fn-result">→ D2024-01-15T12:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">D2024-01-15T10:00:00 + PT2H</code><span class="fn-result">→ D2024-01-15T12:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">-</div>
             <div class="fn-sig">(DateTime, Duration) → DateTime</div>
             <p class="fn-desc">Subtracts a duration from a datetime.</p>
-            <div class="fn-example"><code class="language-elo">D2024-01-15T10:00:00Z - PT2H</code><span class="fn-result">→ D2024-01-15T08:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">D2024-01-15T10:00:00 - PT2H</code><span class="fn-result">→ D2024-01-15T08:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">hour</div>
             <div class="fn-sig">(dt: DateTime) → Int</div>
             <p class="fn-desc">Extracts the hour (0-23) from a datetime.</p>
-            <div class="fn-example"><code class="language-elo">hour(D2024-06-15T14:30:00Z)</code><span class="fn-result">→ 14</span></div>
+            <div class="fn-example"><code class="language-elo">hour(D2024-06-15T14:30:00)</code><span class="fn-result">→ 14</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">minute</div>
             <div class="fn-sig">(dt: DateTime) → Int</div>
             <p class="fn-desc">Extracts the minute (0-59) from a datetime.</p>
-            <div class="fn-example"><code class="language-elo">minute(D2024-06-15T14:30:00Z)</code><span class="fn-result">→ 30</span></div>
+            <div class="fn-example"><code class="language-elo">minute(D2024-06-15T14:30:00)</code><span class="fn-result">→ 30</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">startOfDay, startOfWeek, startOfMonth, startOfQuarter, startOfYear</div>
             <div class="fn-sig">(d: Date | DateTime) → DateTime</div>
             <p class="fn-desc">Returns the start of the given period.</p>
-            <div class="fn-example"><code class="language-elo">D2024-06-15T10:30:00Z |> startOfMonth</code><span class="fn-result">→ D2024-06-01T00:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">D2024-06-15T10:30:00 |> startOfMonth</code><span class="fn-result">→ D2024-06-01T00:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">endOfDay, endOfWeek, endOfMonth, endOfQuarter, endOfYear</div>
             <div class="fn-sig">(d: Date | DateTime) → DateTime</div>
             <p class="fn-desc">Returns the end of the given period.</p>
-            <div class="fn-example"><code class="language-elo">D2024-06-15T10:30:00Z |> endOfYear</code><span class="fn-result">→ D2024-12-31T23:59:59Z</span></div>
+            <div class="fn-example"><code class="language-elo">D2024-06-15T10:30:00 |> endOfYear</code><span class="fn-result">→ D2024-12-31T23:59:59</span></div>
           </div>
         </div>
       </section>
@@ -296,25 +296,25 @@ import Footer from '../components/Footer.astro';
             <div class="fn-name">start</div>
             <div class="fn-sig">(i: Interval) → DateTime</div>
             <p class="fn-desc">Returns the start datetime of the interval.</p>
-            <div class="fn-example"><code class="language-elo">start(Interval(&#123;start: D2024-01-15T10:00:00Z, end: D2024-01-15T18:00:00Z&#125;))</code><span class="fn-result">→ D2024-01-15T10:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">start(Interval(&#123;start: D2024-01-15T10:00:00, end: D2024-01-15T18:00:00&#125;))</code><span class="fn-result">→ D2024-01-15T10:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">end</div>
             <div class="fn-sig">(i: Interval) → DateTime</div>
             <p class="fn-desc">Returns the end datetime of the interval.</p>
-            <div class="fn-example"><code class="language-elo">end(Interval(&#123;start: D2024-01-15T10:00:00Z, end: D2024-01-15T18:00:00Z&#125;))</code><span class="fn-result">→ D2024-01-15T18:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">end(Interval(&#123;start: D2024-01-15T10:00:00, end: D2024-01-15T18:00:00&#125;))</code><span class="fn-result">→ D2024-01-15T18:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">union</div>
             <div class="fn-sig">(i1: Interval, i2: Interval) → Interval</div>
             <p class="fn-desc">Returns the bounding interval (min start, max end) of two intervals.</p>
-            <div class="fn-example"><code class="language-elo">end(union(Interval(&#123;start: D2024-01-01T10:00:00Z, end: D2024-01-01T12:00:00Z&#125;), Interval(&#123;start: D2024-01-01T11:00:00Z, end: D2024-01-01T14:00:00Z&#125;)))</code><span class="fn-result">→ D2024-01-01T14:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">end(union(Interval(&#123;start: D2024-01-01T10:00:00, end: D2024-01-01T12:00:00&#125;), Interval(&#123;start: D2024-01-01T11:00:00, end: D2024-01-01T14:00:00&#125;)))</code><span class="fn-result">→ D2024-01-01T14:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">intersection</div>
             <div class="fn-sig">(i1: Interval, i2: Interval) → Interval</div>
             <p class="fn-desc">Returns the overlapping portion of two intervals. If no overlap, returns an empty interval (start == end).</p>
-            <div class="fn-example"><code class="language-elo">start(intersection(Interval(&#123;start: D2024-01-01T10:00:00Z, end: D2024-01-01T14:00:00Z&#125;), Interval(&#123;start: D2024-01-01T12:00:00Z, end: D2024-01-01T16:00:00Z&#125;)))</code><span class="fn-result">→ D2024-01-01T12:00:00Z</span></div>
+            <div class="fn-example"><code class="language-elo">start(intersection(Interval(&#123;start: D2024-01-01T10:00:00, end: D2024-01-01T14:00:00&#125;), Interval(&#123;start: D2024-01-01T12:00:00, end: D2024-01-01T16:00:00&#125;)))</code><span class="fn-result">→ D2024-01-01T12:00:00</span></div>
           </div>
         </div>
       </section>
