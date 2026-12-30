@@ -31,6 +31,7 @@ import Footer from '../components/Footer.astro';
         <a href="#assertions">Assertions</a>
         <a href="#guards">Guards</a>
         <a href="#typecheck">Type Checking</a>
+        <a href="#differences">Known Differences</a>
         <span class="toc-section">Get Started</span>
         <a href="#get-started">Installation</a>
         <a href="#javascript-api">JavaScript API</a>
@@ -1145,6 +1146,34 @@ eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
           Type checking is a correctness and portability tool, not a security
           feature: the guarantees on the <a href="/security">security page</a>
           hold whether or not you run it.
+        </p>
+      </section>
+
+      <section class="doc-section" id="differences">
+        <h2>Known Differences</h2>
+        <p>
+          Elo is made for the expressions people write. On those the four targets give the same
+          answer, and a difference is a bug that we fix. On edge cases there is no strict
+          guarantee. These are the differences we know and live with:
+        </p>
+        <table class="type-table">
+          <thead>
+            <tr><th>Where</th><th>What differs</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Whole Floats</td><td>JavaScript has one kind of number, so <code>typeOf(6 / 2)</code> is <code>'Int'</code> there and <code>'Float'</code> elsewhere.</td></tr>
+            <tr><td>Very large and very small numbers</td><td>An Int beyond 2<sup>53</sup> is rounded on JavaScript and exact on Ruby and Python. PostgreSQL refuses one that leaves its integer type. <code>String</code> may write an exponent, as in <code>1e-05</code>, on some targets.</td></tr>
+            <tr><td>Years and months as a length</td><td>PostgreSQL holds a year as 12 months, so <code>P1Y == P12M</code> is true there and false elsewhere, and half of <code>P1Y</code> is <code>P6M</code> rather than a number of days. The approximate conversions, such as <code>inYears(P1Y)</code>, differ by less than one percent.</td></tr>
+            <tr><td>Rare characters</td><td>A text with an emoji may be ordered differently on JavaScript. Trimming treats unusual spaces, such as the non-breaking one, differently on Ruby and SQL. <code>upper('ß')</code> is <code>'ß'</code> on SQL.</td></tr>
+            <tr><td><code>null</code> on SQL</td><td><code>x == 'a'</code> is null, and not false, when <code>x</code> is null. A condition reads both as false. <code>sum</code>, <code>min</code>, <code>max</code> and <code>sort</code> skip or accept a null in a list, which the other targets refuse.</td></tr>
+            <tr><td>Records on SQL</td><td>A record is held as JSON: its keys are not in the order you wrote, and a date inside it is written as a text by <code>String</code>.</td></tr>
+            <tr><td>Values of different types on SQL</td><td><code>'1' == 1</code> is true there and false elsewhere.</td></tr>
+            <tr><td><code>Data</code> on Ruby</td><td>A JSON text with comments in it is accepted.</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Did you meet a difference in a program you would really write? It is a bug:
+          <a href="https://github.com/enspirit/elo/issues">tell us</a>.
         </p>
       </section>
 
