@@ -633,6 +633,12 @@ export class Parser {
    * covers every start a range cannot take, not only the keyword ones.
    */
   private failedRangeStarts: Set<number> = new Set();
+  /**
+   * What the last failed speculation read after its `in`, and where that ended.
+   * The body that starts there starts with the same tokens, so it is taken from
+   * here and not read again: a list inside forty guards was read forty times.
+   */
+  private readAhead?: { start: number; node: Expr; end: ParserState };
   private depth: number = 0;
   private maxDepth: number;
   private maxLetDepth: number;
@@ -1092,7 +1098,16 @@ export class Parser {
   }
 
   private addition(): Expr {
-    return this.binaryLevel(ADDITION_OPS, () => this.factor());
+    return this.takeReadAhead() ?? this.binaryLevel(ADDITION_OPS, () => this.factor());
+  }
+
+  /** The operand a failed range speculation read from here, once, with the parser moved past it. */
+  private takeReadAhead(): Expr | undefined {
+    const read = this.readAhead;
+    if (read === undefined || read.start !== this.currentToken.position) return undefined;
+    this.readAhead = undefined;
+    this.restoreState({ ...read.end, depth: this.depth });
+    return read.node;
   }
 
   private comparison(): Expr {
@@ -1243,6 +1258,7 @@ export class Parser {
       // Remember it, so a later parse of the same body is not speculated
       // again, then restore state and return null.
       this.failedRangeStarts.add(startPosition);
+      this.readAhead = { start: startPosition, node: rangeStart, end: this.saveState() };
       this.restoreState(savedState);
       return null;
     }
@@ -1786,7 +1802,10 @@ export class Parser {
         return this.letExpr();
       }
       if (this.currentToken.type === 'IF') {
-        return this.ifExprParse();
+        // `if a then b else c |> f + 1` is not an expression, and is an operand
+        // that starts with one: what was read is taken only when it is the `if`.
+        const isIf = this.readAhead?.node.type === 'if';
+        return (isIf ? this.takeReadAhead() : undefined) ?? this.ifExprParse();
       }
       // Handle guard/check: either block-style or pipe-style
       if (this.currentToken.type === 'GUARD') {

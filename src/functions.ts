@@ -1,5 +1,6 @@
 import { DEFAULT_LIMITS, Limits, limitsOf, raise } from './limits';
 import { Work, spend } from './work';
+import { Scope } from './scope';
 import { Expr, FunctionCall, SourceLocation, TypeExpr, locate } from './ast';
 import { eloTypeDefs } from './typedefs';
 
@@ -485,20 +486,18 @@ export function calledOperands(name: string, arity: number): readonly number[] {
 
 /** What is bound to a name. */
 interface Bound {
-  name: string;
   type: FnType;
   /** For a `let`: the level its type is made afresh above. */
   above?: number;
   /** Whether `name(…)` is a call of it even where the library has a function of that name. */
   called: boolean;
-  outer: Names;
 }
-type Names = Bound | undefined;
-
-function lookup(names: Names, name: string): Names {
-  while (names !== undefined && names.name !== name) names = names.outer;
-  return names;
-}
+/**
+ * The names around a node. A binding is added to the scope of its `let` once
+ * its value is read, and nothing is read later than where it stands: so one
+ * scope is enough for all of them, and a name bound again replaces the first.
+ */
+type Names = Scope<Bound>;
 
 export interface FunctionsOptions {
   limits?: Partial<Limits>;
@@ -566,7 +565,7 @@ class Reader {
 
   program(program: Expr): FnType {
     this.fields = fieldsRead(program);
-    const type = this.read(program, undefined, 0, 0);
+    const type = this.read(program, new Scope(), 0, 0);
     this.attempt(program, () => {
       this.infer.answered(type);
       return ANY;
@@ -607,15 +606,15 @@ class Reader {
     const read = (node: Expr, within: Names = names) => this.read(node, within, level, depth);
     switch (expr.type) {
       case 'variable': {
-        const bound = lookup(names, expr.name);
+        const bound = names.get(expr.name);
         return bound === undefined ? ANY : this.typeOfName(bound, level);
       }
 
       case 'lambda': {
         const params = expr.params.map((): FnType => ({ kind: 'variable', level }));
-        let within = names;
+        const within: Names = new Scope(names);
         expr.params.forEach((name, index) => {
-          within = { name, type: params[index], called: false, outer: within };
+          within.set(name, { type: params[index], called: false });
         });
         return functionType(params, read(expr.body, within));
       }
@@ -631,10 +630,10 @@ class Reader {
         return this.typeOfCall(expr, expr.args.map((arg) => read(arg)), names, level);
 
       case 'let': {
-        let within = names;
+        const within: Names = new Scope(names);
         for (const binding of expr.bindings) {
           const type = this.read(binding.value, within, level + 1, depth);
-          within = { name: binding.name, type, above: level, called: settled(type).kind === 'fn', outer: within };
+          within.set(binding.name, { type, above: level, called: settled(type).kind === 'fn' });
         }
         return read(expr.body, within);
       }
@@ -655,11 +654,11 @@ class Reader {
         return this.typeOfField(expr, names, level, depth);
 
       case 'typedef': {
-        let within = names;
+        const within: Names = new Scope(names);
         for (const definition of expr.definitions) {
           this.readType(definition.typeExpr, within, level, depth);
           // The name of a type takes any value, and answers it as data.
-          within = { name: definition.name, type: TYPE_NAME, called: true, outer: within };
+          within.set(definition.name, { type: TYPE_NAME, called: true });
         }
         return read(expr.body, within);
       }
@@ -713,7 +712,7 @@ class Reader {
       object = object.object;
       depth++;
     }
-    const bound = object.type === 'variable' ? lookup(names, object.name) : undefined;
+    const bound = object.type === 'variable' ? names.get(object.name) : undefined;
     let type = bound === undefined ? this.read(object, names, level, depth) : bound.type;
     let afresh = bound?.above === undefined;
     if (bound !== undefined) this.work.visit(object);
@@ -733,7 +732,7 @@ class Reader {
 
   private typeOfCall(expr: FunctionCall, given: FnType[], names: Names, level: number): FnType {
     const { name } = expr;
-    const bound = lookup(names, name);
+    const bound = names.get(name);
     const own = bound !== undefined && (bound.called || !STANDARD_FUNCTIONS.has(name));
     const before = this.called.get(expr);
     this.called.set(expr, own);
@@ -795,7 +794,7 @@ class Reader {
         return;
       case 'subtype_constraint': {
         within(typeExpr.baseType);
-        const held: Names = { name: typeExpr.variable, type: ANY, called: false, outer: names };
+        const held: Names = new Scope(names).set(typeExpr.variable, { type: ANY, called: false });
         for (const constraint of typeExpr.constraints) this.read(constraint.condition, held, level, depth + 1);
         return;
       }
