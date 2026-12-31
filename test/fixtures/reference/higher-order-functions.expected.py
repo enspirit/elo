@@ -21,3 +21,12 @@
 (lambda _: kAssert(kEq((v_deeper := lambda v_f: lambda v_x: kApply(v_f, kApply(v_f, v_x)), v_f := kApply(v_deeper, kApply(v_deeper, kApply(v_deeper, kApply(v_deeper, lambda v_x: kAdd(v_x, 1))))), kApply(v_f, 0))[-1], 16)))(None)
 (lambda _: kAssert((v_f := lambda : kAssert(1 > 2), kAssertFails(kRun(v_f)))[-1]))(None)
 (lambda _: kResult(kAssert(kTruthy((v_refuses := lambda v_g: kAssertFails(kRun(v_g)), kApply(v_refuses, lambda : kAssert(1 > 2)))[-1])), "UTC"))(None)
+
+(lambda _: kAssert(kEq(list(map(kFn(lambda v_f: kApply(v_f, 2)), [lambda v_x: kAdd(v_x, 1), lambda v_x: kMul(v_x, 5)])), [3, 10])))(None)
+(lambda _: kAssert(kEq((v_rules := [{"name": "short", "holds": lambda v_s: kLt(len(kArg(v_s, 'String', 'List')), 3)}, {"name": "lower", "holds": lambda v_s: kEq(v_s, kArg(v_s, 'String').lower())}], list(map(kFn(lambda v_r: kMember(v_r, "name")), list(filter(kFn(lambda v_r: not kTruthy(kApply(kMember(v_r, "holds"), "Abc"))), v_rules)))))[-1], ["short", "lower"])))(None)
+(lambda _: kAssert((v_checks := [lambda v_n: kGt(v_n, 1), lambda v_n: kLt(v_n, 9)], v_valid := lambda v_cs, v_n: all(map(kFn(lambda v_c: kApply(v_c, v_n)), kArg(v_cs, 'List'))), (kTruthy(kApply(v_valid, v_checks, 5)) and kTruthy(not kTruthy(kApply(v_valid, v_checks, 9)))) and any(map(kFn(lambda v_c: kApply(v_c, 9)), v_checks)))[-1]))(None)
+(lambda _: kAssert(kEq(functools.reduce(kFn(lambda v_acc, v_f: kApply(v_f, v_acc)), [lambda v_x: kAdd(v_x, 1), lambda v_x: kMul(v_x, 5)], 2), 15)))(None)
+(lambda _: kAssert(kEq(list(map(kFn(lambda v_plus: kApply(v_plus, 10)), list(map(kFn(lambda v_n: lambda v_x: kAdd(v_x, v_n)), [1, 2])))), [11, 12])))(None)
+(lambda _: kAssert(kEq((v_units := [{"code": "km", "to": lambda v_n: kMul(v_n, 1000)}, {"code": "m", "to": lambda v_n: v_n}], kApply(kMember(next(filter(kFn(lambda v_u: kEq(kMember(v_u, "code"), "km")), v_units), None), "to"), 2))[-1], 2000)))(None)
+(lambda _: kAssert(kAssertFails(lambda : (v_units := [{"code": "m", "to": lambda v_n: v_n}], kApply(kMember(next(filter(kFn(lambda v_u: kEq(kMember(v_u, "code"), "km")), v_units), None), "to"), 2))[-1])))(None)
+(lambda _: kAssert(kEq(list(map(kFn(lambda v_o: kApply(kMember(v_o, "f"), 1)), kSortBy([{"n": 2, "f": lambda v_x: kAdd(v_x, 2)}, {"n": 1, "f": lambda v_x: kMul(v_x, 7)}], lambda x: kFetch(x, ["n"])))), [7, 3])))(None)

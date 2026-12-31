@@ -267,7 +267,7 @@ enumerate what the reports kept finding by hand.
   infers what each function takes that it calls, and refuses those programs.
   A callee, and the function handed to `map`, `filter`, `reduce`, `any`,
   `all`, `find`, `sortBy` or `assertFails`, has to be known to be a function
-  of the program: one read from a list or from the input is not, and
+  of the program: one read from the input, or from a list by its position, is not, and
   `_.callback(1)` and `assertFails(patch([], .a, 1))` no longer compile; write
   `assertFails(fn( ~> patch([], .a, 1)))`. Nor does a program that answers a
   function which calls what the host gives it, `fn(g ~> g(1))` alone, or a
@@ -285,6 +285,10 @@ enumerate what the reports kept finding by hand.
   `fn(p, q ~> fn(x ~> p(x) && q(x)))` and `twice(twice)` compile, with nothing
   to declare, and so does a function in a record that is a parameter,
   `fn(v, opts ~> opts.format(v))`.
+- **A list may hold functions, or records that hold some**, and what `map`,
+  `filter`, `any`, `all`, `find`, `sortBy` and `reduce` call with its elements
+  can call them: `filter(rules, fn(r ~> !r.holds(v)))`. The functions of a list
+  take the same operands. `first(fs)(1)` stays refused.
 - **How deep functions call each other when the code runs is a limit**,
   `maxRunDepth`, 100 by default. Past it, a program fails with an error that
   names the limit, where it overflowed the stack of the host. A chain of more

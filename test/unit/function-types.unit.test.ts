@@ -28,13 +28,21 @@ describe('The type of a function is inferred', () => {
     ['fn(x ~> x + 1)', '(a ~> Any)'],
     ['fn(x ~> x)', '(a ~> a)'],
     ['fn(g ~> g(1))', '((Any ~> a) ~> a)'],
-    ['fn(xs, g ~> map(xs, g))', '(a, (Any ~> Any) ~> Any)'],
-    ['fn(xs, g ~> reduce(xs, 0, g))', '(a, (Any, Any ~> Any) ~> Any)'],
+    ['fn(xs, g ~> map(xs, g))', '([a], (a ~> b) ~> [b])'],
+    ['fn(xs, g ~> filter(xs, g))', '([a], (a ~> Any) ~> [a])'],
+    ['fn(xs, g ~> find(xs, g))', '([a], (a ~> Any) ~> a)'],
+    ['fn(xs, g ~> reduce(xs, 0, g))', '([a], (Any, a ~> Any) ~> Any)'],
     ['fn(f, g ~> fn(x ~> f(g(x))))', '((a ~> b), (c ~> a) ~> (c ~> b))'],
     ['fn(v, o ~> o.format(v))', '(a, {format: (a ~> b)} ~> b)'],
     ['fn(g ~> assertFails(g))', '(( ~> Any) ~> Any)'],
     ['{a: 1, f: fn(x ~> 1)}', '{f: (a ~> Any)}'],
-    ['[fn(x ~> x)]', 'Any'],
+    ['[fn(x ~> x)]', '[(a ~> a)]'],
+    ['[fn(x ~> x), fn(x ~> 1)]', '[(a ~> Any)]'],
+    ['[{a: fn(x ~> x), b: 1}, {a: fn(x ~> 1)}]', '[{a: (a ~> Any)}]'],
+    ['[fn(x ~> x), fn(x, y ~> x)]', 'Any'],
+    ['[fn(x ~> x), 1]', 'Any'],
+    ['[1, 2]', 'Any'],
+    ['[]', 'Any'],
     ['_', 'Any'],
   ];
   for (const [source, type] of TYPES) it(`${source} is ${type}`, () => assert.strictEqual(typeOf(source), type));
@@ -63,6 +71,15 @@ describe('A function never reaches itself', () => {
     'let w = fn(h ~> map([h], h)) in reduce([w], w, fn(a, f ~> a(f)))',
     'let w = fn(h ~> map([h], h)), o = {a: w} in map([w], o.a)',
     'let z = fn(f ~> (fn(x ~> f(x(x))))(fn(x ~> f(x(x))))) in z(fn(s ~> 1))',
+    'let w = fn(h ~> map([h], fn(g ~> g(h)))) in w(w)',
+    'let w = fn(xs ~> map(xs, fn(g ~> g(xs)))) in w([w])',
+    'let l = [fn(xs ~> map(xs, fn(g ~> g(xs))))] in map(l, fn(g ~> g(l)))',
+    'let l = [{f: fn(o ~> o.f(o))}] in map(l, fn(o ~> o.f(o)))',
+    'let w = fn(xs ~> any(xs, fn(g ~> g(xs)))) in w(filter([w], fn(g ~> true)))',
+    'let w = fn(g ~> find([g], fn(h ~> true))(g)) in w(w)',
+    'let w = fn(xs ~> map(xs, fn(ys ~> map(ys, fn(g ~> g(xs)))))) in w([[w]])',
+    'let w = fn(g ~> map(map([g], fn(h ~> fn(x ~> h(x)))), fn(k ~> k(g)))) in w(w)',
+    'let w = fn(xs ~> map(sortBy(xs, .n), fn(o ~> o.f(xs)))) in w([{n: 1, f: w}])',
     'let o = {f: fn(x, n ~> x.f(x, n))}, call = fn(r, n ~> r.f(r, n)) in call(o, 1)',
     'let o = {f: fn(x ~> 1)}, p = {f: fn(x ~> (if true then o else x).f(x))} in p.f(p)',
   ];
@@ -72,7 +89,12 @@ describe('A function never reaches itself', () => {
     for (const source of [
       '_.f(1)', 'let g = _.f in g(1)', 'first([fn(x ~> 1)])(1)', '(.a)({a: 1})', 'map([1], _.f)',
       '(_.f | fn(y ~> y))(1)', 'let show = fn(o ~> o.format(1)) in show(_)', 'let show = fn(o ~> o.format(1)) in show({a: 1})',
-      'let hi = fn(g ~> g(1)) in hi(5)', 'map([fn(a ~> 1)], fn(g ~> g(1)))',
+      'let hi = fn(g ~> g(1)) in hi(5)',
+      'map(_.fs, fn(g ~> g(1)))', 'map([fn(a ~> 1), 2], fn(g ~> g(1)))', 'map([fn(a ~> 1), _.f], fn(g ~> g(1)))',
+      'map([{f: fn(a ~> 1)}, {f: _.f}], fn(o ~> o.f(1)))', 'map([{f: fn(a ~> 1)}, {}], fn(o ~> o.f(1)))',
+      'map([fn(x ~> x), fn(x, y ~> x)], fn(g ~> g(1)))', 'let each = fn(gs ~> map(gs, fn(g ~> g(1)))) in each(_)',
+      'map([fn(x ~> x)] + _.fs, fn(g ~> g(1)))', 'map([fn(x ~> x)] | _.fs, fn(g ~> g(1)))',
+      'reduce([fn(x ~> x)], _.f, fn(a, g ~> g(a)(1)))', 'fn(gs ~> map(gs, fn(g ~> g(1))))',
     ]) refused(source, never);
   });
 
@@ -84,8 +106,10 @@ describe('A function never reaches itself', () => {
   });
 
   it('says what it expected and what it was given', () => {
-    refused('let hi = fn(xs, g ~> map(xs, g)) in hi([1], 5)', /Operand 2 of 'hi' has to be \(Any ~> Any\), and is Any/);
-    refused('let w = fn(g ~> map([g], g)) in w(w)', /Operand 1 of 'w' has to be \(Any ~> Any\), and is \(\(Any ~> Any\) ~> Any\)/);
+    refused('let hi = fn(xs, g ~> map(xs, g)) in hi([1], 5)', /Operand 2 of 'hi' has to be \(Any ~> a\), and is Any/);
+    refused('let w = fn(g ~> map([g], g)) in w(w)', /gives a function to itself/);
+    refused('map([fn(g ~> g(1)), fn(x ~> x + 1)], fn(f ~> f(2)))', /Operand 1 of 'f'|Operand 2 of map\(\) has to be/);
+    refused('fn(o ~> [o.f(1), map(o, fn(x ~> x))])', /is a list here, and a function read from a field of it is called/);
   });
 });
 
@@ -110,6 +134,12 @@ describe('What is accepted', () => {
 
   it('a name bound by let is typed afresh at each use', () => {
     assert.strictEqual(run('let ap = fn(f ~> fn(x ~> f(x))), inc = fn(n ~> n + 1) in ap(ap(inc))(1) + ap(ap)(inc)(1)'), 4);
+  });
+
+  it('is a list of functions, or of records that hold some, that take the same', () => {
+    assert.deepStrictEqual(run('map([fn(x ~> x + 1), fn(x ~> x * 5)], fn(f ~> f(2)))'), [3, 10]);
+    assert.deepStrictEqual(run('let ap = fn(fs, v ~> map(fs, fn(f ~> f(v)))) in [ap([fn(x ~> x + 1)], 1), ap([fn(s ~> upper(s))], \'a\')]'), [[2], ['A']]);
+    assert.deepStrictEqual(run('map(map([1, 2], fn(n ~> fn(x ~> x + n))), fn(plus ~> plus(10)))'), [11, 12]);
   });
 
   it('is typed strictly too', () => {

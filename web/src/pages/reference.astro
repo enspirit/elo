@@ -440,10 +440,16 @@ import Footer from '../components/Footer.astro';
           <pre class="language-elo">let show = fn( v, options ~> options.format(v) ) in show('elo', &#123;format: fn( s ~> upper(s) )&#125;)</pre>
           <p class="example-desc"><code>show</code> takes a record whose <code>format</code> is a function. Returns 'ELO'.</p>
         </div>
+        <div class="example" data-action="click->doc#tryExample">
+          <div class="example-header">Functions in a List</div>
+          <pre class="language-elo">let rules = [&#123;name: 'short', holds: fn( s ~> length(s) &lt; 5 )&#125;, &#123;name: 'lower', holds: fn( s ~> s == lower(s) )&#125;] in map(filter(rules, fn( r ~> !r.holds('Elo') )), fn( r ~> r.name ))</pre>
+          <p class="example-desc">A table of rules. The functions of a list take the same operands. Returns ['lower'].</p>
+        </div>
         <h3>Which Functions Can Be Called</h3>
-        <p>What is called has to be known to be a <strong>function of the program</strong>. An error writes the type of a function as <code>(Any ~> Any)</code>: what it takes, then what it answers. Everything that is not a function, or a record that holds one, is <code>Any</code>, and <code>Any</code> is never called:</p>
+        <p>What is called has to be known to be a <strong>function of the program</strong>. An error writes the type of a function as <code>(Any ~> Any)</code>: what it takes, then what it answers. Everything that is not a function, or a record or a list that holds some, is <code>Any</code>, and <code>Any</code> is never called:</p>
         <ul>
-          <li>a function read from the input, <code>_.callback(1)</code>, or from a list, <code>first(fs)(1)</code>, does not compile;</li>
+          <li>a function read from the input, <code>_.callback(1)</code>, or from a list by its position, <code>first(fs)(1)</code>, does not compile;</li>
+          <li>the elements of a list have one type. <code>map</code>, <code>filter</code>, <code>any</code>, <code>all</code>, <code>find</code>, <code>sortBy</code> and <code>reduce</code> give them to your function as what they are, so it can call them. In a list where one element is not a function, or takes another number of operands, none is called;</li>
           <li>nor does a program that answers a function which calls what it is given, <code>fn( g ~> g(1) )</code> alone: the host would give it, and what a host gives is data. A function that a program answers only sometimes, <code>if c then fn( x ~> x ) else 3</code>, is refused when it runs;</li>
           <li>nor does one that would be given itself: <code>let w = fn( g ~> map([g], g) ) in w(w)</code>. It could call itself without end, and refusing it is what makes every Elo expression finish;</li>
           <li>a function is called with the number of operands it takes: <code>map(xs, fn( x, y ~> x ))</code> is refused;</li>

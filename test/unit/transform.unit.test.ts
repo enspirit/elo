@@ -1422,7 +1422,7 @@ describe('transform - only a function written in the program is called (0273)', 
     ['a choice with an unknown side', 'fn(x ~> (if true then fn(y ~> y) else x)(1))'],
     ['an alternative with an unknown side', 'fn(x ~> (x | fn(y ~> y))(1))'],
     ['a field a typed list is said to hold', 'fn(l ~> map([fn(a ~> 1)] + l, fn(g ~> g(l))))'],
-    ['a parameter of a lambda handed to map', 'map([fn(a ~> 1)], fn(g ~> g(1)))'],
+    ['an element of a list of the input', 'map(_.fs, fn(g ~> g(1)))'],
   ];
   it('sortBy takes a path written in place, which calls nothing', () => {
     assert.doesNotThrow(() => transform(parse('sortBy([{p: 2}, {p: 1}], .p)')));

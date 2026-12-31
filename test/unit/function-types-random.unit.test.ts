@@ -33,7 +33,14 @@ const PROGRAMS = [
   `let o = {f: fn(x ~> x), g: {f: fn(x ~> x), g: 1}},
      r = fn(p ~> fn(q ~> let a = p(q), b = p(o) in {f: q, g: if true then q else o}))
      in r(fn(z ~> z.g.f(z.f)))(o).g.f(fn(x ~> x))`,
+  // Not holes: what a list of functions is given to, and what it answers.
+  'let w = fn(xs ~> map(xs, fn(g ~> g(xs)))), l = [fn(x ~> x), fn(x ~> 1)] in map(l, fn(g ~> g(w)))',
+  `let l = [{f: fn(x ~> x), g: fn(h ~> h(1))}, {f: fn(x ~> 1), g: fn(h ~> 2)}],
+     ap = fn(rs, v ~> map(filter(rs, fn(r ~> r.f(v))), fn(r ~> r.g(fn(y ~> v))))) in ap(l, _.f)`,
+  `let add = fn(n ~> fn(x ~> n)), fs = map([1, add], fn(n ~> add(n))), one = find(fs, fn(f ~> f(1)))
+     in reduce(fs, one, fn(a, f ~> f(a)))`,
 ];
+const LIST_FUNCTIONS = ['map', 'filter', 'find', 'reduce'];
 
 let state = 0;
 /** A number below `n` (mulberry32). */
@@ -111,6 +118,12 @@ function changed(program: Expr): Expr {
         body: draw(2) ? variable(fresh) : apply(variable(fresh), name()),
       }),
       () => (node.type === 'let' ? node.body : input),
+      () => ({ type: 'array', elements: draw(2) ? [node] : [node, draw(2) ? name() : other] }),
+      () => ({ type: 'function_call', name: LIST_FUNCTIONS[draw(3)], args: draw(2) ? [node, name()] : [name(), node] }),
+      () => ({
+        type: 'function_call', name: LIST_FUNCTIONS[draw(3)],
+        args: [draw(2) ? name() : node, { type: 'lambda', params: [fresh], body: apply(variable(fresh), name()) }],
+      }),
     ];
     slot.put(makes[draw(makes.length)]());
   }
@@ -121,7 +134,7 @@ function changed(program: Expr): Expr {
 function isClosed(program: Expr): boolean {
   return slotsOf(program, () => {}).every(({ node, names }) =>
     node.type === 'variable' ? node.name === '_' || names.includes(node.name)
-      : node.type !== 'function_call' || node.name === 'map' || names.includes(node.name));
+      : node.type !== 'function_call' || LIST_FUNCTIONS.includes(node.name) || names.includes(node.name));
 }
 
 interface Env<T> { name: string; value: T; outer?: Env<T> }
@@ -158,9 +171,13 @@ function run(program: Expr): void {
       case 'apply': return call(value(node.fn, env), node.args.map((arg) => value(arg, env)));
       case 'function_call': {
         const args = node.args.map((arg) => value(arg, env));
-        if (node.name !== 'map') return call(find(env, node.name), args);
-        if (!Array.isArray(args[0])) throw new Fails();
-        return args[0].map((each) => call(args[1], [each]));
+        if (!LIST_FUNCTIONS.includes(node.name)) return call(find(env, node.name), args);
+        const [list] = args;
+        if (!Array.isArray(list)) throw new Fails();
+        if (node.name === 'map') return list.map((each) => call(args[1], [each]));
+        if (node.name === 'reduce') return list.reduce((so, each) => call(args[2], [so, each]), args[1]);
+        const holds = (each: unknown) => ![null, false].includes(call(args[1], [each]) as null);
+        return node.name === 'filter' ? list.filter(holds) : list.find(holds) ?? null;
       }
       case 'let': return value(node.body, node.bindings.reduce<Env<unknown> | undefined>(
         (outer, binding) => ({ name: binding.name, value: value(binding.value, outer), outer }), env));
@@ -184,6 +201,7 @@ type Flow =
   | { is: 'any' }
   | { is: 'fn'; params: Flow[]; result: Flow }
   | { is: 'record'; fields: Map<string, Flow> }
+  | { is: 'list'; of: Flow }
   | { is: 'unknown'; from: Flow[]; to: Flow[] };
 
 /** Follows what may reach each call. If a program has types at all, nothing unknown does. */
@@ -204,7 +222,9 @@ function flows(program: Expr): void {
       if (from.is === 'unknown') { from.to.push(to); for (const each of from.from) todo.push([each, to]); }
       if (to.is === 'unknown') { to.from.push(from); for (const each of to.to) todo.push([from, each]); }
       if (from.is === 'unknown' || to.is === 'unknown') continue;
-      if (to.is === 'record') {
+      if (to.is === 'list') {
+        todo.push([from.is === 'list' ? from.of : any, to.of]);
+      } else if (to.is === 'record') {
         for (const [name, field] of to.fields) todo.push([(from.is === 'record' && from.fields.get(name)) || any, field]);
       } else {
         if (from.is !== 'fn' || from.params.length !== to.params.length) throw new CallsUnknown();
@@ -231,17 +251,28 @@ function flows(program: Expr): void {
       }
       case 'apply': return called(flow(node.fn, env), node.args);
       case 'function_call': {
-        if (node.name !== 'map') return called(flow(variable(node.name), env), node.args);
-        const [, fn] = node.args.map((arg) => flow(arg, env));
-        reaches(fn, { is: 'fn', params: [any], result: any });
-        return any;
+        if (!LIST_FUNCTIONS.includes(node.name)) return called(flow(variable(node.name), env), node.args);
+        const args = node.args.map((arg) => flow(arg, env));
+        const of = unknown();
+        reaches(args[0], { is: 'list', of });
+        if (node.name === 'reduce') {
+          reaches(args[2], { is: 'fn', params: [any, of], result: any });
+          return any;
+        }
+        const result = unknown();
+        reaches(args[1], { is: 'fn', params: [of], result });
+        return node.name === 'find' ? of : { is: 'list', of: node.name === 'map' ? result : of };
       }
       case 'let': return flow(node.body, node.bindings.reduce<Bound>((outer, binding) => {
         flow(binding.value, outer);
         return { name: binding.name, value: () => flow(binding.value, outer), outer };
       }, env));
       case 'object': return { is: 'record', fields: new Map(node.properties.map((each) => [each.key, flow(each.value, env)])) };
-      case 'array': node.elements.forEach((each) => flow(each, env)); return any;
+      case 'array': {
+        const of = unknown();
+        for (const each of node.elements) reaches(flow(each, env), of);
+        return { is: 'list', of };
+      }
       case 'member_access': {
         const field = unknown();
         reaches(flow(node.object, env), { is: 'record', fields: new Map([[node.property, field]]) });
