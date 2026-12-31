@@ -102,8 +102,8 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 - An emoji is one character: `length('a😀')` is 2.
 - Type selectors read [one grammar](https://elo-lang.org/reference#type-selectors):
   `Datetime('2024')`, `Int('1_0')`, `Float('NaN')` and `Duration('P1.5D')` are
-  refused. A number in a duration has 15 digits at most, and an hour is 23 at
-  most.
+  refused. A number in a duration has 15 digits at most, and the hour of a
+  datetime is 23 at most.
 - A date or a duration literal is held to that grammar too: `D2023-02-29`,
   `PT1H1H` and `PT0.5H` do not compile. Write `PT30M`.
 - `chr` refuses a number that is not a code point.
@@ -129,6 +129,9 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 - `compile()` and the four `compileTo…` functions take `inputType` and
   `trustInput`. A refused program throws a `TypecheckError` with its
   `diagnostics`.
+- `nodeLoader(folder)` reads the modules of that folder only. A path that leaves
+  it, or a link that does, is refused. Give a folder that holds all your modules,
+  or none to read any module the process can.
 - A program refused by its types is not printed.
 - `--strip-guards` needs `--trust-input`.
 - `eloc` and `elo` refuse an option they do not know.

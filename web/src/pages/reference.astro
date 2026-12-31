@@ -1261,7 +1261,10 @@ const run = compile(source, &#123;
           <code>nodeLoader</code> is behind a second entry point on purpose:
           <code>@enspirit/elo</code> itself must stay importable in a browser,
           where there are no files to read — this playground is such a host, and
-          refuses an import. A host may pass its own <code>ModuleLoader</code>
+          refuses an import. <code>nodeLoader()</code> reads any module the
+          process can. <code>nodeLoader('rules')</code> reads those of that
+          folder only: a path that leaves it is refused, and so is a link that
+          does. A host may pass its own <code>ModuleLoader</code>
           instead, over a map of sources, a database, or a bundler's virtual
           filesystem.
         </p>
