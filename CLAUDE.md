@@ -179,7 +179,11 @@ with `ctx.emit`.
 options `inputType` and `trustInput` are resolved in one place, `readInput`
 (`src/input.ts`), which every compile function calls: strict typing, then `let _
 = _ |> T` written around the program, so an input is read by the schemas the
-language has. There is no second way to check a value: do not write one. A parser of the prelude is
+language has. There is no second way to check a value: do not write one. SQL has no
+schemas, so there `_` is `elo_input($1, T)` of its prelude, which reads the same types with
+the same answers: `test/acceptance/test-declared-input.js` runs each case on the four
+targets, and a change to a parser is a case there. What `elo_input` cannot read (a
+constraint) is refused when compiling, never dropped. A parser of the prelude is
 `(v, w)` and answers the value; a refusal is written in `w[2]` by `pFail`, the
 path is added on the way out by `pUnder`, and `pRead` raises. Do not make a
 parser answer an object that says whether it succeeded: a schema would build one

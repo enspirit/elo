@@ -208,7 +208,9 @@ import Footer from '../components/Footer.astro';
         </ul>
         <h3>Where the Data Comes From</h3>
         <ul>
-          <li>The input <code>_</code> is <code>$1</code>, a row or a <code>jsonb</code>. A field of it is a text until its type is declared, so <code>_.price * 2</code> is refused by PostgreSQL. Write <code>Float(_.price) * 2</code>, or declare the input with <code>--input-type '&#123;price: Float, tags: [String]&#125;'</code>. The type says how each field is read, and nothing is checked on entry.</li>
+          <li>The input <code>_</code> is <code>$1</code>, a row or a <code>jsonb</code>. A field of it is a text until its type is declared, so <code>_.price * 2</code> is refused by PostgreSQL. Write <code>Float(_.price) * 2</code>, or declare the input with <code>--input-type '&#123;price: Float, tags: [String]&#125;'</code>. The input is then checked and converted wherever the program reads it, and an input that breaks its type is an error of the statement that says where. A program that never reads <code>_</code> checks nothing.</li>
+          <li>The declared type holds no <a href="/reference#data-schemas">constraint</a>, such as <code>Int(i | i &gt; 0)</code>: it does not compile, since nothing would check it. Test the value in the program.</li>
+          <li>A row may have more columns than the type names: write <code>&#123;price: Float, ...&#125;</code>.</li>
           <li>A name the program does not bind is a column of the query you put the expression in. Say which ones exist with <code>--columns price,title</code>, or the option <code>columns</code> of <code>compileToSQL</code>: any other is refused. System columns, such as <code>ctid</code>, always are.</li>
           <li>The default timezone of a program is the one of the session. A <code>timestamptz</code> column is converted to the timezone of the program.</li>
           <li>A Datetime of the answer is a <code>timestamptz</code> when its type is known, alone or in a record or a list written in the program. A Date stays a <code>date</code>.</li>
@@ -231,6 +233,7 @@ import Footer from '../components/Footer.astro';
         <p>The changes of the language itself are in the <a href="https://github.com/enspirit/elo/blob/main/CHANGELOG.md">changelog</a>. These are the ones seen from SQL only.</p>
         <ul>
           <li><strong>Install the prelude again.</strong></li>
+          <li><strong><code>--input-type</code> checks the input.</strong> A field that is missing, of another type or not declared is refused. A field that may be null is declared <code>price :? Float</code>.</li>
           <li><strong>A filter may return rows it used to drop.</strong> <code>x != 'a'</code> and <code>!(x == 'a')</code> hold when <code>x</code> is null, as on the other targets. <code>x == null</code> works, where it was never true.</li>
           <li>A field of the input is a text unless its type is declared, and list fields need the declaration too. Two fields of unknown type are not ordered.</li>
           <li>A free name is always a column: <code>current_user</code>, <code>current_date</code> and the like are quoted.</li>

@@ -221,6 +221,9 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
   source, so a binding cannot forget the check.
 - On SQL, reading a field of the input could run the input as a query (reported by
   0xYoung).
+- On SQL, `--input-type` checks and converts the input, as elsewhere. It only chose
+  casts: a value of another type or a constraint could go through unchecked. A type
+  with a constraint does not compile there.
 - Compile cost follows the size of the program. A few hundred characters could take
   minutes (nested `patch()` on SQL reported by 0xYoung).
 - One call into the host is bounded, where a search or a walk of a value could run

@@ -229,7 +229,9 @@ declare the input type once and keep your formulas as they are:
 eloc -t sql --input-type '{ id: Int, price: Float, tags: [String] }' -e "_.price * 2"
 ```
 
-On SQL, this only says how each field is read. Nothing is checked on entry.
+The input is checked by that type, as on the other targets. One thing is missing on
+SQL: a type with a constraint, such as `Int(i | i > 0)`, does not compile there. And a
+row that has more columns than you name needs `...`, as in `{ price: Float, ... }`.
 
 Comparing to null now works there too. `_.status != 'done'` holds when the status
 is null, as it does on the other targets, so **a filter may return rows it used to

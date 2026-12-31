@@ -990,9 +990,9 @@ eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
           <code>--trust-input</code> is for data that is of its type already,
           converted values included: a <code>Date</code> field holds a date, not
           its text. On other data the compiled code has no defined behaviour, so
-          never use it on data you have not validated. On
-          <a href="/targets#postgresql">PostgreSQL</a> nothing is checked on
-          entry: the type says what each field is read as.
+          never use it on data you have not validated. The
+          <a href="/targets#postgresql">PostgreSQL</a> page says which types it
+          cannot check.
         </p>
 
         <h3>Declare your input</h3>
