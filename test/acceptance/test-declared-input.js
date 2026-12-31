@@ -126,15 +126,18 @@ const code = (target, type, source, more) => COMPILE[target](elo.parse(source), 
 const quoted = text => `'${text.replaceAll("'", "''")}'`;
 const psql = ['psql', ['-h', process.env.PGHOST || 'localhost', '-p', process.env.PGPORT || '5432', '-U', process.env.PGUSER || 'elo', '-d', process.env.PGDATABASE || 'elo', '-qtA']];
 
-// Each answers one line per case: the answer as JSON, or `refused:` and the message.
+// The inputs are given apart from the programs, as data: in ELO_INPUTS, and on SQL
+// as string constants. Each answers one line per case: the answer as JSON, or `refused:` and the message.
 const RUN = {
   js: cases => ['node', ['-'], `const { DateTime, Duration, Interval } = require('luxon');
-    for (const [f, i] of [${cases.map(([type, source, input]) => `[() => ${code('js', type, source)}, ${JSON.stringify(input)}]`).join(',\n')}]) {
-      try { console.log(JSON.stringify(f()(JSON.parse(i)))) } catch (e) { console.log('refused: ' + (e.kind ? '' : e.name) + e.message) } }`],
-  ruby: cases => ['ruby', ['-ractive_support/all', '-rjson', '-'], `[${cases.map(([type, source, input]) => `[-> { ${code('ruby', type, source)} }, ${JSON.stringify(input)}]`).join(',\n')}].each { |f, i|
+    const inputs = JSON.parse(process.env.ELO_INPUTS);
+    for (const [i, f] of [${cases.map(([type, source]) => `() => ${code('js', type, source)}`).join(',\n')}].entries()) {
+      try { console.log(JSON.stringify(f()(JSON.parse(inputs[i])))) } catch (e) { console.log('refused: ' + (e.kind ? '' : e.name) + e.message) } }`],
+  ruby: cases => ['ruby', ['-ractive_support/all', '-rjson', '-'], `inputs = JSON.parse(ENV['ELO_INPUTS'])
+    [${cases.map(([type, source]) => `-> { ${code('ruby', type, source)} }`).join(',\n')}].zip(inputs).each { |f, i|
       begin; puts JSON.generate(f.call.call(JSON.parse(i, symbolize_names: true))); rescue StandardError => e; puts("refused: #{e.message.lines.first}"); end }`],
-  python: cases => ['python3', ['-'], `${elo.getPrelude('python')}\nimport json
-for f, i in [${cases.map(([type, source, input]) => `(lambda: ${code('python', type, source)}, ${JSON.stringify(input)})`).join(',\n')}]:
+  python: cases => ['python3', ['-'], `${elo.getPrelude('python')}\nimport json, os
+for f, i in zip([${cases.map(([type, source]) => `lambda: ${code('python', type, source)}`).join(',\n')}], json.loads(os.environ['ELO_INPUTS'])):
     try: print(json.dumps(f()(json.loads(i))))
     except Exception as e: print('refused: ' + str(e))
 `],
@@ -142,9 +145,9 @@ for f, i in [${cases.map(([type, source, input]) => `(lambda: ${code('python', t
     `PREPARE p${i}(jsonb) AS SELECT to_json(${code('sql', type, source)});\nEXECUTE p${i}(${quoted(input)});\n\\echo =\n`).join('')],
 };
 
-const run = ([cmd, args, input]) => spawnSync(cmd, args, {
+const run = ([cmd, args, input], inputs = []) => spawnSync(cmd, args, {
   cwd: root, input, encoding: 'utf8', timeout: 60000,
-  env: { ...process.env, TZ: 'UTC', PGPASSWORD: process.env.PGPASSWORD || 'elo', PGOPTIONS: '-c TimeZone=Asia/Tokyo' },
+  env: { ...process.env, ELO_INPUTS: JSON.stringify(inputs), TZ: 'UTC', PGPASSWORD: process.env.PGPASSWORD || 'elo', PGOPTIONS: '-c TimeZone=Asia/Tokyo' },
 });
 /** psql writes answers and errors apart: in the order they come. */
 const together = ([cmd, args, input]) => run(['sh', ['-c', '"$0" "$@" 2>&1', cmd, ...args], input]);
@@ -165,7 +168,7 @@ for (const target of Object.keys(RUN)) {
     if (installed.status !== 0) throw new Error(`the SQL prelude does not install: ${installed.stderr}`);
   }
   const before = failures;
-  const ran = target === 'sql' ? together(RUN.sql(CASES)) : run(RUN[target](CASES));
+  const ran = target === 'sql' ? together(RUN.sql(CASES)) : run(RUN[target](CASES), CASES.map(([, , input]) => input));
   if (ran.error && ran.error.code === 'ENOENT') { console.log(`  - ${target}: not installed, skipped`); continue; }
   if (ran.error) throw ran.error;
   const answers = target === 'sql'
@@ -187,11 +190,11 @@ for (const target of Object.keys(RUN)) {
 
 const constrained = failures;
 for (const [type, source, input, at] of CONSTRAINED) {
-  const answer = run(RUN.js([[type, source, input]])).stdout.trim();
+  const answer = run(RUN.js([[type, source]]), [input]).stdout.trim();
   say(answer.startsWith(`refused: ${at}: `), `js: ${type}`, `wanted a refusal at ${at}, got ${answer}`);
   let refusal = 'nothing';
   try { code('sql', type, source); } catch (e) { refusal = e.message; }
-  say(/constraint .* cannot be compiled to SQL/.test(refusal), `sql: ${type}`, `wanted a refusal of the constraint, got ${refusal}`);
+  say(refusal.startsWith('A constraint in the type of the input') && refusal.includes('cannot be compiled to SQL'), `sql: ${type}`, `wanted a refusal of the constraint, got ${refusal}`);
   // A host that says it checked the input itself is taken at its word.
   try { code('sql', type, source, { trustInput: true }); } catch (e) { say(false, `sql, trusted: ${type}`, e.message); }
 }
