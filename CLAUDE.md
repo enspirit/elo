@@ -148,7 +148,10 @@ mark (see `kIsCalendar`), so that it is not converted twice.
 `test/acceptance/test-timezone.js` runs under three machine timezones.
 
 **When you write a string parser** (a selector, a schema type): match the one
-grammar first, then hand the string to the target's parser. `Date.parse`,
+grammar first, then hand the string to the target's parser. The grammars are the
+patterns of `src/grammars.ts`, one text for the four targets, which a literal is
+held to as well (`assertTemporalLiteral`): do not write another beside a helper.
+`test-one-grammar.js` asks the same texts of every target. `Date.parse`,
 `::timestamp`, `float()` and `Duration.fromISO` each read a different language.
 
 **A type chooses the implementation; it never proves the value.** The type of

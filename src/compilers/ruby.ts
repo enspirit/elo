@@ -120,9 +120,10 @@ const rubyEmitter: Emitter<Ruby> = {
   // A value reaching here through the AST API would otherwise execute code.
   dateLiteral: (value) => rb.globalCall('Date.iso8601', rb.str(value), rb.calendar()),
   datetimeLiteral: (value) => rb.globalCall('DateTime.iso8601', rb.str(value), rb.calendar()),
-  // With a month or a year, the length is Elo's: see k_nominal.
+  // With a month or a year, the length is Elo's: see k_nominal. Weeks beside
+  // another unit are Elo's too: ActiveSupport refuses them.
   durationLiteral: (value, ctx) => {
-    if (!/^P[^T]*[YM]/.test(value)) return rb.globalCall('ActiveSupport::Duration.parse', rb.str(value));
+    if (!/^P[^T]*([YM]|W.)/.test(value)) return rb.globalCall('ActiveSupport::Duration.parse', rb.str(value));
     ctx.requireHelper('k_to_duration');
     return rb.helperCall('k_to_duration', rb.str(value));
   },

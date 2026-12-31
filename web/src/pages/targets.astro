@@ -89,7 +89,7 @@ import Footer from '../components/Footer.astro';
           <li>An emoji counts as one character in every string function: <code>length('a😀')</code> was 3 and is 2.</li>
           <li><code>String</code> of a Datetime at midnight is <code>'D2024-03-01'</code>, without its time. <code>String</code> of a duration is normalized, where it was the text of the literal.</li>
           <li>An interval that ends before it starts is refused, where it was an invalid one.</li>
-          <li><code>Datetime('2024')</code> and <code>Duration('P1.5D')</code> are refused.</li>
+          <li><code>Datetime('2024')</code> and <code>Duration('P1.5D')</code> are refused, and so is <code>24:00</code>, which was the next day. A literal that is no date or no duration, such as <code>D2023-02-29</code>, was an invalid value and does not compile.</li>
           <li>A path segment that is no name and no index reads nothing: <code>fetch(x, [['a']])</code> read the field <code>a</code>.</li>
           <li>A schema no longer reads a date, a duration or an interval as a record. <code>unique</code> keeps <code>'1'</code> beside <code>1</code>. <code>round(x, 400)</code> is <code>x</code>, where it was <code>NaN</code>.</li>
           <li>A text with a line break in a field of <code>extract</code> is found, where the answer was <code>null</code>.</li>
@@ -138,6 +138,7 @@ import Footer from '../components/Footer.astro';
           <li>Adding the duration of an interval of 31 days to <code>D2024-01-15</code> answered 15 February at 13:30. <code>start</code> and <code>end</code> of an interval between two dates answer a Datetime.</li>
           <li><code>split</code> keeps trailing empty strings.</li>
           <li><code>Int('1_0')</code> and <code>Duration('P1.5D')</code> are refused, and so are a duration where a Float is expected (<code>P2D |&gt; F</code>), a whole number no float holds, and an interval that ends before it starts.</li>
+          <li><code>P1W2D</code> failed, and is nine days. <code>D1500-02-29</code> raised an error of Ruby, and does not compile. <code>24:00</code> and a 60th second are refused.</li>
           <li><code>Float('1.e2')</code> is 100, and <code>String(.a)</code> answers.</li>
           <li>A field of <code>extract</code> may hold a line break, where the text was cut.</li>
           <li><code>typeOf</code> of an interval is <code>'Interval'</code>, where it was <code>'Tuple'</code>.</li>
@@ -184,6 +185,7 @@ import Footer from '../components/Footer.astro';
           <li><code>String(10 / 2)</code> is <code>'5'</code>, where it was <code>'5.0'</code>.</li>
           <li><code>assertFails(f)</code> calls <code>f</code> when <code>f</code> is a name bound to a function: it answered that nothing had failed.</li>
           <li><code>sortBy</code> takes a path, <code>join</code> takes numbers, and <code>flat</code> of a <code>let</code> is valid Python.</li>
+          <li>A number written between unusual spaces, such as the non-breaking one, was read, and is refused.</li>
           <li><code>Int('1_0')</code>, <code>Float('NaN')</code> and <code>Data('NaN')</code> are refused, and so are a whole number no float holds and an interval that ends before it starts.</li>
           <li><code>String</code> of a date before the year 1000 has the four digits of its year.</li>
           <li>A text with a line break in a field of <code>extract</code> is found, where the answer was <code>null</code>.</li>
@@ -245,6 +247,7 @@ import Footer from '../components/Footer.astro';
           <li>A failed <code>assert</code> is an error, where it ended its own session.</li>
           <li><code>Bool(...)</code> of anything but <code>'true'</code> and <code>'false'</code> raises, where it answered null. <code>String(null)</code> is <code>'null'</code>, where it was null.</li>
           <li><code>Int</code> of a Float truncates, <code>Datetime</code> no longer drops an offset, and a datetime literal keeps its fraction of a second.</li>
+          <li><code>24:00</code> and a 60th second, which were the next day and the next minute, are refused. A date literal of an AST holding <code>now</code> read the clock of the session, and does not compile.</li>
           <li><code>endsWith(email, '%')</code> was true for every text. <code>padStart</code> and <code>padEnd</code> no longer cut the text.</li>
           <li><code>fail</code> in a branch keeps the type of the other branch, and compiles in a <code>let</code> and after <code>|</code>.</li>
           <li>A name bound to the input reads a row, as in <code>let x = _ in x.price</code>. The time between a date and a date moved by hours is no longer refused.</li>

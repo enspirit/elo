@@ -632,8 +632,7 @@ describe('Temporal - Period Boundary Keywords', () => {
 describe('Temporal - Invalid Duration Formats (missing T for time components)', () => {
   it('should not parse P2H - hours require T prefix', () => {
     // P2H is invalid ISO 8601 - time components require T prefix (PT2H)
-    // Parser reads P2 as duration, then H becomes an unexpected identifier
-    assert.throws(() => parse('P2H'), /Unexpected (UPPER_)?IDENTIFIER after the end of the expression/);
+    assert.throws(() => parse('P2H'), /is not a duration: one is written P1DT2H30M/);
   });
 
   it('should not parse P30M - minutes require T prefix', () => {
@@ -649,17 +648,17 @@ describe('Temporal - Invalid Duration Formats (missing T for time components)', 
 
   it('should not parse P1H30M - hours require T prefix', () => {
     // P1H30M is invalid - should be PT1H30M
-    assert.throws(() => parse('P1H30M'), /Unexpected (UPPER_)?IDENTIFIER after the end of the expression/);
+    assert.throws(() => parse('P1H30M'), /is not a duration: one is written P1DT2H30M/);
   });
 
   it('should not parse P2H30M - hours require T prefix', () => {
     // P2H30M is invalid - should be PT2H30M
-    assert.throws(() => parse('P2H30M'), /Unexpected (UPPER_)?IDENTIFIER after the end of the expression/);
+    assert.throws(() => parse('P2H30M'), /is not a duration: one is written P1DT2H30M/);
   });
 
   it('should not parse P1S - seconds require T prefix', () => {
     // P1S is invalid - should be PT1S
-    assert.throws(() => parse('P1S'), /Unexpected (UPPER_)?IDENTIFIER after the end of the expression/);
+    assert.throws(() => parse('P1S'), /is not a duration: one is written P1DT2H30M/);
   });
 
   it('should parse PT2H correctly', () => {
@@ -699,11 +698,12 @@ describe('Temporal - Edge Cases', () => {
     }
   });
 
-  it('should handle fractional durations', () => {
-    const ast = parse('PT0.5H');
+  it('should handle fractional seconds, and a fraction on nothing else', () => {
+    assert.throws(() => parse('PT0.5H'), /PT0\.5H is not a duration/);
+    const ast = parse('PT0.5S');
     assert.strictEqual(ast.type, 'duration');
     if (ast.type === 'duration') {
-      assert.strictEqual(ast.value, 'PT0.5H');
+      assert.strictEqual(ast.value, 'PT0.5S');
     }
   });
 

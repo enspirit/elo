@@ -1,6 +1,7 @@
 import { assertNesting } from './nesting';
 import { Limits, limitsOf, raise } from './limits';
 import { BinaryOp, Expr, literal, nullLiteral, stringLiteral, variable, binary, unary, dateLiteral, dateTimeLiteral, assertNoTimezone, durationLiteral, temporalKeyword, functionCall, memberAccess, letExpr, ifExpr, lambda, LetBinding, objectLiteral, ObjectProperty, arrayLiteral, alternative, apply, dataPath, TypeExpr, TypeSchemaProperty, typeRef, typeSchema, typeDef, subtypeConstraint, arrayType, unionType, Constraint, guardExpr, TypeBinding, withTypeDefs, ImportDecl, Located, locate, SourceLocation, formatSourceLocation } from './ast';
+import { assertTemporalLiteral } from './grammars';
 
 /**
  * Token types
@@ -692,6 +693,15 @@ export class Parser {
     };
   }
 
+  private assertTemporal(kind: 'date' | 'datetime' | 'duration', token: Token): void {
+    try {
+      if (kind === 'datetime') assertNoTimezone(token.value);
+      assertTemporalLiteral(kind, token.value);
+    } catch (error) {
+      throw locate(error, this.locationOf(token));
+    }
+  }
+
   /**
    * The token the parser is about to consume, for tagging a node that is
    * built after its first token has been eaten.
@@ -860,21 +870,19 @@ export class Parser {
 
     if (token.type === 'DATE') {
       this.eat('DATE');
+      this.assertTemporal('date', token);
       return dateLiteral(token.value);
     }
 
     if (token.type === 'DATETIME') {
       this.eat('DATETIME');
-      try {
-        assertNoTimezone(token.value);
-      } catch (error) {
-        throw locate(error, this.locationOf(token));
-      }
+      this.assertTemporal('datetime', token);
       return dateTimeLiteral(token.value);
     }
 
     if (token.type === 'DURATION') {
       this.eat('DURATION');
+      this.assertTemporal('duration', token);
       return durationLiteral(token.value);
     }
 

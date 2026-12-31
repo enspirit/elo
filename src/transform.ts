@@ -11,6 +11,7 @@
 
 import { assertNesting } from './nesting';
 import { Expr, FunctionCall, assertNoTimezone, locate } from './ast';
+import { assertTemporalLiteral } from './grammars';
 import {
   IRExpr,
   IRTypeExpr,
@@ -410,13 +411,16 @@ function transformNode(
       return irNull();
 
     case 'date':
+      assertTemporalLiteral('date', expr.value);
       return irDate(expr.value);
 
     case 'datetime':
       assertNoTimezone(expr.value);
+      assertTemporalLiteral('datetime', expr.value);
       return irDateTime(expr.value);
 
     case 'duration':
+      assertTemporalLiteral('duration', expr.value);
       return irDuration(expr.value);
 
     case 'variable':

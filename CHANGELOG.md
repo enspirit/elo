@@ -102,7 +102,10 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 - An emoji is one character: `length('a😀')` is 2.
 - Type selectors read [one grammar](https://elo-lang.org/reference#type-selectors):
   `Datetime('2024')`, `Int('1_0')`, `Float('NaN')` and `Duration('P1.5D')` are
-  refused. A number in a duration has 15 digits at most.
+  refused. A number in a duration has 15 digits at most, and an hour is 23 at
+  most.
+- A date or a duration literal is held to that grammar too: `D2023-02-29`,
+  `PT1H1H` and `PT0.5H` do not compile. Write `PT30M`.
 - `chr` refuses a number that is not a code point.
 - A field of `extract` may hold a line break, and each separator is found at its
   first occurrence after the one before.
