@@ -157,6 +157,22 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     margin-bottom: 0.5rem;
   }
 
+  .post-content :global(table) {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    margin-bottom: 1.5rem;
+    font-size: 0.9rem;
+  }
+
+  .post-content :global(th),
+  .post-content :global(td) {
+    border: 1px solid var(--border);
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+  }
+
   .post-content :global(blockquote) {
     background: var(--bg-panel);
     border-left: 3px solid var(--accent);
