@@ -50,7 +50,7 @@ const DIGS = {
     none: ['', ''],
     default: [shown('ruby-default'), ', dig: dig'],
     attributes: ['', ''],
-    shown: [shown('ruby-attributes'), ', dig: dig'],
+    shown: [shown('ruby-default').replace('dig = ', 'default = ') + '\n' + shown('ruby-attributes'), ', dig: dig'],
     logged: ['', ', dig: ->(value, name) { $reads << name.to_s; value.is_a?(Hash) ? value[name] : nil }'],
     missing: ['', ''],
   },
@@ -135,7 +135,7 @@ const DEFAULT = [
   // Ruby
   ['a subclass of Hash', '_.price', of(undefined, 'Sub.new.merge!(price: 12)'), /^12 /m],
   ['a Method held as a field is not called', '[_.m.x, _.s.m.x, fetch(_, .m.x), fetch(_, .s.m.x)]', of(undefined, '{ m: method(:raise), s: Struct.new(:m).new(method(:raise)) }'), NULLS],
-  ['a Hash with text keys', '_.price', of(undefined, "{ 'price' => 12 }"), /^null /m],
+  ['a Hash with text keys is refused', '_.price', of(undefined, "{ 'price' => 12 }"), /^refused: expected a record whose keys are symbols/m],
   ['a Struct, an OpenStruct, an object with [] and a method', '[_.a.price, _.b.price, _.c.price]', of(undefined, '{ a: Item.new(12, nil), b: OpenStruct.new(price: 12), c: Meth.new }'), NULLS],
   // Python
   ['a subclass of dict', '_.price', of(undefined, undefined, "Sub({'price': 12})"), /^12 /m],
@@ -150,6 +150,7 @@ const OPEN = [
   ['a schema reads what it names of an object, and looks for nothing else', 'let T = {price: Int} in (_ |> T)', ITEM, /^\{"price":12\} /m],
   ['a schema inside a schema', 'let T = {price: Int, next: {price: Int}} in (_ |> T).next.price', ITEM, /^30 /m],
   ['a Method held as a field is not called, as Method#[] would', '[_.m.x, _.s.m.x, fetch(_, .m.x), fetch(_, .s.m.x)]', of(undefined, '{ m: method(:raise), s: Struct.new(:m).new(method(:raise)) }'), NULLS],
+  ['a Hash with text keys is still refused', '_.price', of(undefined, "{ 'price' => 12 }"), /^refused: expected a record whose keys are symbols/m],
   ['a record that says which attributes it has', '[_.price, _.secret, _.nope]', of(undefined, 'Record.new'), /^\[12,null,null\] /m],
   ['no way to the prototype or to a private name', "[fetch(_, split('__proto__', '/')), fetch(_, split('constructor', '/')), fetch(_, split('__class__', '/')), fetch(_, split('__dict__', '/'))]", of('new Item()', undefined, 'Item()'), NULLS],
   ['a field that is missing', 'let T = {nope: Int} in (_ |> T)', ITEM, /^refused: \.nope: expected Int, got Null$/m],

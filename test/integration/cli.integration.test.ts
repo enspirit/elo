@@ -102,7 +102,7 @@ describe('CLI - Temporal expressions', () => {
 
   it('should compile TODAY to Ruby', () => {
     const result = eloc('-e "TODAY" -t ruby');
-    assert.ok(result.endsWith('k_result(k_today("local"), "local") }'), result);
+    assert.ok(result.endsWith('k_result(k_today("local"), "local") } }'), result);
   });
 
   it('should compile TODAY to SQL', () => {
@@ -117,7 +117,7 @@ describe('CLI - Temporal expressions', () => {
 
   it('should compile NOW to Ruby', () => {
     const result = eloc('-e "NOW" -t ruby');
-    assert.ok(result.endsWith('k_result(k_now("local"), "local") }'), result);
+    assert.ok(result.endsWith('k_result(k_now("local"), "local") } }'), result);
   });
 
   it('should compile NOW to SQL', () => {
@@ -799,17 +799,53 @@ describe('Elo Evaluator - Input data', () => {
     assert.strictEqual(result, '"Alice"');
   });
 
-  it('should evaluate with data file', () => {
-    const tmpDir = mkdtempSync(join(tmpdir(), 'elo-test-'));
-    const dataFile = join(tmpDir, 'data.json');
-    writeFileSync(dataFile, '{"value": 42}');
-
+  const withDataFile = (name: string, content: string, run: (file: string) => void) => {
+    const dataFile = join(mkdtempSync(join(tmpdir(), 'elo-test-')), name);
+    writeFileSync(dataFile, content);
     try {
-      const result = elo(`-e "_.value * 2" -d @${dataFile}`);
-      assert.strictEqual(result, '84');
+      run(dataFile);
     } finally {
       unlinkSync(dataFile);
     }
+  };
+
+  it('should evaluate with data file', () => {
+    withDataFile('data.json', '{"value": 42}', file =>
+      assert.strictEqual(elo(`-e "_.value * 2" --data-file ${file}`), '84'));
+    withDataFile('data.csv', 'value\n42\n', file =>
+      assert.strictEqual(elo(`-e "_" --data-file ${file}`), '[{"value":"42"}]'));
+  });
+
+  it('should not read a file that the data names', () => {
+    withDataFile('data.json', '{"value": 42}', file => {
+      for (const format of ['', '-f csv', '-f elo']) {
+        const { stdout, stderr, exitCode } = eloWithError(`-e "_" -d @${file} ${format}`);
+        assert.strictEqual(exitCode, 1);
+        assert.strictEqual(stdout, '');
+        assert.match(stderr, /-d takes the data itself.*--data-file/);
+        assert.doesNotMatch(stderr, /42/);
+      }
+    });
+  });
+
+  it('should run a data file as a program only when told so', () => {
+    withDataFile('data.elo', '{value: 40 + 2}', file => {
+      const { stderr, exitCode } = eloWithError(`-e "_.value" --data-file ${file}`);
+      assert.strictEqual(exitCode, 1);
+      assert.match(stderr, /-f elo/);
+      assert.strictEqual(elo(`-e "_.value" --data-file ${file} -f elo`), '42');
+    });
+  });
+
+  it('should take its data from one place', () => {
+    withDataFile('data.json', '1', file => {
+      for (const other of ["-d '2'", '--stdin']) {
+        const { stderr, exitCode } = eloWithError(`-e "_" --data-file ${file} ${other} < /dev/null`);
+        assert.strictEqual(exitCode, 1);
+        assert.match(stderr, /only one of/);
+      }
+    });
+    assert.match(eloWithError('-e "_" --data-file').stderr, /--data-file needs a path/);
   });
 });
 

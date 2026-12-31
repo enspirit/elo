@@ -70,15 +70,20 @@ import Footer from '../components/Footer.astro';
         </table>
 
         <h3>Ruby</h3>
-        <p>A key of a <code>Hash</code>. The name is a Symbol.</p>
+        <p>
+          A key of a <code>Hash</code>. The name is a Symbol, and a Hash that has the field under a text key is
+          <a href="/targets#ruby">refused</a>, where it would read as <code>null</code>.
+        </p>
         <pre class="language-ruby" data-example="ruby-default">dig = lambda do |value, name|
-  value.is_a?(Hash) ? value[name] : nil
+  next nil unless value.is_a?(Hash)
+  raise 'expected a record whose keys are symbols' if !value.key?(name) &amp;&amp; value.key?(name.to_s)
+  value[name]
 end</pre>
         <table class="type-table">
           <thead><tr><th>The input</th><th><code>_.price</code></th></tr></thead>
           <tbody>
             <tr><td><code>&#123; price: 12 &#125;</code>, or an instance of a subclass of <code>Hash</code></td><td>12</td></tr>
-            <tr><td><code>&#123; 'price' =&gt; 12 &#125;</code>, with a text key</td><td><code>null</code></td></tr>
+            <tr><td><code>&#123; 'price' =&gt; 12 &#125;</code>, with a text key</td><td>refused</td></tr>
             <tr><td>a <code>Struct</code> or an <code>OpenStruct</code></td><td><code>null</code></td></tr>
             <tr><td>any other object, with a method <code>price</code> or <code>[]</code></td><td><code>null</code></td></tr>
           </tbody>
@@ -120,7 +125,7 @@ end</pre>
           <code>OpenStruct</code>, and an attribute of a record that says it has it, as ActiveRecord does:
         </p>
         <pre class="language-ruby" data-example="ruby-attributes">dig = lambda do |value, name|
-  next value[name] if value.is_a?(Hash)
+  next default.call(value, name) if value.is_a?(Hash)   # the default dig, above
   next value.dig(name) if value.respond_to?(:dig) &amp;&amp; !value.is_a?(Array)
   value.respond_to?(:has_attribute?) &amp;&amp; value.has_attribute?(name) ? value[name] : nil
 end</pre>

@@ -90,7 +90,7 @@ import Footer from '../components/Footer.astro';
           <li>An emoji counts as one character in every string function: <code>length('a😀')</code> was 3 and is 2.</li>
           <li><code>String</code> of a Datetime at midnight is <code>'D2024-03-01'</code>, without its time. <code>String</code> of a duration is normalized, where it was the text of the literal.</li>
           <li>An interval that ends before it starts is refused, where it was an invalid one.</li>
-          <li><code>Datetime('2024')</code> and <code>Duration('P1.5D')</code> are refused.</li>
+          <li><code>Datetime('2024')</code> and <code>Duration('P1.5D')</code> are refused, and so is <code>24:00</code>, which was the next day. A literal that is no date or no duration, such as <code>D2023-02-29</code>, was an invalid value and does not compile.</li>
           <li>A path segment that is no name and no index reads nothing: <code>fetch(x, [['a']])</code> read the field <code>a</code>.</li>
           <li>A schema no longer reads a date, a duration or an interval as a record. <code>unique</code> keeps <code>'1'</code> beside <code>1</code>. <code>round(x, 400)</code> is <code>x</code>, where it was <code>NaN</code>.</li>
           <li>A text with a line break in a field of <code>extract</code> is found, where the answer was <code>null</code>.</li>
@@ -105,13 +105,14 @@ import Footer from '../components/Footer.astro';
         <h3>Running It</h3>
         <ul>
           <li>The prelude, which <code>eloc -p</code> writes before the code, requires <code>date</code> and <code>active_support</code>. Code that uses no date and no duration runs without ActiveSupport.</li>
+          <li>The code evaluates to a lambda of the input. Evaluate it once and call it as often as you like, on any thread: it defines nothing on your classes, and each program keeps the <a href="/reference#limits">limits</a> it was compiled with.</li>
           <li>The default timezone of a program is <code>Time.zone</code> where it is set, and the one of the machine otherwise. Rails sets it, to <code>UTC</code> unless configured.</li>
           <li>A value Elo refuses raises a <code>StandardError</code> that answers <code>kind</code>, <code>path</code> and <code>label</code>.</li>
           <li>Untrusted programs: see <a href="/running-safely">Running Elo safely</a>.</li>
         </ul>
         <h3>What Your Program Exchanges with It</h3>
         <ul>
-          <li>A <code>Hash</code> with symbol keys is a record. No other object has fields, unless you choose another <code>dig</code>: see <a href="/host-objects">Your objects as input</a>.</li>
+          <li>A record is a <code>Hash</code> whose keys are symbols. Read JSON with <code>JSON.parse(text, symbolize_names: true)</code>, and convert another Hash with <code>deep_symbolize_keys</code>. One whose keys are texts is refused where the program reads it. No other object has fields, unless you choose another <code>dig</code>: see <a href="/host-objects">Your objects as input</a>.</li>
           <li>A <code>BigDecimal</code>, which a database driver gives for a numeric column, is a Float: it computes and compares as the float it is.</li>
           <li>A date of the host that has an offset and that no selector and no schema read is refused.</li>
           <li>A Datetime of the answer has the offset of the timezone of the program. A Date stays a <code>Date</code>.</li>
@@ -127,6 +128,7 @@ import Footer from '../components/Footer.astro';
         <p>The changes of the language itself are in the <a href="https://github.com/enspirit/elo/blob/main/CHANGELOG.md">changelog</a>. These are the ones seen from Ruby only.</p>
         <ul>
           <li>An operation on a value of the wrong kind raises an Elo failure, where it raised the <code>NoMethodError</code> or the <code>TypeError</code> of Ruby. Every selector failure now has a kind and a path.</li>
+          <li>A field of a Hash whose keys are texts was null, so that <code>if _.blocked then 'deny' else 'allow'</code> answered <code>'allow'</code>. Such a Hash is refused.</li>
           <li><code>1 / 0</code> was <code>Infinity</code>, and fails.</li>
           <li><code>NOW</code> and <code>TODAY</code> follow <code>Time.zone</code>, no longer the machine. <code>D2024-01-15 + PT2H</code> and <code>String</code> of a datetime no longer depend on the machine.</li>
           <li><code>Datetime('2024-07-01T12:30:00+02:00')</code> kept its offset, and is converted to the timezone of the program. A date literal ignored an offset, and refuses it.</li>
@@ -137,6 +139,7 @@ import Footer from '../components/Footer.astro';
           <li>Adding the duration of an interval of 31 days to <code>D2024-01-15</code> answered 15 February at 13:30. <code>start</code> and <code>end</code> of an interval between two dates answer a Datetime.</li>
           <li><code>split</code> keeps trailing empty strings.</li>
           <li><code>Int('1_0')</code> and <code>Duration('P1.5D')</code> are refused, and so are a duration where a Float is expected (<code>P2D |&gt; F</code>), a whole number no float holds, and an interval that ends before it starts.</li>
+          <li><code>P1W2D</code> failed, and is nine days. <code>D1500-02-29</code> raised an error of Ruby, and does not compile. <code>24:00</code> and a 60th second are refused.</li>
           <li><code>Float('1.e2')</code> is 100, and <code>String(.a)</code> answers.</li>
           <li>A field of <code>extract</code> may hold a line break, where the text was cut.</li>
           <li><code>typeOf</code> of an interval is <code>'Interval'</code>, where it was <code>'Tuple'</code>.</li>
@@ -144,6 +147,7 @@ import Footer from '../components/Footer.astro';
           <li><code>7 % (2 * 3)</code> was 3 when 7 is a name: the parentheses were lost.</li>
           <li>A field of type <code>Duration</code> takes an interval.</li>
           <li>An empty text can be repeated any number of times.</li>
+          <li>A program defined its helpers on the class that ran it, where the next one replaced them and the limits written in them. Each has its own now, and runs inside a class method too.</li>
           <li>A program too deep for the stack of a Fiber is an Elo error, not a <code>SystemStackError</code>.</li>
           <li>Reading 200,000 records of two numbers with a schema takes 170 ms, where it took 590.</li>
         </ul>
@@ -183,6 +187,7 @@ import Footer from '../components/Footer.astro';
           <li><code>String(10 / 2)</code> is <code>'5'</code>, where it was <code>'5.0'</code>.</li>
           <li><code>assertFails(f)</code> calls <code>f</code> when <code>f</code> is a name bound to a function: it answered that nothing had failed.</li>
           <li><code>sortBy</code> takes a path, <code>join</code> takes numbers, and <code>flat</code> of a <code>let</code> is valid Python.</li>
+          <li>A number written between unusual spaces, such as the non-breaking one, was read, and is refused.</li>
           <li><code>Int('1_0')</code>, <code>Float('NaN')</code> and <code>Data('NaN')</code> are refused, and so are a whole number no float holds and an interval that ends before it starts.</li>
           <li><code>String</code> of a date before the year 1000 has the four digits of its year.</li>
           <li>A text with a line break in a field of <code>extract</code> is found, where the answer was <code>null</code>.</li>
@@ -244,6 +249,7 @@ import Footer from '../components/Footer.astro';
           <li>A failed <code>assert</code> is an error, where it ended its own session.</li>
           <li><code>Bool(...)</code> of anything but <code>'true'</code> and <code>'false'</code> raises, where it answered null. <code>String(null)</code> is <code>'null'</code>, where it was null.</li>
           <li><code>Int</code> of a Float truncates, <code>Datetime</code> no longer drops an offset, and a datetime literal keeps its fraction of a second.</li>
+          <li><code>24:00</code> and a 60th second, which were the next day and the next minute, are refused. A date literal of an AST holding <code>now</code> read the clock of the session, and does not compile.</li>
           <li><code>endsWith(email, '%')</code> was true for every text. <code>padStart</code> and <code>padEnd</code> no longer cut the text.</li>
           <li><code>fail</code> in a branch keeps the type of the other branch, and compiles in a <code>let</code> and after <code>|</code>.</li>
           <li>A name bound to the input reads a row, as in <code>let x = _ in x.price</code>. The time between a date and a date moved by hours is no longer refused.</li>

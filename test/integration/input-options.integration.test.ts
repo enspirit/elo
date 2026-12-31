@@ -131,7 +131,7 @@ describe('dig - the host reads its own objects', () => {
 
   it('is taken from the context, the second operand of the program, under given', () => {
     assert.match(compileToJavaScript(parse('_.price'), { dig: 'given' }), /^\(function\(_, \$\) \{.*kMember\(_, "price", kGiven\(\$\)\)/);
-    assert.match(compileToRuby(parse('_.price'), { dig: 'given' }), /^->\(_, _ctx = nil\) \{.*k_dig\(_, :price, k_given\(_ctx\)\)/);
+    assert.match(compileToRuby(parse('_.price'), { dig: 'given' }), /->\(_, _ctx = nil\) \{ .*k_dig\(_, :price, k_given\(_ctx\)\)/);
     assert.match(compileToPython(parse('_.price'), { dig: 'given' }), /^\(lambda _, _ctx=None: .*kMember\(_, "price", kGiven\(_ctx\)\)/);
     assert.throws(() => run('1', null, { dig: 'given' }), /dig is 'default', 'attributes' or a function/);
   });
@@ -139,7 +139,7 @@ describe('dig - the host reads its own objects', () => {
   it('is the default one when nothing is asked, and the program takes the input alone', () => {
     for (const options of [{}, { dig: 'default' as const }]) {
       assert.match(compileToJavaScript(parse('_.price'), options), /^\(function\(_\) \{.*kMember\(_, "price"\)/);
-      assert.match(compileToRuby(parse('_.price'), options), /^->\(_\) \{.*o\.is_a\?\(Hash\) \? o\[:price\] : nil/);
+      assert.match(compileToRuby(parse('_.price'), options), /->\(_\) \{ .*k_field\(_, :price\)/);
       assert.match(compileToPython(parse('_.price'), options), /^\(lambda _: .*kMember\(_, "price"\)/);
     }
     assert.throws(() => compileToRuby(parse('_.price'), { dig: 'open' as never }), /Unknown dig: "open"/);

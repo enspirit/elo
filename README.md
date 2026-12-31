@@ -134,7 +134,7 @@ To build Elo from its sources, see [Contributing](#contributing).
 ```bash
 # Evaluate an expression, with its input
 elo -e "_.x + _.y" -d '{"x": 1, "y": 2}'     # 3
-elo -e "map(_, fn(r ~> r.name))" -d @data.csv -f csv
+elo -e "map(_, fn(r ~> r.name))" --data-file data.csv
 
 # Compile to js (default), ruby, python or sql
 eloc -e "2 + 3 * 4" -t ruby
