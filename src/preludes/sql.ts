@@ -416,7 +416,7 @@ BEGIN
   ELSIF form = 'Int' THEN
     -- A whole number is one a float holds, which has 309 digits at most.
     IF kind = 'number' THEN n := v::NUMERIC;
-    ELSIF s ~ '^[[:space:]]*[+-]?[0-9]+[[:space:]]*$' AND LENGTH(ltrim(btrim(s, E' \t\n\r\f\v'), '+-0')) <= 309 THEN n := btrim(s, E' \t\n\r\f\v')::NUMERIC;
+    ELSIF s ~ '^${SPACES}${WHOLE}${SPACES}$' AND LENGTH(ltrim(btrim(s, E' \t\n\r\f\v'), '+-0')) <= 309 THEN n := btrim(s, E' \t\n\r\f\v')::NUMERIC;
     END IF;
     IF n = trunc(n) AND abs(n) <= 1.7976931348623157e308 THEN RETURN to_jsonb(trunc(n)); END IF;
   ELSIF form = 'Float' AND kind = 'number' THEN
