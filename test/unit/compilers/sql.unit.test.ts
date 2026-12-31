@@ -356,7 +356,7 @@ describe('SQL Compiler - Edge Cases', () => {
 describe('SQL Compiler - Let Expressions', () => {
   it('should compile simple let expression', () => {
     const ast = letExpr([{ name: 'x', value: literal(1) }], variable('x'));
-    assert.strictEqual(compileToSQL(ast), '(SELECT v_x FROM (SELECT 1 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT v_x FROM (SELECT 1 AS v_x OFFSET 0) AS _let)');
   });
 
   it('should compile let with multiple bindings, nested by the SQL target', () => {
@@ -364,7 +364,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y OFFSET 0) AS _let) FROM (SELECT 1 AS v_x OFFSET 0) AS _let)');
   });
 
   it('should compile nested let expressions', () => {
@@ -374,7 +374,7 @@ describe('SQL Compiler - Let Expressions', () => {
     );
     assert.strictEqual(
       compileToSQL(ast),
-      '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)'
+      '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y OFFSET 0) AS _let) FROM (SELECT 1 AS v_x OFFSET 0) AS _let)'
     );
   });
 
@@ -383,7 +383,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: binary('+', literal(1), literal(2)) }],
       binary('*', variable('x'), literal(3))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT CAST(v_x AS bigint) * 3 FROM (SELECT CAST(1 AS bigint) + 2 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT CAST(v_x AS bigint) * 3 FROM (SELECT CAST(1 AS bigint) + 2 AS v_x OFFSET 0) AS _let)');
   });
 });
 
@@ -435,7 +435,7 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
   it('refuses a free name that is not a column the host declared', () => {
     const columns = ['price', 'title'];
     assert.strictEqual(compileToSQL(parse('upper(title)'), { columns }), 'UPPER("title")');
-    assert.strictEqual(compileToSQL(parse('let x = 2 in price * x'), { columns }), '(SELECT "price" * v_x FROM (SELECT 2 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(parse('let x = 2 in price * x'), { columns }), '(SELECT "price" * v_x FROM (SELECT 2 AS v_x OFFSET 0) AS _let)');
     // The name of a table of the host's query is a whole row to PostgreSQL
     assert.throws(() => compileToSQL(parse('users'), { columns }), /'users' is not a column of the query: the host declared price, title/);
     assert.throws(() => compileToSQL(parse('length(String(orders)) + price'), { columns }), /'orders' is not a column/);

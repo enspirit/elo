@@ -111,6 +111,14 @@ fi
 
 echo ""
 
+# What PostgreSQL plans is as long as what Elo wrote.
+echo "SQL Plan Tests:"
+if ! node "$SCRIPTS_DIR/test-sql-plan.js"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
 # One timezone per program, whatever the timezone of the machine. The temporal
 # fixtures run under two more than the one above; SQL is asked for its session
 # timezone on its own, as libpq does not forward TZ. It is left out of the

@@ -40,4 +40,4 @@ CASE WHEN (((CAST(0 AS bigint) - 15) % 7) + 7) % 7 = 6 THEN TRUE ELSE elo_assert
 
 CASE WHEN CAST(((7 % 3) + 3) % 3 AS bigint) + 10 = 11 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CAST(((-7 % 3) + 3) % 3 AS bigint) * 2 = 4 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT ((v_n % 3) + 3) % 3 FROM (SELECT -7 AS v_n) AS _let) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT ((v_n % 3) + 3) % 3 FROM (SELECT -7 AS v_n OFFSET 0) AS _let) = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

@@ -91,6 +91,10 @@ person reading a section called security.
   not. Never emit a member of a parameter or of an expression: read the field
   from `to_jsonb(x)`. How `$1` is bound is the host's choice, not something an
   emitter may assume.
+* An operand used many times is named in a one-row subquery (`fromRow`, `letChain`), and
+  each of these ends with `OFFSET 0`: PostgreSQL writes any other back into the query, once
+  per use, and names built on one another double in the planner with the data they hold.
+  `test/acceptance/test-sql-plan.js` measures the plan; a new such form is a shape there.
 * The threat model covers values arriving through the **compiler AST API**, not
   only through the parser. "The lexer cannot produce that character" is not a
   defence; it is a reason the bug is quiet.

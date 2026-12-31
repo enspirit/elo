@@ -7,5 +7,5 @@ CASE WHEN UPPER('hello') = 'HELLO' THEN TRUE ELSE elo_assertion_failed('Assertio
 CASE WHEN LOWER(TRIM('  HELLO  ')) = 'hello' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN ABS(CAST(0 AS bigint) - 5) = 5 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_lpad(UPPER('hello'), 10, '-') = '-----HELLO' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT v_x FROM (SELECT UPPER('hello') AS v_x) AS _let) = 'HELLO' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT v_x FROM (SELECT UPPER(TRIM('  hello  ')) AS v_x) AS _let) = 'HELLO' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT v_x FROM (SELECT UPPER('hello') AS v_x OFFSET 0) AS _let) = 'HELLO' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT v_x FROM (SELECT UPPER(TRIM('  hello  ')) AS v_x OFFSET 0) AS _let) = 'HELLO' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
