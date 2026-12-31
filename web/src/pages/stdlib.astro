@@ -43,7 +43,7 @@ import Footer from '../components/Footer.astro';
       <section class="stdlib-section" id="type-selectors" data-stdlib-search-target="section">
         <h2>Type Selectors</h2>
         <p>Type selectors validate and parse strings to typed values. They throw an error on invalid input.</p>
-        <p class="stdlib-note">Type selectors can be combined into <a href="/reference#data-schemas">data schemas</a> for validating complex data structures like <code>let Person = &#123; name: String, age: Int &#125; in data |> Person</code>. <em>JS/Ruby only.</em></p>
+        <p class="stdlib-note">Type selectors can be combined into <a href="/reference#data-schemas">data schemas</a> for validating complex data structures like <code>let Person = &#123; name: String, age: Int &#125; in data |> Person</code>. <em>Not on SQL.</em></p>
         <div class="stdlib-grid" data-stdlib-search-target="grid">
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">Int</div>
@@ -364,7 +364,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">find</div>
             <div class="fn-sig">(list: List, predicate: Function) → Any | Null</div>
-            <p class="fn-desc">Returns the first element that satisfies predicate. Returns null if none found. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Returns the first element that satisfies predicate. Returns null if none found. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">find([1, 2, 3], fn(x ~> x > 1))</code><span class="fn-result">→ 2</span></div>
           </div>
         </div>
@@ -387,13 +387,13 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">any</div>
             <div class="fn-sig">(list: List, predicate: Function) → Bool</div>
-            <p class="fn-desc">Returns <code>true</code> if any element satisfies predicate. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Returns <code>true</code> if any element satisfies predicate. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">any([1, 2, 3], fn(x ~> x > 2))</code><span class="fn-result">→ true</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">all</div>
             <div class="fn-sig">(list: List, predicate: Function) → Bool</div>
-            <p class="fn-desc">Returns <code>true</code> if all elements satisfy predicate. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Returns <code>true</code> if all elements satisfy predicate. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">all([1, 2, 3], fn(x ~> x > 0))</code><span class="fn-result">→ true</span></div>
           </div>
         </div>
@@ -404,13 +404,13 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">map</div>
             <div class="fn-sig">(list: List, fn: Function) → List</div>
-            <p class="fn-desc">Returns a new list with <code>fn</code> applied to each element. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Returns a new list with <code>fn</code> applied to each element. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">map([1, 2, 3], fn(x ~> x * 2))</code><span class="fn-result">→ [2, 4, 6]</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">filter</div>
             <div class="fn-sig">(list: List, predicate: Function) → List</div>
-            <p class="fn-desc">Returns elements where predicate returns <code>true</code>. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Returns elements where predicate returns <code>true</code>. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">filter([1, 2, 3, 4], fn(x ~> x > 2))</code><span class="fn-result">→ [3, 4]</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
@@ -508,7 +508,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">reduce</div>
             <div class="fn-sig">(list: List, initial: Any, fn: Function) → Any</div>
-            <p class="fn-desc">Reduces the list to a single value. <em>JS/Ruby only.</em></p>
+            <p class="fn-desc">Reduces the list to a single value. <em>Not on SQL.</em></p>
             <div class="fn-example"><code class="language-elo">reduce([1, 2, 3], 0, fn(acc, x ~> acc + x))</code><span class="fn-result">→ 6</span></div>
           </div>
         </div>
@@ -575,7 +575,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">round</div>
             <div class="fn-sig">(n: Float) → Int</div>
-            <p class="fn-desc">Rounds a number to the nearest integer. A number that is not finite is refused, as by <code>floor</code>, <code>ceil</code> and <code>Int</code>. Half-way values round away from zero, in every target.</p>
+            <p class="fn-desc">Rounds a number to the nearest integer. A number that is not finite is refused, as by <code>floor</code>, <code>ceil</code> and <code>Int</code>. Half-way values round away from zero.</p>
             <div class="fn-example"><code class="language-elo">round(3.7)</code><span class="fn-result">→ 4</span></div>
             <div class="fn-example"><code class="language-elo">round(2.5)</code><span class="fn-result">→ 3</span></div>
             <div class="fn-example"><code class="language-elo">round(-2.5)</code><span class="fn-result">→ -3</span></div>
@@ -590,13 +590,13 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">sqrt</div>
             <div class="fn-sig">(n: Int | Float) → Float</div>
-            <p class="fn-desc">Returns the square root, correctly rounded, so every target gives the same digits. A negative number is refused.</p>
+            <p class="fn-desc">Returns the square root, correctly rounded. A negative number is refused.</p>
             <div class="fn-example"><code class="language-elo">sqrt(2)</code><span class="fn-result">→ 1.4142135623730951</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">PI</div>
             <div class="fn-sig">Float</div>
-            <p class="fn-desc">The constant π, as the same double on every target.</p>
+            <p class="fn-desc">The constant π.</p>
             <div class="fn-example"><code class="language-elo">PI * 2</code><span class="fn-result">→ 6.283185307179586</span></div>
           </div>
         </div>
@@ -823,7 +823,7 @@ import Footer from '../components/Footer.astro';
           <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">length</div>
             <div class="fn-sig">(s: String) → Int</div>
-            <p class="fn-desc">Returns the number of characters in the string. Every string function counts characters (Unicode code points), so <code>👍</code> is one on every target.</p>
+            <p class="fn-desc">Returns the number of characters in the string. Every string function counts characters (Unicode code points), so <code>👍</code> is one.</p>
             <div class="fn-example"><code class="language-elo">length('hello')</code><span class="fn-result">→ 5</span></div>
           </div>
         </div>
