@@ -21,9 +21,9 @@ import {
   withLetBindings,
   withTypeDefs,
 } from '@enspirit/elo';
-import type { TypeExpr, TypeBinding, Expr, LetBinding, ModuleLoader } from '@enspirit/elo';
+import type { TypeExpr, TypeBinding, Expr, LetBinding, Limits, ModuleLoader } from '@enspirit/elo';
 import { DateTime, Duration, Interval } from 'luxon';
-import { verdict } from './plan.js';
+import { passed, verdict } from './plan.js';
 import type { Atom, Check, Checker, Cmp, Kind, Plan, PlanNode, PlanRule, PlanScalar } from './plan.js';
 
 // ---------------------------------------------------------------------------
@@ -72,6 +72,8 @@ export interface Schema {
   name?: string;
   /** Every type name the source defines, in order. */
   names: string[];
+  /** The limits of Elo it was read with, for what is compiled from it. */
+  limits?: Partial<Limits>;
 }
 
 export interface ResolveOptions {
@@ -80,7 +82,13 @@ export interface ResolveOptions {
   /** Resolves `import … from` lines, as for Elo's own `compile`. */
   loader?: ModuleLoader;
   file?: string;
+  /** Limits of Elo to change, for reading the schema and for its checks: `{ maxUnionMembers: 20 }`. */
+  limits?: Partial<Limits>;
 }
+
+/** Is this a schema Elo understood and found too large? Trying to read it another way would hide it. */
+const overLimit = (e: unknown) =>
+  /the limit '\w+' of the compiler|is not a limit of the compiler|^The limit \w+ must/.test(String((e as Error)?.message));
 
 
 // Without a prototype: `constructor` and `toString` are not type names.
@@ -148,13 +156,14 @@ function onlyBuiltins(t: TypeExpr): boolean {
  *  - a program: `let Person = { … } in _ |> Person` (imports included)
  */
 export function resolveSchema(source: string, opts: ResolveOptions = {}): Schema {
+  const { limits } = opts;
   let bare: TypeExpr | undefined;
-  try { bare = parseTypeExpr(source); } catch { /* not a bare type: a program, then */ }
+  try { bare = parseTypeExpr(source, { limits }); } catch (e) { if (overLimit(e)) throw e; /* not a bare type: a program, then */ }
   if (bare && onlyBuiltins(bare)) {
-    return { root: bare, scope: [], names: [] };
+    return { root: bare, scope: [], names: [], limits };
   }
 
-  const program = loadProgram(source, { loader: opts.loader, file: opts.file });
+  const program = loadProgram(source, { loader: opts.loader, file: opts.file, limits });
   let scope: Scope = [];
   let env: Env | undefined;
   const names: string[] = [];
@@ -183,11 +192,11 @@ export function resolveSchema(source: string, opts: ResolveOptions = {}): Schema
   if (!hasNoExpression(program.body)) {
     // Definitions followed by a type — `Age = Int⏎{ age: Age }` — is not an Elo program, but it is
     // an obvious way to write a schema down, and no Elo expression reads as a type by accident.
-    try { trailing = parseTypeExpr(program.body); } catch { /* an expression, then */ }
+    try { trailing = parseTypeExpr(program.body, { limits }); } catch (e) { if (overLimit(e)) throw e; /* an expression, then */ }
   }
-  if (trailing && !opts.type) return { root: trailing, scope, env, names };
+  if (trailing && !opts.type) return { root: trailing, scope, env, names, limits };
   if (!trailing && !hasNoExpression(program.body)) {
-    let expr: Expr = parse(program.body);
+    let expr: Expr = parse(program.body, { limits });
     for (;;) {
       if (expr.type === 'typedef') { pushTypes(expr.definitions); expr = expr.body; }
       else if (expr.type === 'let') { pushLets(expr.bindings); expr = expr.body; }
@@ -202,7 +211,7 @@ export function resolveSchema(source: string, opts: ResolveOptions = {}): Schema
   if (!lookup(env, name) && !(name in BUILTINS)) {
     throw new Error(`Unknown type '${name}'. Defined here: ${[...new Set(names)].join(', ') || 'none'}.`);
   }
-  return { root: { kind: 'type_ref', name }, scope, env, name, names };
+  return { root: { kind: 'type_ref', name }, scope, env, name, names, limits };
 }
 
 // ---------------------------------------------------------------------------
@@ -291,8 +300,8 @@ export function wrap(scope: Scope, body: Expr): Expr {
 }
 
 /** Compile an expression under a scope into a function of the program input `_`. */
-export function compileUnder(scope: Scope, body: Expr): Compiled {
-  const code = compileToJavaScript(wrap(scope, body));
+export function compileUnder(scope: Scope, body: Expr, limits?: Partial<Limits>): Compiled {
+  const code = compileToJavaScript(wrap(scope, body), { limits });
   return new Function('DateTime', 'Duration', 'Interval', `return ${code};`)(DateTime, Duration, Interval);
 }
 
@@ -305,7 +314,7 @@ const validators = new WeakMap<TypeExpr, Compiled | null>();
  *
  * `input` is what `_` means inside constraints: the whole form's value.
  */
-export function check(model: Pick<Model, 'type' | 'scope'>, value: unknown, input: unknown): Check {
+export function check(model: Pick<Model, 'type' | 'scope'>, value: unknown, input: unknown, limits?: Partial<Limits>): Check {
   if (!model.type || !canEvaluate()) return { ok: true, value };
   let run = validators.get(model.type);
   if (run === undefined) {
@@ -313,7 +322,7 @@ export function check(model: Pick<Model, 'type' | 'scope'>, value: unknown, inpu
       [{ name: NODE_TYPE, typeExpr: model.type }],
       lambda([NODE_VALUE], functionCall(NODE_TYPE, [variable(NODE_VALUE)])),
     );
-    run = compileUnder(model.scope ?? [], body);
+    run = compileUnder(model.scope ?? [], body, limits);
     validators.set(model.type, run);
   }
   return verdict(() => run!(input)(value));
@@ -326,16 +335,16 @@ const singled = new WeakMap<Expr, TypeExpr>();
  * Does a value pass one condition of a rule, taken alone?
  *
  * A rule fails as a whole; this is how the form finds which half of
- * `length(s) <= 80 and not isEmpty(s)` to talk about.
+ * `length(s) <= 80 and not isEmpty(s)` to talk about. Undefined when the condition cannot be
+ * applied: it compares with a field that is empty, say.
  */
-export function passes(rule: Rule, condition: Expr, value: unknown, input: unknown): boolean {
+export function passes(rule: Rule, condition: Expr, value: unknown, input: unknown, limits?: Partial<Limits>): boolean | undefined {
   let type = singled.get(condition);
   if (!type) {
     type = { kind: 'subtype_constraint', baseType: rule.base, variable: rule.variable, constraints: [{ condition }] };
     singled.set(condition, type);
   }
-  const r = check({ type, scope: rule.scope }, value, input);
-  return r.ok || r.kind !== 'constraint';
+  return passed(check({ type, scope: rule.scope }, value, input, limits));
 }
 
 // ---------------------------------------------------------------------------
@@ -399,7 +408,7 @@ function durationScalar(d: Duration): PlanScalar | undefined {
  * (`D2026-01-01 + P1D`, `2 * 5`) is a constant too, but knowing its value takes running it:
  * that happens only when `evaluate` allows.
  */
-function constant(rule: Rule, e: Expr, evaluate: boolean): PlanScalar | undefined {
+function constant(rule: Rule, e: Expr, evaluate: boolean, limits?: Partial<Limits>): PlanScalar | undefined {
   if (mentions(e, rule.variable) || mentions(e, '_')) return undefined;
   if (e.type === 'temporal_keyword' && (e.keyword === 'TODAY' || e.keyword === 'NOW')) return { t: 'time', keyword: e.keyword };
   if (e.type === 'literal' && typeof e.value === 'number') return Number.isFinite(e.value) ? { t: 'number', v: e.value } : undefined;
@@ -408,7 +417,7 @@ function constant(rule: Rule, e: Expr, evaluate: boolean): PlanScalar | undefine
   if (e.type === 'duration') return durationScalar(Duration.fromISO(String(e.value)));
   if (!evaluate) return undefined;
   let value: unknown;
-  try { value = compileUnder(rule.scope, e)(null); } catch { return undefined; }
+  try { value = compileUnder(rule.scope, e, limits)(null); } catch { return undefined; }
   if (typeof value === 'number' && Number.isFinite(value)) return { t: 'number', v: value };
   if (typeof value === 'string') return { t: 'text', v: value };
   if (DateTime.isDateTime(value) && value.isValid) return { t: 'time', v: value.toISO() ?? undefined };
@@ -417,7 +426,7 @@ function constant(rule: Rule, e: Expr, evaluate: boolean): PlanScalar | undefine
 }
 
 /** One condition of a rule, as far as a form can use it. Null when it says nothing a form can read. */
-function readAtom(rule: Rule, e: Expr, evaluate: boolean): Atom | null {
+function readAtom(rule: Rule, e: Expr, evaluate: boolean, limits?: Partial<Limits>): Atom | null {
   const isVar = (x: Expr) => x.type === 'variable' && x.name === rule.variable;
   const isLength = (x: Expr) =>
     x.type === 'function_call' && (x.name === 'length' || x.name === 'count') && x.args.length === 1 && isVar(x.args[0]);
@@ -426,7 +435,7 @@ function readAtom(rule: Rule, e: Expr, evaluate: boolean): Atom | null {
     let { left, right } = e;
     let op = e.operator as Cmp;
     if (!isVar(left) && !isLength(left)) { [left, right] = [right, left]; op = FLIP[op]; }
-    const x = constant(rule, right, evaluate);
+    const x = constant(rule, right, evaluate, limits);
     if (x) {
       if (isVar(left)) return { a: 'cmp', op, x };
       if (isLength(left) && x.t === 'number') return { a: 'length', op, n: x.v };
@@ -457,7 +466,7 @@ function readAtom(rule: Rule, e: Expr, evaluate: boolean): Atom | null {
   }
   const values: (string | number)[] = [];
   for (const m of members) {
-    const c = constant(rule, m, evaluate);
+    const c = constant(rule, m, evaluate, limits);
     if (!c || (c.t !== 'text' && c.t !== 'number')) return null;
     values.push(c.v);
   }
@@ -468,6 +477,8 @@ function readAtom(rule: Rule, e: Expr, evaluate: boolean): Atom | null {
 export interface PlanIndex {
   nodes: Map<number, Model>;
   rules: Map<number, Rule>;
+  /** The limits of Elo to compile the checks with. */
+  limits?: Partial<Limits>;
 }
 
 export interface PlanOptions {
@@ -488,7 +499,7 @@ export interface PlanOptions {
 /** Turn a model into a plan, and remember what each id stands for. */
 export function toPlan(schema: Schema, model: Model, opts: PlanOptions = {}): { plan: Plan; index: PlanIndex } {
   const evaluate = opts.evaluate ?? false;
-  const index: PlanIndex = { nodes: new Map(), rules: new Map() };
+  const index: PlanIndex = { nodes: new Map(), rules: new Map(), limits: schema.limits };
   const nodeIds = new Map<Model, number>();
   const ruleIds = new Map<Rule, PlanRule>();
   const shared = new Map<Model, PlanNode>();
@@ -498,7 +509,7 @@ export function toPlan(schema: Schema, model: Model, opts: PlanOptions = {}): { 
   const ruleOf = (rule: Rule): PlanRule => {
     let planned = ruleIds.get(rule);
     if (!planned) {
-      planned = { id: ++ids, atoms: conjuncts(rule.condition).map((c) => readAtom(rule, c, evaluate)) };
+      planned = { id: ++ids, atoms: conjuncts(rule.condition).map((c) => readAtom(rule, c, evaluate, schema.limits)) };
       if (rule.label !== undefined) planned.label = rule.label;
       const source = printExpr(rule.condition);
       if (source !== undefined) planned.source = source;
@@ -545,13 +556,13 @@ export function eloChecker(index: PlanIndex): Checker {
     has: (id) => enforced && id !== undefined && index.nodes.has(id),
     check: (id, value, input) => {
       const model = index.nodes.get(id);
-      return model ? check(model, value, input) : { ok: true, value };
+      return model ? check(model, value, input, index.limits) : { ok: true, value };
     },
     passes: (id, part, value, input) => {
       const rule = index.rules.get(id);
       if (!rule || !enforced) return undefined;
       const condition = part === undefined ? rule.condition : conjuncts(rule.condition)[part];
-      return condition ? passes(rule, condition, value, input) : undefined;
+      return condition ? passes(rule, condition, value, input, index.limits) : undefined;
     },
   };
 }

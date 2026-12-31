@@ -54,13 +54,14 @@ names, as Elo reports them: `.lines.0.qty`.
 | [`name`](#name) | string | none | Hidden input mirroring the data |
 | [`onChange`](#onchange) | function | none | Called after every change |
 | [`loader`](#loader-and-file), [`file`](#loader-and-file) | function, string | none | Resolve `import … from` |
+| [`limits`](#limits) | object | Elo's own | Limits of Elo to raise, for a large schema |
 | [`checks`](#checks) | object | none | Elo's checks, compiled ahead of time |
 | [`problems`](#problems) | array | none | Problems found elsewhere, shown on their fields |
 | [`names`](#names) | boolean or function | none | `name` attributes, for a form that posts with no script |
 | [`id`](#id) | string | `elo1`, `elo2`… | Prefix of every element id |
 | [`notice`](#notice) | boolean | `true` in `eloForm` | Say when constraints are not checked here |
 
-`type`, `loader` and `file` are about reading a schema: they belong to `eloForm`, `planForm` and
+`type`, `loader`, `file` and `limits` are about reading a schema: they belong to `eloForm`, `planForm` and
 `compileChecks`. Everything else is about the form, and is also what `renderForm`, `renderHtml`,
 `hydrateForm` and `readPosted` take. [server.md](server.md) is about those.
 
@@ -291,6 +292,31 @@ Tuples, lists and choices nested deeper than this are asked for as JSON files. D
 Once this many widgets have been built, the remaining tuples, lists and choices are asked for
 as JSON files, so a pathological schema cannot build a million inputs. Default `1500`. List
 items and alternatives are built when they are added or chosen and count then.
+
+### `limits`
+
+Elo bounds what it reads and what its compiled code does, with defaults made for what a person
+writes: a union names at most 8 types, records nest at most 8 deep, a source has at most 100,000
+characters. A schema past one of them is refused with an error that names the limit, and this
+option raises it, for reading the schema and for its checks:
+
+```js
+eloForm(source, { limits: { maxUnionMembers: 20, maxTypeDepth: 12 } });
+```
+
+| Limit | Default | Met by |
+| --- | --- | --- |
+| `maxUnionMembers` | 8 | a choice between many types |
+| `maxTypeDepth` | 8 | records and lists inside one another |
+| `maxTypeSize` | 10,000 | a type that names large types many times |
+| `maxSourceLength` | 100,000 | a long schema |
+| `maxOutputLength` | 1,000,000 | checks of a schema with thousands of fields |
+| `maxValueSize`, `maxValueDepth` | 1,000,000 and 100 | the data: a large JSON file |
+
+These are the `limits` of `@enspirit/elo`, where the others are listed. A limit of the data is met
+when the form is checked: the problem is said on the form. Checks compiled ahead of time carry the
+limits given to `compileChecks`: give it and `planForm` the same. For a schema you did not write,
+keep the defaults.
 
 ## Checking and posting
 

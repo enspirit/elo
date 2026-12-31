@@ -122,6 +122,7 @@ eloForm(source, {
   datetimeOffset: 'local',    // 'local' (+01:00), 'utc' (Z) or 'none' (bare wall-clock time)
   guessFromNames: true,       // email/url/phone/password inputs and text areas from field names
   loader, file,               // as for Elo's compile(), to resolve `import … from`
+  limits: { maxUnionMembers: 20 },   // limits of Elo to raise, for a large schema
   onChange: (form) => {},
 });
 ```
@@ -172,8 +173,9 @@ Full reference, written so that a person or an agent can act on it directly:
 - **A form with no script** posts its plain fields only. Lists, choices, durations and JSON files need
   the page to take over.
 - **The browser's verdict is a courtesy.** Whatever receives the data runs `raw |> Type` again.
-- Built and tested against `@enspirit/elo` 1.2.4, and declared as a peer for 1.2.x only: it reads Elo's
-  AST (`parseTypeExpr`, the type nodes), which may change from one minor version to the next.
+- **A rule that reads an empty field cannot be applied**, and the form says so on the field: Elo 2 does
+  not compare a number with nothing. Write `isNull(_.min) or m > _.min` to accept one.
+- Built and tested against Elo 2, declared as a peer for 2.x. For Elo 1.2, use elo-form 0.3.
 
 One thing learned on the way: Elo's JavaScript target accepts a *missing* required attribute when its
 type is `.` or `Data` (`{} |> { a: . }` succeeds). The form mirrors that: such a field can be set to
@@ -182,7 +184,8 @@ type is `.` or `Data` (`{} |> { a: . }` succeeds). The form mirrors that: such a
 ## Development
 
 ```sh
-npm install
+(cd ../.. && npm install && npm run build)   # the Elo of this repository, which the tests run against
+npm install         # again after each change to Elo: npm copies it in
 npm run build       # dist/: ES modules (whole, plan, render), standalone script, CSS, playground.html, types
 npm run demo        # the integration modes, served: demo/server.mjs and demo/pages/
 npm test            # behaviour, 3000 random schemas checked against Elo's own verdicts, hostile input, CSP, the demo server, docs

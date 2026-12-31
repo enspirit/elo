@@ -53,7 +53,10 @@ test('a long attribute name is labelled quickly', () => {
 test('a union that doubles at every definition stays small', () => {
   let source = 'A0 = Int|String(s | true)\n';
   for (let i = 1; i < 40; i++) source += `A${i} = A${i - 1}|A${i - 1}\n`;
-  const [ms, form] = timed(() => mount(source));
+  // Elo refuses one this large once written out, unless it is told otherwise.
+  const [refusal] = timed(() => assert.throws(() => mount(source).setValue('x'), /'maxTypeSize'/));
+  assert.ok(refusal < 1000, `took ${Math.round(refusal)}ms to refuse`);
+  const [ms, form] = timed(() => mount(source, { limits: { maxTypeSize: Number.MAX_SAFE_INTEGER } }));
   assert.ok($$(form, 'input').length < 200, `${$$(form, 'input').length} inputs`);
   assert.ok(ms < 1000, `took ${Math.round(ms)}ms`);
   form.setValue('x');
@@ -63,7 +66,7 @@ test('a union that doubles at every definition stays small', () => {
 test('reading many definitions costs what they weigh', () => {
   let source = '';
   for (let i = 0; i < 20000; i++) source += `A${i} = Int(i | i > ${i})\n`;
-  const [ms, model] = timed(() => planSchema(resolveSchema(source + '{ a: A7, b: A19999 }')));
+  const [ms, model] = timed(() => planSchema(resolveSchema(source + '{ a: A7, b: A19999 }', { limits: { maxSourceLength: 1e6, maxAstValues: 1e6 } })));
   assert.deepEqual(model.props.map((p) => p.model.alias), ['A7', 'A19999']);
   assert.ok(ms < 1000, `took ${Math.round(ms)}ms`);
 });

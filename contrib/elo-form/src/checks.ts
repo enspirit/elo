@@ -10,7 +10,7 @@
  * which function answers for which id. What the functions can do is what Elo's
  * compiled code can do.
  */
-import { arrayLiteral, compileToJavaScript, functionCall, lambda, typeDef, variable } from '@enspirit/elo';
+import { binary, compileToJavaScript, functionCall, ifExpr, lambda, literal, typeDef, variable } from '@enspirit/elo';
 import type { Expr, TypeBinding, TypeExpr } from '@enspirit/elo';
 import { simplify } from './plan.js';
 import type { Plan, PlanNode } from './plan.js';
@@ -29,6 +29,18 @@ export interface ChecksOptions {
 }
 
 const VALUE = 'eloFormNodeValue';
+const WHICH = 'eloFormNodeIndex';
+
+/**
+ * The function a program answers: which type to ask, and the value. Elo refuses a program that
+ * answers a list of functions, so the types stand in one, found by halves: a program of a thousand
+ * types nests ten deep.
+ */
+function choose(names: string[], from = 0, to = names.length): Expr {
+  if (to - from === 1) return functionCall(names[from], [variable(VALUE)]);
+  const middle = (from + to) >> 1;
+  return ifExpr(binary('<', variable(WHICH), literal(middle)), choose(names, from, middle), choose(names, middle, to));
+}
 
 /**
  * A definition sees the ones before it, and only those. Seeing the later ones of its group too
@@ -109,12 +121,12 @@ export function writeChecks(plan: Plan, index: PlanIndex, opts: ChecksOptions = 
 
   const programs = [...groups.values()].map(({ scope, types }) => {
     const defs: TypeBinding[] = types.map((typeExpr, i) => ({ name: `EloFormNodeType${i}`, typeExpr }));
-    const body = typeDef(defs, arrayLiteral(defs.map((d) => lambda([VALUE], functionCall(d.name, [variable(VALUE)])))));
-    return compileToJavaScript(wrap(scope, body));
+    const body = typeDef(defs, lambda([WHICH, VALUE], choose(defs.map((d) => d.name))));
+    return compileToJavaScript(wrap(scope, body), { limits: index.limits });
   });
 
   const table = `{
-    version: 1,
+    version: 2,
     programs: [
 ${programs.map((p) => `      ${p}`).join(',\n')}
     ],

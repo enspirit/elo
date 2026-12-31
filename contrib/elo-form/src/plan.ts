@@ -198,29 +198,36 @@ export function verdict(run: () => unknown): Check {
  * Checks compiled ahead of time: what the module written by `compileChecks` exports.
  *
  * Each program is Elo's own output for a group of types: given the form's whole value (`_`), it
- * returns one function per type. `nodes` and `rules` say which function answers for which id.
+ * returns a function of the number of a type and a value. `nodes` and `rules` say which type of
+ * which program answers for which id.
  */
 export interface CompiledChecks {
-  version: 1;
-  programs: ((input: unknown) => ((value: unknown) => unknown)[])[];
+  version: 2;
+  programs: ((input: unknown) => (index: number, value: unknown) => unknown)[];
   nodes: Record<string, [program: number, index: number]>;
   /** By rule id, and by `id.part` for one `and`-ed condition of a rule. */
   rules: Record<string, [program: number, index: number]>;
 }
 
+/** What the check of a rule alone says of it: undefined when it could not be applied to these values. */
+export const passed = (r: Check): boolean | undefined => (r.ok ? true : r.kind === 'constraint' ? false : undefined);
+
 const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
 /** A checker over checks compiled ahead of time. Nothing is evaluated from text. */
 export function checkerFrom(checks: CompiledChecks): Checker {
-  if (!checks || checks.version !== 1 || !Array.isArray(checks.programs)) {
+  if ((checks as { version?: unknown } | undefined)?.version === 1) {
+    throw new Error('These checks were compiled by elo-form 0.3 or before: compile them with compileChecks() again.');
+  }
+  if (!checks || checks.version !== 2 || !Array.isArray(checks.programs)) {
     throw new Error('Not a set of checks made by compileChecks().');
   }
   // A form checks many nodes against one value: a program is run once per value, not once per node.
-  const live = checks.programs.map(() => ({ input: noChecks as unknown, fns: undefined as ((v: unknown) => unknown)[] | undefined }));
+  const live = checks.programs.map(() => ({ input: noChecks as unknown, run: undefined as ((index: number, value: unknown) => unknown) | undefined }));
   const call = ([p, i]: [number, number], value: unknown, input: unknown): Check => verdict(() => {
     const slot = live[p];
-    if (!slot.fns || slot.input !== input) { slot.fns = checks.programs[p](input); slot.input = input; }
-    return slot.fns[i](value);
+    if (!slot.run || slot.input !== input) { slot.run = checks.programs[p](input); slot.input = input; }
+    return slot.run(i, value);
   });
   return {
     enforced: true,
@@ -230,7 +237,7 @@ export function checkerFrom(checks: CompiledChecks): Checker {
       const key = part === undefined ? String(rule) : `${rule}.${part}`;
       if (!has(checks.rules, key)) return undefined;
       const r = call(checks.rules[key], value, input);
-      return r.ok || r.kind !== 'constraint';
+      return passed(r);
     },
   };
 }

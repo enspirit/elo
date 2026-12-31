@@ -77,8 +77,8 @@ jobs:
         PGPASSWORD: elo
         PGDATABASE: elo
 
-  # contrib/elo-form is its own package, built against the published @enspirit/elo
-  # it declares as a peer rather than against this checkout.
+  # contrib/elo-form is its own package, built against the @enspirit/elo of this
+  # checkout, so that a change to Elo that breaks it is seen here.
   elo-form:
     runs-on: ubuntu-latest
     # Reads the checkout, and nothing else.
@@ -99,7 +99,14 @@ jobs:
       with:
         node-version-file: '.nvmrc'
         cache: 'npm'
-        cache-dependency-path: contrib/elo-form/package-lock.json
+        cache-dependency-path: |
+          package-lock.json
+          contrib/elo-form/package-lock.json
+
+    # Before the install below, which copies it in.
+    - name: Build Elo
+      working-directory: .
+      run: npm ci && npm run build
 
     - name: Install dependencies
       run: npm ci
