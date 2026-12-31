@@ -883,7 +883,9 @@ People = [Person]
         <p>
           An imported type is <strong>expanded</strong>: the module's own type
           names are substituted into it, so you get that one type and nothing
-          else of the module's becomes visible. A module's value is bound
+          else of the module's becomes visible. The condition
+          of a type calls what its module sees, a function of the library or one it
+          imports, whatever the importer has under the same name. A module's value is bound
           <strong>once</strong> per program — however many names come from it,
           and however many other modules import it — and its <code>_</code> is
           the importing program's input.

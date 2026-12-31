@@ -21,6 +21,7 @@ require 'ripper'
 # give a host the instant it is. compare_by_identity and equal? convert once a
 # value that stands at two places. Thread.current holds how many functions of
 # the program are running, on the thread that runs it (k_enter).
+# SystemStackError is rescued there: a Fiber has less stack than maxRunDepth takes.
 METHODS = %w[
   === abs ajd all? any? bit_length call captures change compare_by_identity current day chars chr class compact define_singleton_method
   dup each each_key each_value each_with_index empty? equal? escape exclude_end? fdiv finite? first
@@ -33,7 +34,7 @@ METHODS = %w[
 CONSTANTS = %w[
   ActiveSupport ArgumentError Array Date DateTime Duration Encoding Float GREGORIAN Hash
   Integer JSON Math Numeric ParserError Proc Range Rational Regexp StandardError
-  String Symbol Thread Time TimeZone UTF_8
+  String Symbol SystemStackError Thread Time TimeZone UTF_8
 ].freeze
 FUNCTIONS = %w[lambda raise Rational].freeze
 # A duration answers `is_a?` for the number it wraps: `P2D.is_a?(Integer)`.
