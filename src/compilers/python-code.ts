@@ -20,6 +20,7 @@
  *   the program.
  */
 
+import type { DigMode } from '../stdlib';
 import { ATOM, Code, codeKit, digitsOf } from './code';
 import { PY_HELPERS } from '../runtime';
 import { ownEntry } from '../lookup';
@@ -300,9 +301,21 @@ export function merged(left: Python, right: Python): Python {
 }
 
 /** `lambda x: kFetch(x, path)`: what `sortBy` orders by, given a path. */
-export function fetcher(path: Python): Python {
-  return make(`lambda x: ${helperName('kFetch')}(x, ${t(path)})`, LAMBDA);
+export function fetcher(path: Python, dig?: Python): Python {
+  return make(`lambda x: ${helperName('kFetch')}(x, ${t(path)}${dig === undefined ? '' : `, ${t(dig)}`})`, LAMBDA);
 }
+/** The dig that is not the default one: the ready-made one, or the one of the context. */
+export function dig(mode: DigMode): Python {
+  if (mode === 'attributes') return helper('kAttributes');
+  if (mode === 'given') return make(`${helperName('kGiven')}(_ctx)`);
+  throw new Error(`Unknown dig: ${String(mode)}`);
+}
+
+/** The helper `dig` names. */
+export function digHelper(mode: DigMode): string {
+  return mode === 'attributes' ? 'kAttributes' : 'kGiven';
+}
+
 
 /** The first alternative that is not None, the last one otherwise. */
 export function firstPresent(alternatives: readonly Python[]): Python {
@@ -374,6 +387,6 @@ export function toText(python: Python): string {
 }
 
 /** A whole program: a lambda of the input; `execute` calls it with None. */
-export function program(body: Python, execute: boolean): string {
-  return `(lambda _: ${t(body)})${execute ? '(None)' : ''}`;
+export function program(body: Python, execute: boolean, context = false): string {
+  return `(lambda _${context === true ? ', _ctx=None' : ''}: ${t(body)})${execute ? '(None)' : ''}`;
 }

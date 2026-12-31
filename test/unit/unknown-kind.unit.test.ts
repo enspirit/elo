@@ -135,7 +135,7 @@ describe('Which operands of which constructors may be of unknown kind', () => {
       'object/0',
       // a function's own check, an assertion's condition, a branch, a helper's argument
       'arrow/1', 'assertion/0', 'assertion/1', 'assertionOfFailure/0',
-      'conditional/0', 'conditional/1', 'conditional/2', 'failure/0', 'fetcher/0',
+      'conditional/0', 'conditional/1', 'conditional/2', 'failure/0', 'fetcher/0', 'fetcher/1',
       'helperCall/1', 'helperCall/2', 'helperCall/3',
       // `!x` reads truthiness
       'not/0',
@@ -159,11 +159,11 @@ describe('Which operands of which constructors may be of unknown kind', () => {
       'conditional/0', 'conditional/1', 'conditional/2',
       // checks what it is given itself
       'elementOfAny/0', 'elementOfAny/1',
-      'failure/0', 'fetcher/0',
+      'failure/0', 'fetcher/0', 'fetcher/1',
       'helperCall/1', 'helperCall/2', 'helperCall/3',
       'lambda/1',
       // reads a field of a Hash, and nil of anything else
-      'memberRead/0',
+      'memberRead/0', 'memberRead/3',
       // `nil?` only
       'method/0', 'method/2', 'method/3',
       // the block, which goes through k_proc, and what is handed to it
@@ -185,7 +185,7 @@ describe('Which operands of which constructors may be of unknown kind', () => {
       'dict/0', 'firstPresent/0',
       'conditional/0', 'conditional/1', 'conditional/2',
       'elementOfAny/0', 'elementOfAny/1',
-      'fetcher/0',
+      'fetcher/0', 'fetcher/1',
       'helperCall/1', 'helperCall/2', 'helperCall/3',
       // `is None` asks nothing of the value
       'isNone/0', 'isNotNone/0',

@@ -181,7 +181,8 @@ import Footer from '../components/Footer.astro';
           row, a <code>Decimal</code>, a class instance with operator overloads). Elo compiles <code>_ + 1</code> or
           <code>Int(_)</code> to the target's own operators and built-ins; in Ruby and Python those dispatch to
           whatever methods the <em>object</em> defines, so a host object's own code can run — outside the sandbox.
-          Convert host objects to plain data before evaluating.
+          Convert host objects to plain data before evaluating. For programs you wrote yourself, you can instead
+          choose <a href="/host-objects">another <code>dig</code></a>, which reads your objects too.
         </p>
       </section>
 
@@ -240,7 +241,7 @@ import Footer from '../components/Footer.astro';
           <li>A <strong>legal expression that is simply expensive</strong> over the data provided (large sort, deep chaining, big output). This is what your resource sandbox is for; we bound disproportionate primitives as a best effort, but general cost is not a vulnerability.</li>
           <li><strong>Resource exhaustion</strong> (out-of-memory, long run) that a memory-plus-timeout sandbox would contain.</li>
           <li><strong>A different answer on two targets</strong>, or an error of the host raised when a program runs and contained by that run. Please report it as an ordinary bug: we fix it when it shows on a program someone would write.</li>
-          <li>Passing <strong>non-data host objects</strong> as input and observing their methods run — a data-contract violation.</li>
+          <li>Passing <strong>non-data host objects</strong> as input and observing their methods run — a data-contract violation. So is what a <a href="/host-objects">dig of your own</a> answers. A field read that gets past the default dig is in scope.</li>
           <li>Behaviour of your host wrapper or the runtime libraries Elo depends on, except where Elo emits a call that misuses them.</li>
         </ul>
 

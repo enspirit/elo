@@ -14,6 +14,7 @@ import Footer from '../components/Footer.astro';
         <a href="#python">Python</a>
         <a href="#postgresql">PostgreSQL</a>
         <span class="toc-section">The Language</span>
+        <a href="/host-objects">Your Objects as Input</a>
         <a href="/reference">Reference</a>
         <a href="/stdlib">Standard Library</a>
       </nav>
@@ -68,7 +69,7 @@ import Footer from '../components/Footer.astro';
         <ul>
           <li><code>Date(...)</code>, <code>Datetime(...)</code> and the date fields of a schema take a luxon <code>DateTime</code>, a native <code>Date</code> or a text. A date that was not read this way and has an offset is refused.</li>
           <li>A date of the answer is a luxon <code>DateTime</code>, in the timezone of the program.</li>
-          <li>Only the own properties of an object are fields. What it inherits reads as <code>null</code>.</li>
+          <li>The own properties of an object are its fields. What it inherits, such as a getter of its class, reads as <code>null</code>, unless you choose another <code>dig</code>: see <a href="/host-objects">Your objects as input</a>.</li>
         </ul>
         <h3>Edge Cases</h3>
         <ul>
@@ -110,6 +111,7 @@ import Footer from '../components/Footer.astro';
         </ul>
         <h3>What Your Program Exchanges with It</h3>
         <ul>
+          <li>A <code>Hash</code> with symbol keys is a record. No other object has fields, unless you choose another <code>dig</code>: see <a href="/host-objects">Your objects as input</a>.</li>
           <li>A <code>BigDecimal</code>, which a database driver gives for a numeric column, is a Float: it computes and compares as the float it is.</li>
           <li>A date of the host that has an offset and that no selector and no schema read is refused.</li>
           <li>A Datetime of the answer has the offset of the timezone of the program. A Date stays a <code>Date</code>.</li>
@@ -157,6 +159,7 @@ import Footer from '../components/Footer.astro';
         </ul>
         <h3>What Your Program Exchanges with It</h3>
         <ul>
+          <li>A <code>dict</code> is a record. No other object has fields, unless you choose another <code>dig</code>: see <a href="/host-objects">Your objects as input</a>.</li>
           <li>A <code>Decimal</code>, which a database driver gives for a numeric column, is a Float: it computes and compares as the float it is.</li>
           <li>A <code>datetime.date</code> is a Date. An aware datetime that no selector and no schema read is refused, unless its offset is zero.</li>
           <li>A Datetime of the answer is an aware one, in the timezone of the program.</li>

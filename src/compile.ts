@@ -9,6 +9,8 @@ import { Limits } from './limits';
 import { InputOptions } from './input';
 import { parse } from './parser';
 import { compileToJavaScript } from './compilers/javascript';
+import { resolveHelpers } from './compilers/_emit';
+import { JS_HELPERS } from './runtime';
 import { loadProgram, scopeProgram } from './modules';
 import type { LoadedProgram, ModuleLoader } from './modules';
 
@@ -66,6 +68,14 @@ export interface CompileOptions extends InputOptions {
    * it what says another. The one of the host by default.
    */
   timezone?: string;
+  /**
+   * What reads a field, in the place of the default dig: `'attributes'`, the
+   * ready-made one that reads the objects of the host too, or a function of
+   * yours, `(value, name) => field`, asked for every field the program reads
+   * and never about null. See https://elo-lang.org/host-objects. The default
+   * one is exported as `dig`.
+   */
+  dig?: 'default' | 'attributes' | ((value: unknown, name: string) => unknown);
 }
 
 /**
@@ -115,6 +125,14 @@ const RUNTIME_DEPS = ['DateTime', 'Duration', 'Interval'] as const;
  * );
  * ```
  */
+/**
+ * The default dig: what `_.price` reads when the host installs none. An own
+ * property of a record, and null of anything else. For a dig of yours to fall
+ * back on.
+ */
+export const dig: (value: unknown, name: string) => unknown =
+  new Function(`${resolveHelpers(new Set(['kMember']), JS_HELPERS).map(name => JS_HELPERS[name]).join('\n')}\nreturn (value, name) => typeof name === 'string' ? kMember(value, name) : null;`)();
+
 export function compile<T = unknown>(
   source: string,
   options?: CompileOptions
@@ -136,8 +154,10 @@ export function compile<T = unknown>(
 
   // Every option but this function's own is the compiler's, so that one it does
   // not take is refused there rather than dropped here.
-  const { runtime: _runtime, loader: _loader, file: _file, scope: _scope, ...compiler } = options ?? {};
-  const jsCode = compileToJavaScript(ast, compiler);
+  const { runtime: _runtime, loader: _loader, file: _file, scope: _scope, dig: hostDig, ...compiler } = options ?? {};
+  if ((hostDig as unknown) === 'given' || (hostDig !== undefined && typeof hostDig !== 'function' && typeof hostDig !== 'string')) throw new Error("The option dig is 'default', 'attributes' or a function: (value, name) => field");
+  const given = typeof hostDig === 'function';
+  const jsCode = compileToJavaScript(ast, { ...compiler, dig: given ? 'given' : hostDig });
 
   // Extract runtime dependencies
   const runtime = options?.runtime ?? {};
@@ -150,5 +170,9 @@ export function compile<T = unknown>(
   // The compiled code is a function taking _ as input
   const factory = new Function(paramNames, `return ${jsCode};`);
 
-  return factory(...args) as T;
+  const compiled = factory(...args);
+  if (!given) return compiled as T;
+  // The dig is the one of this compile: the function still takes the input alone.
+  const context = { dig: hostDig };
+  return ((input: unknown) => compiled(input, context)) as T;
 }

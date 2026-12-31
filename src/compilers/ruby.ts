@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { InputOptions, readInput } from '../input';
 import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
-import { EmitContext } from '../stdlib';
+import { EmitContext, digArg, digOf } from '../stdlib';
 import { createRubyBinding } from '../bindings/ruby';
 import { RUBY_HELPERS } from '../runtime';
 import { constraintMessage, Emitter, emitProgram, resolveHelpers } from './_emit';
@@ -39,6 +39,13 @@ export interface RubyCompileOptions extends InputOptions {
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
+  /**
+   * What reads a field: the default dig, `'attributes'`, the ready-made one
+   * that reads the objects of the host too, or `'given'`, the one the host
+   * gives at each call, in a context that is the second operand of the
+   * program. See `web/src/pages/host-objects.astro`.
+   */
+  dig?: 'default' | 'attributes' | 'given';
 }
 
 /**
@@ -83,9 +90,10 @@ export function compileToRubyWithMeta(expr: Expr, options?: RubyCompileOptions):
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
   const limits = limitsOf(options?.limits);
-  const code = emitProgram(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits, timezone: timezoneOf(options?.timezone) }, requiredHelpers);
+  const dig = digOf(options?.dig);
+  const code = emitProgram(ir, rubyEmitter, { stripGuards: options?.stripGuards || false, dig, memo: new Map(), limits, timezone: timezoneOf(options?.timezone) }, requiredHelpers);
 
-  const text = rb.program(resolveHelpers(requiredHelpers, RUBY_HELPERS), code, options?.execute === true, limits);
+  const text = rb.program(resolveHelpers(requiredHelpers, RUBY_HELPERS), code, options?.execute === true, limits, dig === 'given');
   return { code: text, usesInput: actuallyUsesInput };
 }
 
@@ -134,11 +142,12 @@ const rubyEmitter: Emitter<Ruby> = {
 
   variable: (name) => rb.name(name, 'variable name'),
 
-  memberAccess: (object, property, ir) => {
+  memberAccess: (object, property, ir, ctx) => {
     const objectExpr = object;
     // Only a Hash has fields. Anything else (nil, a number, an array) reads as
     // null, as it does on JavaScript, rather than raising NoMethodError.
-    return rb.memberRead(objectExpr, property, 'member_access property');
+    if (ctx.dig) ctx.requireHelper('k_dig');
+    return rb.memberRead(objectExpr, property, 'member_access property', ...digArg(ctx, rb));
   },
 
   letExpr: (bindings, body) => rb.letBlock(bindings.map(b => [b.name, b.value] as const), body),
@@ -232,7 +241,7 @@ function emitTypeExprParser(
         extrasParser = emitTypeExprParser(typeExpr.extras, ctx);
       }
 
-      return rb.helperCall('p_schema', rb.array(props), extrasMode, extrasParser);
+      return rb.helperCall('p_schema', rb.array(props), extrasMode, extrasParser, ...digArg(ctx, rb));
     }
 
     case 'subtype_constraint': {

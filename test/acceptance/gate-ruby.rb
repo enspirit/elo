@@ -93,7 +93,7 @@ ALLOWED_CALLS = %w[
   # was given through k_apply, which counts how deep the functions run.
   Integer lambda method k_run
   k_sqrt
-  k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
+  k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float k_dig
   # k_span and k_interval: an interval from two bounds, refused when they are
   # not in order. k_number: a number as text. They only read their operands.
   k_span k_interval k_number

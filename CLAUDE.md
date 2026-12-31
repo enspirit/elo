@@ -147,6 +147,18 @@ session: no `DateTime.now()`, `Date.today`, `CURRENT_DATE` or bare
 mark (see `kIsCalendar`), so that it is not converted twice.
 `test/acceptance/test-timezone.js` runs under three machine timezones.
 
+**A field is read by one function, dig, and the host may choose another.**
+`web/src/pages/host-objects.astro` is the contract, default included, held for
+all of 2.x by `test/acceptance/test-host-objects.js`. Under the option `dig`
+every field read goes to `kDig` / `k_dig` with the dig as its last operand:
+`kAttributes`, the ready-made one, or `kGiven`, which takes the one of the host
+from the context, the second operand of the program. Nothing of the host is a
+free name. An emitter or a helper that reads a field takes the dig
+(`digArg(ctx, js)`) and passes it on. The default is what Elo promises for a
+program nobody trusts, so it is not widened: a new way to read a field is
+another dig, not a new case of the default. What takes a whole record (`kEq`,
+`kString`, `kMerge`) does not ask dig.
+
 **When you write a string parser** (a selector, a schema type): match the one
 grammar first, then hand the string to the target's parser. `Date.parse`,
 `::timestamp`, `float()` and `Duration.fromISO` each read a different language.
@@ -310,7 +322,7 @@ guarded reads and the `defineProperty` writes live. That exemption is the
 harness's biggest blind spot — six of the security issues fixed since 1.0 are
 inside one — so `test/unit/helper-region.unit.test.ts` holds the JavaScript
 helpers to one rule: **only the kernel reads or writes by a runtime key** —
-`kOwn` (a field, through `kMember` where the value may not be a record), `pSet` (a keyed write), `kAt` (an element), and
+`kOwn` (a field, through `kMember` where the value may not be a record; under the option `dig`, `kDig` hands the read to `kAttributes`, the one read off the prototype chain, or to the dig of the host), `pSet` (a keyed write), `kAt` (an element), and
 `kFlagged` / `kInherits`, called with a name written in source. Every other
 helper indexes by a number written in its source or a loop counter, and calls
 the kernel for the rest. What a helper may reach is a list on the three targets:

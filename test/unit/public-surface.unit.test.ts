@@ -39,6 +39,8 @@ import * as elo from '../../src/index';
 const PUBLIC = [
   // Compiling and evaluating
   'compile', 'CompileOptions', 'EloRuntime',
+  // The default dig, for a dig of the host to fall back on: see host-objects.astro.
+  'dig',
   'DEFAULT_LIMITS', 'Limits',
   'parse', 'ParserOptions',
   'compileToRuby', 'RubyCompileOptions',

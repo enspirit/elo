@@ -4,6 +4,7 @@
  * This module defines how Elo IR functions are emitted as Python code.
  */
 
+import { digArg } from '../stdlib';
 import { IRExpr, isNonZeroNumber, isNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, needsGrouping, FunctionEmitter, EmitContext } from '../stdlib';
@@ -374,7 +375,7 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
     ctx.requireHelper('kSortBy');
     if (args[1].type === 'datapath') {
       ctx.requireHelper('kFetch');
-      return py.helperCall('kSortBy', ctx.emit(args[0]), py.fetcher(ctx.emit(args[1])));
+      return py.helperCall('kSortBy', ctx.emit(args[0]), py.fetcher(ctx.emit(args[1]), ...digArg(ctx, py)));
     }
     return py.helperCall('kSortBy', ctx.emit(args[0]), fnArg(args[1], ctx));
   });
@@ -390,25 +391,25 @@ pyLib.register('isNotNull', [Types.any], (args, ctx) => py.isNotNone(ctx.emit(ar
   // Fetch
   pyLib.register('fetch', [Types.any, Types.fn], (args, ctx) => {
     ctx.requireHelper('kFetch');
-    return py.helperCall('kFetch', ctx.emit(args[0]), ctx.emit(args[1]));
+    return py.helperCall('kFetch', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, py));
   });
   pyLib.register('fetch', [Types.any, Types.string], (args, ctx) => {
     ctx.requireHelper('kFetch');
-    return py.helperCall('kFetch', ctx.emit(args[0]), py.array([ctx.emit(args[1])]));
+    return py.helperCall('kFetch', ctx.emit(args[0]), py.array([ctx.emit(args[1])]), ...digArg(ctx, py));
   });
   pyLib.register('fetch', [Types.any, Types.array], (args, ctx) => {
     ctx.requireHelper('kFetch');
-    return py.helperCall('kFetch', ctx.emit(args[0]), ctx.emit(args[1]));
+    return py.helperCall('kFetch', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, py));
   });
   pyLib.register('fetch', [Types.any, Types.object], (args, ctx) => {
     ctx.requireHelper('kFetchObject');
-    return py.helperCall('kFetchObject', ctx.emit(args[0]), ctx.emit(args[1]));
+    return py.helperCall('kFetchObject', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, py));
   });
   // With the path's type unknown, its runtime shape decides which form it is.
   // Without this the arity fallback took the path form for all four.
   pyLib.register('fetch', [Types.any, Types.any], (args, ctx) => {
     ctx.requireHelper('kFetchAny');
-    return py.helperCall('kFetchAny', ctx.emit(args[0]), ctx.emit(args[1]));
+    return py.helperCall('kFetchAny', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, py));
   });
 
   // Patch

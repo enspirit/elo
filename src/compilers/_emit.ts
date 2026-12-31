@@ -49,7 +49,7 @@ import { DEFAULT_LIMITS, Limits, raise } from '../limits';
 import { DEFAULT_TIMEZONE } from './_validate';
 import { NameScope } from '../scope';
 import { TypeKind } from '../types';
-import { EmitContext, StdLib } from '../stdlib';
+import { DigMode, EmitContext, StdLib } from '../stdlib';
 import { assertNumericLiteral, formatFloatLiteral } from './_validate';
 
 /** One `let` binding, its value already emitted. */
@@ -229,6 +229,8 @@ export interface WalkOptions<T = string> {
   work?: Work;
   /** The limits of this compile; the defaults when absent. */
   limits?: Limits;
+  /** A dig other than the default one: see `digOf`. */
+  dig?: DigMode;
   /** The timezone of the program, from `timezoneOf`; the host's when absent. */
   timezone?: string;
   /**
@@ -512,6 +514,7 @@ function emitNode<T>(
     emitOnce: recurse,
     requireHelper: (name) => requiredHelpers.add(name),
     timezone: options.timezone ?? DEFAULT_TIMEZONE,
+    dig: options.dig,
   };
 
   const refuse = (): never => {

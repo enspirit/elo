@@ -196,6 +196,9 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 - `--columns` and the option `columns` of `compileToSQL`: the columns a program may
   read.
 - `-P1M`, the opposite of a duration.
+- A field is read by one function, `dig`. The option `dig` chooses another, to
+  read objects that are not plain data: `attributes`, a ready-made one, or one
+  of yours, given to `compile()` or at each call. See [your objects as input](https://elo-lang.org/host-objects).
 
 ### Changed
 

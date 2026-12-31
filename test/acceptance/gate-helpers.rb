@@ -22,7 +22,10 @@ require 'ripper'
 # value that stands at two places. Thread.current holds how many functions of
 # the program are running, on the thread that runs it (k_enter).
 # SystemStackError is rescued there: a Fiber has less stack than maxRunDepth takes.
+# dig and has_attribute? are asked of an object of the host by k_attributes alone, the
+# ready-made dig of a compile with dig: 'attributes'.
 METHODS = %w[
+  dig has_attribute?
   === abs ajd all? any? bit_length call captures change compare_by_identity current day chars chr class compact define_singleton_method
   dup each each_key each_value each_with_index empty? equal? escape exclude_end? fdiv finite? first
   flatten floor getlocal getutc gsub hour in_time_zone include? index inspect instance_of? is_a? iso8601 join key? keys

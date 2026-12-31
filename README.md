@@ -74,6 +74,7 @@ And the functions of the [standard library](https://elo-lang.org/stdlib):
 | [Reference](https://elo-lang.org/reference) | what every construct means |
 | [Standard library](https://elo-lang.org/stdlib) | every function, with examples |
 | [Elo on each target](https://elo-lang.org/targets) | what to know about JavaScript, Ruby, Python or PostgreSQL |
+| [Your objects as input](https://elo-lang.org/host-objects) | what a program reads of an object that is not plain data |
 | [Changelog](CHANGELOG.md) | what changed |
 
 ## One language, four targets

@@ -21,6 +21,7 @@
  * * every statement is one of a few fixed shapes.
  */
 
+import type { DigMode } from '../stdlib';
 import { ATOM, Code, codeKit, digitsOf } from './code';
 import { RUBY_HELPERS, helpersFor } from '../runtime';
 import { DEFAULT_LIMITS, Limits } from '../limits';
@@ -274,8 +275,9 @@ export function lambda(params: readonly string[], body: Ruby, context: string): 
 // Fixed shapes
 // ---------------------------------------------------------------------------
 
-/** A field of a record, and nil of anything else. */
-export function memberRead(object: Ruby, key: string, context: string): Ruby {
+/** A field of a record, and nil of anything else; what the dig of the host answers, under one. */
+export function memberRead(object: Ruby, key: string, context: string, dig?: Ruby): Ruby {
+  if (dig !== undefined) return make(`${helperName('k_dig')}(${t(object)}, :${assertSafeIdentifier(key, context)}, ${t(dig)})`);
   return make(`(->(o) { o.is_a?(Hash) ? o[:${assertSafeIdentifier(key, context)}] : nil }).call(${t(object)})`);
 }
 
@@ -292,9 +294,21 @@ export function elementOfAny(items: Ruby, index: Ruby): Ruby {
 }
 
 /** `->(e) { k_fetch(e, path) }`: what `sortBy` orders by, given a path. */
-export function fetcher(path: Ruby): Ruby {
-  return make(`->(e) { ${helperName('k_fetch')}(e, ${t(path)}) }`);
+export function fetcher(path: Ruby, dig?: Ruby): Ruby {
+  return make(`->(e) { ${helperName('k_fetch')}(e, ${t(path)}${dig === undefined ? '' : `, ${t(dig)}`}) }`);
 }
+/** The dig that is not the default one: the ready-made one, or the one of the context. */
+export function dig(mode: DigMode): Ruby {
+  if (mode === 'attributes') return helper('k_attributes');
+  if (mode === 'given') return make(`${helperName('k_given')}(_ctx)`);
+  throw new Error(`Unknown dig: ${String(mode)}`);
+}
+
+/** The helper `dig` names. */
+export function digHelper(mode: DigMode): string {
+  return mode === 'attributes' ? 'k_attributes' : 'k_given';
+}
+
 
 /** The first alternative that is not nil, the last one otherwise. */
 export function firstPresent(alternatives: readonly Ruby[]): Ruby {
@@ -391,11 +405,11 @@ export function toText(ruby: Ruby): string {
  * The helpers are the prelude's, by name; `execute` calls the lambda with a
  * nil input.
  */
-export function program(helpers: readonly string[], body: Ruby, execute: boolean, limits: Limits = DEFAULT_LIMITS): string {
+export function program(helpers: readonly string[], body: Ruby, execute: boolean, limits: Limits = DEFAULT_LIMITS, context = false): string {
   const written = helpersFor(limits).ruby;
   const definitions = helpers
     .map(h => written[helperName(h)].replace(/\n\s*/g, '; ').replace(/; end/, ' end'))
     .join('; ');
   const prefix = definitions ? `${definitions}; ` : '';
-  return `->(_) { ${prefix}${t(body)} }${execute ? '.call(nil);' : ''}`;
+  return `->(_${context === true ? ', _ctx = nil' : ''}) { ${prefix}${t(body)} }${execute ? '.call(nil);' : ''}`;
 }

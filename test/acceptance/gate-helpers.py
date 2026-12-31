@@ -20,13 +20,16 @@ ATTRIBUTES = set("""
 FunctionType __init__ __name__ __eq__ _months _ms _years append astimezone bit_length calendar_months ceil count local date datetime day
 divide end find floor from_iso from_timedelta fullmatch get group hour inf is_integer isfinite isoformat items join keys
 kind label loads log2 minus minute month monthrange negate now path plus pop reduce replace scale second
-split sqrt start strip time_ms timedelta timezone to_ms total_seconds tzinfo utc utcoffset values weekday year
+split sqrt start startswith strip time_ms timedelta timezone to_ms total_seconds tzinfo utc utcoffset values weekday year
 """.split())
 NAMES = set("""
-Exception OverflowError RecursionError TypeError ValueError ZoneInfo _Decimal _dt _threading _types abs all any bool calendar
+callable Exception OverflowError RecursionError TypeError ValueError ZoneInfo _Decimal _dt _threading _types abs all any bool calendar
 chr dict enumerate float functools hash id int isinstance json len list math max min namedtuple range re
 repr set sorted staticmethod str sum super timedelta tuple type zip
 """.split())
+# getattr is for kAttributes alone, the ready-made dig of a compile with dig: 'attributes',
+# which reads an attribute of an object of the host: no other helper may name it.
+ONLY_IN = {'getattr': 'kAttributes'}
 MODULES = {'math', 'functools', 'datetime', 're', 'types', 'decimal', 'collections', 'calendar', 'json', 'zoneinfo', 'threading'}
 
 
@@ -37,10 +40,12 @@ def violations(source):
     bound |= {n.arg for n in nodes if isinstance(n, ast.arg)}
     bound |= {n.name for n in nodes if isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.ExceptHandler)) and n.name}
     found = []
+    granted = {id(n) for f in nodes if isinstance(f, ast.FunctionDef) for n in ast.walk(f)
+               if isinstance(n, ast.Name) and ONLY_IN.get(n.id) == f.name}
     for n in nodes:
         if isinstance(n, ast.Attribute) and n.attr not in ATTRIBUTES:
             found.append('attribute ' + n.attr)
-        elif isinstance(n, ast.Name) and n.id not in NAMES and n.id not in bound:
+        elif isinstance(n, ast.Name) and n.id not in NAMES and n.id not in bound and id(n) not in granted:
             found.append('name ' + n.id)
         elif isinstance(n, ast.Import):
             found += ['module ' + a.name for a in n.names if a.name not in MODULES]
