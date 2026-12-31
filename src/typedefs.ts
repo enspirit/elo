@@ -241,6 +241,9 @@ export function createTypeDefs(): TypeDefs {
   defs.register('sub', [Types.datetime, Types.duration], Types.datetime);
   // datetime - datetime -> duration
   defs.register('sub', [Types.datetime, Types.datetime], Types.duration);
+  // A date is the midnight it starts at: between one and a datetime is a duration too.
+  defs.register('sub', [Types.datetime, Types.date], Types.duration);
+  defs.register('sub', [Types.date, Types.datetime], Types.duration);
 
   // duration +/- duration -> duration
   defs.register('add', [Types.duration, Types.duration], Types.duration);

@@ -5,6 +5,9 @@ export default defineConfig({
   site: 'https://elo-lang.org',
   base: '/',
   output: 'static',
+  // The default of Astro 7 drops a line break before a tag, and with it the
+  // space between a word and the link or code that starts the next line
+  compressHTML: true,
   server: { port: 4322 },
   markdown: {
     // Disable Shiki syntax highlighting - we use our own custom highlighter

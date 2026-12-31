@@ -202,7 +202,9 @@ prove nothing about a value: never let one of those make a value callable. A
 function has the type of the lambda it was written as, read off how the program
 is built, and everything else is `Any`. A new standard function that calls an
 operand declares it `fn` in `typedefs.ts` and says in `GIVEN` how many operands
-it gives, which are `Any`, as is what it is answered. A new node kind is a case
+it gives. The elements of a list are of one type, and only `typeOfList` hands
+them on, to the function and in the answer of `map`, `filter`, `sortBy` and
+`find`: anything else a function of the library gives or answers is `Any`. A new node kind is a case
 of `typeOf`, and `Any` is always right. The transform refuses and the checker
 reports what this one reading says, whether `f(x)` is a call of the program is
 asked of it (`calls`), and `function-types.unit.test.ts` lists the doors.

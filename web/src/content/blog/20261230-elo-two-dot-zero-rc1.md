@@ -116,10 +116,12 @@ let sumBy = fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x))))
 in sumBy([{price: 3}, {price: 4}], fn(item ~> item.price))
 ```
 
-What Elo calls has to be known to be a function of your program. One that you
-take out of a list, or that comes with the input, isn't, and no longer compiles.
-For lists, this may still change before 2.0. Functions may also run at most 100 deep inside one another, which is a limit you
-can raise.
+What Elo calls has to be known to be a function of your program. One that comes
+with the input isn't, and no longer compiles. A list may hold functions that take
+the same operands, and `map`, `filter` and their kin can call them, as in
+`filter(rules, fn(r ~> !r.holds(v)))`. One that you take out by its position,
+`first(fs)(1)`, is refused. Functions may also run at most 100 deep inside one
+another, which is a limit you can raise.
 
 A function must also be called with the number of operands it takes.
 `map(xs, fn(x, y ~> x))` worked on JavaScript only, and no longer compiles.

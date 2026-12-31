@@ -72,8 +72,9 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 **Functions**
 
 - No function can be given itself.
-- What is called has to be known to be a function of the program. One read from a
-  list, `first(fs)(1)`, or from the input, `_.callback(1)`, no longer compiles.
+- What is called has to be known to be a function of the program. One taken from
+  a list by its position, `first(fs)(1)`, or read from the input, `_.callback(1)`,
+  no longer compiles.
   Nor does a choice between two functions that call their operands differently or
   take another number of them, or a program that answers a function which calls
   what the host gives it. See
@@ -182,6 +183,10 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 
 - **A function can call the functions it is given**, with nothing to declare:
   `let sumBy = fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x)))) in …`.
+- A list may hold functions that take the same operands, or records that hold some,
+  and `map`, `filter` and their kin can call them: `filter(rules, fn(r ~>
+  !r.holds(v)))`.
+- `-` between a Datetime and a Date answers a Duration, either way round.
 - `--timezone` and the option `timezone`: a name of the IANA database, such as
   `Europe/Brussels`. An abbreviation, such as `BST`, is refused.
 - `--trust-input` and `--limit`, described above. `DEFAULT_LIMITS`, `Limits`,
