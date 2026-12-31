@@ -47,25 +47,14 @@
  * calls itself. `work.ts` bounds how often.
  */
 import { assertNesting } from './nesting';
-import {
-  Known,
-  calledOperands,
-  isSortPath,
-  GIVEN,
-  isKnownFunction,
-  isStandardFunction,
-  knownFunction,
-  knownOf,
-  refusalToCall,
-  unknownFunction,
-} from './known';
+import { GIVEN, Functions, calledOperands, isSortPath, readFunctions } from './functions';
 import { ownEntry } from './lookup';
 import { Work, spend } from './work';
 import { Limits, limitsOf, raise } from './limits';
 
 import { assertAst } from './ast-validator';
 import { Bindings, NameScope, Names, Scope } from './scope';
-import { Constraint, Expr, Lambda, locate, SourceLocation, TypeExpr } from './ast';
+import { Constraint, Expr, FunctionCall, Lambda, locate, SourceLocation, TypeExpr } from './ast';
 import {
   BUILTIN_TYPES,
   EloType,
@@ -242,7 +231,6 @@ interface Closure {
   lambda: Lambda;
   env: TypeEnv;
   types: TypeNameEnv;
-  knownNames: Scope<Known | undefined>;
   narrowed: Narrowing;
   /** What it answers, by the types it was given. */
   answers: Map<string, EloType>;
@@ -420,12 +408,11 @@ class Checker {
   /** Paths a surrounding null check has established are not null. */
   private narrowed: Narrowing = new Set();
   /**
-   * What each expression is known to be, as the transform has it (`known.ts`):
-   * a call on a function the program did not write is refused there, and
-   * reported here.
+   * What the program calls, and what of it was refused: read once, by the rule
+   * the transform has (`functions.ts`), before anything here.
    */
-  private known = new WeakMap<Expr, Known>();
-  private knownNames = new Scope<Known | undefined>();
+  private functions!: Functions;
+  private refused = false;
   /** Strict typing: the functions and the paths of the program, by the `origin` of their type. */
   private readonly closures = new Map<number, Closure>();
   private readonly paths = new Map<number, readonly (string | number)[]>();
@@ -453,6 +440,14 @@ class Checker {
     assertAst(expr, { maxValues: this.limits.maxAstValues });
     assertNesting(expr, this.limits);
     releaseTypeTable();
+    this.functions = readFunctions(expr, {
+      limits: this.limits,
+      maxDepth: this.maxDepth,
+      report: (message, loc) => {
+        this.refused = true;
+        this.report(/^Maximum expression depth/.test(message) ? 'nesting-too-deep' : 'not-allowed', message, loc);
+      },
+    });
     const env = new Scope<EloType>();
     if (this.inputType) {
       // Given by the host, and not through the parser: checked to be a type,
@@ -500,7 +495,6 @@ class Checker {
   private check(expr: Expr, env: TypeEnv, types: TypeNameEnv, depth: number): EloType {
     this.work.visit(expr);
     const type = this.checkNode(expr, env, types, depth);
-    this.noteKnown(expr);
     if (!this.annotations.has(expr)) {
       this.annotations.set(expr, type);
     } else {
@@ -512,41 +506,16 @@ class Checker {
     return type;
   }
 
-  private noteKnown(expr: Expr): void {
-    const known = knownOf(expr, (operand) => this.known.get(operand), (name) => {
-      return this.knownNames.get(name);
-    });
-    if (known !== undefined) this.known.set(expr, known);
-    else this.known.delete(expr);
-  }
-
-  /** Reports a callee that is not a function of the program, or is given a number of operands it does not take. */
-  private reportUnknownFunction(
-    known: Known | undefined,
-    what: string,
-    given: number,
-    loc: SourceLocation | undefined
-  ): boolean {
-    const refusal = refusalToCall(known, what, given);
-    if (refusal !== null) this.report('not-allowed', refusal, loc);
-    return refusal === null;
-  }
-
   /**
-   * Run a check in a scope of names: `bind` gives each what is known of it,
-   * and hides what a null check established of the name it shadows.
+   * Run a check in a scope of names: `bind` hides what a null check
+   * established of the name it shadows.
    */
-  private withNames<T>(run: (bind: (name: string, known: Known | undefined) => void) => T): T {
-    const { knownNames, narrowed } = this;
-    const names = (this.knownNames = new Scope<Known | undefined>(knownNames));
+  private withNames<T>(run: (bind: (name: string) => void) => T): T {
+    const { narrowed } = this;
     const hiding = (this.narrowed = new Hiding(narrowed));
     try {
-      return run((name, known) => {
-        names.set(name, known);
-        hiding.hide(name);
-      });
+      return run((name) => hiding.hide(name));
     } finally {
-      this.knownNames = knownNames;
       this.narrowed = narrowed;
     }
   }
@@ -638,18 +607,12 @@ class Checker {
         return TEMPORAL_KEYWORD_TYPES[expr.keyword] ?? Types.any;
 
       case 'function_call':
-        return this.checkCall(expr.name, expr.args, expr.loc, env, types, next);
+        return this.checkCall(expr, env, types, next);
 
       case 'apply': {
         const callee = this.check(expr.fn, env, types, next);
         const given = expr.args.map((arg) => this.check(arg, env, types, next));
-        const callable = this.reportUnknownFunction(
-          this.known.get(expr.fn),
-          expr.fn.type === 'variable' ? `'${expr.fn.name}'` : 'This value',
-          expr.args.length,
-          expr.loc
-        );
-        return this.strict && callable ? this.callFunction(callee, given, next, expr.loc) : Types.any;
+        return this.strict && !this.refused ? this.callFunction(callee, given, next, expr.loc) : Types.any;
       }
 
       case 'member_access': {
@@ -669,7 +632,7 @@ class Checker {
             // binding of the same name must not change.
             if (scope.has(binding.name)) scope = new Scope(scope);
             scope.set(binding.name, type);
-            bind(binding.name, this.known.get(binding.value));
+            bind(binding.name);
           }
           return this.check(expr.body, scope, types, next);
         });
@@ -751,7 +714,7 @@ class Checker {
             // A type name is callable as a coercion, and it names a structure.
             scope.set(definition.name, fnOf(declared));
             typeScope.set(definition.name, declared);
-            bind(definition.name, knownFunction(1, undefined));
+            bind(definition.name);
           }
           return this.check(expr.body, scope, typeScope, next);
         });
@@ -777,13 +740,12 @@ class Checker {
    * and a stdlib call.
    */
   private checkCall(
-    name: string,
-    args: Expr[],
-    loc: SourceLocation | undefined,
+    expr: FunctionCall,
     env: TypeEnv,
     types: TypeNameEnv,
     depth: number
   ): EloType {
+    const { name, args, loc } = expr;
     const bound = env.get(name);
 
     // `_ |> Order` parses to Order(_). The runtime validates and coerces
@@ -795,22 +757,11 @@ class Checker {
       return declared;
     }
 
-    // A name in scope: a function of the program, whose result is whatever
-    // its body produced, or a name that is only a call if the standard
-    // library has a function called that.
-    if (bound) {
-      const known = this.knownNames.get(name);
-      if (isKnownFunction(known)) {
-        const given = args.map((arg) => this.check(arg, env, types, depth));
-        const callable = this.reportUnknownFunction(known, `'${name}'`, args.length, loc);
-        if (this.strict) return callable ? this.callFunction(bound, given, depth, loc) : Types.any;
-        return (bound.kind === 'fn' && bound.result) || Types.any;
-      }
-      if (!isStandardFunction(name)) {
-        for (const arg of args) this.check(arg, env, types, depth);
-        this.report('not-allowed', unknownFunction(`'${name}'`), loc);
-        return Types.any;
-      }
+    // A function of the program, whose result is whatever its body produced.
+    if (this.functions.calls(expr)) {
+      const given = args.map((arg) => this.check(arg, env, types, depth));
+      if (this.strict && !this.refused) return this.callFunction(bound ?? Types.any, given, depth, loc);
+      return (bound?.kind === 'fn' && bound.result) || Types.any;
     }
 
     // `extract` is validated structurally by the transform, not by its
@@ -842,23 +793,15 @@ class Checker {
       if (arg.type === 'lambda' && !(this.strict && name === 'reduce')) {
         const params = lambdaParamTypes(name, argTypes, arg.params.length);
         argTypes.push(this.checkLambda(arg, params, env, types, depth));
-        this.noteKnown(arg);
         continue;
       }
       const type = arg.type === 'lambda' ? this.written(arg, env, types) : this.check(arg, env, types, depth);
-      this.noteKnown(arg);
-      if (this.strict && called.includes(index) && this.isWritten(type) && this.known.get(arg)?.fn) {
+      if (this.strict && called.includes(index) && !this.refused && type.kind === 'fn' && this.isWritten(type)) {
         const params = lambdaParamTypes(name, argTypes, GIVEN[name]);
         argTypes.push(fnOf(name === 'reduce'
           ? this.accumulate(type, params, depth, loc)
           : this.callFunction(type, params, depth, loc)));
       } else argTypes.push(type);
-    }
-
-    for (const index of called) {
-      if (isSortPath(name, args[index])) continue;
-      const what = `Operand ${index + 1} of ${name}()`;
-      if (!this.reportUnknownFunction(this.known.get(args[index]), what, GIVEN[name], loc)) return Types.any;
     }
 
     const resolved = this.resolve(name, argTypes, 'no-matching-signature', loc);
@@ -884,7 +827,7 @@ class Checker {
       const scope = new Scope(env);
       lambda.params.forEach((param, index) => {
         scope.set(param, paramTypes[index] ?? Types.any);
-        bind(param, undefined);
+        bind(param);
       });
       return fnOf(this.check(lambda.body, scope, types, depth + 1));
     });
@@ -899,9 +842,9 @@ class Checker {
    * is called, so its body is read there and not here.
    */
   private written(lambda: Lambda, env: TypeEnv, types: TypeNameEnv): EloType {
-    const { knownNames, narrowed } = this;
+    const { narrowed } = this;
     const origin = this.origins++;
-    this.closures.set(origin, { lambda, env, types, knownNames, narrowed, answers: new Map() });
+    this.closures.set(origin, { lambda, env, types, narrowed, answers: new Map() });
     return { kind: 'fn', result: Types.any, origin };
   }
 
@@ -934,13 +877,11 @@ class Checker {
       spend(args.length);
       let answer = closure.answers.get(key);
       if (answer === undefined) {
-        const { knownNames, narrowed } = this;
-        this.knownNames = closure.knownNames;
+        const { narrowed } = this;
         this.narrowed = closure.narrowed;
         try {
           answer = this.checkLambda(closure.lambda, args, closure.env, closure.types, depth).result ?? Types.any;
         } finally {
-          this.knownNames = knownNames;
           this.narrowed = narrowed;
         }
         closure.answers.set(key, answer);
@@ -1450,7 +1391,7 @@ class Checker {
         const scope = new Scope(env);
         scope.set(typeExpr.variable, base);
         this.withNames((bind) => {
-          bind(typeExpr.variable, undefined);
+          bind(typeExpr.variable);
           this.checkConstraints(typeExpr.constraints, scope, types, next);
         });
         return base;

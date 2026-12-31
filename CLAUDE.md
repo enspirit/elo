@@ -29,6 +29,7 @@ Elo currently has the following components :
 * Type system (`src/types.ts`)
 * Intermediate Representation with type inference (`src/ir.ts`, `src/transform.ts`)
 * The type of the input: strict typing, and the reading on entry (`src/input.ts`, `src/held.ts`)
+* The types of the functions, inferred: what may be called (`src/functions.ts`)
 * Import resolution, by inlining (`src/modules.ts`, filesystem part in `src/node-loader.ts`)
 * Standard library abstraction for type-based dispatch (`src/stdlib.ts`)
 * One compiler per target language (`src/compilers/*.ts`)
@@ -182,18 +183,39 @@ off a type the checker gave, and it is on only under a declared input. A new
 case there is a decision about what is known by construction, and the `read`
 and `trusted` modes of the matrix are what holds it.
 
-**A call is written only on a function of the program.** Elo terminates
+**Every function has a type, and `Any` is never called.** Elo terminates
 because a function cannot reach itself, and the only way round is to receive
-oneself and call what was received. `src/known.ts` reads off the shape of the
-program what is a lambda, a name bound to one, or a field of an object written
-in place; the transform refuses any other callee, and any other function
-handed to a standard function that calls (`calledOperands`), and refuses a
-number of operands the callee does not take (`GIVEN`). It is not a type, and
-must not become one: do not make a value callable because its type "is a
-function". A new standard function that calls an operand declares it `fn` in
-`typedefs.ts` and says in `GIVEN` how many operands it gives; a new node kind
-through which a function may flow is a case in `knownOf`, which the transform
-and the checker both ask, and `transform.unit.test.ts` lists the doors.
+oneself and call what was received. `src/functions.ts` infers simple function
+types over the AST: a function that calls its operand takes a function, and one
+that would be given itself has no type. Two rules hold the promise, and neither
+may be relaxed: `Any` is never called nor given where a function is taken, and
+anything may be given where `Any` is taken, and is `Any` from then on. These
+are not the types of `types.ts`, which come from models and declarations and
+prove nothing about a value: never let one of those make a value callable. A
+function has the type of the lambda it was written as, read off how the program
+is built, and everything else is `Any`. A new standard function that calls an
+operand declares it `fn` in `typedefs.ts` and says in `GIVEN` how many operands
+it gives, which are `Any`, as is what it is answered. A new node kind is a case
+of `typeOf`, and `Any` is always right. The transform refuses and the checker
+reports what this one reading says, whether `f(x)` is a call of the program is
+asked of it (`calls`), and `function-types.unit.test.ts` lists the doors.
+Inferring is asking things of parameters, and what is asked is never dropped
+nor put off: a refusal inside it is thrown, not caught to answer `Any`; a
+parameter that becomes `Any` is fitted again where it was given; no type waits
+to be read, because a `let` type copied meanwhile loses what is asked later
+(two reviews broke two versions that waited); and a walk of a type is counted
+at each step (`Work.step`), not at the next node. A field nobody reads
+(`fieldsRead`) is `Any` from the start, which is what keeps wide records cheap.
+What a host gives to the function a program answers is `Any` (`answered`), and
+a function the types did not follow to the answer is refused when it runs
+(`kResult`). `function-types-random.unit.test.ts` holds all this against two
+readings that share nothing with it: add there the program of a new hole.
+
+**A function that runs is counted.** A type says that a program ends, not that
+the host has room for it: a call of a function of the program goes through
+`kApply` / `k_apply`, and one handed to the library by a name through `kRun` /
+`k_run`, which count how deep the functions run (`maxRunDepth`). A binding that
+calls an operand takes it with `fnArg`.
 
 **A stage reads a node a bounded number of times.** Every slow compile was
 one node read once per level of something around it. The emission keeps the
@@ -204,8 +226,8 @@ emission count their visits against the distinct nodes they visited (`Work`,
 time one is asked for (cache it per node, as `asRaised` does), or the count
 sees a node it never saw; a loop inside one visit whose length the program
 chooses (the members of a union, the fields of a record, the names of a type)
-calls `spend` (`src/work.ts`) per item, and is held to the nodes as visits are; and a table kept per value (`SHARED` in `known.ts`,
-`exportedTypes` in `modules.ts`) is how a pass over many uses of one thing
+calls `spend` (`src/work.ts`) per item, and is held to the nodes as visits are; and a table kept per value (`exportedTypes` in
+`modules.ts`) is how a pass over many uses of one thing
 stays linear. `walk-once.unit.test.ts` holds the shapes.
 
 **A limit of the compiler is an option, with a default made for an expression
@@ -214,9 +236,9 @@ depth, the values of an AST, the length of the output, the modules, the depth
 of imports, the size of a named type, the reads per node, how deep a `let`, a literal, a
 function, a call, a guard or a type is written inside itself and how wide a union is
 (`src/nesting.ts`, low on purpose), how wide a union the compiler forms
-(`maxInferredUnionMembers`, which `join` in `src/types.ts` refuses past), and the three the
+(`maxInferredUnionMembers`, which `join` in `src/types.ts` refuses past), and the ones the
 compiled code meets when it runs (`maxStringLength`, `maxSearchCost`,
-`maxValueSize`, `maxValueDepth`, `maxAnswerLength`), which
+`maxValueSize`, `maxValueDepth`, `maxAnswerLength`, `maxRunDepth`), which
 are written into the helpers and preludes of the compile (`helpersFor`,
 `getPrelude(target, { limits })`). A helper that walks a value to its leaves
 takes the walk's count as its last operand and calls `kWalk` / `k_walk` per

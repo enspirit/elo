@@ -114,7 +114,8 @@ const jsEmitter: Emitter<Js> = {
     paren: js.paren,
     unproven: js.unproven,
     checked: (helper, code, kinds) => js.helperCall(helper, code, ...kinds.map(js.kind)),
-    answered: (helper, code, timezone) => js.helperCall(helper, code, js.str(timezone)),
+    answered: (helper, code, timezone, functions) =>
+      js.helperCall(helper, code, js.str(timezone), ...(functions > 1 ? [js.num(functions)] : [])),
   },
 
   boolLiteral: (value) => js.keyword(value ? 'true' : 'false'),

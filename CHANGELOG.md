@@ -346,7 +346,9 @@ preludes with them. A refusal names the limit it met.
   - `D2024-01-15 + PT2H`, and `String` of a datetime, no longer depend on the
     timezone of the machine;
   - a Duration is not a Float: `P2D |> F` answered two days;
-  - `Float('1.e2')` is 100, and `String(.a)` answers.
+  - `Float('1.e2')` is 100, and `String(.a)` answers;
+  - a program too deep for the stack of a Fiber is an Elo error, and not a
+    `SystemStackError`.
 - **Python:**
   - `Datetime` takes a string with an offset, and a `datetime.date` of the host
     is a Date;
@@ -398,10 +400,10 @@ preludes with them. A refusal names the limit it met.
 - **A JavaScript string cannot close a script element**: `<`, `>`, U+2028 and
   U+2029 are escaped in every literal.
 - **`inputType` given as an AST is checked to be a type.**
-- **A name of the program does not stand for a library function in a type that two
-  modules use.** Where a module imports a function named as a library one that such
-  a type calls (`abs` in `Int(i | abs(i) > 2)`), the type called the imported one.
-  The compile is refused.
+- **An imported type is checked by the names of its own module.** An import of a
+  function called `abs` changed what `Int(i | abs(i) == i)`, imported from another
+  module, checked. A condition that calls a function its module imports, or names
+  another of its types, now compiles where the type is imported.
 - **The reference sandboxes hold what they promise.** The answer crosses to the
   host as JSON of at most 10,000,000 characters, and Ruby no longer rebuilds it
   with `Marshal`. The Node worker refuses to run without its heap cap, the Ruby

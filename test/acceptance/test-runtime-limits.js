@@ -48,6 +48,9 @@ const CASES = [
   ['a list of lists flattened', "length(flat([[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29]]))", 'maxStringLength=50', /^60$/m, /String length limit \(50\).*maxStringLength/],
   // A path is followed one level per segment, by a function that calls itself.
   ['a long path patched', "isNull(patch({}, .a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a, 1))", 'maxValueDepth=50', /^(false|False|f)$/m, /Value depth limit \(50\).*maxValueDepth/, ['js', 'ruby', 'python']],
+  ['functions calling one inside another', 'let twice = fn(f ~> fn(x ~> f(f(x)))) in twice(twice)(twice)(fn(x ~> x + 1))(0) + twice(twice)(fn(x ~> x + 1))(0)', 'maxRunDepth=3', /^20$/m, /Run depth limit \(3\).*maxRunDepth/, ['js', 'ruby', 'python']],
+  // Through the library, which calls what it is handed: no call is written.
+  ['functions running through map', 'let twice = fn(f ~> fn(x ~> f(f(x)))), each = fn(g ~> fn(x ~> first(map([x], g)))) in twice(twice)(each)(fn(x ~> x + 1))(0)', 'maxRunDepth=3', /^1$/m, /Run depth limit \(3\).*maxRunDepth/, ['js', 'ruby', 'python']],
   ['a list as a text', "length(String(['ab' * 20, 'ab' * 20]))", 'maxStringLength=50', /^88$/m, /String length limit \(50\).*maxStringLength/],
 ];
 
@@ -73,5 +76,23 @@ for (const [target, command] of Object.entries(RUN)) {
     }
   }
 }
+// A host may leave less of its stack than maxRunDepth takes. Python answers
+// that with a RecursionError, which has to come out as an error of Elo.
+{
+  const chain = Array.from({ length: 60 }, (_, i) => `f${i + 1} = fn(x ~> f${i}(x))`).join(', ');
+  const code = compile('python', `let f0 = fn(x ~> x), ${chain} in f60(1)`, []);
+  const run = spawnSync('python3', ['-c', `${prelude('python', [])}
+import sys
+sys.setrecursionlimit(100)
+try: print((${code})(None))
+except Exception as e: print(type(e).__name__ + ': ' + str(e))`], { encoding: 'utf8', timeout: 20000 });
+  const ok = /^Exception: The functions of this program run deeper .* stack of Python/m.test(run.stdout);
+  console.log(`  ${ok ? '✓' : '✗'} python: functions deeper than the stack of the host, refused`);
+  if (!ok) {
+    failures++;
+    console.log(`    ${(run.stdout + run.stderr).replace(/\s+/g, ' ').slice(-300)}`);
+  }
+}
+
 console.log(failures === 0 ? 'Runtime limits: all checks passed' : `Runtime limits: ${failures} failed`);
 process.exit(failures === 0 ? 0 : 1);

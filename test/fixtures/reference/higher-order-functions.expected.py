@@ -1,0 +1,23 @@
+
+
+
+(lambda _: kAssert(kEq((v_sumBy := lambda v_xs, v_get: functools.reduce(kFn(lambda v_acc, v_x: kAdd(v_acc, kApply(v_get, v_x))), kArg(v_xs, 'List'), 0), kApply(v_sumBy, [{"total": 10}, {"total": 30}], lambda v_o: kMember(v_o, "total")))[-1], 40)))(None)
+(lambda _: kAssert(kEq((v_countWhere := lambda v_xs, v_test: len(kArg(list(filter(kRun(v_test), kArg(v_xs, 'List'))), 'String', 'List')), kApply(v_countWhere, [{"paid": True}, {"paid": False}], lambda v_o: kMember(v_o, "paid")))[-1], 1)))(None)
+(lambda _: kAssert(kEq((v_ifPresent := lambda v_v, v_f: ((None) if ((v_v is None)) else (kApply(v_f, v_v))), kApply(v_ifPresent, "bob", lambda v_s: kArg(v_s, 'String').upper()))[-1], "BOB")))(None)
+(lambda _: kAssert(((v_ifPresent := lambda v_v, v_f: ((None) if ((v_v is None)) else (kApply(v_f, v_v))), kApply(v_ifPresent, None, lambda v_s: kArg(v_s, 'String').upper()))[-1] is None)))(None)
+(lambda _: kAssert(kEq((v_both := lambda v_p, v_q: lambda v_x: (kTruthy(kApply(v_p, v_x)) and kTruthy(kApply(v_q, v_x))), list(filter(kRun(kApply(v_both, lambda v_n: kGt(v_n, 1), lambda v_n: kLt(v_n, 9))), [1, 5, 9])))[-1], [5])))(None)
+(lambda _: kAssert(kEq((v_total := lambda v_xs, v_get: functools.reduce(kFn(lambda v_acc, v_x: kAdd(v_acc, kApply(v_get, v_x))), kArg(v_xs, 'List'), 0), v_report := lambda v_xs, v_aggregate: {"total": kApply(v_aggregate, v_xs, lambda v_o: kMember(v_o, "n"))}, kMember(kApply(v_report, [{"n": 1}, {"n": 2}], v_total), "total"))[-1], 3)))(None)
+(lambda _: kAssert(kEq((v_show := lambda v_v, v_opts: kApply(kMember(v_opts, "format"), v_v), kApply(v_show, "a", {"format": lambda v_s: kArg(v_s, 'String').upper()}))[-1], "A")))(None)
+(lambda _: kAssert(kEq((v_show := lambda v_v, v_opts: kApply(kMember(kMember(v_opts, "text"), "format"), v_v), kApply(v_show, "a", {"text": {"format": lambda v_s: kArg(v_s, 'String').upper()}}))[-1], "A")))(None)
+(lambda _: kAssert(kEq((v_each := lambda v_xs, v_opts: list(map(kRun(kMember(v_opts, "change")), kArg(v_xs, 'List'))), kApply(v_each, [1, 2], {"change": lambda v_n: kMul(v_n, 10)}))[-1], [10, 20])))(None)
+(lambda _: kAssert(kEq((v_compose := lambda v_f, v_g: lambda v_x: kApply(v_f, kApply(v_g, v_x)), v_inc := lambda v_x: kAdd(v_x, 1), v_double := lambda v_x: kMul(v_x, 2), kApply(kApply(v_compose, kApply(v_compose, v_inc, v_double), v_inc), 3))[-1], 9)))(None)
+(lambda _: kAssert(kEq((v_twice := lambda v_f: lambda v_x: kApply(v_f, kApply(v_f, v_x)), kApply(kApply(kApply(v_twice, v_twice), lambda v_x: kAdd(v_x, 1)), 0))[-1], 4)))(None)
+(lambda _: kAssert(kEq((v_id := lambda v_x: v_x, kApply(kApply(kApply(v_id, v_id), lambda v_y: kAdd(v_y, 1)), 1))[-1], 2)))(None)
+(lambda _: kAssert(kEq((v_pick := lambda v_once: ((lambda v_g, v_x: kApply(v_g, v_x)) if (kTruthy(v_once)) else (lambda v_g, v_x: kApply(v_g, kApply(v_g, v_x)))), kApply(kApply(v_pick, False), lambda v_x: kMul(v_x, 3), 2))[-1], 18)))(None)
+(lambda _: kAssert(kEq((v_each := lambda v_xs, v_g: list(map(kRun(v_g), kArg(v_xs, 'List'))), kApply(v_each, [[1], [2]], lambda v_xs: kApply(v_each, v_xs, lambda v_x: kAdd(v_x, 1))))[-1], [[2], [3]])))(None)
+(lambda _: kResult(kAssert(kTruthy((v_f := lambda v_g: (kTruthy(any(map(kRun(v_g), [1, 2]))) and kTruthy(not (kTruthy(all(map(kRun(v_g), [1, 2])))))) and kEq(next(filter(kRun(v_g), [1, 2]), None), 2), kApply(v_f, lambda v_x: kGt(v_x, 1)))[-1])), "UTC"))(None)
+(lambda _: kAssert(kEq((v_order := lambda v_xs, v_by: kSortBy(kArg(v_xs, 'List'), kRun(v_by)), kApply(v_order, [2, 3, 1], lambda v_x: kSub(0, v_x)))[-1], [3, 2, 1])))(None)
+(lambda _: kAssert(kEq((v_fold := lambda v_xs, v_f: functools.reduce(kRun(v_f), kArg(v_xs, 'List'), 0), kApply(v_fold, [1, 2, 3], lambda v_a, v_b: kAdd(v_a, v_b)))[-1], 6)))(None)
+(lambda _: kAssert(kEq((v_deeper := lambda v_f: lambda v_x: kApply(v_f, kApply(v_f, v_x)), v_f := kApply(v_deeper, kApply(v_deeper, kApply(v_deeper, kApply(v_deeper, lambda v_x: kAdd(v_x, 1))))), kApply(v_f, 0))[-1], 16)))(None)
+(lambda _: kAssert((v_f := lambda : kAssert(1 > 2), kAssertFails(kRun(v_f)))[-1]))(None)
+(lambda _: kResult(kAssert(kTruthy((v_refuses := lambda v_g: kAssertFails(kRun(v_g)), kApply(v_refuses, lambda : kAssert(1 > 2)))[-1])), "UTC"))(None)

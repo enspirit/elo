@@ -98,6 +98,14 @@ export interface Limits {
    */
   maxAnswerLength: number;
   /**
+   * How many functions of the program may be running one inside another. A
+   * function ends (`src/functions.ts`), and one that takes a function may still
+   * call as deep as it likes: `twice(twice)(twice)(twice)(twice)(f)` is a
+   * line of program and more calls, one inside another, than any host has
+   * room for, which was the host's own error. Written into the helpers.
+   */
+  maxRunDepth: number;
+  /**
    * The seven below are about the shape of a program as a person writes it,
    * and are low on purpose (`src/nesting.ts`): how many `let` may be written
    * inside one another. The names of one `let` are not counted.
@@ -143,6 +151,7 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   maxValueSize: 1_000_000,
   maxValueDepth: 100,
   maxAnswerLength: 10_000_000,
+  maxRunDepth: 100,
   maxLetDepth: 8,
   maxLiteralDepth: 8,
   maxLambdaDepth: 4,

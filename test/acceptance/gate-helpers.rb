@@ -19,9 +19,10 @@ require 'ripper'
 # new_start, start and GREGORIAN are the mark of a calendar date of Elo, and
 # local, sec, sec_fraction, Rational and the rest of its parts what it takes to
 # give a host the instant it is. compare_by_identity and equal? convert once a
-# value that stands at two places.
+# value that stands at two places. Thread.current holds how many functions of
+# the program are running, on the thread that runs it (k_enter).
 METHODS = %w[
-  === abs ajd all? any? bit_length call captures change compare_by_identity day chars chr class compact define_singleton_method
+  === abs ajd all? any? bit_length call captures change compare_by_identity current day chars chr class compact define_singleton_method
   dup each each_key each_value each_with_index empty? equal? escape exclude_end? fdiv finite? first
   flatten floor getlocal getutc gsub hour in_time_zone include? index inspect instance_of? is_a? iso8601 join key? keys
   last length ljust local log2 map match match? max merge min minute month at utc begin end new new_offset new_start nil? now offset
@@ -32,7 +33,7 @@ METHODS = %w[
 CONSTANTS = %w[
   ActiveSupport ArgumentError Array Date DateTime Duration Encoding Float GREGORIAN Hash
   Integer JSON Math Numeric ParserError Proc Range Rational Regexp StandardError
-  String Symbol Time TimeZone UTF_8
+  String Symbol Thread Time TimeZone UTF_8
 ].freeze
 FUNCTIONS = %w[lambda raise Rational].freeze
 # A duration answers `is_a?` for the number it wraps: `P2D.is_a?(Integer)`.

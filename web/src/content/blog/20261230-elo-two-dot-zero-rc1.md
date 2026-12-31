@@ -111,9 +111,9 @@ write. A function given itself has no type, and that is enough to refuse it.
 
 Better, you can now write functions that Elo 1.3 refused, such as this `sumBy`:
 
-```text
+```elo
 let sumBy = fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x))))
-in sumBy([{price: 3}, {price: 4}], fn(item ~> item.price))      # 7
+in sumBy([{price: 3}, {price: 4}], fn(item ~> item.price))
 ```
 
 What Elo calls has to be known to be a function of your program. One that you
@@ -292,8 +292,14 @@ untrusted expressions belong [in a sandbox](/running-safely).
 This is a release candidate: we want to know what it breaks for you before 2.0
 is final.
 
+It isn't on npm yet: `npm install @enspirit/elo` still gives you 1.3. The
+[playground](/try) already runs the release candidate, and you can build it from
+the sources:
+
 ```bash
-npm install @enspirit/elo@2.0.0-rc1
+git clone https://github.com/enspirit/elo.git
+cd elo && npm ci && npm run build
+./bin/eloc -e "1 + 1" -t js
 ```
 
 Compile your existing expressions with it, and

@@ -42,8 +42,22 @@ export class Work {
         `more than once is refused. This is ${raise('maxWorkPerNode')}.`
       );
     }
+    this.checkSteps(STEP_ALLOWANCE + STEPS_PER_VISIT * this.perNode * this.distinct);
+  }
+
+  /**
+   * Counts one step of a walk that doubles inside one node, and refuses there:
+   * by the next node, it would have run out of memory. The walk says how many
+   * steps it may take whatever the program, and how many per visit allowed.
+   */
+  step(allowance: number, perVisit: number): void {
+    steps++;
+    this.checkSteps(allowance + perVisit * this.perNode * this.distinct);
+  }
+
+  private checkSteps(allowed: number): void {
     const spent = steps - this.stepsBefore;
-    if (spent > STEP_ALLOWANCE + STEPS_PER_VISIT * this.perNode * this.distinct) {
+    if (spent > allowed) {
       throw new Error(
         `This program takes too much work to compile: ${this.stage} took ${spent} steps on the ` +
         `types and records of its ${this.distinct} parts. This is ${raise('maxWorkPerNode')}.`

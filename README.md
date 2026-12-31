@@ -56,7 +56,7 @@ See also the Related work section below.
 - **Type definitions**: Finitio-like schema validation with `let Person = { name: String, age: Int } in data |> Person`. Schema field types are `Int`, `Float`, `Bool`, `String`, `Null`, `Date`, `Datetime`, `Duration`, `Data`, and `.` for any value
 - **Type prelude**: a `.elo` file may open with type definitions — `Person = { name: String, age: Int }` on their own lines — which scope the expression that follows. A file of definitions only is a valid file
 - **Imports**: a `.elo` file may open with imports — `import { Person, double } from './shared'` and `import './shared' as s` — which bring in the types and the value another file declares. Resolved at compile time, so the emitted code stays self-contained
-- **Lambdas**: `fn(x ~> x * 2)` or `x ~> x * 2` (sugar) for anonymous functions. A call is written only on a function of the program — a lambda, a name bound to one, a field of an object written in the program — and with the number of operands it takes, which is why no expression can recurse
+- **Lambdas**: `fn(x ~> x * 2)` or `x ~> x * 2` (sugar) for anonymous functions. A function can take functions, call them and answer them: their types are inferred, and a function that would receive itself does not compile, which is why no expression can recurse
 - **Guards**: `guard condition in body` for runtime validation with `check` for postconditions
 - **Input variable**: `_` for accessing external data passed to expressions
 - **Array iteration**: `map`, `filter`, `reduce`, `any`, `all` (JS/Ruby only)
@@ -700,6 +700,7 @@ compile(source, { limits: { maxSourceLength: 500_000, maxDepth: 200 } });
 | `maxStringLength` | 1,000,000 | When the code runs: the most one operation builds, in characters of a string or elements of a list (`+`, repeat, pad, `concat`, `replace`, `replaceAll`, `join`, `flat`, `patch`), and the bits of `^` on JavaScript. Not a limit on the strings a program is given, nor on what a whole run builds |
 | `maxSearchCost` | 100,000,000 | When the code runs: one search in a text (`contains`, `indexOf`, `split`, `replace`, `replaceAll`), its length times that of what is looked for |
 | `maxAnswerLength` | 10,000,000 | When the code runs: the characters the strings and the keys of the answer of the program may have together, each counted where it stands |
+| `maxRunDepth` | 100 | When the code runs: the functions of the program that may be running one inside another |
 | `maxValueDepth` | 100 | When the code runs: the values that may stand one inside another in a value such an operation walks, and in the answer of the program |
 | `maxValueSize` | 1,000,000 | When the code runs: the values one operation reads when it walks a value to its leaves (`==`, `String`, `deepMerge`, `unique`, `contains` on a list, a value checked against a type), and the answer of the program, read once before the host has it. A value built from shared parts counts as it is written out |
 
