@@ -217,16 +217,18 @@ import Footer from '../components/Footer.astro';
           A selector reads a string in <strong>one grammar</strong>, and refuses anything else:
           <code>Datetime('now')</code>, <code>Float('NaN')</code>, <code>Int('1_0')</code>,
           <code>Bool('yes')</code> and <code>Duration('1 day')</code> are refused.
+          A date or a duration literal is held to the same grammar when the program is compiled: <code>D2023-02-29</code>
+          and <code>PT1H1H</code> do not compile.
         </p>
         <table class="type-table">
           <thead><tr><th>Selector</th><th>Reads</th></tr></thead>
           <tbody>
-            <tr><td><code>Int</code></td><td>digits with an optional sign: <code>'-12'</code>. A Float is truncated.</td></tr>
-            <tr><td><code>Float</code></td><td>a decimal number with an optional exponent: <code>'2.5'</code>, <code>'1e3'</code></td></tr>
+            <tr><td><code>Int</code></td><td>digits with an optional sign: <code>'-12'</code>. Spaces and line breaks around it are ignored. A Float is truncated.</td></tr>
+            <tr><td><code>Float</code></td><td>a decimal number with an optional exponent: <code>'2.5'</code>, <code>'1e3'</code>. Spaces and line breaks around it are ignored.</td></tr>
             <tr><td><code>Bool</code></td><td><code>'true'</code> or <code>'false'</code></td></tr>
-            <tr><td><code>Date</code></td><td><code>'2024-12-25'</code></td></tr>
-            <tr><td><code>Datetime</code></td><td>ISO 8601: <code>'2024-12-25'</code>, <code>'2024-12-25T10:30:00Z'</code>, <code>'2024-12-25T10:30:00+02:00'</code>. An offset is converted to the <a href="#timezone">timezone of the program</a>.</td></tr>
-            <tr><td><code>Duration</code></td><td>ISO 8601, as a duration literal is written: <code>'P1DT2H'</code>, <code>'PT1.5S'</code>. No sign, and a fraction on the seconds only.</td></tr>
+            <tr><td><code>Date</code></td><td>a day of the calendar: <code>'2024-12-25'</code></td></tr>
+            <tr><td><code>Datetime</code></td><td>ISO 8601: <code>'2024-12-25'</code>, <code>'2024-12-25T10:30:00Z'</code>, <code>'2024-12-25T10:30:00+02:00'</code>. An offset is converted to the <a href="#timezone">timezone of the program</a>. Hours go to 23, minutes and seconds to 59, an offset to 14 hours, and a fraction of a second has 9 digits at most.</td></tr>
+            <tr><td><code>Duration</code></td><td>ISO 8601, as a duration literal is written: <code>'P1DT2H'</code>, <code>'P1W2D'</code>, <code>'PT1.5S'</code>. Each unit once, in this order. No sign, and a fraction on the seconds only.</td></tr>
           </tbody>
         </table>
         <p class="note"><strong>Note:</strong> Type selectors can be combined into <a href="#data-schemas">Data Schemas</a> for validating complex data structures.</p>
@@ -763,10 +765,10 @@ in _ |> map(p ~> p |> Person)</pre>
 elo -e "_.x + _.y" -d '&#123;"x": 1, "y": 2&#125;'
 
 # CSV input from file (format auto-detected from .csv extension)
-elo -e "map(_, r ~> r.name)" -d @data.csv
+elo -e "map(_, r ~> r.name)" --data-file data.csv
 
 # Explicit CSV format
-elo -e "map(_, r ~> r.name)" -d @data.txt -f csv
+elo -e "map(_, r ~> r.name)" --data-file data.txt -f csv
 
 # Output as CSV
 elo -e "[&#123;a: 1&#125;, &#123;a: 2&#125;]" -o csv
@@ -1259,7 +1261,10 @@ const run = compile(source, &#123;
           <code>nodeLoader</code> is behind a second entry point on purpose:
           <code>@enspirit/elo</code> itself must stay importable in a browser,
           where there are no files to read — this playground is such a host, and
-          refuses an import. A host may pass its own <code>ModuleLoader</code>
+          refuses an import. <code>nodeLoader()</code> reads any module the
+          process can. <code>nodeLoader('rules')</code> reads those of that
+          folder only: a path that leaves it is refused, and so is a link that
+          does. A host may pass its own <code>ModuleLoader</code>
           instead, over a map of sources, a database, or a bundler's virtual
           filesystem.
         </p>
@@ -1358,9 +1363,10 @@ elo expressions.elo --lines</pre>
           <thead><tr><th>Option</th><th>Description</th></tr></thead>
           <tbody>
             <tr><td><code>-e, --expression</code></td><td>Expression to evaluate</td></tr>
-            <tr><td><code>-d, --data</code></td><td>Input data for <code>_</code>, or <code>@file</code> to read it from a file</td></tr>
+            <tr><td><code>-d, --data</code></td><td>Input data for <code>_</code>: the text itself, which never names a file</td></tr>
+            <tr><td><code>--data-file</code></td><td>Read the input from a file. One that ends in <code>.csv</code> is read as CSV unless <code>-f</code> says otherwise</td></tr>
             <tr><td><code>--stdin</code></td><td>Read the input from stdin</td></tr>
-            <tr><td><code>-f, --input-format</code></td><td>Format of the input: <code>json</code> (default) or <code>csv</code></td></tr>
+            <tr><td><code>-f, --input-format</code></td><td>Format of the input: <code>json</code> (default), <code>csv</code>, or <code>elo</code>, a program that is run and whose answer is the input</td></tr>
             <tr><td><code>-o, --output-format</code></td><td>Format of the answer: <code>json</code> (default), <code>elo</code> or <code>csv</code></td></tr>
             <tr><td><code>--timezone</code></td><td>The <a href="#timezone">timezone of the program</a>. The default is the one of the host</td></tr>
             <tr><td><code>--limit name=number</code></td><td>Change a <a href="#limits">limit</a></td></tr>

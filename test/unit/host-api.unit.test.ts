@@ -1,7 +1,9 @@
-import { describe, it } from 'node:test';
+import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import { execFileSync } from 'child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join, relative } from 'path';
 import { DateTime, Duration, Interval } from 'luxon';
 import { compile, loadProgram, hasNoExpression, readProgram } from '../../src/index';
 import { nodeLoader } from '../../src/node';
@@ -64,6 +66,75 @@ describe('compile - a source that imports', () => {
       () => compile("import { x } from './modules/nope'\nx", { runtime, loader: nodeLoader(), file }),
       /Cannot import '\.\/modules\/nope': no module at .*modules\/nope\.elo/
     );
+  });
+});
+
+describe('nodeLoader - the folder it is given', () => {
+  let dir: string;
+  let base: string;
+  before(() => {
+    dir = mkdtempSync(join(tmpdir(), 'elo-loader-'));
+    base = join(dir, 'rules');
+    mkdirSync(join(base, 'shared'), { recursive: true });
+    mkdirSync(join(dir, 'rules-private'));
+    writeFileSync(join(dir, 'secret.elo'), "let s = 'secret' in s");
+    writeFileSync(join(dir, 'rules-private/secret.elo'), "let s = 'secret' in s");
+    writeFileSync(join(base, 'main.elo'), "import './shared/up' as u\nu.n");
+    writeFileSync(join(base, 'shared/up.elo'), "import '../number' as n\n{ n: n.n }");
+    writeFileSync(join(base, 'number.elo'), '{ n: 1 }');
+    writeFileSync(join(base, 'shared/out.elo'), "import '../../secret' as s\ns");
+    symlinkSync(join(dir, 'secret.elo'), join(base, 'link.elo'));
+    symlinkSync(dir, join(base, 'folder'));
+    symlinkSync(join(base, 'number.elo'), join(base, 'inside.elo'));
+    symlinkSync(base, join(dir, 'alias'));
+  });
+  after(() => rmSync(dir, { recursive: true }));
+
+  const load = (source: string, folder = base, file?: string) =>
+    compile<(input: unknown) => unknown>(source, { runtime, loader: nodeLoader(folder), file })(null);
+
+  it('reads what is in it, `..` included', () => {
+    assert.strictEqual(load("import './shared/up' as u\nu.n"), 1);
+    assert.strictEqual(load("import '../number' as u\nu.n", base, join(base, 'shared/any.elo')), 1);
+    assert.strictEqual(load(`import '${join(base, 'number')}' as u\nu.n`), 1);
+    assert.strictEqual(load("import './inside' as u\nu.n"), 1);
+  });
+
+  it('takes a folder that is a link, or relative to the working directory', () => {
+    assert.strictEqual(load("import './shared/up' as u\nu.n", join(dir, 'alias')), 1);
+    assert.strictEqual(load("import './shared/up' as u\nu.n", relative(process.cwd(), base)), 1);
+    assert.throws(() => load("import './nope' as u\nu", join(dir, 'alias')), /no module at/);
+  });
+
+  const outside: Record<string, () => string> = {
+    'a relative path': () => '../secret',
+    'a relative path to nothing': () => '../nothing',
+    'a folder whose name starts the same': () => '../rules-private/secret',
+    'an absolute path': () => join(dir, 'secret'),
+    'a file that is a link': () => './link',
+    'a folder that is a link': () => './folder/secret',
+    'an import of a module': () => './shared/out',
+  };
+  for (const [name, path] of Object.entries(outside)) {
+    it(`refuses ${name} that leaves it`, () => {
+      assert.throws(() => load(`import '${path()}' as s\ns`), /Cannot import '.*': it is outside of the folder of this loader/);
+    });
+  }
+
+  it('leaves every folder readable when it is given none', () => {
+    const file = join(base, 'main.elo');
+    const run = compile<(input: unknown) => unknown>("import '../secret' as s\ns", { runtime, loader: nodeLoader(), file });
+    assert.strictEqual(run(null), 'secret');
+  });
+
+  it('refuses what is not a file, without waiting for it', { skip: process.platform === 'win32' }, () => {
+    execFileSync('mkfifo', [join(base, 'pipe.elo')]);
+    const child = `
+      const { compile } = require('./dist/src/index.js'), { nodeLoader } = require('./dist/src/node.js');
+      try { compile("import './pipe' as p\\np", { loader: nodeLoader(${JSON.stringify(base)}) }); }
+      catch (e) { console.log(e.message); }`;
+    const answer = execFileSync(process.execPath, ['-e', child], { timeout: 5000, encoding: 'utf-8', cwd: join(__dirname, '../../..') });
+    assert.match(answer, /no module at/);
   });
 });
 
