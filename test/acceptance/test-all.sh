@@ -99,6 +99,9 @@ fi
 if ! node "$SCRIPTS_DIR/test-host-values.js"; then
     EXIT_CODE=1
 fi
+if ! node "$SCRIPTS_DIR/test-ruby-host.js"; then
+    EXIT_CODE=1
+fi
 
 echo ""
 

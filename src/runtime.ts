@@ -1524,8 +1524,8 @@ end`,
     thread[:elo_running] = before
   end
 end`,
-  // See kEnter in JavaScript. The count is of the thread: the helpers are
-  // methods of the host, which may run a program on each of its threads.
+  // See kEnter in JavaScript. The count is of the thread: a host may call one
+  // program on each of its threads.
   k_enter: `def k_enter(thread, before)
   raise "${RUN_REFUSED}" if before >= ${MAX_RUN_DEPTH}
   thread[:elo_running] = before + 1
@@ -1763,8 +1763,8 @@ end`,
   nil
 end`,
   /* A failure carrying what a host branches on. Ruby cannot open a class here
-     — these helpers are defined inside the lambda the expression compiles to,
-     and `class` is not allowed in a body — so the readers are attached to the
+     — these helpers are methods of the object of one program, and a class would
+     be a constant of the host — so the readers are attached to the
      instance. */
   p_err: `def p_err(m, k, pa, l)
   e = StandardError.new(m)

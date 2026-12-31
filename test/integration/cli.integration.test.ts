@@ -102,7 +102,7 @@ describe('CLI - Temporal expressions', () => {
 
   it('should compile TODAY to Ruby', () => {
     const result = eloc('-e "TODAY" -t ruby');
-    assert.ok(result.endsWith('k_result(k_today("local"), "local") }'), result);
+    assert.ok(result.endsWith('k_result(k_today("local"), "local") } }'), result);
   });
 
   it('should compile TODAY to SQL', () => {
@@ -117,7 +117,7 @@ describe('CLI - Temporal expressions', () => {
 
   it('should compile NOW to Ruby', () => {
     const result = eloc('-e "NOW" -t ruby');
-    assert.ok(result.endsWith('k_result(k_now("local"), "local") }'), result);
+    assert.ok(result.endsWith('k_result(k_now("local"), "local") } }'), result);
   });
 
   it('should compile NOW to SQL', () => {

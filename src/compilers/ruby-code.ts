@@ -390,12 +390,17 @@ export function toText(ruby: Ruby): string {
  *
  * The helpers are the prelude's, by name; `execute` calls the lambda with a
  * nil input.
+ *
+ * A `def` defines a method on whoever runs it, so the helpers are defined on an
+ * object made for the program, once, when the host evaluates the code: the
+ * limits of this compile are written in them, and another program has others.
  */
 export function program(helpers: readonly string[], body: Ruby, execute: boolean, limits: Limits = DEFAULT_LIMITS): string {
   const written = helpersFor(limits).ruby;
   const definitions = helpers
-    .map(h => written[helperName(h)].replace(/\n\s*/g, '; ').replace(/; end/, ' end'))
-    .join('; ');
-  const prefix = definitions ? `${definitions}; ` : '';
-  return `->(_) { ${prefix}${t(body)} }${execute ? '.call(nil);' : ''}`;
+    .map(h => `${written[helperName(h)].replace(/\n\s*/g, '; ').replace(/; end/, ' end')}; `)
+    .join('');
+  const lambda = `->(_) { ${t(body)} }`;
+  const code = definitions ? `Object.new.instance_eval { ${definitions}${lambda} }` : lambda;
+  return `${code}${execute ? '.call(nil);' : ''}`;
 }

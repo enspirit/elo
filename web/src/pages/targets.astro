@@ -104,6 +104,7 @@ import Footer from '../components/Footer.astro';
         <h3>Running It</h3>
         <ul>
           <li>The prelude, which <code>eloc -p</code> writes before the code, requires <code>date</code> and <code>active_support</code>. Code that uses no date and no duration runs without ActiveSupport.</li>
+          <li>The code evaluates to a lambda of the input. Evaluate it once and call it as often as you like, on any thread: it defines nothing on your classes, and each program keeps the <a href="/reference#limits">limits</a> it was compiled with.</li>
           <li>The default timezone of a program is <code>Time.zone</code> where it is set, and the one of the machine otherwise. Rails sets it, to <code>UTC</code> unless configured.</li>
           <li>A value Elo refuses raises a <code>StandardError</code> that answers <code>kind</code>, <code>path</code> and <code>label</code>.</li>
           <li>Untrusted programs: see <a href="/running-safely">Running Elo safely</a>.</li>
@@ -142,6 +143,7 @@ import Footer from '../components/Footer.astro';
           <li><code>7 % (2 * 3)</code> was 3 when 7 is a name: the parentheses were lost.</li>
           <li>A field of type <code>Duration</code> takes an interval.</li>
           <li>An empty text can be repeated any number of times.</li>
+          <li>A program defined its helpers on the class that ran it, where the next one replaced them and the limits written in them. Each has its own now, and runs inside a class method too.</li>
           <li>A program too deep for the stack of a Fiber is an Elo error, not a <code>SystemStackError</code>.</li>
           <li>Reading 200,000 records of two numbers with a schema takes 170 ms, where it took 590.</li>
         </ul>

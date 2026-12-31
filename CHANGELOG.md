@@ -232,6 +232,9 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 - A JavaScript string cannot close a script element.
 - `inputType` given as an AST is checked to be a type, and an imported type is
   checked by the names of its own module.
+- A program keeps the limits it was compiled with, whatever else runs in the same
+  process. On [Ruby](https://elo-lang.org/targets#ruby) another program could replace
+  them.
 - The reference sandboxes hold what they promise: the answer crosses to the host as
   JSON of a bounded length, the Node worker refuses to run without its heap cap, and
   a program sees none of the host's environment variables.

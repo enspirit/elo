@@ -25,6 +25,7 @@ function wrapRuby(code: string): string {
 const RUBY_MUL = resolveHelpers(new Set(['k_mul']), RUBY_HELPERS)
   .map(name => `${RUBY_HELPERS[name].replace(/\n\s*/g, '; ').replace(/; end/, ' end')}; `)
   .join('');
+const withRubyMul = (code: string): string => `Object.new.instance_eval { ${RUBY_MUL}${wrapRuby(code)} }`;
 
 describe('Temporal - Date Literals', () => {
   it('should parse date literal', () => {
@@ -165,7 +166,7 @@ describe('Temporal - Date Arithmetic', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby(`${RUBY_MUL}k_mul(2, ActiveSupport::Duration.parse("P1D"))`)
+      withRubyMul(`k_mul(2, ActiveSupport::Duration.parse("P1D"))`)
     );
     assert.strictEqual(
       compileToSQL(ast),
@@ -181,7 +182,7 @@ describe('Temporal - Date Arithmetic', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRuby(`${RUBY_MUL}k_mul(ActiveSupport::Duration.parse("P1D"), 2)`)
+      withRubyMul(`k_mul(ActiveSupport::Duration.parse("P1D"), 2)`)
     );
     assert.strictEqual(
       compileToSQL(ast),

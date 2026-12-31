@@ -227,6 +227,12 @@ a function the types did not follow to the answer is refused when it runs
 (`kResult`). `function-types-random.unit.test.ts` holds all this against two
 readings that share nothing with it: add there the program of a new hole.
 
+**The Ruby helpers of a program are its own.** A `def` defines a method on
+whoever runs it, so `program()` in `ruby-code.ts` defines them once on an object
+made for the program, and the limits of its compile with them. Nothing of an
+emission is a method, a constant or a variable of the host:
+`test-ruby-host.js` runs two programs on two threads.
+
 **A function that runs is counted.** A type says that a program ends, not that
 the host has room for it: a call of a function of the program goes through
 `kApply` / `k_apply`, and one handed to the library by a name through `kRun` /

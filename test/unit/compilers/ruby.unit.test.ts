@@ -17,7 +17,7 @@ function wrapRuby(code: string): string {
 function wrapRubyWith(code: string, ...helpers: string[]): string {
   const definitions = resolveHelpers(new Set(helpers), RUBY_HELPERS)
     .map(name => RUBY_HELPERS[name].replace(/\n\s*/g, '; ').replace(/; end/, ' end'));
-  return wrapRuby(`${definitions.join('; ')}; ${code}`);
+  return `Object.new.instance_eval { ${definitions.join('; ')}; ${wrapRuby(code)} }`;
 }
 
 describe('Ruby Compiler - Literals', () => {
@@ -216,7 +216,7 @@ describe('Ruby Compiler - Logical Operators', () => {
 
   it('should compile NOT', () => {
     const ast = unary('!', memberAccess(variable('_'), 'active'));
-    assert.ok(compileToRuby(ast).endsWith('k_result(!k_truthy((->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_)), "local") }'));
+    assert.ok(compileToRuby(ast).endsWith('k_result(!k_truthy((->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_)), "local") } }'));
   });
 });
 
@@ -225,17 +225,17 @@ describe('Ruby Compiler - Unary Operators', () => {
   // non-number. The helper text is checked once below, not per test.
   it('should compile unary minus', () => {
     const ast = unary('-', literal(5));
-    assert.match(compileToRuby(ast), /; k_neg\(5\) \}$/);
+    assert.match(compileToRuby(ast), / \{ k_neg\(5\) \} \}$/);
   });
 
   it('should compile unary plus', () => {
     const ast = unary('+', literal(5));
-    assert.match(compileToRuby(ast), /; k_pos\(5\) \}$/);
+    assert.match(compileToRuby(ast), / \{ k_pos\(5\) \} \}$/);
   });
 
   it('should compile negated variable', () => {
     const ast = unary('-', memberAccess(variable('_'), 'x'));
-    assert.match(compileToRuby(ast), /k_result\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), "local"\) \}$/);
+    assert.match(compileToRuby(ast), /k_result\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), "local"\) \} \}$/);
   });
 
   it('refuses a non-number in the dynamic sign helpers', () => {
@@ -266,7 +266,7 @@ describe('Ruby Compiler - Operator Precedence', () => {
     // Float can still be an Integer at runtime, and Ruby's `/` would then
     // truncate. By anything else it is k_div, which refuses zero.
     const ast = binary('/', literal(20), binary('/', literal(10), literal(2)));
-    assert.ok(compileToRuby(ast).endsWith('k_div(20, 10.fdiv(2)) }'));
+    assert.ok(compileToRuby(ast).endsWith('k_div(20, 10.fdiv(2)) } }'));
   });
 
   it('should handle power precedence', () => {
@@ -363,12 +363,12 @@ describe('Ruby Compiler - Edge Cases', () => {
 
   it('should handle multiple unary operators', () => {
     const ast = unary('-', unary('-', literal(5)));
-    assert.match(compileToRuby(ast), /; k_neg\(k_neg\(5\)\) \}$/);
+    assert.match(compileToRuby(ast), / \{ k_neg\(k_neg\(5\)\) \} \}$/);
   });
 
   it('should handle unary with binary', () => {
     const ast = binary('+', unary('-', memberAccess(variable('_'), 'x')), literal(10));
-    assert.match(compileToRuby(ast), /k_result\(k_add\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), 10\), "local"\) \}$/);
+    assert.match(compileToRuby(ast), /k_result\(k_add\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), 10\), "local"\) \} \}$/);
   });
 });
 
