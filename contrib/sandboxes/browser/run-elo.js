@@ -30,7 +30,9 @@ export function runElo(code, input, { timeoutMs = 500, maxAnswerLength = 10_000_
     }
 
     self.onmessage = (e) => {
-      const fn = (0, eval)(e.data.code);
+      // In parentheses: compile(...).toString() is a function without a name, which
+      // is an expression and not a statement.
+      const fn = (0, eval)('(' + e.data.code + ')');
       self.postMessage(answerOf(fn(e.data.input), e.data.maxAnswerLength));
     };
   `;
