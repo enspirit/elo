@@ -704,12 +704,12 @@ class Reader {
     const before = this.called.get(expr);
     this.called.set(expr, own);
     return this.attempt(expr, () => {
-      // One node stands at two places in a tree built by hand, and in a type
-      // that two modules import. What it calls is told by the node.
+      // A tree built by hand may hold one node at two places. What it calls is
+      // told by the node.
       if (before !== undefined && before !== own) {
         throw new Error(
-          `'${name}' is a function of the program at one place and of the library at another, in a part ` +
-          'that stands at both, as a type that two modules use: give the function of the program another name.'
+          `'${name}' is a function of the program at one place and of the library at another, in one ` +
+          'node that stands at both: give the function of the program another name.'
         );
       }
       if (own) return this.infer.call(this.typeOfName(bound, level), given, level, `'${name}'`);

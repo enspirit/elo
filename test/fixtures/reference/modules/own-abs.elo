@@ -1,0 +1,2 @@
+# A function under the name of one of the library, for imports-scope.elo.
+{abs: fn(x ~> x), isBig: fn(x ~> x > 10)}

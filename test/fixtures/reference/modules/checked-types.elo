@@ -1,0 +1,7 @@
+# Types whose conditions use what this module sees, for imports-scope.elo: a
+# function of the library, one it imports, and another of its types.
+import { isBig } from './own-abs'
+Positive = Int(i | abs(i) == i)
+Big = Int(i | isBig(i))
+Huge = Int(i | (i |> Big) > 100)
+Box = { size: Huge }
