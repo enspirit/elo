@@ -76,21 +76,31 @@ for (const [target, command] of Object.entries(RUN)) {
     }
   }
 }
-// A host may leave less of its stack than maxRunDepth takes. Python answers
-// that with a RecursionError, which has to come out as an error of Elo.
+// A host may leave less of its stack than maxRunDepth takes: a thread of
+// Python deep in its own calls, a Fiber of Ruby. The host's own error, which
+// Ruby does not even make a StandardError, has to come out as one of Elo.
 {
-  const chain = Array.from({ length: 60 }, (_, i) => `f${i + 1} = fn(x ~> f${i}(x))`).join(', ');
-  const code = compile('python', `let f0 = fn(x ~> x), ${chain} in f60(1)`, []);
-  const run = spawnSync('python3', ['-c', `${prelude('python', [])}
+  const chain = Array.from({ length: 60 }, (_, i) => `f${i + 1} = fn(x ~> first(map([x], fn(y ~> first(map([y], fn(z ~> f${i}(z))))))))`).join(', ');
+  const source = `let f0 = fn(x ~> x), ${chain} in f60(1)`;
+  const SHORT = {
+    python: ['python3', ['-c', `${prelude('python', [])}
 import sys
 sys.setrecursionlimit(100)
-try: print((${code})(None))
-except Exception as e: print(type(e).__name__ + ': ' + str(e))`], { encoding: 'utf8', timeout: 20000 });
-  const ok = /^Exception: The functions of this program run deeper .* stack of Python/m.test(run.stdout);
-  console.log(`  ${ok ? '✓' : '✗'} python: functions deeper than the stack of the host, refused`);
-  if (!ok) {
-    failures++;
-    console.log(`    ${(run.stdout + run.stderr).replace(/\s+/g, ' ').slice(-300)}`);
+try: print((${compile('python', source, [])})(None))
+except Exception as e: print(type(e).__name__ + ': ' + str(e))`], {}],
+    ruby: ['ruby', ['-ractive_support/all', '-e', `program = ${compile('ruby', source, [])}
+Fiber.new { begin; puts program.call(nil); rescue => e; puts e.class.name + ': ' + e.message; end }.resume
+puts "left: #{Thread.current[:elo_running].to_i}"`], { RUBY_FIBER_VM_STACK_SIZE: '16384' }],
+  };
+  for (const [target, [cmd, args, env]] of Object.entries(SHORT)) {
+    const run = spawnSync(cmd, args, { encoding: 'utf8', timeout: 20000, env: { ...process.env, ...env } });
+    const ok = /^(Exception|RuntimeError): The functions of this program run deeper .* the stack of the host/m.test(run.stdout)
+      && !/left: [1-9]/.test(run.stdout);
+    console.log(`  ${ok ? '✓' : '✗'} ${target}: functions deeper than the stack of the host, refused`);
+    if (!ok) {
+      failures++;
+      console.log(`    ${(run.stdout + run.stderr).replace(/\s+/g, ' ').slice(-300)}`);
+    }
   }
 }
 

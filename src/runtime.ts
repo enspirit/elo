@@ -84,8 +84,8 @@ export interface EloFailure extends Error {
   label?: string;
 }
 
-const STACK_REFUSED = 'The functions of this program run deeper one inside another than the stack of Python has room for: ' +
-  'nest them less, or raise the recursion limit of the host';
+const STACK_REFUSED = 'The functions of this program run deeper one inside another than the stack of the host has room for: ' +
+  'nest them less, or give the host a larger one';
 const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_REFUSED: string, MAX_VALUE_SIZE: number, WALK_REFUSED: string, MAX_VALUE_DEPTH: number, DEPTH_REFUSED: string, MAX_ANSWER_LENGTH: number, ANSWER_REFUSED: string, MAX_RUN_DEPTH: number, RUN_REFUSED: string): Record<string, string> => ({
   kSegment: `function kSegment(seg) {
   if (typeof seg !== 'string' && !(Number.isInteger(seg) && seg >= 0)) pRaise('schema', null, 'expected a field name or an index in a path, got ' + kTypeOf(seg));
@@ -1518,6 +1518,8 @@ end`,
   begin
     k_enter(thread, before)
     f.call(*args)
+  rescue SystemStackError
+    raise "${STACK_REFUSED}", cause: nil
   ensure
     thread[:elo_running] = before
   end
