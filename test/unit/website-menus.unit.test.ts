@@ -112,6 +112,17 @@ describe('Website Menu Consistency', () => {
     });
   });
 
+  describe('targets.astro', () => {
+    const content = readFile('pages/targets.astro');
+
+    it('sidebar, sections and Layout.astro dropdown should match', () => {
+      const sections = extractSectionIds(content, 'doc-section');
+      assert.ok(sections.length > 0, 'targets.astro has no section');
+      assert.deepStrictEqual(extractHashLinks(content, '<aside class="doc-toc">', '</aside>'), sections);
+      assert.deepStrictEqual(extractLayoutLinks(readFile('layouts/Layout.astro'), '/targets'), sections);
+    });
+  });
+
   describe('stdlib.astro', () => {
     const stdlibContent = readFile('pages/stdlib.astro');
     const layoutContent = readFile('layouts/Layout.astro');

@@ -478,7 +478,7 @@ in
           let you define schemas that validate structure and coerce values to the right types.
         </p>
         <p class="lesson-tip">
-          <strong>Note:</strong> Type definitions compile to JavaScript, Ruby, and Python only. SQL is not supported.
+          <strong>Note:</strong> Type definitions are not available on <a href="/targets#postgresql">PostgreSQL</a>.
         </p>
 
         <h3>Type Coercion</h3>
@@ -578,7 +578,7 @@ Person = &#123; name: String, age: Age &#125;
           and make your assumptions explicit. Use guards to reason confidently about your code.
         </p>
         <p class="lesson-tip">
-          <strong>Note:</strong> Guards compile to JavaScript, Ruby, and Python only. SQL is not supported.
+          <strong>Note:</strong> Guards are not available on <a href="/targets#postgresql">PostgreSQL</a>.
         </p>
 
         <h3>Simple Guards</h3>
@@ -714,8 +714,8 @@ r.double(21) + r.one</pre>
           <strong>Keep modules small and honest:</strong> a helper two modules share is
           emitted once and evaluated once, so splitting a long computation into named steps
           costs nothing. A module that only declares types costs nothing at runtime, and one
-          that exports functions is as portable as the functions themselves — lambdas compile
-          to JavaScript, Ruby and Python, not to SQL.
+          that exports functions is as portable as the functions themselves, which are not
+          available on <a href="/targets#postgresql">PostgreSQL</a>.
         </p>
       </section>
 
@@ -1013,7 +1013,7 @@ in
           If any validation fails, an error is thrown immediately.
         </p>
         <p class="lesson-tip">
-          <strong>Note:</strong> Type definitions compile to JavaScript, Ruby, and Python only.
+          <strong>Note:</strong> Type definitions are not available on <a href="/targets#postgresql">PostgreSQL</a>.
         </p>
       </section>
 

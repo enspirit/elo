@@ -37,6 +37,11 @@ import Footer from '../components/Footer.astro';
         <a href="#javascript-api">JavaScript API</a>
         <a href="#command-line">Command Line</a>
         <a href="#versioning">Versioning</a>
+        <span class="toc-section">Elo on Each Target</span>
+        <a href="/targets#javascript">JavaScript</a>
+        <a href="/targets#ruby">Ruby</a>
+        <a href="/targets#python">Python</a>
+        <a href="/targets#postgresql">PostgreSQL</a>
       </nav>
     </aside>
     <article class="doc-content">
@@ -45,6 +50,10 @@ import Footer from '../components/Footer.astro';
         <p class="page-intro">
           Elo is a small expression language that compiles to <strong>JavaScript</strong>,
           <strong>Ruby</strong>, <strong>Python</strong>, and <strong>SQL</strong>. Write once, run anywhere.
+        </p>
+        <p>
+          This page says what Elo means, whatever runs it. Each compiler implements that meaning on its target;
+          what a host has to know about its own is in <a href="/targets">Elo on each target</a>.
         </p>
       </header>
 
@@ -76,11 +85,7 @@ import Footer from '../components/Footer.astro';
           <p class="example-desc">Use <code>typeOf()</code> to get the type name as a string.</p>
         </div>
         <p class="note"><strong>Note:</strong> <code>typeOf</code> inspects the
-        value at run time, not the type the compiler worked out, and
-        JavaScript has a single number type — so <code>typeOf(2.0)</code> is
-        <code>'Int'</code> there and <code>'Float'</code> on Ruby, Python and
-        PostgreSQL. A Float that happens to be whole is the one case where
-        <code>typeOf</code> is target-dependent; everything else agrees.</p>
+        value at run time, not the type the compiler worked out.</p>
       </section>
 
       <section class="doc-section" id="literals">
@@ -116,25 +121,24 @@ import Footer from '../components/Footer.astro';
           runs it, or the one it is compiled for, with
           <code>eloc --timezone Europe/Brussels</code> or the option
           <code>timezone</code> of <code>compile</code>. Give it when a program
-          has to answer the same in a browser in Los Angeles, on a server in
-          Brussels and in PostgreSQL. <code>NOW</code>, <code>TODAY</code> and
+          has to answer the same on several hosts, such as a browser in Los
+          Angeles and a server in Brussels. <code>NOW</code>, <code>TODAY</code> and
           the period boundaries are read in it. <code>Date(...)</code>,
           <code>Datetime(...)</code> and the date fields of a
           <a href="#data-schemas">schema</a> convert to it a value that says
           another timezone, and leave as it is a value that says none.
         </p>
         <p>
-          On JavaScript, Ruby and Python, a date of the host that has an offset
-          and that no selector and no schema read is refused: coerce the input
-          first. On SQL a <code>timestamptz</code> column is converted to the
-          timezone of the program.
+          A date of the host that has an offset is refused until a selector or
+          a schema has read it: coerce the input first.
         </p>
         <p>
           A literal says no timezone, so <code>D2024-07-01T12:30:00Z</code> is
           refused: write <code>Datetime('2024-07-01T12:30:00Z')</code> to
           convert it. What a program gives its host does say one: compiled for
           Brussels, <code>D2024-07-01T12:30:00</code> is answered as
-          <code>2024-07-01T12:30:00+02:00</code>.
+          <code>2024-07-01T12:30:00+02:00</code>. An hour that the clocks repeat
+          is the second one, and one they skip is the one after.
         </p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Date Literal</div>
@@ -210,10 +214,9 @@ import Footer from '../components/Footer.astro';
         </div>
         <p>Available: <code>Int()</code>, <code>Float()</code>, <code>Bool()</code>, <code>String()</code>, <code>Null()</code>, <code>Date()</code>, <code>Datetime()</code>, <code>Duration()</code>, <code>Interval()</code>, <code>Data()</code>.</p>
         <p>
-          A selector reads a string in <strong>one grammar, the same on every target</strong>, and refuses
-          anything else. It does not read what the target's own parser would:
+          A selector reads a string in <strong>one grammar</strong>, and refuses anything else:
           <code>Datetime('now')</code>, <code>Float('NaN')</code>, <code>Int('1_0')</code>,
-          <code>Bool('yes')</code> and <code>Duration('1 day')</code> are refused everywhere.
+          <code>Bool('yes')</code> and <code>Duration('1 day')</code> are refused.
         </p>
         <table class="type-table">
           <thead><tr><th>Selector</th><th>Reads</th></tr></thead>
@@ -244,44 +247,24 @@ import Footer from '../components/Footer.astro';
           <p class="example-desc">Power <code>^</code> and modulo <code>%</code> operators.</p>
         </div>
         <p class="note"><strong><code>^</code> yields a Float</strong>, even
-        on two whole numbers: <code>2 ^ -1</code> is <code>0.5</code> and
-        nothing tells the compiler the exponent's sign, so
-        <code>round</code>, <code>floor</code>, <code>ceil</code> and
-        <code>/</code> all treat a power as a Float. Ruby's <code>**</code>
-        answers a Rational for a negative exponent, which Elo converts.</p>
+        on two whole numbers: <code>2 ^ -1</code> is <code>0.5</code>.</p>
         <p class="note"><strong><code>/</code> is real division</strong> and
-        <strong><code>%</code> is floored</strong>, on every target.
-        <code>7 / 2</code> is <code>3.5</code>, never 3, so Ruby compiles it to
-        <code>fdiv</code> and PostgreSQL casts to <code>double precision</code>
-        — both truncate integer division natively. <code>%</code> takes the sign
+        <strong><code>%</code> is floored</strong>.
+        <code>7 / 2</code> is <code>3.5</code>, never 3. <code>%</code> takes the sign
         of the <em>divisor</em>, so <code>-7 % 3</code> is <code>2</code> and
         <code>7 % -3</code> is <code>-2</code>: <code>x % n</code> stays inside
         <code>[0, n)</code> for a positive <code>n</code>, which is what a
-        cycle like <code>day % 7</code> is written for. JavaScript and
-        PostgreSQL take the sign of the dividend natively, so Elo corrects them.
-        <strong>Dividing by zero is a failure</strong> on every target, for
+        cycle like <code>day % 7</code> is written for.
+        <strong>Dividing by zero is a failure</strong>, for
         <code>/</code>, <code>%</code> and <code>0 ^ -1</code>: Elo has no
         Infinity to answer.</p>
         <p class="note"><strong>Integers do not overflow at 2<sup>31</sup>.</strong>
-        <code>2147483646 * 40503</code> is <code>86979530113938</code> on every
-        target. JavaScript is exact up to 2<sup>53</sup>. Ruby and Python stay exact
-        past it, up to what a float holds (about 1.8e308, 1,024 bits): a larger
-        whole number fails there, where JavaScript answers <code>Infinity</code>.
-        PostgreSQL types a small literal as a
-        32-bit <code>integer</code> and would refuse a result past 2<sup>31</sup>, so
-        Elo computes <code>+</code>, <code>-</code> and <code>*</code> on two Ints
-        in <code>bigint</code> there. Likewise,
-        <code>^</code> runs on <code>double precision</code> in PostgreSQL:
-        <code>2 ^ 0.5</code> is <code>1.4142135623730951</code> everywhere.</p>
-        <p class="note"><strong>A Float is an IEEE double on every target</strong>,
-        PostgreSQL included, so <code>0.1 + 0.2</code> is
-        <code>0.30000000000000004</code> everywhere and
-        <code>0.1 + 0.2 == 0.3</code> is <code>false</code>. PostgreSQL would
-        read the digits <code>0.1</code> as an exact <code>numeric</code>, so a
-        Float literal is written <code>0.1::double precision</code> there, the
-        type a Float column already has. PostgreSQL has no <code>%</code> on
-        doubles; the SQL prelude's <code>elo_mod</code> computes the exact
-        floored remainder, the same as Python's.</p>
+        <code>2147483646 * 40503</code> is <code>86979530113938</code>. A whole
+        number is exact up to 2<sup>53</sup>. What happens past it depends on
+        the <a href="/targets">target</a>.</p>
+        <p class="note"><strong>A Float is an IEEE double</strong>, so
+        <code>0.1 + 0.2</code> is <code>0.30000000000000004</code> and
+        <code>0.1 + 0.2 == 0.3</code> is <code>false</code>.</p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Date Arithmetic</div>
           <pre class="language-elo">TODAY + P7D</pre>
@@ -306,8 +289,7 @@ import Footer from '../components/Footer.astro';
         <p class="note"><code>String</code> writes a duration in one way, however it
         was written or computed: <code>String(PT90M)</code> and
         <code>String(PT1H * 1.5)</code> are both <code>'PT1H30M'</code>. Years and
-        months are kept as they are. SQL writes the text PostgreSQL gives an
-        interval instead.</p>
+        months are kept as they are.</p>
         <h3>Comparison</h3>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Comparison Operators</div>
@@ -341,7 +323,7 @@ import Footer from '../components/Footer.astro';
 
       <section class="doc-section" id="tuples">
         <h2>Tuples</h2>
-        <p>Elo tuples are collections of named values. They use JSON-like syntax with key-value pairs and compile to native structures in each target language.</p>
+        <p>Elo tuples are collections of named values. They use JSON-like syntax with key-value pairs.</p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Simple Tuple</div>
           <pre class="language-elo">&#123;name: 'Alice', age: 30&#125;</pre>
@@ -358,12 +340,12 @@ import Footer from '../components/Footer.astro';
           <p class="example-desc">Bind a tuple to a variable and access its attributes.</p>
         </div>
         <p>An attribute is named once: <code>&#123;x: 1, x: 2&#125;</code> does not compile.</p>
-        <p class="note"><strong>Note:</strong> Tuples look like JavaScript objects but Elo uses relational terminology. In SQL, they compile to PostgreSQL JSONB using <code>jsonb_build_object()</code>.</p>
+        <p class="note"><strong>Note:</strong> Tuples look like JavaScript objects but Elo uses relational terminology.</p>
       </section>
 
       <section class="doc-section" id="lists">
         <h2>Lists</h2>
-        <p>Elo lists are ordered sequences using JSON-like array syntax. Lists are heterogeneous and compile to native arrays.</p>
+        <p>Elo lists are ordered sequences using JSON-like array syntax. Lists are heterogeneous.</p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">Simple List</div>
           <pre class="language-elo">[1, 2, 3]</pre>
@@ -379,20 +361,7 @@ import Footer from '../components/Footer.astro';
           <pre class="language-elo">[[1, 2], [3, 4]]</pre>
           <p class="example-desc">Lists can contain other lists.</p>
         </div>
-        <p class="note"><strong>Note:</strong> Lists look like JavaScript arrays but Elo uses relational terminology. In SQL, they compile to PostgreSQL <code>ARRAY[...]</code> syntax.</p>
-        <p class="note"><strong>SQL:</strong> a PostgreSQL array carries one
-        element type and nests only rectangularly, so the two lists above —
-        <code>[1, 'two', true, null]</code> and a nesting of uneven lengths
-        like <code>[[1], [2, 3]]</code> — have no array to compile to. They run
-        on JavaScript, Ruby and Python; the SQL compiler refuses them with a
-        message naming what it found, rather than emitting something
-        PostgreSQL rejects. <code>[1, 1.5]</code> and
-        <code>[D2024-01-01, NOW]</code> are fine, because PostgreSQL unifies
-        numbers and temporals exactly, and so is
-        <code>flat([[1], [2, 3]])</code>, which concatenates the parts instead
-        of building the nested list. For data that genuinely mixes types,
-        <a href="#data">Data</a> carries it as <code>jsonb</code>, which has no
-        such restriction.</p>
+        <p class="note"><strong>Note:</strong> Lists look like JavaScript arrays but Elo uses relational terminology. Lists of mixed types, and lists of lists of different lengths, are not available on <a href="/targets#postgresql">PostgreSQL</a>.</p>
       </section>
 
       <section class="doc-section" id="lambdas">
@@ -450,7 +419,7 @@ import Footer from '../components/Footer.astro';
           <li>a parameter named as a function of the library does not replace it: in <code>fn( upper ~> upper('a') )</code>, <code>upper</code> is the one of the library.</li>
         </ul>
         <p>Finishing is not finishing soon. Functions that take functions can call each other very deep from a short program, so how deep is <a href="#limits">a limit</a>, <code>maxRunDepth</code>.</p>
-        <p class="note"><strong>Note:</strong> Lambdas compile to JavaScript, Ruby, and Python only. SQL does not support function expressions.</p>
+        <p class="note"><strong>Note:</strong> Lambdas are not available on <a href="/targets#postgresql">PostgreSQL</a>.</p>
       </section>
 
       <section class="doc-section" id="variables">
@@ -490,13 +459,13 @@ import Footer from '../components/Footer.astro';
           <p class="example-desc">Combine conditionals with local variables.</p>
         </div>
         <h3>What Counts as True</h3>
-        <p>A condition is normally a <code>Bool</code>. When it is a value of unknown type — a field of the input, a lambda parameter — <strong><code>null</code> and <code>false</code> are false, and every other value is true</strong>, on JavaScript, Ruby and Python alike: <code>0</code>, <code>''</code> and <code>[]</code> are true. The same rule reads the operands of <code>&amp;&amp;</code>, <code>||</code> and <code>!</code>, which answer a <code>Bool</code>, and the condition of <code>guard</code>, <code>check</code>, <code>assert</code> and a type constraint.</p>
+        <p>A condition is normally a <code>Bool</code>. When it is a value of unknown type — a field of the input, a lambda parameter — <strong><code>null</code> and <code>false</code> are false, and every other value is true</strong>: <code>0</code>, <code>''</code> and <code>[]</code> are true. The same rule reads the operands of <code>&amp;&amp;</code>, <code>||</code> and <code>!</code>, which answer a <code>Bool</code>, and the condition of <code>guard</code>, <code>check</code>, <code>assert</code> and a type constraint.</p>
         <div class="example" data-action="click->doc#tryExample">
           <div class="example-header">A Field as a Condition</div>
           <pre class="language-elo">let label = fn( name ~> if name then 'named' else 'anonymous' ) in [label(''), label(null)]</pre>
           <p class="example-desc">An empty text is a value, so it is true; only <code>null</code> and <code>false</code> are not. Returns ['named', 'anonymous']. Use <code>isEmpty</code> or a comparison to test for more.</p>
         </div>
-        <p class="note"><strong>Note:</strong> a condition <em>written</em> as something else than a Bool, such as <code>if 1 then …</code>, is refused under a declared <a href="#typecheck">input type</a>. In SQL a condition must be a boolean: PostgreSQL refuses any other.</p>
+        <p class="note"><strong>Note:</strong> a condition <em>written</em> as something else than a Bool, such as <code>if 1 then …</code>, is refused under a declared <a href="#typecheck">input type</a>.</p>
       </section>
 
       <section class="doc-section" id="ranges">
@@ -608,7 +577,7 @@ import Footer from '../components/Footer.astro';
       <section class="doc-section" id="data-schemas">
         <h2>Data Schemas</h2>
         <p>Data schemas let you validate and transform complex data structures like JSON. Define schemas using uppercase <code>let</code> bindings with <a href="#type-selectors">type selectors</a>, then apply them with the pipe operator.</p>
-        <p class="note"><strong>Note:</strong> Data schemas compile to JavaScript, Ruby, and Python only. SQL is not supported.</p>
+        <p class="note"><strong>Note:</strong> Data schemas are not available on <a href="/targets#postgresql">PostgreSQL</a>.</p>
 
         <h3>Basic Types</h3>
         <p>These <a href="#type-selectors">type selectors</a> can be used as schema types: <code>Int</code>, <code>Float</code>, <code>Bool</code>, <code>String</code>, <code>Null</code>, <code>Date</code>, <code>Datetime</code>, <code>Duration</code>, <code>Data</code>. Use <code>.</code> (dot) for any value. <code>Interval</code> is a selector but not a schema type — build one with <code>Interval(&#123;start: …, end: …&#125;)</code> instead.</p>
@@ -895,10 +864,7 @@ People = [Person]
           the emitted code is one self-contained expression, so there is nothing
           to deploy beside it and nothing is read at runtime. The modules of a
           program are bound at its root, in dependency order, so a shared helper
-          is emitted once and evaluated once however many paths reach it. An import inherits the
-          portability of what it brings in: an imported type is a type
-          definition and an imported function is a lambda, so the SQL target
-          refuses either exactly as it refuses the construct written inline.
+          is emitted once and evaluated once however many paths reach it.
         </p>
       </section>
 
@@ -952,7 +918,7 @@ People = [Person]
           <pre class="language-elo">5 |> guard(x | x > 0)</pre>
           <p class="example-desc">Creates a lambda that validates its input. Returns the value if valid.</p>
         </div>
-        <p class="note"><strong>Note:</strong> Guards compile to JavaScript, Ruby, and Python only. <code>--strip-guards</code> removes them, for an input you trust (<code>--trust-input</code>).</p>
+        <p class="note"><strong>Note:</strong> Guards are not available on <a href="/targets#postgresql">PostgreSQL</a>. <code>--strip-guards</code> removes them, for an input you trust (<code>--trust-input</code>).</p>
       </section>
 
       <section class="doc-section" id="typecheck">
@@ -965,8 +931,8 @@ People = [Person]
         <h3>Refused by every compile</h3>
         <p>
           A call whose argument types are known and that matches <strong>no
-          signature</strong> is wrong whatever the target, so it never compiles
-          — on any target, with or without a flag. Same for an unknown name and
+          signature</strong> is wrong, so it never compiles, with or without a
+          flag. Same for an unknown name and
           a wrong argument count.
         </p>
         <table class="type-table">
@@ -1018,9 +984,9 @@ eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
           <code>--trust-input</code> is for data that is of its type already,
           converted values included: a <code>Date</code> field holds a date, not
           its text. On other data the compiled code has no defined behaviour, so
-          never use it on data you have not validated. SQL has no type
-          definitions, so nothing is checked on entry there: the type says what
-          each field of <code>$1</code> is read as.
+          never use it on data you have not validated. On
+          <a href="/targets#postgresql">PostgreSQL</a> nothing is checked on
+          entry: the type says what each field is read as.
         </p>
 
         <h3>Declare your input</h3>
@@ -1107,14 +1073,11 @@ eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
           A type chooses the operation and is not taken on trust. Where a value
           was not built in front of the operation that uses it (a field, the
           input, a lambda parameter), its kind is checked once, and a value that
-          breaks its declaration raises a failure of kind <code>schema</code> on
-          every target. Under <code>--input-type</code> the fields of the input,
+          breaks its declaration raises a failure of kind <code>schema</code>.
+          Under <code>--input-type</code> the fields of the input,
           and the elements of its lists, are known to be of their types, and are
           used as they are.
         </p>
-        <pre class="language-shell">eloc -t ruby -e "let T = &#123; a: Int, b: Int &#125;, k = _ |> T in k.a - k.b"
-# ... k_arg(k[:a], 'Int') - k_arg(k[:b], 'Int')</pre>
-
         <h3>What it does not see</h3>
         <p>
           The checker is a single pass over the expression, and these are its
@@ -1126,12 +1089,8 @@ eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
           <thead><tr><th>Not seen</th><th>Why</th></tr></thead>
           <tbody>
             <tr>
-              <td><code class="language-elo" data-invalid>let f = fn(x ~> upper(x)) in f(1)</code></td>
-              <td>a function bound with <code>let</code> is checked once, not once per call site, so its parameters stay <code>Any</code>. Written inline, <code>upper(1)</code> is reported.</td>
-            </tr>
-            <tr>
-              <td><code class="language-elo" data-invalid>upper(fetch(k, .a))</code></td>
-              <td><a href="#data-paths">data paths</a> and <code>fetch</code> reach into data by a key computed at runtime, so the result is <code>Any</code> even when <code>k</code> is declared.</td>
+              <td>a test other than for null</td>
+              <td>after <code>if typeOf(x) == 'Int'</code>, <code>x</code> is still an <code>Int|String</code>.</td>
             </tr>
             <tr>
               <td>a union of more than a handful of members</td>
@@ -1170,26 +1129,9 @@ eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
         <p>
           Elo is made for the expressions people write. On those the four targets give the same
           answer, and a difference is a bug that we fix. On edge cases there is no strict
-          guarantee. These are the differences we know and live with:
-        </p>
-        <table class="type-table">
-          <thead>
-            <tr><th>Where</th><th>What differs</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>Whole Floats</td><td>JavaScript has one kind of number, so <code>typeOf(6 / 2)</code> is <code>'Int'</code> there and <code>'Float'</code> elsewhere.</td></tr>
-            <tr><td>Very large and very small numbers</td><td>An Int beyond 2<sup>53</sup> is rounded on JavaScript and exact on Ruby and Python. PostgreSQL refuses one that leaves its integer type. <code>String</code> may write an exponent, as in <code>1e-05</code>, on some targets.</td></tr>
-            <tr><td>Years and months as a length</td><td>PostgreSQL holds a year as 12 months, so <code>P1Y == P12M</code> is true there and false elsewhere, and half of <code>P1Y</code> is <code>P6M</code> rather than a number of days. The approximate conversions, such as <code>inYears(P1Y)</code>, differ by less than one percent.</td></tr>
-            <tr><td>Rare characters</td><td>A text with an emoji may be ordered differently on JavaScript. Trimming treats unusual spaces, such as the non-breaking one, differently on Ruby and SQL. <code>upper('ß')</code> is <code>'ß'</code> on SQL.</td></tr>
-            <tr><td><code>null</code> on SQL</td><td><code>x == 'a'</code> is null, and not false, when <code>x</code> is null. A condition reads both as false. <code>sum</code>, <code>min</code>, <code>max</code> and <code>sort</code> skip or accept a null in a list, which the other targets refuse.</td></tr>
-            <tr><td>Records on SQL</td><td>A record is held as JSON: its keys are not in the order you wrote, and a date inside it is written as a text by <code>String</code>.</td></tr>
-            <tr><td>Values of different types on SQL</td><td><code>'1' == 1</code> is true there and false elsewhere.</td></tr>
-            <tr><td><code>Data</code> on Ruby</td><td>A JSON text with comments in it is accepted.</td></tr>
-          </tbody>
-        </table>
-        <p>
-          Did you meet a difference in a program you would really write? It is a bug:
-          <a href="https://github.com/enspirit/elo/issues">tell us</a>.
+          guarantee. The differences we know and live with are listed for each target:
+          <a href="/targets#javascript">JavaScript</a>, <a href="/targets#ruby">Ruby</a>,
+          <a href="/targets#python">Python</a> and <a href="/targets#postgresql">PostgreSQL</a>.
         </p>
       </section>
 
@@ -1281,16 +1223,11 @@ try &#123;
           An operation on a value of a kind it does not take is refused the same way, with the
           kind <code>schema</code> and no path: <code>upper(_.name)</code> when <code>name</code> is
           a number, <code>_.a + _.b</code> when one is null, <code>_.a &lt; _.b</code> for a number
-          and a string. The value never reaches what the target's own operator would have done
-          with it, so the outcome is the same on JavaScript, Ruby and Python.
+          and a string.
         </p>
         <p class="note">
-          Ruby and Python report the same three, from their own preludes: Ruby
-          raises a <code>StandardError</code> answering <code>kind</code>,
-          <code>path</code> and <code>label</code>, and Python an
-          <code>EloFailure</code> with those attributes. SQL has none of this —
-          it refuses type definitions and guards outright, so it has no such
-          failure to report.
+          The other targets report the same three in their own way: see
+          <a href="/targets">Elo on each target</a>.
         </p>
         <h3>A source that imports</h3>
         <p>
@@ -1368,9 +1305,9 @@ for (const line of readProgram(program.body, true)) &#123;
           </tbody>
         </table>
         <p>
-          The last five are met by the compiled code, so they are written into
-          it: into the helpers JavaScript and Ruby embed, and into the Python
-          and SQL preludes. Make the prelude with the limits you compile with:
+          The last six are met by the compiled code, so they are written into
+          it, or into its <a href="#prelude">prelude</a>. Make the prelude with
+          the limits you compile with:
           <code>eloc --prelude-only -t sql --limit maxStringLength=5000000</code>.
         </p>
         <p>
@@ -1410,8 +1347,12 @@ elo expressions.elo --lines</pre>
           <thead><tr><th>Option</th><th>Description</th></tr></thead>
           <tbody>
             <tr><td><code>-e, --expression</code></td><td>Expression to evaluate</td></tr>
-            <tr><td><code>-d, --data</code></td><td>JSON input data for <code>_</code></td></tr>
-            <tr><td><code>--stdin</code></td><td>Read JSON input from stdin</td></tr>
+            <tr><td><code>-d, --data</code></td><td>Input data for <code>_</code>, or <code>@file</code> to read it from a file</td></tr>
+            <tr><td><code>--stdin</code></td><td>Read the input from stdin</td></tr>
+            <tr><td><code>-f, --input-format</code></td><td>Format of the input: <code>json</code> (default) or <code>csv</code></td></tr>
+            <tr><td><code>-o, --output-format</code></td><td>Format of the answer: <code>json</code> (default), <code>elo</code> or <code>csv</code></td></tr>
+            <tr><td><code>--timezone</code></td><td>The <a href="#timezone">timezone of the program</a>. The default is the one of the host</td></tr>
+            <tr><td><code>--limit name=number</code></td><td>Change a <a href="#limits">limit</a></td></tr>
             <tr><td><code>--lines</code></td><td>One expression per line, instead of one program</td></tr>
           </tbody>
         </table>
@@ -1462,6 +1403,8 @@ eloc --input-type '&#123; total: Int &#125;' -e "_.total * 2"</pre>
             <tr><td><code>--typecheck</code></td><td>Short for <code>--input-type Any</code>: type the program strictly, and leave it to read its input</td></tr>
             <tr><td><code>--trust-input</code></td><td>The input is of its <code>--input-type</code> already: do not check it</td></tr>
             <tr><td><code>--columns</code></td><td>With <code>-t sql</code>: the columns of the query the expression is put in; any other name the program does not bind is refused</td></tr>
+            <tr><td><code>--timezone</code></td><td>The <a href="#timezone">timezone of the program</a>, such as <code>Europe/Brussels</code>. The default is the one of the host</td></tr>
+            <tr><td><code>--force-dynamic</code></td><td>For Elo's own tests: compile as though no operand type were known. The answers must be the same</td></tr>
             <tr><td><code>--limit name=number</code></td><td>Change a <a href="#limits">limit of the compiler</a>, as in <code>--limit maxDepth=200</code></td></tr>
             <tr><td><code>-f, --file</code></td><td>Output to file</td></tr>
           </tbody>
@@ -1483,28 +1426,13 @@ eloc --input-type '&#123; total: Int &#125;' -e "_.total * 2"</pre>
           code. A source holding two expressions without it is a parse error
           that says so.
         </p>
-        <h3>The prelude</h3>
+        <h3 id="prelude">The prelude</h3>
         <p>
           Compiled Elo needs a small runtime in its target, and
-          <code>--prelude-only</code> emits it. For <code>js</code>,
-          <code>ruby</code> and <code>python</code> it is prepended to the
-          expression — that is what <code>-p</code> does.
-        </p>
-        <p class="note">
-          <strong>SQL is the exception.</strong> The emitted SQL is a pure
-          expression, and an expression has nowhere to define a function, so
-          SQL's prelude — the <code>elo_*</code> helpers the compiler calls for
-          type selectors and <code>Data</code> operations — is a set of
-          <code>CREATE OR REPLACE FUNCTION</code> statements that must be
-          installed in the database <strong>once, before</strong> any compiled
-          Elo runs there:
-        </p>
-        <pre class="language-shell">eloc --prelude-only -t sql | psql "$DATABASE_URL"</pre>
-        <p>
-          Every definition is <code>CREATE OR REPLACE</code>, so re-running it
-          is idempotent — on each deploy is a fine place for it.
-          <code>eloc -p -t sql</code> refuses rather than emit statements no
-          host can run as an expression.
+          <code>--prelude-only</code> emits it. <code>-p</code> writes it before
+          the expression. The one of SQL is
+          <a href="/targets#postgresql">installed in the database once</a>
+          instead.
         </p>
       </section>
 

@@ -53,7 +53,7 @@ Elo is **not** designed for very long, strange or subtle programs, and we don't
 give strict guarantees on edge cases. Four languages have four ideas of what a
 huge number or the order of rare characters is. Where a difference only shows up in a
 program that no normal user would write, we may live with it. The ones we know of
-are listed in the [reference](/reference#differences).
+are listed [target by target](/targets).
 
 This is about answers, not about safety. That a compiled program can only compute,
 with no access to your files, your network or your host, holds for every program,
@@ -208,8 +208,7 @@ imagined, raise the limit named in the message:
 compile(source, { limits: { maxLetDepth: 20 } });
 ```
 
-The [changelog](https://github.com/enspirit/elo/blob/main/CHANGELOG.md) has the
-full table, with the defaults of 1.3 next to it.
+The [reference](/reference#limits) has the full table.
 
 ### 8. SQL is for programs you trust
 
@@ -304,7 +303,8 @@ cd elo && npm ci && npm run build
 
 Compile your existing expressions with it, and
 [open an issue](https://github.com/enspirit/elo/issues) for anything that changed
-and isn't in the
-[changelog](https://github.com/enspirit/elo/blob/main/CHANGELOG.md). Better
+and is neither in the
+[changelog](https://github.com/enspirit/elo/blob/main/CHANGELOG.md) nor on the
+page of [your target](/targets). Better
 still, send us [an assertion](https://github.com/enspirit/elo#pin-the-behaviour-you-depend-on):
 it's one line, and it's what turns a behavior you rely on into one we owe you.
