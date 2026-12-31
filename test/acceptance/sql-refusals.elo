@@ -26,6 +26,18 @@ Duration('1 day')
 Duration('-P1D')
 Duration('P1.5D')
 Duration('PT')
+Datetime('2024-01-15T24:00')
+Datetime('2024-01-15T23:59:60')
+Datetime('2024-01-15T10:00:00+24:00')
+Datetime('9999-12-31T23:59:59-14:00')
+Int(join(['12', chr(160)], ''))
+
+# A literal is held to the same grammar when it is compiled.
+PT1H1H
+PT0.5H
+D2024-1-5
+D2023-02-29
+D2024-01-15T24:00
 Duration('1')
 Duration('@ 1 minute')
 

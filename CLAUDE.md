@@ -148,7 +148,10 @@ mark (see `kIsCalendar`), so that it is not converted twice.
 `test/acceptance/test-timezone.js` runs under three machine timezones.
 
 **When you write a string parser** (a selector, a schema type): match the one
-grammar first, then hand the string to the target's parser. `Date.parse`,
+grammar first, then hand the string to the target's parser. The grammars are the
+patterns of `src/grammars.ts`, one text for the four targets, which a literal is
+held to as well (`assertTemporalLiteral`): do not write another beside a helper.
+`test-one-grammar.js` asks the same texts of every target. `Date.parse`,
 `::timestamp`, `float()` and `Duration.fromISO` each read a different language.
 
 **A type chooses the implementation; it never proves the value.** The type of
@@ -226,6 +229,12 @@ What a host gives to the function a program answers is `Any` (`answered`), and
 a function the types did not follow to the answer is refused when it runs
 (`kResult`). `function-types-random.unit.test.ts` holds all this against two
 readings that share nothing with it: add there the program of a new hole.
+
+**The Ruby helpers of a program are its own.** A `def` defines a method on
+whoever runs it, so `program()` in `ruby-code.ts` defines them once on an object
+made for the program, and the limits of its compile with them. Nothing of an
+emission is a method, a constant or a variable of the host:
+`test-ruby-host.js` runs two programs on two threads.
 
 **A function that runs is counted.** A type says that a program ends, not that
 the host has room for it: a call of a function of the program goes through

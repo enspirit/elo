@@ -1,3 +1,4 @@
+import { DATE, DATETIME, DECIMAL, DURATION, OFFSET, SPACES, WHOLE } from './grammars';
 import { DEFAULT_LIMITS, Limits } from './limits';
 /**
  * Elo runtime helpers for JavaScript execution.
@@ -228,7 +229,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kReadDatetime: `function kReadDatetime(v, tz) {
   if (typeof v !== 'string' || !kIsoDatetime(v)) return kHost(v, tz);
   const d = DateTime.fromISO(v, { zone: 'utc' });
-  return !d.isValid ? null : /(Z|[+-]\\d{2}:\\d{2})$/.test(v) ? kHost(d, tz) : kWall(d);
+  return !d.isValid ? null : /${OFFSET}$/.test(v) ? kHost(d, tz) : kWall(d);
 }`,
   kIsYear: `function kIsYear(v) { return kIsDateTime(v) && v.year >= 1 && v.year <= 9999; }`,
   kArg: `function kArg(v, ...kinds) {
@@ -707,7 +708,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // and a minute at least. Luxon reads more of ISO 8601 than that: '12' was
   // today at noon and '2024' the first of January, which the others refuse.
   kIsoDatetime: `function kIsoDatetime(v) {
-  return /^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}([.]\\d+)?)?(Z|[+-]\\d{2}:\\d{2})?)?$/.test(v);
+  return /^${DATETIME}$/.test(v);
 }`,
   kDuration: `function kDuration(v) {
   if (v === null || v === undefined) return null;
@@ -718,7 +719,7 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   // The one grammar every target reads a duration in, which is the literal's:
   // whole numbers of each unit, a fraction on the seconds only, no sign.
   kIsoDuration: `function kIsoDuration(v) {
-  return /^P(?=\\d|T\\d)(\\d{1,15}Y)?(\\d{1,15}M)?(\\d{1,15}W)?(\\d{1,15}D)?(T(?=\\d)(\\d{1,15}H)?(\\d{1,15}M)?(\\d{1,15}(\\.\\d+)?S)?)?$/.test(v);
+  return /^${DURATION}$/.test(v);
 }`,
   kData: `function kData(v) {
   if (v === null || v === undefined) return null;
@@ -843,8 +844,8 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
   pInt: `function pInt(v, w) {
   if (typeof v === 'number' && Number.isInteger(v)) return v;
-  if (typeof v === 'string' && /^[+-]?\\d+$/.test(v.trim())) {
-    const n = parseInt(v.trim(), 10);
+  if (typeof v === 'string' && /^${SPACES}${WHOLE}${SPACES}$/.test(v)) {
+    const n = parseInt(v, 10);
     return Number.isFinite(n) ? n : pFail(w, 'a whole number is one a float holds, of at most 1024 bits');
   }
   return pFail(w, 'expected Int, got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
@@ -865,11 +866,11 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   pDatetimeIn: `function pDatetimeIn(tz) { return (v, w) => pDatetime(v, w, tz); }`,
   pFloat: `function pFloat(v, w) {
   if (typeof v === 'number') return v;
-  if (typeof v === 'string' && /^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$/.test(v.trim())) return parseFloat(v.trim());
+  if (typeof v === 'string' && /^${SPACES}${DECIMAL}${SPACES}$/.test(v)) return parseFloat(v);
   return pFail(w, 'expected Float, got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
 }`,
   pDate: `function pDate(v, w, tz) {
-  const d = typeof v !== 'string' || /^\\d{4}-\\d{2}-\\d{2}$/.test(v) ? kReadDatetime(v, tz) : null;
+  const d = typeof v !== 'string' || /^${DATE}$/.test(v) ? kReadDatetime(v, tz) : null;
   if (kIsYear(d)) return d.startOf('day');
   return pFail(w, 'expected Date (YYYY-MM-DD), got ' + (v === null ? 'Null' : typeof v === 'string' ? kQuote(v) : typeof v));
 }`,
@@ -982,6 +983,9 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
 });
 
+/** Said of a Hash whose keys are texts: see k_field. */
+const TEXT_KEYS = 'expected a record whose keys are symbols, got one whose keys are texts: read JSON with symbolize_names: true, or convert it with deep_symbolize_keys';
+
 /**
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
@@ -1077,9 +1081,9 @@ end`,
 end`,
   k_datetime: `def k_datetime(v, tz)
   d = k_host(v, tz)
-  if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?\\z/)
+  if String === v && v.match?(/\\A${DATETIME}\\z/)
     d = (DateTime.iso8601(v, Date::GREGORIAN) rescue nil)
-    d = k_wall(d, tz) if d && v.match?(/(Z|[+-][0-9]{2}:[0-9]{2})\\z/)
+    d = k_wall(d, tz) if d && v.match?(/${OFFSET}\\z/)
   end
   return d if DateTime === d && d.year >= 1 && d.year <= 9999
   raise p_err(".: expected Datetime, got #{String === v ? 'invalid datetime ' + k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
@@ -1087,13 +1091,14 @@ end`,
   k_date: `def k_date(v, tz)
   return v if v.instance_of?(Date)
   return k_datetime(v, tz).to_date if Date === v || Time === v
-  return Date.iso8601(v, Date::GREGORIAN) if String === v && v.match?(/\\A[0-9]{4}-[0-9]{2}-[0-9]{2}\\z/) && Date.valid_date?(*v.split('-').map { |part| part.to_i })
+  d = String === v && v.match?(/\\A${DATE}\\z/) ? (Date.iso8601(v, Date::GREGORIAN) rescue nil) : nil
+  return d if d && d.year >= 1
   raise p_err(".: expected Date (YYYY-MM-DD), got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_int: `def k_int(v)
   return v if Integer === v
   return v.to_i if Numeric === v && !k_duration(v) && v.finite?
-  if String === v && v.match?(/\\A\\s*[+-]?[0-9]+\\s*\\z/)
+  if String === v && v.match?(/\\A${SPACES}${WHOLE}${SPACES}\\z/)
     p_raise('schema', nil, 'a whole number is one a float holds, of at most 1024 bits') if v.strip.length > 400
     return k_whole(v.strip.to_i)
   end
@@ -1403,7 +1408,7 @@ end`,
   when Proc then 'Function'
   when Array then 'List'
   when Range then 'Interval'
-  when Hash then 'Tuple'
+  when Hash then k_record(v)
   else 'Unknown'
   end
 end`,
@@ -1425,7 +1430,7 @@ end`,
   // The one grammar every target reads a duration in. ActiveSupport refuses
   // weeks beside another unit, so those are counted in days.
   k_parse_duration: `def k_parse_duration(s)
-  m = String === s ? s.match(/\\AP(?=\\d|T\\d)(?:(\\d{1,15})Y)?(?:(\\d{1,15})M)?(?:(\\d{1,15})W)?(?:(\\d{1,15})D)?(?:T(?=\\d)(?:(\\d{1,15})H)?(?:(\\d{1,15})M)?(?:(\\d{1,15}(?:\\.\\d+)?)S)?)?\\z/) : nil
+  m = String === s ? s.match(/\\A${DURATION}\\z/) : nil
   return nil unless m
   return k_nominal(ActiveSupport::Duration.parse(s)) if m[3].nil? || m.captures.compact.length == 1
   k_nominal(ActiveSupport::Duration.parse("P#{m[1].to_i}Y#{m[2].to_i}M#{m[3].to_i * 7 + m[4].to_i}DT#{m[5].to_i}H#{m[6].to_i}M#{m[7] || 0}S"))
@@ -1461,14 +1466,13 @@ end`,
   // Ruby's to_f stops at a dot no digit follows, so `1.e2` was 1: the dot goes first.
   k_to_float: `def k_to_float(v)
   return k_whole(v).to_f if Numeric === v
-  return v.strip.sub(/[.](?=[eE]|\\z)/, '').to_f if String === v && v.strip.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
+  return v.strip.sub(/[.](?=[eE]|\\z)/, '').to_f if String === v && v.match?(/\\A${SPACES}${DECIMAL}${SPACES}\\z/)
   raise p_err(".: expected Float, got #{String === v ? k_quote(v) : k_type_of(v)}", 'schema', '.', nil)
 end`,
   k_float: `def k_float(v)
   return k_whole(v).to_f if Numeric === v
-  s = v.to_s.strip
-  raise ArgumentError, "not a Float: #{k_quote(s)}" unless s.match?(/\\A[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?\\z/)
-  s.sub(/[.](?=[eE]|\\z)/, '').to_f
+  raise ArgumentError, "not a Float: #{k_quote(v)}" unless v.match?(/\\A${SPACES}${DECIMAL}${SPACES}\\z/)
+  v.strip.sub(/[.](?=[eE]|\\z)/, '').to_f
 end`,
   k_str_mul: `def k_str_mul(s, n)
   return '' if n <= 0 || s.empty?
@@ -1524,8 +1528,8 @@ end`,
     thread[:elo_running] = before
   end
 end`,
-  // See kEnter in JavaScript. The count is of the thread: the helpers are
-  // methods of the host, which may run a program on each of its threads.
+  // See kEnter in JavaScript. The count is of the thread: a host may call one
+  // program on each of its threads.
   k_enter: `def k_enter(thread, before)
   raise "${RUN_REFUSED}" if before >= ${MAX_RUN_DEPTH}
   thread[:elo_running] = before + 1
@@ -1684,6 +1688,8 @@ end`,
   k_down(w)
   begin
   return b unless a.is_a?(Hash) && b.is_a?(Hash)
+  k_record(a)
+  k_record(b)
   result = a.dup
   b.each { |k, v| result[k] = k_deep_merge(a[k], v, w) }
   result
@@ -1709,6 +1715,7 @@ end`,
     arr
   else
     raise 'cannot patch object key on array' if d.is_a?(Array)
+    k_record(d) if d.is_a?(Hash)
     obj = d.is_a?(Hash) ? d.dup : {}
     existing = obj[seg]
     obj[seg] = k_patch(existing.nil? ? next_default : existing, rest, v)
@@ -1725,9 +1732,26 @@ end`,
   // is converted; there is no prototype chain behind `Hash#[]`, so no
   // meta-property a computed key could reach (see helper-region.unit.test.ts,
   // "Why JavaScript only").
+  // A field of a record, and nil of anything else. A record is a Hash whose keys
+  // are symbols: one whose keys are texts, as JSON.parse answers, would read as a
+  // record without fields, so a field that is there as a text only is refused.
+  // An absent field pays for the question, and one that is there does not.
+  k_field: `def k_field(o, k)
+  return nil unless o.is_a?(Hash)
+  v = o[k]
+  p_raise('schema', nil, '${TEXT_KEYS}') if v.nil? && !o.key?(k) && o.key?(k.to_s)
+  v
+end`,
+  // The same for what takes the whole record. Its first key speaks for all, so
+  // that asking does not read them. A Hash that reads by both is one of Rails.
+  k_record: `def k_record(o)
+  k, _ = o.first
+  p_raise('schema', nil, '${TEXT_KEYS}') if String === k && !o.key?(k.to_sym)
+  'Tuple'
+end`,
   k_fetch: `def k_fetch(d, p)
   return nil unless p.is_a?(Array)
-  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg.is_a?(String) ? seg.to_sym : seg] : nil) }
+  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : k_field(cur, seg.is_a?(String) ? seg.to_sym : seg) }
 end`,
   k_fetch_object: `def k_fetch_object(d, ps)
   return nil unless ps.is_a?(Hash)
@@ -1763,8 +1787,8 @@ end`,
   nil
 end`,
   /* A failure carrying what a host branches on. Ruby cannot open a class here
-     — these helpers are defined inside the lambda the expression compiles to,
-     and `class` is not allowed in a body — so the readers are attached to the
+     — these helpers are methods of the object of one program, and a class would
+     be a constant of the host — so the readers are attached to the
      instance. */
   p_err: `def p_err(m, k, pa, l)
   e = StandardError.new(m)
@@ -1782,6 +1806,7 @@ end`,
     props.each do |key, parser, optional|
       k_walk(w)
       x = v[key]
+      return p_fail(w, '${TEXT_KEYS}') if x.nil? && !v.key?(key) && v.key?(key.to_s)
       next if optional && x.nil?
       r = parser.call(x, w)
       if w[2]
@@ -1963,13 +1988,13 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
   kFloat: `def kFloat(v):
     k = kTypeOf(v)
     if k in ('Int', 'Float'): return float(kNum(v))
-    if k == 'String' and re.fullmatch('[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?', v.strip()): return float(v.strip())
+    if k == 'String' and re.fullmatch('${SPACES}${DECIMAL}${SPACES}', v): return float(v)
     raise EloFailure('.: expected Float, got ' + (kQuote(v) if k == 'String' else k), 'schema', '.')`,
   kInt: `def kInt(v):
     k = kTypeOf(v)
     if k == 'Int': return v
     if k == 'Float' and math.isfinite(v): return int(v)
-    if k == 'String' and re.fullmatch('[+-]?[0-9]+', v.strip()):
+    if k == 'String' and re.fullmatch('${SPACES}${WHOLE}${SPACES}', v):
         if len(v.strip()) > 400: raise EloFailure('a whole number is one a float holds, of at most 1024 bits', 'schema')
         return kWhole(int(v.strip()))
     raise EloFailure('.: expected Int, got ' + (kQuote(v) if k == 'String' else k), 'schema', '.')`,
@@ -2152,7 +2177,7 @@ const pyHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
         self._months = months
     @staticmethod
     def from_iso(s):
-        m = re.fullmatch('P(?=[0-9]|T[0-9])(?:([0-9]{1,15})Y)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15})W)?(?:([0-9]{1,15})D)?(?:T(?=[0-9])(?:([0-9]{1,15})H)?(?:([0-9]{1,15})M)?(?:([0-9]{1,15}(?:[.][0-9]+)?)S)?)?', s) if isinstance(s, str) else None
+        m = re.fullmatch('${DURATION}', s) if isinstance(s, str) else None
         if not m: raise EloFailure('.: expected Duration (ISO 8601), got ' + (kQuote(s) if isinstance(s, str) else kTypeOf(s)), 'schema', '.')
         yrs = int(m.group(1) or 0)
         mos = int(m.group(2) or 0)
@@ -2678,7 +2703,7 @@ def _elo_end_of_year(dt):
   kParseDate: `def kParseDate(v, tz):
     v = kWall(v, tz)
     if isinstance(v, _dt.datetime): return _elo_dt(v.year, v.month, v.day)
-    if isinstance(v, str) and re.fullmatch('[0-9]{4}-[0-9]{2}-[0-9]{2}', v):
+    if isinstance(v, str) and re.fullmatch('${DATE}', v):
         try: return _elo_dt(*[int(x) for x in v.split('-')])
         except ValueError: pass
     raise EloFailure('.: expected Date (YYYY-MM-DD), got ' + (kQuote(v) if isinstance(v, str) else kTypeOf(v)), 'schema', '.')`,
@@ -2695,7 +2720,7 @@ def _elo_end_of_year(dt):
   kParseDatetime: `def kParseDatetime(v, tz):
     v = kWall(v, tz)
     if isinstance(v, _dt.datetime): return v
-    m = re.fullmatch('([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:[.]([0-9]+))?)?(Z|([+-])([0-9]{2}):([0-9]{2}))?)?', v) if isinstance(v, str) else None
+    m = re.fullmatch('([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:[.]([0-9]+))?)?(Z|([+-])([0-9]{2}):([0-9]{2}))?)?', v) if isinstance(v, str) and re.fullmatch('${DATETIME}', v) else None
     if m:
         try:
             d = _elo_dt(int(m[1]), int(m[2]), int(m[3]), int(m[4] or 0), int(m[5] or 0), int(m[6] or 0))

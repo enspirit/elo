@@ -17,195 +17,73 @@ import { typeExprType } from '../../src/ir';
 import { getFormat } from '../../src/formats';
 import { createJavaScriptBinding } from '../../src/bindings/javascript';
 import { DateTime, Duration, Interval } from 'luxon';
+import * as js from '../../src/compilers/js-code';
+import * as rb from '../../src/compilers/ruby-code';
+import * as sql from '../../src/compilers/sql-code';
 
 /**
- * Security: Ensure that values in date/datetime/duration literals are properly
- * escaped in emitted code. Without sanitization, a crafted value passed through
- * the programmatic AST API (e.g. dateLiteral(userInput)) could break out of
- * the generated string literal and inject arbitrary code in the target language.
+ * Security: a value in a date, datetime or duration literal never becomes code.
  *
- * For example, a date value of: '+process.exit(1)+'
- * without escaping would produce:
- *   DateTime.fromISO(''+process.exit(1)+'')
- * which evaluates process.exit(1) as part of the return expression.
+ * The three have been a door into every target: `'+process.exit(1)+'` left the
+ * JavaScript string, `#{...}`, `#@ivar` and `#$global` ran inside the Ruby one
+ * because JSON.stringify leaves `#` alone, and `\\'` left the SQL one under
+ * `standard_conforming_strings=off` (reported by squ11z1). The values arrive
+ * through the compiler AST API, dateLiteral(userInput).
  *
- * The fix uses JSON.stringify (JS), escapeRubyDQ (Ruby) and single-quote
- * doubling (SQL) so the malicious payload stays inside the string boundary.
- * Ruby needs more than JSON.stringify: see the `#{}` interpolation suite below.
+ * Two things stop them now, and both are asserted: a literal that is not
+ * written as Elo writes one is refused before any target sees it, and the
+ * string writer that every target uses for a literal escapes the value.
  */
-describe('Security - Literal injection prevention', () => {
-
-  // This payload injects code *within* the return expression via string
-  // concatenation, so it executes when the function is called.
-  // Without the fix, the emitter produces:
-  //   DateTime.fromISO(''+process.exit(1)+'')
-  // After the fix, JSON.stringify wraps the value in double quotes with
-  // proper escaping, keeping everything inside a single string argument.
-  const sqInjection = "'+process.exit(1)+'";
-
-  // Same technique with double quotes
-  const dqInjection = '"+process.exit(1)+"';
-
-  describe('Exact output - single-quote injection', () => {
-    it('date_literal for JavaScript', () => {
-      assert.strictEqual(
-        unreadJavaScript(dateLiteral(sqInjection)),
-        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc", outputCalendar: "gregory" }); })`
-      );
-    });
-
-    it('datetime_literal for JavaScript', () => {
-      assert.strictEqual(
-        unreadJavaScript(dateTimeLiteral(sqInjection)),
-        `(function(_) { return DateTime.fromISO("'+process.exit(1)+'", { zone: "utc", outputCalendar: "gregory" }); })`
-      );
-    });
-
-    it('duration_literal for JavaScript', () => {
-      assert.strictEqual(
-        unreadJavaScript(durationLiteral(sqInjection)),
-        `(function(_) { return Duration.fromISO("'+process.exit(1)+'"); })`
-      );
-    });
-
-    it('date_literal for Ruby', () => {
-      assert.strictEqual(
-        unreadRuby(dateLiteral(sqInjection)),
-        `->(_) { Date.iso8601("'+process.exit(1)+'", Date::GREGORIAN) }`
-      );
-    });
-
-    it('datetime_literal for Ruby', () => {
-      assert.strictEqual(
-        unreadRuby(dateTimeLiteral(sqInjection)),
-        `->(_) { DateTime.iso8601("'+process.exit(1)+'", Date::GREGORIAN) }`
-      );
-    });
-
-    it('duration_literal for Ruby', () => {
-      assert.strictEqual(
-        unreadRuby(durationLiteral(sqInjection)),
-        `->(_) { ActiveSupport::Duration.parse("'+process.exit(1)+'") }`
-      );
-    });
-
-    it('date_literal for SQL', () => {
-      assert.strictEqual(
-        unreadSQL(dateLiteral(sqInjection)),
-        "DATE '''+process.exit(1)+'''"
-      );
-    });
-
-    it('duration_literal for SQL', () => {
-      assert.strictEqual(
-        unreadSQL(durationLiteral(sqInjection)),
-        "INTERVAL '''+process.exit(1)+'''"
-      );
-    });
-  });
-
-  describe('Exact output - double-quote injection', () => {
-    it('date_literal for JavaScript', () => {
-      assert.strictEqual(
-        unreadJavaScript(dateLiteral(dqInjection)),
-        '(function(_) { return DateTime.fromISO("\\"+process.exit(1)+\\"", { zone: "utc", outputCalendar: "gregory" }); })'
-      );
-    });
-
-    it('date_literal for Ruby', () => {
-      assert.strictEqual(
-        unreadRuby(dateLiteral(dqInjection)),
-        '->(_) { Date.iso8601("\\"+process.exit(1)+\\"", Date::GREGORIAN) }'
-      );
-    });
-
-    it('date_literal for SQL', () => {
-      assert.strictEqual(
-        unreadSQL(dateLiteral(dqInjection)),
-        `DATE '"+process.exit(1)+"'`
-      );
-    });
-  });
-
-  describe('Eval proof - injected code must not execute', () => {
-    // The compiled JS output is (function(_) { return ...; }) — a function.
-    // We call it with (null) and provide stub DateTime/Duration + mock process.exit.
-    // If the injection escapes the string, process.exit(1) calls our mock.
-    function assertNoInjection(compiledJs: string) {
-      let injectedCodeRan = false;
-      const stub = { fromISO: (v: string) => v };
-      const fn = new Function('DateTime', 'Duration', 'process',
-        `return (${compiledJs})(null);`
-      );
-      try {
-        fn(stub, stub, { exit: () => { injectedCodeRan = true; } });
-      } catch {
-        // A throw is fine (e.g. bad date), as long as injection didn't run
-      }
-      assert.strictEqual(injectedCodeRan, false, 'Injected process.exit() must not execute');
-    }
-
-    it('single-quote injection in date_literal', () => {
-      assertNoInjection(compileToJavaScript(dateLiteral(sqInjection)));
-    });
-
-    it('double-quote injection in date_literal', () => {
-      assertNoInjection(compileToJavaScript(dateLiteral(dqInjection)));
-    });
-
-    it('single-quote injection in datetime_literal', () => {
-      assertNoInjection(compileToJavaScript(dateTimeLiteral(sqInjection)));
-    });
-
-    it('single-quote injection in duration_literal', () => {
-      assertNoInjection(compileToJavaScript(durationLiteral(sqInjection)));
-    });
-  });
-});
-
-/**
- * Security: Ruby double-quoted string interpolation in temporal literals is a
- * code-execution sink distinct from the quote-breakout above.
- *
- * The temporal emitters used JSON.stringify, which escapes `\`, `"` and control
- * characters but NOT `#`. Ruby evaluates `#{...}` (and `#@ivar`, `#$global`)
- * inside a double-quoted string, so a value reaching dateLiteral() /
- * dateTimeLiteral() / durationLiteral() through the compiler AST API — e.g.
- * `2024-01-01#{`id`}` — executed an arbitrary shell command when the emitted
- * `Date.parse("...")` ran under the standard prelude (require 'date'; require
- * 'active_support/all'). JS/Python/SQL embed the same value as an inert string
- * (no `#{}` semantics), so this is Ruby-specific — the classic target divergence.
- *
- * The fix routes temporal values through escapeRubyDQ, exactly as stringLiteral
- * and guard labels already do, so `#` is escaped and no interpolation can fire.
- */
-describe('Security - Ruby temporal literal interpolation (RCE)', () => {
-  const codeExec = '2024-01-01#{`id`}';   // #{...} arbitrary code
-  const ivarRead = '2024-01-01#@x';        // #@ivar instance-variable read
-  const gvarRead = '2024-01-01#$x';        // #$global read
-  const cases: Array<[string, (v: string) => unknown, string]> = [
-    ['date', dateLiteral, 'Date.iso8601'],
-    ['datetime', dateTimeLiteral, 'DateTime.iso8601'],
-    ['duration', durationLiteral, 'ActiveSupport::Duration.parse'],
+describe('Security - a temporal literal is not a way into the target', () => {
+  const payloads = [
+    "'+process.exit(1)+'",
+    '"+process.exit(1)+"',
+    '2024-01-01#{`id`}',
+    '2024-01-01#@x',
+    '2024-01-01#$x',
+    `2024-01-01\\'; SELECT 424242; --`,
+    '2024-01-01\n',
   ];
+  const literals = { dateLiteral, dateTimeLiteral, durationLiteral };
+  const targets = { compileToJavaScript, compileToRuby, compileToPython, compileToSQL };
 
-  for (const [name, make, call] of cases) {
-    it(`${name} literal escapes # so #{...} cannot interpolate`, () => {
-      const code = compileToRuby(make(codeExec) as any);
-      assert.ok(code.includes(call), `expected a ${call} emission: ${code}`);
-      // No live `#{`, `#@` or `#$` preceded by a non-backslash survives.
-      assert.doesNotMatch(code, /[^\\]#[{@$]/, `interpolation survived: ${code}`);
-      assert.ok(code.includes('\\#'), `# was not escaped: ${code}`);
-    });
-
-    it(`${name} literal escapes #@ivar and #$global`, () => {
-      assert.doesNotMatch(compileToRuby(make(ivarRead) as any), /[^\\]#@/);
-      assert.doesNotMatch(compileToRuby(make(gvarRead) as any), /[^\\]#\$/);
-    });
+  for (const [name, make] of Object.entries(literals)) {
+    for (const [target, compileTo] of Object.entries(targets)) {
+      it(`${target} refuses a hostile ${name}`, () => {
+        for (const payload of payloads) {
+          assert.throws(() => compileTo(make(payload)), /is not a (date|datetime|duration): one is written/, payload);
+        }
+      });
+    }
   }
 
-  it('a plain temporal literal is unchanged', () => {
+  it('the string writer of JavaScript keeps each payload one string', () => {
+    for (const payload of payloads) {
+      let ran = false;
+      const read = new Function('process', `return ${js.toText(js.str(payload))};`)({ exit: () => { ran = true; } });
+      assert.strictEqual(read, payload);
+      assert.strictEqual(ran, false);
+    }
+  });
+
+  it('the string writer of Ruby escapes # and "', () => {
+    for (const payload of payloads) {
+      const code = rb.toText(rb.str(payload));
+      assert.doesNotMatch(code, /[^\\]#/, `interpolation survived: ${code}`);
+      assert.doesNotMatch(code.slice(1, -1), /(^|[^\\])"/, `quote survived: ${code}`);
+    }
+  });
+
+  it('the string writer of SQL doubles the quote and the backslash', () => {
+    assert.strictEqual(sql.toText(sql.str(payloads[0])), `'''+process.exit(1)+'''`);
+    assert.strictEqual(sql.toText(sql.str(payloads[5])), `E'2024-01-01\\\\''; SELECT 424242; --'`);
+  });
+
+  it('a plain literal is written as it was', () => {
+    assert.strictEqual(unreadJavaScript(dateLiteral('2024-01-01')),
+      `(function(_) { return DateTime.fromISO("2024-01-01", { zone: "utc", outputCalendar: "gregory" }); })`);
     assert.strictEqual(unreadRuby(dateLiteral('2024-01-01')), `->(_) { Date.iso8601("2024-01-01", Date::GREGORIAN) }`);
+    assert.strictEqual(compileToSQL(dateLiteral('2024-01-01')), `DATE '2024-01-01'`);
   });
 });
 
@@ -869,43 +747,6 @@ describe('Security - dynamic arithmetic allocation bounds (JS)', () => {
   it('exponentiation within bounds still computes', () => {
     assert.strictEqual(run(`2 ^ 10`), 1024);
     assert.strictEqual(run(`5 ^ 1`), 5);
-  });
-});
-
-/**
- * Security: SQL date/datetime/duration literals must escape the backslash.
- *
- * Reported by squ11z1 (Mykhailo Shushman) under coordinated disclosure.
- *
- * `stringLiteral` doubles the backslash and E-prefixes the result; the three
- * temporal literal emitters only doubled the single quote. A value carrying a
- * backslash — reachable through the compiler AST API, e.g. dateLiteral(...) —
- * then breaks out of the literal under `standard_conforming_strings=off`,
- * where PostgreSQL reads `\'` as an escaped quote: the doubled `''` no longer
- * closes the string and trailing bytes become SQL. Default PostgreSQL
- * (`standard_conforming_strings=on`) is not injectable, but Elo must emit a
- * literal that cannot escape under either setting, as `stringLiteral` already
- * does.
- */
-describe('Security - SQL temporal literal backslash injection (squ11z1)', () => {
-  const payload = `2024-01-01\\'; SELECT 424242; --`;
-  const cases: Array<[string, (v: string) => unknown]> = [
-    ['date', dateLiteral],
-    ['datetime', dateTimeLiteral],
-    ['duration', durationLiteral],
-  ];
-
-  for (const [name, make] of cases) {
-    it(`${name} literal doubles the backslash so it cannot escape the quote`, () => {
-      const code = compileToSQL(make(payload) as any);
-      assert.ok(code.includes('\\\\'), `backslash not doubled: ${code}`);
-      // No lone backslash immediately before the string-closing doubled quote.
-      assert.doesNotMatch(code, /[^\\]\\''/, `raw backslash can still escape the quote: ${code}`);
-    });
-  }
-
-  it('a plain temporal literal is unchanged (no needless E-prefix)', () => {
-    assert.strictEqual(compileToSQL(dateLiteral('2024-01-01')), `DATE '2024-01-01'`);
   });
 });
 

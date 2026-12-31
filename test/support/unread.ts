@@ -9,7 +9,7 @@ import type { Expr } from '../../src/ast';
 export const unreadJavaScript = (ast: Expr): string => compileToJavaScript(ast, { calendarAnswer: true });
 
 export const unreadRuby = (ast: Expr): string =>
-  compileToRuby(ast).replace(/^->\(_\) \{ .*k_result\((.*), "local"\) \}$/s, '->(_) { $1 }');
+  compileToRuby(ast).replace(/^Object\.new\.instance_eval \{ .*->\(_\) \{ k_result\((.*), "local"\) \} \}$/s, '->(_) { $1 }');
 
 export const unreadPython = (ast: Expr): string =>
   compileToPython(ast).replace(/^\(lambda _: kResult\((.*), "local"\)\)$/s, '(lambda _: $1)');

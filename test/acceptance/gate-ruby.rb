@@ -93,6 +93,8 @@ ALLOWED_CALLS = %w[
   # was given through k_apply, which counts how deep the functions run.
   Integer lambda method k_run
   k_sqrt
+  # k_field: a field of a record, by a symbol written in the emission.
+  k_field
   k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
   # k_span and k_interval: an interval from two bounds, refused when they are
   # not in order. k_number: a number as text. They only read their operands.
@@ -167,6 +169,34 @@ def guarded_block?(block)
   end
 end
 
+# The program itself, out of the object its helpers are defined on:
+# `Object.new.instance_eval { def …; ->(_) { … } }`, called or not. That shape
+# and no other, with nothing but `def`s before the lambda, so an `instance_eval`
+# anywhere else is one the emission has no business writing.
+PROGRAM_OBJECT = [:call, [:call, [:var_ref, 'Object'], '.', 'new'], '.', 'instance_eval'].freeze
+
+def shape(sexp)
+  return sexp unless sexp.is_a?(Array)
+  return sexp[1] if sexp[0].is_a?(Symbol) && sexp[0].start_with?('@')
+
+  sexp.map { |child| shape(child) }
+end
+
+def without_helpers(sexp)
+  return sexp unless sexp.is_a?(Array)
+
+  if sexp[0] == :method_add_block && shape(sexp[1]) == PROGRAM_OBJECT && sexp[2][0] == :brace_block
+    *helpers, program = sexp[2][2]
+    return program if sexp[2][1].nil? && program[0] == :lambda && helpers.all? { |node| node[0] == :def }
+  end
+  # Only where a program stands: the statement itself, or what `.call` is on.
+  case sexp[0]
+  when :program then [:program, sexp[1].map { |statement| without_helpers(statement) }]
+  when :method_add_arg, :call then [sexp[0], without_helpers(sexp[1]), *sexp[2..]]
+  else sexp
+  end
+end
+
 def violations_in(code)
   found = []
 
@@ -213,7 +243,7 @@ def violations_in(code)
     end
   end
 
-  each_node_outside_helpers(sexp) do |node|
+  each_node_outside_helpers(without_helpers(sexp)) do |node|
     case node[0]
     when :call
       name = node[3]
@@ -278,6 +308,11 @@ SELF_TEST = [
   [:reject, 'x.send(:exit)', 'send, which turns a string into a method call'],
   [:reject, 'x.instance_eval("1")', 'instance_eval'],
   [:reject, 'system("id")', 'a bare Kernel call'],
+  [:accept, 'Object.new.instance_eval { def k_mul(l, r); l * r; end; ->(_) { k_mul(2, 3) } }.call(nil);',
+   'a program, on the object its helpers are defined on'],
+  [:reject, 'Object.new.instance_eval { def k_mul(l, r); l * r; end; ->(_) { exit } }', 'a bare call inside a program'],
+  [:reject, 'Object.new.instance_eval { x = 1; ->(_) { x } }', 'a program with more than helpers beside it'],
+  [:reject, 'Object.new.instance_eval { ->(_) { Object.new.instance_eval { ->(_) { 1 } } } }', 'instance_eval inside a program'],
   [:reject, 'x.instance_variable_get(:@y)', 'reading a host instance variable by name'],
   [:accept, '_t_Integer = ->(v) { v }; _t_Integer.call(1)',
    'the prefixed local the typedef emitter now writes'],

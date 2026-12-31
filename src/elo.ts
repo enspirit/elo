@@ -10,7 +10,7 @@ import type { LoadedProgram } from './modules';
 import { nodeLoader } from './node-loader';
 import { compileToJavaScriptWithMeta } from './compilers/javascript';
 import { DateTime, Duration, Interval } from 'luxon';
-import { defaultFormats, getFormat, FormatRegistry } from './formats';
+import { defaultFormats, getFormat } from './formats';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const pkg = require('../../package.json');
@@ -25,8 +25,10 @@ interface Options {
   timezone?: string;
   expression?: string;
   inputFile?: string;
-  /** Input data to pass as _ (can be JSON/CSV string or @file path) */
+  /** Input data to pass as _: the text itself, which never names a file. */
   inputData?: string;
+  /** The file to read the input data from. */
+  dataFile?: string;
   /** Read input data from stdin */
   stdinData?: boolean;
   /** Input data format (json or csv, default: auto-detect or json) */
@@ -55,6 +57,14 @@ function parseArgs(args: string[]): Options {
       case '-d':
       case '--data':
         options.inputData = args[++i];
+        break;
+
+      case '--data-file':
+        options.dataFile = args[++i];
+        if (!options.dataFile) {
+          console.error('Error: --data-file needs a path');
+          process.exit(1);
+        }
         break;
 
       case '--stdin':
@@ -145,7 +155,9 @@ Usage:
 
 Options:
   -e, --expression <expr>   Expression to evaluate (like ruby -e)
-  -d, --data <data>         Input data for _ variable (or @file to read from file)
+  -d, --data <data>         Input data for _ variable, as text
+  --data-file <path>        Read input data from a file. One that ends in .csv is
+                            read as CSV unless -f says otherwise
   --stdin                   Read input data from stdin
   -f, --input-format <fmt>  Input data format: json (default), csv, or elo
   -o, --output-format <fmt> Output format: json (default), elo, or csv
@@ -167,7 +179,7 @@ Examples:
   elo -e "_.x + _.y" -d '{"x": 1, "y": 2}'
 
   # Evaluate with CSV input data
-  elo -e "map(_, fn(r ~> r.name))" -d @data.csv -f csv
+  elo -e "map(_, fn(r ~> r.name))" --data-file data.csv
 
   # Output as Elo code
   elo -e "{a: 1, b: 2}" -o elo
@@ -175,8 +187,8 @@ Examples:
   # Output as CSV
   elo -e "[{name: 'Alice', age: 30}]" -o csv
 
-  # Evaluate with input data from file (format auto-detected from extension)
-  elo -e "_.name" -d @data.json
+  # Evaluate with input data from a file
+  elo -e "_.name" --data-file data.json
 
   # Evaluate from .elo file
   elo program.elo
@@ -192,52 +204,28 @@ Examples:
 `);
 }
 
-/**
- * Detect input format from file extension
- */
-function detectInputFormat(filePath: string): InputFormat {
-  if (filePath.endsWith('.csv')) {
-    return 'csv';
+/** The text of the input and its format, or nothing when the program is given none. */
+function readData(options: Options): { text: string; format: InputFormat } | undefined {
+  const { inputData, dataFile, stdinData, inputFormat } = options;
+  if (dataFile !== undefined && (inputData !== undefined || stdinData)) {
+    throw new Error('only one of --data, --data-file and --stdin gives the input');
   }
-  if (filePath.endsWith('.elo')) {
-    return 'elo';
+  if (stdinData) return { text: readFileSync(0, 'utf-8'), format: inputFormat ?? 'json' };
+
+  if (dataFile !== undefined) {
+    // An Elo file is a program, which reading the data would run: it is asked for.
+    if (!inputFormat && dataFile.endsWith('.elo')) {
+      throw new Error(`${dataFile} is an Elo program: add -f elo to run it and take its answer as the input`);
+    }
+    return { text: readFileSync(dataFile, 'utf-8'), format: inputFormat ?? (dataFile.endsWith('.csv') ? 'csv' : 'json') };
   }
-  return 'json';
-}
-
-/**
- * Parse input data from CLI option (JSON/CSV string or @file path)
- */
-function parseInputData(inputData: string, format: InputFormat | undefined, formats: FormatRegistry): unknown {
-  let dataString = inputData;
-  let detectedFormat = format;
-
-  // If starts with @, read from file
+  if (!inputData) return undefined;
+  // It was the name of a file until 2.0. The data may come from someone else than
+  // the author of the command, so it cannot choose what is read.
   if (inputData.startsWith('@')) {
-    const filePath = inputData.slice(1);
-    // Auto-detect format from extension if not specified
-    if (!detectedFormat) {
-      detectedFormat = detectInputFormat(filePath);
-    }
-    try {
-      dataString = readFileSync(filePath, 'utf-8');
-    } catch (error) {
-      console.error(`Error reading input file ${filePath}: ${error}`);
-      process.exit(1);
-    }
+    throw new Error('-d takes the data itself. To read it from a file, write --data-file <path>');
   }
-
-  // Default to JSON if not specified
-  if (!detectedFormat) {
-    detectedFormat = 'json';
-  }
-
-  try {
-    return getFormat(formats, detectedFormat).parse(dataString);
-  } catch (error) {
-    console.error(`Error parsing input ${detectedFormat.toUpperCase()}: ${error}`);
-    process.exit(1);
-  }
+  return { text: inputData, format: inputFormat ?? 'json' };
 }
 
 /** The file a source came from, for a diagnostic to name. */
@@ -323,18 +311,18 @@ function main() {
 
   // Get input data
   let inputValue: unknown = null;
-  const inputFormat = options.inputFormat || 'json';
-
-  if (options.stdinData) {
-    try {
-      const stdinContent = readFileSync(0, 'utf-8');
-      inputValue = getFormat(formats, inputFormat).parse(stdinContent);
-    } catch (error) {
-      console.error(`Error reading/parsing stdin: ${error}`);
-      process.exit(1);
-    }
-  } else if (options.inputData) {
-    inputValue = parseInputData(options.inputData, options.inputFormat, formats);
+  let data: ReturnType<typeof readData>;
+  try {
+    data = readData(options);
+  } catch (error) {
+    console.error(`Error reading the input: ${error instanceof Error ? error.message : error}`);
+    process.exit(1);
+  }
+  try {
+    if (data) inputValue = getFormat(formats, data.format).parse(data.text);
+  } catch (error) {
+    console.error(`Error parsing input ${data!.format.toUpperCase()}: ${error}`);
+    process.exit(1);
   }
 
   // Evaluate each expression

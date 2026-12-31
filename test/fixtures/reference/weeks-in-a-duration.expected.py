@@ -1,0 +1,5 @@
+(lambda _: kAssert((EloDuration.from_iso("P1W2D") == EloDuration.from_iso("P9D"))))(None)
+(lambda _: kAssert((EloDuration.from_iso("P1WT1H") == EloDuration.from_iso("P7DT1H"))))(None)
+(lambda _: kAssert((EloDuration.from_iso("P1M1W") == kParseDuration("P1M1W"))))(None)
+(lambda _: kAssert(kEq(kAdd(_elo_dt(2024, 1, 15), EloDuration.from_iso("P1W2D")), _elo_dt(2024, 1, 24))))(None)
+(lambda _: kAssert(kEq(kParseDate("1582-10-10", "UTC"), _elo_dt(1582, 10, 10))))(None)

@@ -1,0 +1,3 @@
+assert((let f = fn( d ~> D2024-01-15 + d ) in f(P1W2D)) == D2024-01-24)
+assert((let f = fn( x ~> Duration(x) ) in f('P1W2D')) == P1W2D)
+assert((let f = fn( x ~> Date(x) ) in f('1582-10-10')) == D1582-10-10)

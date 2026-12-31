@@ -1,0 +1,5 @@
+assert(P1W2D == P9D)
+assert(P1WT1H == P7DT1H)
+assert(P1M1W == Duration('P1M1W'))
+assert(D2024-01-15 + P1W2D == D2024-01-24)
+assert(Date('1582-10-10') == D1582-10-10)
