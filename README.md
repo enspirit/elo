@@ -112,7 +112,8 @@ timeout, and pass it plain data (not live host objects). See the
 copy-paste reference sandboxes in [`contrib/sandboxes/`](contrib/sandboxes).
 
 **Do not compile untrusted programs to SQL**: a query runs inside your database
-server, where there is no sandbox to put it in.
+server, where there is no sandbox to put it in. Programs you trust can run there on
+any data.
 
 Found a security issue? The security page says how to report it
 (the bug bounty program is currently paused).

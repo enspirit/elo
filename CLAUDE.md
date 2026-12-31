@@ -95,6 +95,9 @@ person reading a section called security.
   each of these ends with `OFFSET 0`: PostgreSQL writes any other back into the query, once
   per use, and names built on one another double in the planner with the data they hold.
   `test/acceptance/test-sql-plan.js` measures the plan; a new such form is a shape there.
+* On SQL the program is trusted and the data is not. An untrusted program there is out of
+  what the security page promises, because nothing can cap a query; what data can do to an
+  ordinary program is in it. On the three other targets neither is trusted.
 * The threat model covers values arriving through the **compiler AST API**, not
   only through the parser. "The lexer cannot produce that character" is not a
   defence; it is a reason the bug is quiet.

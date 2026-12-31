@@ -192,7 +192,7 @@ import Footer from '../components/Footer.astro';
       <section class="doc-section" id="postgresql">
         <h2>PostgreSQL</h2>
         <h3>For Programs You Trust</h3>
-        <p><strong>Do not compile untrusted programs to SQL.</strong> A query runs inside your database server, and PostgreSQL has no memory ceiling per query. <a href="/running-safely">Running Elo safely</a> says how to run trusted SQL carefully.</p>
+        <p><strong>Do not compile untrusted programs to SQL.</strong> A query runs inside your database server, and PostgreSQL has no memory ceiling per query. <a href="/running-safely">Running Elo safely</a> says how to run trusted SQL carefully. A program you trust may read data you do not: declare its type.</p>
         <h3>Install the Prelude Once</h3>
         <p>Compiled SQL is a pure expression, and an expression has nowhere to define a function. The <code>elo_*</code> functions it calls are installed in the database, before any compiled Elo runs there:</p>
         <pre class="language-shell">eloc --prelude-only -t sql | psql "$DATABASE_URL"</pre>

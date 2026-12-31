@@ -219,7 +219,7 @@ kill. You can't do that with a query: it runs inside your database server, and
 PostgreSQL has no memory ceiling per query. No amount of care in our compiler
 changes that, so we now say it plainly: **don't compile untrusted programs to
 SQL.** The target itself is safer than it was, and remains a good choice for
-programs written by people you trust.
+programs written by people you trust, on data that anybody wrote.
 
 It also changes the most. A field of the input is now a text until you say
 otherwise, so `_.price * 2` on a row becomes `Float(_.price) * 2`. Better,

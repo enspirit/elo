@@ -172,8 +172,9 @@ them. A refusal names the limit it met.
 
 ### Breaking: SQL
 
-- **The SQL target is not for untrusted programs.** See
-  [Running Elo safely](https://elo-lang.org/running-safely).
+- **The SQL target is not for untrusted programs**, which are out of the bug bounty
+  there. Trusted programs on arbitrary data are in it. See the
+  [security page](https://elo-lang.org/security).
 - **A field of the input is a text unless its type is declared.** Write
   `Float(_.price) * 2`, or declare the type of the input.
 - **Comparing to `null` works**, so a filter such as `_.status != 'done'` keeps
