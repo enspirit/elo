@@ -118,16 +118,19 @@ function generate(seed, { constraints }) {
   return { source, unions, value: () => value(root, false) };
 }
 
+// The generator writes wider unions than Elo takes from a person by default.
+const limits = { maxUnionMembers: 30 };
+
 function run(label, { constraints, count }) {
   test(label, () => {
     let accepted = 0, refused = 0, compared = 0;
     for (let seed = 1; seed <= count; seed++) {
       const { source, unions, value } = generate(seed, { constraints });
-      const verdict = elo(source, 'Root');
+      const verdict = elo(source, 'Root', limits);
       const context = (extra) => `seed ${seed}\n${source}\n${extra}`;
 
       let form;
-      try { form = mount(source, { type: 'Root' }); } catch (e) { assert.fail(context(`building failed: ${e.stack}`)); }
+      try { form = mount(source, { type: 'Root', limits }); } catch (e) { assert.fail(context(`building failed: ${e.stack}`)); }
       // No JSON file except where the schema itself says "anything".
       const files = $$(form, 'input[type=file]').length;
       const free = $$(form, '.elo-kind-any, .elo-kind-data').length;
@@ -142,7 +145,7 @@ function run(label, { constraints, count }) {
         const got = form.validate();
         // The same form built the other way — planned as JSON, checked by a compiled module — says the same.
         if (seed % 5 === 0) {
-          const planned = mountPlanned(source, { type: 'Root' }, { value: v }).validate();
+          const planned = mountPlanned(source, { type: 'Root', limits }, { value: v }).validate();
           assert.deepEqual([planned.valid, planned.raw, planned.problems], [got.valid, got.raw, got.problems], context(`planned form disagrees on ${JSON.stringify(v)}`));
         }
         const detail = () => context(`value: ${JSON.stringify(v)}\nraw:   ${JSON.stringify(got.raw)}\nproblems: ${JSON.stringify(got.problems)}\nelo: ${expected.error?.message}`);

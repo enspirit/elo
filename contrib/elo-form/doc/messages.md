@@ -76,6 +76,7 @@ joining, a repeated leading word is dropped: "be at least 1 and at most 10".
 | `notDuration` | Use whole numbers, zero or more. |
 | `must` | Must {phrase}. |
 | `mustSatisfy` | Must satisfy: {source} |
+| `cannotApply` | This rule needs a value that is missing or of another kind: {source} |
 | `rejected` | This value is not accepted. |
 | `at` | In {path}: |
 | `choose` | Choose… |

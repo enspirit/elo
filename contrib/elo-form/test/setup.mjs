@@ -61,8 +61,8 @@ export function control(form, label) {
 }
 
 /** Elo's own verdict: `data |> Type`, compiled from the same source. */
-export function elo(source, typeName) {
-  const run = compile(`${source}\n_ |> ${typeName}`, { runtime: { DateTime, Duration, Interval } });
+export function elo(source, typeName, limits) {
+  const run = compile(`${source}\n_ |> ${typeName}`, { runtime: { DateTime, Duration, Interval }, limits });
   return (data) => {
     try { return { ok: true, value: run(data) }; } catch (e) { return { ok: false, error: e }; }
   };

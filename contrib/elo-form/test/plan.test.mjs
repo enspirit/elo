@@ -217,7 +217,7 @@ test('compiled checks say what the page-compiled ones say, down to which half of
 test('the module of checks is one program per group of definitions, not one per field', () => {
   const text = compileChecks(ORDER);
   assert.match(text, /^export default function eloFormChecks\(runtime\)/m);
-  assert.equal(text.match(/function pUnwrap/g).length, 1);
+  assert.equal(text.match(/function pRead/g).length, 1);
   const asModule = compileChecks(ORDER, { format: 'module', luxon: '/vendor/luxon.js' });
   assert.match(asModule, /^import \{ DateTime, Duration, Interval \} from "\/vendor\/luxon\.js";$/m);
   assert.match(asModule, /^export default \{$/m);

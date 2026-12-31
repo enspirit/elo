@@ -32,7 +32,7 @@ it can still do:
 | --- | --- | --- |
 | Say anything | Labels, hints and error texts come from field names and constraint labels | Show whose form this is, outside the form |
 | Ask for anything | A field named `email` or `phone` gets the matching input type and `autocomplete`, so the browser offers to fill it in | `guessFromNames: false` |
-| Take time | Elo does not bound how long an expression runs, and checks run on the page's main thread at every change | Cap the size of the schema text you accept, and run the checks [in a worker](server.md#in-a-worker), which is terminated when it stops answering |
+| Take time | Elo bounds the size of what it reads and builds ([`limits`](options.md#limits)), not how long an expression runs, and checks run on the page's main thread at every change | Cap the size of the schema text you accept, and run the checks [in a worker](server.md#in-a-worker), which is terminated when it stops answering |
 | Fail to build | A schema can be wrong, or refused by Elo | Catch what `eloForm()` throws |
 | Read files, if you let it | `import … from` goes through the `loader` you pass | Pass no `loader` for a schema you did not write |
 

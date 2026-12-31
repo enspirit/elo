@@ -369,7 +369,10 @@ export abstract class Widget {
       const { checker } = this.ctx;
       const pool = this.reading.texts
         .filter((t) => (r.label !== undefined ? t.rule.label === r.label : !t.rule.label))
-        .filter((t, _i, all) => all.length === 1 || checker.passes(t.rule.id, undefined, value, input) !== true);
+        .map((t) => ({ t, passes: checker.passes(t.rule.id, undefined, value, input) }))
+        // One that could not be applied is not the one that failed, unless nothing says which did.
+        .filter(({ passes }, _i, all) => all.length === 1 || passes === false || (passes === undefined && all.every((x) => x.passes !== false)))
+        .map(({ t }) => t);
       const said = pool.map((t) => {
         const failed = t.parts?.filter((p) => checker.passes(t.rule.id, p.part, value, input) === false);
         if (failed?.length) return fill(m.must, { phrase: joinPhrases(failed.map((p) => p.phrase), m.phrases.and) });
@@ -377,6 +380,13 @@ export abstract class Widget {
       });
       if (pool.length && said.every((s) => s)) return [...new Set(said)].join(' ');
       return m.rejected;
+    }
+    // The value is of its type here, unless it came from a file: what does not fit is what a rule compares it with.
+    if (r.path === '.' && r.kind === 'schema' && !(this instanceof JsonWidget)) {
+      const { checker } = this.ctx;
+      const rule = this.model.rules.find((x) => checker.passes(x.id, undefined, value, input) === undefined);
+      const source = rule && (rule.label ?? rule.source);
+      if (source) return fill(m.cannotApply, { source });
     }
     const text = cap(r.message) + (/[.!?]$/.test(r.message) ? '' : '.');
     return r.path === '.' ? text : `${fill(m.at, { path: r.path.slice(1) })} ${text}`;

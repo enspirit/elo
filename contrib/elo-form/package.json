@@ -1,6 +1,6 @@
 {
   "name": "@enspirit/elo-form",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "HTML forms generated from Elo type schemas, validated by Elo itself: in the page, or planned and compiled ahead of time",
   "type": "module",
   "main": "dist/elo-form.js",
@@ -78,11 +78,11 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@enspirit/elo": "~1.2.4",
+    "@enspirit/elo": "^2.0.0-0",
     "luxon": "^3.5.0"
   },
   "devDependencies": {
-    "@enspirit/elo": "^1.2.4",
+    "@enspirit/elo": "file:../..",
     "@types/luxon": "^3.7.6",
     "@types/node": "^26.6.6",
     "esbuild": "^0.28.2",

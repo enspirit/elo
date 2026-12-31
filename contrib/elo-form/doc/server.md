@@ -19,7 +19,7 @@ A working example of every row, over HTTP, is [../demo/server.mjs](../demo/serve
 pages in `demo/pages/`: `npm run demo`.
 
 `@enspirit/elo-form/render` imports nothing. Its options are those of [options.md](options.md),
-minus the three about reading a schema.
+minus the four about reading a schema.
 
 ## The plan
 
@@ -54,6 +54,7 @@ language.
 | Option of `planForm` | Default | |
 | --- | --- | --- |
 | `type`, `loader`, `file` | | As for `eloForm` ([options.md](options.md#which-type)) |
+| `limits` | Elo's own | As for `eloForm` ([options.md](options.md#limits)) |
 | `evaluate` | `false` | Work out constants that are not literals (`D2026-01-01 + P1D`, `2 * 5`) by running them. Off, numbers, texts, dates, durations, `TODAY` and `NOW` are read as written and **nothing of the schema is executed**; a condition on any other constant is still enforced by the checks, and shown as its Elo source. |
 | `maxNodes` | `5000` | A plan is a tree: a type used in two places is written out twice. Past this many tuples, lists and unions, the rest is asked for as JSON files. |
 
@@ -67,10 +68,14 @@ import { compileChecks } from '@enspirit/elo-form/plan';
 writeFileSync('order.checks.js', compileChecks(source));
 ```
 
-The module holds Elo's own compiled output — one program per group of definitions, returning one
-function per type the form asks about — and a table from the ids of the plan to those functions.
-The source and the options (`type`, `loader`, `evaluate`, `maxNodes`) must be those the plan was
+The module holds Elo's own compiled output — one program per group of definitions, returning a
+function that checks a value against any of the types the form asks about — and a table from the ids
+of the plan to those types.
+The source and the options (`type`, `loader`, `limits`, `evaluate`, `maxNodes`) must be those the plan was
 made with: that is what makes the ids agree.
+
+Compile them again when you upgrade: checks written by elo-form 0.3 or before are refused, with an
+error that says so.
 
 Elo's output needs Luxon when it runs. Two ways to give it:
 

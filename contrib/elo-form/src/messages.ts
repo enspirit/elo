@@ -21,6 +21,8 @@ export interface Messages {
   must: string;
   /** `{source}` is the constraint as written in Elo. */
   mustSatisfy: string;
+  /** A rule that cannot be told true or false: it reads a field still empty, say. `{source}` is its label or its Elo source. */
+  cannotApply: string;
   rejected: string;
   /** Prefix for a problem inside an uploaded file. `{path}` is e.g. "lines.0.qty". */
   at: string;
@@ -79,6 +81,7 @@ export const defaultMessages: Messages = {
   notDuration: 'Use whole numbers, zero or more.',
   must: 'Must {phrase}.',
   mustSatisfy: 'Must satisfy: {source}',
+  cannotApply: 'This rule needs a value that is missing or of another kind: {source}',
   rejected: 'This value is not accepted.',
   at: 'In {path}:',
   choose: 'Choose…',
