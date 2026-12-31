@@ -1,20 +1,28 @@
 # PostgreSQL sandbox
 
-The emitted SQL is a pure expression over supplied values/columns. Run it under
-a restricted role with a statement timeout and a memory cap, passing inputs as
-bound parameters.
+For programs you trust: the SQL target is not for the others, see
+<https://elo-lang.org/running-safely>.
 
-- **Prelude** — install the `elo_*` runtime helpers once, as a privileged role,
-  before any compiled expression runs: `eloc --prelude-only -t sql | psql
-  "$DATABASE_URL"`. SQL's prelude cannot be prepended to the expression the way
-  the other targets' can — an expression has nowhere to define a function.
-  Every definition is `CREATE OR REPLACE`, so re-running it on each deploy is
-  idempotent. The role that runs expressions needs only `EXECUTE` on them.
-- **Role** — a dedicated `NOLOGIN`, read-only role granted only the tables your
-  expressions must read; no write grants, no superuser.
-- **Time** — `SET LOCAL statement_timeout` inside the transaction.
-- **Memory** — a capped `SET LOCAL work_mem`.
-- **Inputs** — bind as `$1`, … (jsonb or columns); never splice values into the
+1. An admin runs [`setup.sql`](./setup.sql) once, in the database that evaluates
+   the expressions, and installs the prelude with the command at its top. Run
+   that command again after each upgrade of Elo.
+2. The host **logs in** as `elo_readonly` and evaluates as
+   [`example.sql`](./example.sql) shows.
+
+- **Role**: a login role that reads only the tables you grant it. After a
+  `SET ROLE` from another role, a query can go back to that one with
+  `set_config('role', 'none', true)`.
+- **Prelude**: in the schema `elo`, where only the admin creates functions, and
+  which is alone on the `search_path`. In a schema where another role may create
+  functions, PostgreSQL can prefer that role's `elo_int` to Elo's. Write your own
+  tables with their schema, `public.orders`.
+- **Time and memory**: `statement_timeout`, and `work_mem`, which caps a sort and
+  not a query. `setup.sql` sets them on the role, and takes `set_config` back from
+  `PUBLIC`, since a query could lift them with it. **This changes the database for
+  every role**: grant it to the ones that use it, such as PostgREST's, or give Elo
+  a database of its own.
+- **Writes**: a read-only transaction, and no function that writes large objects.
+- **Inputs**: bind as `$1`, … (jsonb or columns); never splice values into the
   SQL text.
 
-See [`example.sql`](./example.sql) for the transaction wrapper.
+Smoke test: `./smoke-test.sh`, with an admin of a server in the `PG*` variables.

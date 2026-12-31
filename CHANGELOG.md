@@ -234,7 +234,13 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
   checked by the names of its own module.
 - The reference sandboxes hold what they promise: the answer crosses to the host as
   JSON of a bounded length, the Node worker refuses to run without its heap cap, and
-  a program sees none of the host's environment variables.
+  a program sees none of the host's environment variables. On PostgreSQL the setup is
+  new: a query could leave the restricted role and lift its timeout, and another role
+  of the database could replace a function of the prelude. **Follow it again** if you
+  copied the one before: [Running Elo safely](https://elo-lang.org/running-safely).
+- The playground runs programs in a worker without access to the site or the network,
+  and stops them after five seconds. A link could freeze the page, and again at each
+  later visit.
 
 The test suite now runs every function on every kind of value, and every operator
 inside every other, and compares the targets.

@@ -4,31 +4,14 @@ import { EditorState } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching } from '@codemirror/language';
 import { json } from '@codemirror/lang-json';
-import { DateTime, Duration, Interval } from 'luxon';
-import {
-  parse,
-  compileToRuby,
-  compileToJavaScript,
-  compileToJavaScriptWithMeta,
-  compileToSQL,
-  compileToPython,
-  getPrelude,
-  isPreludePrependable,
-  defaultFormats,
-  getFormat
-} from '@enspirit/elo';
-import type { PreludeTarget } from '@enspirit/elo';
 import { elo } from '@enspirit/codemirror-lang-elo';
 import { eloDarkTheme, eloLightTheme } from '../codemirror/elo-theme';
 import { highlightJS, highlightRuby, highlightSQL, highlightPython } from '../highlighter';
-import { formatCode } from '../formatters';
+import { Sandbox } from '../../sandbox/sandbox';
+import type { TargetLanguage } from '../../sandbox/worker';
 
-// Make luxon DateTime and Duration available globally for eval (used by compiled IIFE helpers)
-(window as any).DateTime = DateTime;
-(window as any).Duration = Duration;
-(window as any).Interval = Interval;
-
-type TargetLanguage = 'ruby' | 'javascript' | 'sql' | 'python';
+/** Characters shown of an answer. A few millions of them would freeze the page. */
+const SHOWN = 100_000;
 
 const STORAGE_KEY = 'elo-playground-code';
 const STORAGE_KEY_INPUT = 'elo-playground-input';
@@ -177,7 +160,7 @@ export default class PlaygroundController extends Controller {
   private editorView: EditorView | null = null;
   private inputEditorView: EditorView | null = null;
   private themeObserver: MutationObserver | null = null;
-  private compileVersion = 0;
+  private sandbox = new Sandbox();
   private currentOutput = ''; // Raw output for copy/save
   private runTimeout: number | null = null;
 
@@ -328,6 +311,7 @@ export default class PlaygroundController extends Controller {
   }
 
   disconnect() {
+    this.sandbox.close();
     document.removeEventListener('keydown', this.handleKeydown.bind(this));
     document.removeEventListener('click', this.handleOutsideClick.bind(this));
     if (this.themeObserver) {
@@ -449,19 +433,20 @@ export default class PlaygroundController extends Controller {
   }
 
   async compile() {
-    const version = ++this.compileVersion;
-    const input = this.getCode();
+    const program = this.getCode();
     const language = this.languageTarget.value as TargetLanguage;
-    const prettyPrint = this.prettyTarget.checked;
-    const includePrelude = this.preludeTarget.checked;
 
     // Save to localStorage
     this.saveToLocalStorage();
 
+    // Whatever runs is the program of before: it may not hold this one back
+    this.sandbox.cancel('run');
+
     // Schedule auto-run
     this.scheduleAutoRun();
 
-    if (!input.trim()) {
+    if (!program.trim()) {
+      this.sandbox.cancel('compile');
       this.outputTarget.textContent = '';
       this.currentOutput = '';
       this.hideError();
@@ -470,85 +455,59 @@ export default class PlaygroundController extends Controller {
     }
 
     try {
-      const ast = parse(input);
-      let output = this.compileToLanguage(ast, language);
-
-      // Format the output (pretty print) if enabled
-      const formattedOutput = prettyPrint ? await formatCode(output, language) : output;
-
-      // Check if this compilation is still current (race condition handling)
-      if (version !== this.compileVersion) return;
-
-      // Build final output with optional prelude. SQL's prelude is a set of
-      // CREATE OR REPLACE FUNCTION statements installed in the database once,
-      // not prepended to the expression — same rule as `eloc -p`, which
-      // refuses for SQL. Showing where it goes beats pasting it here.
-      let finalOutput = formattedOutput;
-      if (includePrelude) {
-        const preludeTarget: PreludeTarget = language as PreludeTarget;
-        if (!isPreludePrependable(preludeTarget)) {
-          finalOutput =
-            `-- The SQL prelude is installed in the database, not prepended:\n` +
-            `--   eloc --prelude-only -t sql | psql "$DATABASE_URL"\n\n` +
-            formattedOutput;
-        } else {
-          const prelude = getPrelude(preludeTarget);
-          if (prelude) {
-            finalOutput = `${prelude}\n\n${formattedOutput}`;
-          }
-        }
-      }
+      const output = await this.sandbox.ask({
+        kind: 'compile',
+        program,
+        language,
+        pretty: this.prettyTarget.checked,
+        prelude: this.preludeTarget.checked
+      });
+      if (output === null) return;
 
       // Store raw output for copy/save
-      this.currentOutput = finalOutput;
+      this.currentOutput = output;
 
       // Apply syntax highlighting based on language
-      this.outputTarget.innerHTML = this.highlightOutput(finalOutput, language);
+      if (output.length <= SHOWN) {
+        this.outputTarget.innerHTML = this.highlightOutput(output, language);
+      } else {
+        this.outputTarget.textContent = this.shown(output);
+      }
       this.hideError();
     } catch (error) {
-      if (version !== this.compileVersion) return;
-      this.outputTarget.innerHTML = '';
+      this.outputTarget.textContent = '';
       this.currentOutput = '';
       this.showError(error instanceof Error ? error.message : String(error));
     }
   }
 
-  run() {
-    const input = this.getCode();
+  async run() {
+    const program = this.getCode();
 
-    if (!input.trim()) {
+    if (!program.trim()) {
       return;
     }
 
+    this.sandbox.cancel('run');
     try {
-      const ast = parse(input);
-      const { code: jsCode } = compileToJavaScriptWithMeta(ast);
-
-      // Parse input data if provided
-      let inputData: unknown = null;
-      const inputDataStr = this.getInputData().trim();
-      if (inputDataStr) {
-        const inputFormat = this.inputFormatTarget.value;
-        try {
-          inputData = getFormat(defaultFormats, inputFormat).parse(inputDataStr);
-        } catch {
-          this.showError(`Invalid ${inputFormat.toUpperCase()} in input data`);
-          this.hideResult();
-          return;
-        }
-      }
-
-      // Evaluate the JavaScript code - always call the function with input data
-      const fn = eval(jsCode);
-      const result = fn(inputData);
-
-      // Display the result
-      this.showResult(this.formatResult(result));
+      const result = await this.sandbox.ask({
+        kind: 'run',
+        program,
+        input: this.getInputData(),
+        inputFormat: this.inputFormatTarget.value,
+        outputFormat: this.outputFormatTarget.value
+      });
+      if (result === null) return;
+      this.showResult(this.shown(result));
       this.hideError();
     } catch (error) {
       this.hideResult();
       this.showError(error instanceof Error ? error.message : String(error));
     }
+  }
+
+  private shown(text: string): string {
+    return text.length <= SHOWN ? text : `${text.slice(0, SHOWN)}\n… ${text.length - SHOWN} more characters`;
   }
 
   async copy() {
@@ -592,30 +551,6 @@ export default class PlaygroundController extends Controller {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }
-
-  private formatResult(value: any): string {
-    const format = this.outputFormatTarget.value;
-    // Use pretty JSON for readability in playground
-    if (format === 'json') {
-      return JSON.stringify(value, null, 2);
-    }
-    return getFormat(defaultFormats, format).serialize(value);
-  }
-
-  private compileToLanguage(ast: ReturnType<typeof parse>, language: TargetLanguage): string {
-    switch (language) {
-      case 'ruby':
-        return compileToRuby(ast);
-      case 'javascript':
-        return compileToJavaScript(ast);
-      case 'sql':
-        return compileToSQL(ast);
-      case 'python':
-        return compileToPython(ast);
-      default:
-        return '';
-    }
   }
 
   private highlightOutput(code: string, language: TargetLanguage): string {

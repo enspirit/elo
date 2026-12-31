@@ -15,6 +15,8 @@ export default defineConfig({
     syntaxHighlight: false
   },
   vite: {
+    // No script inside a page: the policy of Layout.astro would refuse it
+    build: { assetsInlineLimit: 0 },
     resolve: {
       alias: {
         '@enspirit/elo': resolve('../src/index.ts')

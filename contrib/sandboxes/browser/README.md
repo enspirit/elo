@@ -24,3 +24,7 @@ Caveats:
 - If an expression uses dates, make luxon's `DateTime`/`Duration` available
   inside the worker (import a bundle via `importScripts`, or inline them into
   the worker source).
+- The worker has the origin of your page. If visitors open programs that others
+  wrote, create it inside an `<iframe sandbox="allow-scripts">` whose page has a
+  policy without network, as the playground of the website does
+  (`web/public/sandbox.html` and `web/src/sandbox/sandbox.ts`).
