@@ -129,6 +129,9 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 - `compile()` and the four `compileTo…` functions take `inputType` and
   `trustInput`. A refused program throws a `TypecheckError` with its
   `diagnostics`.
+- `elo -d @file` is gone, and `--data-file <path>` reads the file: a text given
+  as data no longer chooses what is read. A `.elo` file is read as data with
+  `-f elo` only, which runs it.
 - `nodeLoader(folder)` reads the modules of that folder only. A path that leaves
   it, or a link that does, is refused. Give a folder that holds all your modules,
   or none to read any module the process can.

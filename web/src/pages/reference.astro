@@ -765,10 +765,10 @@ in _ |> map(p ~> p |> Person)</pre>
 elo -e "_.x + _.y" -d '&#123;"x": 1, "y": 2&#125;'
 
 # CSV input from file (format auto-detected from .csv extension)
-elo -e "map(_, r ~> r.name)" -d @data.csv
+elo -e "map(_, r ~> r.name)" --data-file data.csv
 
 # Explicit CSV format
-elo -e "map(_, r ~> r.name)" -d @data.txt -f csv
+elo -e "map(_, r ~> r.name)" --data-file data.txt -f csv
 
 # Output as CSV
 elo -e "[&#123;a: 1&#125;, &#123;a: 2&#125;]" -o csv
@@ -1363,9 +1363,10 @@ elo expressions.elo --lines</pre>
           <thead><tr><th>Option</th><th>Description</th></tr></thead>
           <tbody>
             <tr><td><code>-e, --expression</code></td><td>Expression to evaluate</td></tr>
-            <tr><td><code>-d, --data</code></td><td>Input data for <code>_</code>, or <code>@file</code> to read it from a file</td></tr>
+            <tr><td><code>-d, --data</code></td><td>Input data for <code>_</code>: the text itself, which never names a file</td></tr>
+            <tr><td><code>--data-file</code></td><td>Read the input from a file. One that ends in <code>.csv</code> is read as CSV unless <code>-f</code> says otherwise</td></tr>
             <tr><td><code>--stdin</code></td><td>Read the input from stdin</td></tr>
-            <tr><td><code>-f, --input-format</code></td><td>Format of the input: <code>json</code> (default) or <code>csv</code></td></tr>
+            <tr><td><code>-f, --input-format</code></td><td>Format of the input: <code>json</code> (default), <code>csv</code>, or <code>elo</code>, a program that is run and whose answer is the input</td></tr>
             <tr><td><code>-o, --output-format</code></td><td>Format of the answer: <code>json</code> (default), <code>elo</code> or <code>csv</code></td></tr>
             <tr><td><code>--timezone</code></td><td>The <a href="#timezone">timezone of the program</a>. The default is the one of the host</td></tr>
             <tr><td><code>--limit name=number</code></td><td>Change a <a href="#limits">limit</a></td></tr>
