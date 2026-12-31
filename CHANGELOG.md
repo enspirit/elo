@@ -208,6 +208,9 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 ### Fixed
 
 - An operand that is itself an operation keeps its parentheses.
+- Two `let` of the same name, neither inside the other, are two variables: a
+  function keeps the value it was written under. This holds for the names of
+  imported modules too.
 - A datetime literal keeps its fraction of a second.
 - Many functions answered differently on one target. The fixes are listed on the
   page of each target, linked above.
