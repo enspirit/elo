@@ -134,6 +134,23 @@ export const Types = {
   any: { kind: 'any' } as EloType,
 } as const;
 
+/**
+ * The type of no value: what `fail` answers, and an element of `[]`. A union of
+ * nothing, so what is asked of each member holds, and a union it is part of is
+ * one of the others. Only strict typing makes one.
+ */
+export const NEVER: EloType = { kind: 'any', members: [] };
+
+/** Whether no value is of this type. */
+export function isNever(t: EloType): boolean {
+  return t.members !== undefined && t.members.length === 0;
+}
+
+/** Whether a type is the one of `[]`, which is a list of any type. */
+function isEmptyList(t: EloType): boolean {
+  return t.kind === 'array' && t.element !== undefined && isNever(t.element);
+}
+
 // ---------------------------------------------------------------------------
 // Building a type
 // ---------------------------------------------------------------------------
@@ -219,8 +236,12 @@ function joinDistinct(types: readonly EloType[]): EloType {
   // A union is flat: a member that is itself a union contributes its members.
   // So a chain of `T | Null` definitions never nests, and whether null is among
   // the members is answered by looking at them.
-  const flat = types.flatMap((type) => type.members ?? [type]);
-  spend(flat.length);
+  const all = types.flatMap((type) => type.members ?? [type]);
+  spend(all.length);
+  // An empty list is also a list of what the others hold.
+  const isOther = (type: EloType) => type.kind === 'array' && !isEmptyList(type);
+  const flat = all.some(isEmptyList) && all.some(isOther) ? all.filter((type) => !isEmptyList(type)) : all;
+  if (flat.length === 0) return NEVER;
 
   // Deduplicate by interned id: two types share an id exactly when
   // structurallyEquals calls them equal, and each shared subtree is numbered once.
@@ -565,6 +586,8 @@ function describeWithin(t: EloType, budget: { left: number }): string {
   if (budget.left <= 0) return '…';
   budget.left--;
   spend();
+  if (isNever(t)) return 'Nothing';
+  if (isEmptyList(t)) return '[]';
   const describe = (u: EloType) => describeWithin(u, budget);
   if (t.members !== undefined) return t.members.map(describe).join('|');
   switch (t.kind) {

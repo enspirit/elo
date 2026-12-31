@@ -487,6 +487,8 @@ never reported. Strict typing also:
   1.21) in vat(_.total)` needs no declaration;
 - says when a result can be null: `first`, `last`, `at`, `find`, `indexOf`,
   `avg`, `extract`, and `min` and `max` of a list. Write `first(xs) | 0`;
+- takes `[]` for a list of any type, so `reduce(xs, [], fn(acc, x ~> acc + [x.id]))`
+  is a list of what `x.id` is;
 - follows written paths in `fetch` and `patch`, and combines fields in `merge`;
 - requires `<` to order two values of one kind, a `Bool` on both sides of `&&`
   and `||`, and list elements that `sum`, `sort` or `join` can take.
