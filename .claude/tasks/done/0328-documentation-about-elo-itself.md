@@ -7,8 +7,8 @@ four target languages behave than about Elo, when a reader uses one of them.
 
 ## Idea
 
-Elo has its own documented semantics, and each compiler does its best to
-implement it. So the README, CHANGELOG, reference and stdlib speak of Elo only,
+Elo is one language, described by its documentation, and each compiler does its
+best to implement it. So the README, CHANGELOG, reference and stdlib speak of Elo only,
 and what is specific to a target is on one page, by target.
 
 ## Done

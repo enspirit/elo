@@ -20,7 +20,7 @@ violation of those principles.
 **CRITICAL** when adding a language construct or stdlib function, you MUST also document it in README (no details)
 and on website (with example).
 
-**CRITICAL** Elo has its own semantics, and the documentation says what Elo means, not what a target does. README,
+**CRITICAL** Elo is one language, whatever runs it: the documentation says what a program should answer, not what a target does. README,
 CHANGELOG, Learn, Reference and Stdlib describe a construct or a change in Elo's terms, in one or two sentences, without
 naming how each target behaves. What only the user of one target needs to know (running the code, what the host exchanges
 with it, a known edge case, an answer that changed there) goes in the section of that target in

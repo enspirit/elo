@@ -76,11 +76,12 @@ And the functions of the [standard library](https://elo-lang.org/stdlib):
 | [Elo on each target](https://elo-lang.org/targets) | what to know about JavaScript, Ruby, Python or PostgreSQL |
 | [Changelog](CHANGELOG.md) | what changed |
 
-## One meaning, four targets
+## One language, four targets
 
-Elo has its own semantics: the reference says what a program means, whatever runs
-it. Each compiler does its best to implement that meaning on its target, and
-corrects the target where its own operators mean something else.
+Elo is one language, whatever runs it. The reference and the standard library
+describe what a program should answer, in words and examples. Each compiler does
+its best to give that answer on its target, and corrects the target where its own
+operators would give another.
 
 Elo is a **small expression language, for the expressions people write**: a
 price with a discount, a deadline, a check on a form, a filter on a record. It
