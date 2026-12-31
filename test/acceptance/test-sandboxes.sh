@@ -9,6 +9,7 @@
 SANDBOXES="$(cd "$(dirname "$0")/../../contrib/sandboxes" && pwd)"
 FAILED=0
 env -u NODE_OPTIONS node "$SANDBOXES/node/smoke-test.js" || FAILED=1
+env -u NODE_OPTIONS node "$SANDBOXES/browser/smoke-test.mjs" || FAILED=1
 ruby "$SANDBOXES/ruby/run_elo.rb" || FAILED=1
 python3 "$SANDBOXES/python/run_elo.py" || FAILED=1
 exit $FAILED
