@@ -94,7 +94,7 @@ zero. Neither raises an error.
 An Infinity travels quietly through a formula and ends up in a report. It's now
 a failure, for `/`, `%` and `0 ^ -1`.
 
-### 4. A function can't reach itself
+### 4. A function can't be given itself
 
 Elo has no loops and no recursion, and we rely on it to say that a program
 always ends. There was a hole: a function could receive itself as an argument,
@@ -104,20 +104,22 @@ and call what it received.
 let o = {f: fn(x ~> x.f(x))} in o.f(o)      # endless in 1.3, refused in 2.0
 ```
 
-Elo now calls only what the program visibly wrote as a function: a lambda, a
-name bound to one, a field of an object written in the program, or what such a
-function answers. This still works:
+Our first fix refused to call anything a function receives. It closed the hole,
+but it took away functions that take functions, which was too high a price. So
+functions now have types. The compiler infers them, and you have nothing to
+write. A function given itself has no type, and that is enough to refuse it.
 
-```elo
-let add = fn(n ~> fn(x ~> x + n)),
-    tools = {double: fn(x ~> x * 2)}
-in map([1, 2, 3], tools.double) |> map(add(1))
+Better, you can now write functions that Elo 1.3 refused, such as this `sumBy`:
+
+```text
+let sumBy = fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x))))
+in sumBy([{price: 3}, {price: 4}], fn(item ~> item.price))      # 7
 ```
 
-The price is that you can no longer write your own higher-order functions. In
-`fn(g ~> map(xs, g))`, `g` is a value somebody handed over, and Elo won't call
-it. We gave up some expressive power to keep a guarantee, which is what
-[our design principles](/) ask us to do.
+What Elo calls has to be known to be a function of your program. One that you
+take out of a list, or that comes with the input, isn't, and no longer compiles.
+Functions may also run at most 100 deep inside one another, which is a limit you
+can raise.
 
 A function must also be called with the number of operands it takes.
 `map(xs, fn(x, y ~> x))` worked on JavaScript only, and no longer compiles.

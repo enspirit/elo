@@ -22,9 +22,9 @@ story and has an upgrade guide.
 2. **`null` and `false` are false, every other value is true**, and `&&`, `||`
    and `!` answer a Bool.
 3. **Dividing by zero is a failure.**
-4. **Only a function written in the program is called**, with the number of
-   operands it takes. A function can no longer reach itself, so every program
-   ends.
+4. **A function has a type, and none can be given itself**, so every program
+   ends. The compiler infers the types, and there is nothing to write. A function
+   can call the functions it is given.
 5. **A program has one timezone.** A date is a calendar date in it, and a date
    literal does not say another.
 6. **The input is described, not guessed.** `--input-type` checks and converts
@@ -71,15 +71,15 @@ own error.
   `_.name || 'none'` answers `true`. Write `_.name | 'none'`.
 - **Dividing by zero is a failure**, for `/`, `%`, `0 ^ -1` and a duration.
   `1 / 0` was Infinity on JavaScript and Ruby, and `1 % 0` was NaN on JavaScript.
-- **Only a function written in the program is called.** A callee, and the
-  function given to `map`, `filter`, `reduce`, `any`, `all`, `find`, `sortBy` or
-  `assertFails`, is a lambda, a name bound to one, a field of an object written
-  in the program, what such a function answers, or an `if` between those. A
-  function received as a parameter is none of them: `fn(g ~> map(xs, g))`,
-  `x.f(x)` on a parameter and `_.callback(1)` no longer compile. Such a function
-  could receive itself and call itself without end. Imported functions, `o.f(x)`
-  on an object of the program and `mk(1)(2)` are unchanged, and so is
-  `sortBy(items, .price)`.
+- **No function can be given itself.** `let o = {f: fn(x ~> x.f(x))} in o.f(o)`
+  and `let w = fn(g ~> map([g], g)) in w(w)` called themselves without end. The
+  compiler now infers what each function takes, and refuses them.
+- **What is called has to be known to be a function of the program**: a lambda, a
+  name or a parameter that holds one, a field of a record that holds one, or what
+  such a function answers. One read from a list, `first(fs)(1)`, or from the input,
+  `_.callback(1)`, is not, and no longer compiles. Nor does a choice between two
+  functions that call their operands differently or take another number of them, or
+  a program that answers a function which calls what the host gives it.
 - **`assertFails` takes a function**: `assertFails(fn( ~> patch([], .a, 1)))`,
   no longer `assertFails(patch([], .a, 1))`.
 - **A function is called with the number of operands it takes.**
@@ -199,8 +199,10 @@ that is bound again.
   on Ruby, which a database driver gives for a numeric column, compute and
   compare as the float they are. Most operations on one failed on Python, and
   they computed exactly on Ruby.
-- **A function inside a record or a list of the answer is refused.** An answer
-  that is itself a function is unchanged.
+- **An answer that is a function has to be known to be one.** One inside a record
+  or a list is refused, and so is one in a single branch, `if c then fn(x ~> x)
+  else 3`, one read from a list, or a function of the host handed back, `_.f`. An
+  answer that is plainly a function is unchanged.
 - **The preludes of Python and SQL have to be installed again**, made with the
   limits you compile with.
 
@@ -235,6 +237,7 @@ preludes with them. A refusal names the limit it met.
 | `maxValueSize` | 1,000,000 | none | at run time: values one operation reads, and values of the answer |
 | `maxValueDepth` | 100 | none | at run time: levels of a value that is walked, of the path of a `patch`, and of the answer |
 | `maxAnswerLength` | 10,000,000 | none | at run time: characters in the answer |
+| `maxRunDepth` | 100 | none | at run time: functions running one inside another |
 
 - **`maxStringLength` now holds for whatever builds**: `+` on two strings or two
   lists, `concat`, `replace`, `replaceAll`, `join`, `flat` and `String`, as repeat
@@ -284,6 +287,10 @@ preludes with them. A refusal names the limit it met.
 
 ### Added
 
+- **A function can call the functions it is given**, with nothing to declare:
+  `let sumBy = fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x)))) in …`,
+  `fn(p, q ~> fn(x ~> p(x) && q(x)))` and `twice(twice)` compile. 1.3 took such a
+  function only to hand it to `map` and the like, or in a record.
 - **`--timezone` and the option `timezone`**: the name of a timezone in the IANA
   database, such as `Europe/Brussels`. The default is the timezone of the host:
   Luxon's default, `Time.zone` or else the machine's on Ruby, the machine's on
@@ -343,6 +350,8 @@ preludes with them. A refusal names the limit it met.
 - **Python:**
   - `Datetime` takes a string with an offset, and a `datetime.date` of the host
     is a Date;
+  - `assertFails(f)` calls `f` when `f` is a name bound to a function: it answered
+    that nothing had failed;
   - `sortBy` takes a path, `join` takes numbers, and `flat` of a `let` is valid
     Python;
   - `sum` of many lists or texts costs what its answer says, not its square;
@@ -389,6 +398,10 @@ preludes with them. A refusal names the limit it met.
 - **A JavaScript string cannot close a script element**: `<`, `>`, U+2028 and
   U+2029 are escaped in every literal.
 - **`inputType` given as an AST is checked to be a type.**
+- **A name of the program does not stand for a library function in a type that two
+  modules use.** Where a module imports a function named as a library one that such
+  a type calls (`abs` in `Int(i | abs(i) > 2)`), the type called the imported one.
+  The compile is refused.
 - **The reference sandboxes hold what they promise.** The answer crosses to the
   host as JSON of at most 10,000,000 characters, and Ruby no longer rebuilds it
   with `Marshal`. The Node worker refuses to run without its heap cap, the Ruby
