@@ -76,8 +76,8 @@ own error.
   compiler now infers what each function takes, and refuses them.
 - **What is called has to be known to be a function of the program**: a lambda, a
   name or a parameter that holds one, a field of a record that holds one, or what
-  such a function answers. One read from a list, `first(fs)(1)`, or from the input,
-  `_.callback(1)`, is not, and no longer compiles. Nor does a choice between two
+  such a function answers. One taken from a list by its position, `first(fs)(1)`,
+  or read from the input, `_.callback(1)`, is not, and no longer compiles. Nor does a choice between two
   functions that call their operands differently or take another number of them, or
   a program that answers a function which calls what the host gives it.
 - **`assertFails` takes a function**: `assertFails(fn( ~> patch([], .a, 1)))`,
@@ -291,6 +291,11 @@ preludes with them. A refusal names the limit it met.
   `let sumBy = fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x)))) in …`,
   `fn(p, q ~> fn(x ~> p(x) && q(x)))` and `twice(twice)` compile. 1.3 took such a
   function only to hand it to `map` and the like, or in a record.
+- **A list may hold functions, or records that hold some**, which take the same
+  operands. The function given to `map`, `filter`, `any`, `all`, `find`, `sortBy`
+  or `reduce` can call them: `filter(rules, fn(r ~> !r.holds(v)))`.
+- **`-` between a Datetime and a Date answers a Duration**, either way round. It
+  was refused where the types of both were known.
 - **`--timezone` and the option `timezone`**: the name of a timezone in the IANA
   database, such as `Europe/Brussels`. The default is the timezone of the host:
   Luxon's default, `Time.zone` or else the machine's on Ruby, the machine's on

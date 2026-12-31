@@ -15,9 +15,11 @@ import { eloTypeDefs } from './typedefs';
  * have to be of that type itself to be given to itself: a type that holds
  * itself, which is not one. Every program that has a type terminates.
  *
- * Only functions, and the records that hold some, have a type here. All the
- * rest is `Any`: a number, a list, the input, what a list or the library
- * answers. Two rules hold the promise, and neither may be relaxed:
+ * Only functions, and the records and lists that hold some, have a type here.
+ * All the rest is `Any`: a number, the input, what most of the library
+ * answers. A list has one type for all its elements, so its functions take the
+ * same; the library hands them on where it calls a function with an element
+ * (`typeOfList`), and nowhere else. Two rules hold the promise, and neither may be relaxed:
  *
  *  - **`Any` is never called**, nor given where a function is taken;
  *  - **anything may be given where `Any` is taken**, and is `Any` from then on.
@@ -34,7 +36,7 @@ import { eloTypeDefs } from './typedefs';
  * What a program costs when it runs is another matter: a type says that it
  * ends, not when. `maxRunDepth` bounds how deep its functions call each other.
  */
-type FnType = AnyType | FunctionType | RecordType | Variable;
+type FnType = AnyType | FunctionType | RecordType | ListType | Variable;
 
 interface AnyType { kind: 'any' }
 
@@ -55,6 +57,13 @@ interface FunctionType {
 interface RecordType {
   kind: 'record';
   fields: ReadonlyMap<string, FnType>;
+  open: boolean;
+}
+
+/** A list whose elements all are of one type that holds a function. Any other list is `Any`. */
+interface ListType {
+  kind: 'list';
+  element: FnType;
   open: boolean;
 }
 
@@ -89,6 +98,10 @@ function recordType(fields: Iterable<[string, FnType]>): FnType {
     open ||= openIn(type);
   }
   return holding.size === 0 ? ANY : { kind: 'record', fields: holding, open };
+}
+
+function listType(element: FnType): FnType {
+  return settled(element).kind === 'any' ? ANY : { kind: 'list', element, open: openIn(element) };
 }
 
 function settled(type: FnType): FnType {
@@ -143,6 +156,7 @@ class Inference {
       if (type.fields !== undefined) parts.push(...type.fields.values());
     } else if (type.kind === 'fn') parts.push(...type.params, type.result);
     else if (type.kind === 'record') parts.push(...type.fields.values());
+    else if (type.kind === 'list') parts.push(type.element);
     let found = false;
     // Every part is read, found or not: the levels are settled on the way.
     for (const part of parts) if (this.walk(() => this.holds(part, variable, seen))) found = true;
@@ -154,7 +168,7 @@ class Inference {
     if (type === variable) return;
     let is = type;
     if (this.holds(type, variable, new Set()) || this.standsInFieldsOf(variable, type)) {
-      // A record that holds what is read of it is data, and data has a type:
+      // A record or a list that holds what is read of it is data, and data has a type:
       // `Any`. A function that holds itself has none.
       if (type.kind === 'fn') throw new Unfit(ITSELF);
       is = ANY;
@@ -187,6 +201,22 @@ class Inference {
     return type;
   }
 
+  /** The type of the elements of a list. Of a parameter, it is asked for; what is no list has none. */
+  element(of: FnType, level: number): FnType {
+    of = settled(of);
+    if (of.kind === 'variable') {
+      const element: Variable = { kind: 'variable', level };
+      try {
+        this.bind(of, listType(element), true);
+      } catch (error) {
+        if (!(error instanceof Unfit)) throw error;
+        throw new Error('A parameter is a list here, and a function read from a field of it is called: a list has no fields');
+      }
+      return element;
+    }
+    return of.kind === 'list' ? of.element : ANY;
+  }
+
   /** Refuses `given` where `taken` is expected. */
   fit(given: FnType, taken: FnType): void {
     this.fitOnce(given, taken, new Map());
@@ -215,12 +245,13 @@ class Inference {
         for (const [name, field] of to.fields) this.fitOnce(this.field(from, name), field, done);
         return;
       }
+      if (to.kind === 'list') return this.fitOnce(from.kind === 'list' ? from.element : ANY, to.element, done);
       throw new Unfit('');
     });
   }
 
   /**
-   * The type of a choice: what holds of both sides. A side that is a parameter
+   * The type of a choice, or of two elements of a list: what holds of both sides. A side that is a parameter
    * is `Any`: which function it is given says nothing of the other side.
    *
    * Two functions are one function, so they take the same: what that asks of
@@ -258,6 +289,7 @@ class Inference {
       }
       return recordType(both);
     }
+    if (a.kind === 'list' && b.kind === 'list') return this.walk(() => listType(this.either(a.element, b.element)));
     return ANY;
   }
 
@@ -301,6 +333,7 @@ class Inference {
     let copy: FnType = ANY;
     if (of.kind === 'fn') copy = functionType(of.params.map(again), again(of.result));
     else if (of.kind === 'record') copy = recordType([...of.fields].map(([name, field]): [string, FnType] => [name, again(field)]));
+    else if (of.kind === 'list') copy = listType(again(of.element));
     made.set(of, copy);
     return copy;
   }
@@ -351,7 +384,7 @@ class Inference {
   }
 }
 
-const DISAGREE = "The branches of an 'if' are functions that do not take the same operands";
+const DISAGREE = "The branches of an 'if', or the elements of a list, are functions that do not take the same operands";
 
 /** What a callee without a name is called in a refusal. */
 const UNNAMED = 'This value';
@@ -364,7 +397,7 @@ function unknownFunction(what: string): string {
   return (
     `${what} cannot be called as a function: only a function written in the program is called, ` +
     'which is a lambda, a name or a parameter that holds one, or a field of a record that holds one. ' +
-    'What is read from a list or from the input is not known to be one, and a function that ' +
+    'What is read from the input, or from a list by its position, is not known to be one, and a function that ' +
     'received itself could call itself without end.'
   );
 }
@@ -385,6 +418,7 @@ export function showFunctionType(type: FnType): string {
     if (each.kind === 'any') return say('Any');
     if (length > MAX_SHOWN || depth > 8) return say('…');
     if (each.kind === 'fn') return `${say('(')}${each.params.map((param) => show(param, depth + 1)).join(', ')} ~> ${show(each.result, depth + 1)})`;
+    if (each.kind === 'list') return `${say('[')}${show(each.element, depth + 1)}]`;
     const fields: Iterable<[string, FnType]> | undefined = each.fields;
     if (fields !== undefined) {
       const shown: string[] = [];
@@ -405,9 +439,9 @@ export function showFunctionType(type: FnType): string {
 }
 
 /**
- * How many operands a standard function gives the function it calls. What it
- * gives is `Any`, and so is what it is answered: an element of a list, or the
- * accumulator of a `reduce`, is not a function that can be called.
+ * How many operands a standard function gives the function it calls: an element
+ * of its first operand, a list, which `reduce` puts after what it was answered
+ * before. That one is `Any`, and is not a function that can be called.
  */
 export const GIVEN: Readonly<Record<string, number>> = {
   map: 1, filter: 1, any: 1, all: 1, find: 1, sortBy: 1, reduce: 2, assertFails: 0,
@@ -448,8 +482,6 @@ const STANDARD_FUNCTIONS = new Set(eloTypeDefs.functionNames());
 export function calledOperands(name: string, arity: number): readonly number[] {
   return CALLED_OPERANDS.get(`${name}/${arity}`) ?? [];
 }
-
-const TAKEN = new Map(Object.entries(GIVEN).map(([name, count]) => [name, functionType(Array(count).fill(ANY), ANY)]));
 
 /** What is bound to a name. */
 interface Bound {
@@ -645,9 +677,11 @@ class Reader {
         read(expr.operand);
         return ANY;
 
-      case 'array':
-        for (const element of expr.elements) read(element);
-        return ANY;
+      case 'array': {
+        const types = expr.elements.map((element) => read(element));
+        if (types.length === 0) return ANY;
+        return this.attempt(expr, () => listType(types.reduce((all, type) => this.infer.either(all, type))));
+      }
 
       case 'alternative':
         for (const alternative of expr.alternatives) read(alternative);
@@ -713,14 +747,36 @@ class Reader {
         );
       }
       if (own) return this.infer.call(this.typeOfName(bound, level), given, level, `'${name}'`);
-      for (const index of calledOperands(name, given.length)) {
-        if (isSortPath(name, expr.args[index])) continue;
-        const what = `Operand ${index + 1} of ${name}()`;
-        if (settled(given[index]).kind === 'any') throw new Error(unknownFunction(what));
-        this.infer.give(given[index], TAKEN.get(name)!, what);
-      }
-      return ANY;
+      const called = calledOperands(name, given.length);
+      return called.length === 0 ? ANY : this.typeOfList(expr, called, given, level);
     });
+  }
+
+  /**
+   * A call of a standard function that calls one. The elements of the list are
+   * handed on as what they are: to the function, and by what answers some of
+   * them. `find` may answer null, which is no function either: calling it fails.
+   */
+  private typeOfList({ name, args }: FunctionCall, called: readonly number[], given: FnType[], level: number): FnType {
+    for (const index of called) {
+      if (!isSortPath(name, args[index]) && settled(given[index]).kind === 'any') {
+        throw new Error(unknownFunction(`Operand ${index + 1} of ${name}()`));
+      }
+    }
+    const count = GIVEN[name];
+    const element = count === 0 ? ANY : this.infer.element(given[0], level);
+    const result: FnType = name === 'map' ? { kind: 'variable', level } : ANY;
+    const taken = functionType(count === 0 ? [] : [...Array(count - 1).fill(ANY), element], result);
+    for (const index of called) {
+      if (!isSortPath(name, args[index])) this.infer.give(given[index], taken, `Operand ${index + 1} of ${name}()`);
+    }
+    switch (name) {
+      case 'map': return listType(result);
+      case 'filter':
+      case 'sortBy': return listType(element);
+      case 'find': return element;
+      default: return ANY;
+    }
   }
 
   /** The conditions a type is written with are code: what is checked there is data. */

@@ -1,0 +1,6 @@
+# The time between a Datetime and a Date, which is the midnight it starts at.
+assert(D2024-01-31T00:00:00 - D2024-01-15 == P16D)
+assert(D2024-01-16 - D2024-01-15T12:00:00 == PT12H)
+assert(D2024-01-15 - D2024-01-15T06:00:00 == PT0S - PT6H)
+assert(typeOf(D2024-01-31T00:00:00 - D2024-01-15) == 'Duration')
+assert(inDays(startOfDay(endOfMonth(D2024-02-10)) - D2024-02-10) == 19)

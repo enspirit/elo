@@ -189,6 +189,12 @@ import Footer from '../components/Footer.astro';
             <div class="fn-example"><code class="language-elo">D2024-01-15T10:00:00 - PT2H</code><span class="fn-result">→ D2024-01-15T08:00:00</span></div>
           </div>
           <div class="stdlib-fn" data-action="click->doc#tryExample">
+            <div class="fn-name">-</div>
+            <div class="fn-sig">(DateTime, Date | DateTime) → Duration</div>
+            <p class="fn-desc">Returns the duration between the two. A date counts from its midnight, on either side.</p>
+            <div class="fn-example"><code class="language-elo">D2024-01-15T10:00:00 - D2024-01-14</code><span class="fn-result">→ P1DT10H</span></div>
+          </div>
+          <div class="stdlib-fn" data-action="click->doc#tryExample">
             <div class="fn-name">hour</div>
             <div class="fn-sig">(dt: DateTime) → Int</div>
             <p class="fn-desc">Extracts the hour (0-23) from a datetime.</p>

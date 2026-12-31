@@ -21,3 +21,12 @@ assert((let fold = fn( xs, f ~> reduce(xs, 0, f) ) in fold([1, 2, 3], fn( a, b ~
 assert((let deeper = fn( f ~> fn( x ~> f(f(x)) ) ), f = deeper(deeper(deeper(deeper(fn( x ~> x + 1 ))))) in f(0)) == 16)
 assert((let f = fn( ~> assert(1 > 2) ) in assertFails(f)))
 assert((let refuses = fn( g ~> assertFails(g) ) in refuses(fn( ~> assert(1 > 2) ))))
+# A list of functions, or of records that hold some, which take the same.
+assert(map([fn( x ~> x + 1 ), fn( x ~> x * 5 )], fn( f ~> f(2) )) == [3, 10])
+assert((let rules = [{name: 'short', holds: fn( s ~> length(s) < 3 )}, {name: 'lower', holds: fn( s ~> s == lower(s) )}] in map(filter(rules, fn( r ~> !r.holds('Abc') )), fn( r ~> r.name ))) == ['short', 'lower'])
+assert((let checks = [fn( n ~> n > 1 ), fn( n ~> n < 9 )], valid = fn( cs, n ~> all(cs, fn( c ~> c(n) )) ) in valid(checks, 5) && !valid(checks, 9) && any(checks, fn( c ~> c(9) ))))
+assert(reduce([fn( x ~> x + 1 ), fn( x ~> x * 5 )], 2, fn( acc, f ~> f(acc) )) == 15)
+assert(map(map([1, 2], fn( n ~> fn( x ~> x + n ) )), fn( plus ~> plus(10) )) == [11, 12])
+assert((let units = [{code: 'km', to: fn( n ~> n * 1000 )}, {code: 'm', to: fn( n ~> n )}] in find(units, fn( u ~> u.code == 'km' )).to(2)) == 2000)
+assert(assertFails(fn( ~> let units = [{code: 'm', to: fn( n ~> n )}] in find(units, fn( u ~> u.code == 'km' )).to(2) )))
+assert(map(sortBy([{n: 2, f: fn( x ~> x + 2 )}, {n: 1, f: fn( x ~> x * 7 )}], .n), fn( o ~> o.f(1) )) == [7, 3])
