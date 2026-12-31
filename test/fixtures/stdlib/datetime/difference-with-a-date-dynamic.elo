@@ -1,0 +1,4 @@
+# The same, where the types of the operands are not known.
+assert((let f = fn( x, y ~> x - y ) in f(D2024-01-31T00:00:00, D2024-01-15)) == P16D)
+assert((let f = fn( x, y ~> x - y ) in f(D2024-01-16, D2024-01-15T12:00:00)) == PT12H)
+assert((let f = fn( x, y ~> x - y ) in f(D2024-01-15, D2024-01-15T06:00:00)) == PT0S - PT6H)

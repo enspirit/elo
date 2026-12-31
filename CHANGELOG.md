@@ -65,6 +65,9 @@ enumerate what the reports kept finding by hand.
 - **`String` of a duration is one text** on JavaScript, Ruby and Python, however
   the duration was made: `String(PT90M)` is `PT1H30M`, and `String(P1W)` is `P7D`
   (**breaking** where it was the text of the literal).
+- **The time between a Datetime and a Date is a Duration**: `D2024-01-31T00:00:00
+  - D2024-01-15`, and the other way round. It was refused where the types of
+  both were known, and answered where they were not.
 - **`String(null)` is `null`** on Ruby and SQL too, and `String(.a)` answers on Ruby.
 - **SQL: the time between a date and a date moved by hours** was refused by
   PostgreSQL.
