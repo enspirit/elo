@@ -982,6 +982,9 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
 }`,
 });
 
+/** Said of a Hash whose keys are texts: see k_field. */
+const TEXT_KEYS = 'expected a record whose keys are symbols, got one whose keys are texts: read JSON with symbolize_names: true, or convert it with deep_symbolize_keys';
+
 /**
  * Ruby parser helper function snippets.
  * These are embedded in compiled Ruby output when type definitions are used.
@@ -1403,7 +1406,7 @@ end`,
   when Proc then 'Function'
   when Array then 'List'
   when Range then 'Interval'
-  when Hash then 'Tuple'
+  when Hash then k_record(v)
   else 'Unknown'
   end
 end`,
@@ -1684,6 +1687,8 @@ end`,
   k_down(w)
   begin
   return b unless a.is_a?(Hash) && b.is_a?(Hash)
+  k_record(a)
+  k_record(b)
   result = a.dup
   b.each { |k, v| result[k] = k_deep_merge(a[k], v, w) }
   result
@@ -1709,6 +1714,7 @@ end`,
     arr
   else
     raise 'cannot patch object key on array' if d.is_a?(Array)
+    k_record(d) if d.is_a?(Hash)
     obj = d.is_a?(Hash) ? d.dup : {}
     existing = obj[seg]
     obj[seg] = k_patch(existing.nil? ? next_default : existing, rest, v)
@@ -1725,9 +1731,26 @@ end`,
   // is converted; there is no prototype chain behind `Hash#[]`, so no
   // meta-property a computed key could reach (see helper-region.unit.test.ts,
   // "Why JavaScript only").
+  // A field of a record, and nil of anything else. A record is a Hash whose keys
+  // are symbols: one whose keys are texts, as JSON.parse answers, would read as a
+  // record without fields, so a field that is there as a text only is refused.
+  // An absent field pays for the question, and one that is there does not.
+  k_field: `def k_field(o, k)
+  return nil unless o.is_a?(Hash)
+  v = o[k]
+  p_raise('schema', nil, '${TEXT_KEYS}') if v.nil? && !o.key?(k) && o.key?(k.to_s)
+  v
+end`,
+  // The same for what takes the whole record. Its first key speaks for all, so
+  // that asking does not read them. A Hash that reads by both is one of Rails.
+  k_record: `def k_record(o)
+  k, _ = o.first
+  p_raise('schema', nil, '${TEXT_KEYS}') if String === k && !o.key?(k.to_sym)
+  'Tuple'
+end`,
   k_fetch: `def k_fetch(d, p)
   return nil unless p.is_a?(Array)
-  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : (cur.is_a?(Hash) ? cur[seg.is_a?(String) ? seg.to_sym : seg] : nil) }
+  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : k_field(cur, seg.is_a?(String) ? seg.to_sym : seg) }
 end`,
   k_fetch_object: `def k_fetch_object(d, ps)
   return nil unless ps.is_a?(Hash)
@@ -1782,6 +1805,7 @@ end`,
     props.each do |key, parser, optional|
       k_walk(w)
       x = v[key]
+      return p_fail(w, '${TEXT_KEYS}') if x.nil? && !v.key?(key) && v.key?(key.to_s)
       next if optional && x.nil?
       r = parser.call(x, w)
       if w[2]

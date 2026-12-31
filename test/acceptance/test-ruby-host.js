@@ -7,6 +7,11 @@
  * level, public ones of the controller inside one, and a NoMethodError inside a
  * class method. The limits of the compile are written in them, so the last
  * program called gave its limits to every other, on every thread.
+ *
+ * And a record of Elo is a Hash whose keys are symbols. One whose keys are texts,
+ * which is what `JSON.parse` answers unless told otherwise, read as a record
+ * without fields: `if _.blocked then 'deny' else 'allow'` answered 'allow'. It is
+ * refused, and says what to do.
  */
 'use strict';
 
@@ -49,6 +54,33 @@ const CASES = [
     `class Rules; def self.run(input) = eval(A).call(input); end
      p Rules.run({ s: 'ab' })`,
     '"abab"'],
+  // Each program, on a Hash whose keys are texts: refused, wherever it stands.
+  ...[
+    ['a field', "if _.blocked then 'deny' else 'allow'"],
+    ['a field of a field', 'fetch(_, .user.role)'],
+    ['a field by its name', "fetch(_, 'blocked')"],
+    ['a field with a default', '_.blocked | false'],
+    ['a field of the records of a list', 'map(_.l, fn( r ~> r.a ))', '{ l: [{ "a" => 1 }] }'],
+    ['the order of a list by a field', 'sortBy(_.l, .a)', '{ l: [{ "a" => 1 }, { "a" => 0 }] }'],
+    ['equality', '_ == {blocked: true}'],
+    ['membership', 'contains(_.l, {a: 1})', '{ l: [{ "a" => 1 }] }'],
+    ['merge', 'merge({blocked: false}, _).blocked'],
+    ['a merge below the first level', 'deepMerge({u: {blocked: false}}, _).u.blocked', '{ u: { "blocked" => true } }'],
+    ['patch', 'patch(_, .blocked, false)'],
+    ['a schema', 'let T = {blocked: Bool} in _ |> T'],
+    ['an optional field of an open schema', 'let T = {blocked :? Bool, ...} in (_ |> T).blocked | false'],
+    ['a further field of a schema', 'let T = {...: Any} in (_ |> T).blocked'],
+    ['a declared input', '_.blocked | false', undefined, '--input-type', '{blocked :? Bool, ...}'],
+  ].map(([what, source, input = '{ "blocked" => true, "user" => { "role" => "x" } }', ...options]) =>
+    [`a Hash with text keys is refused: ${what}`, { A: compile(source, ...options) },
+      `begin; p eval(A).call(${input}); rescue StandardError => e; p [e.message.include?('keys are symbols'), e.kind]; end`,
+      '[true, "schema"]']),
+  ['what has no such field still reads as null', { A: compile("[_.a, _.b, fetch(_, .b.c), fetch(_, 'b')]") },
+    `p eval(A).call({ a: nil, 1 => 2 }); p eval(A).call({}); p eval(A).call('text')`,
+    '[nil, nil, nil, nil]\n[nil, nil, nil, nil]\n[nil, nil, nil, nil]'],
+  ['a Hash that reads by both reads', { A: compile("[_.a, fetch(_, .u.b), _.c]") },
+    `p eval(A).call(ActiveSupport::HashWithIndifferentAccess.new({ 'a' => 1, 'u' => { 'b' => 2 } }))`,
+    '[1, 2, nil]'],
 ];
 
 let failures = 0;

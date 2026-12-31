@@ -131,8 +131,8 @@ describe('Ruby Compiler - Variables', () => {
   });
 
   it('should compile member access on _', () => {
-    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'price')), wrapRubyWith('k_result((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), "local")', 'k_result'));
-    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'user_name')), wrapRubyWith('k_result((->(o) { o.is_a?(Hash) ? o[:user_name] : nil }).call(_), "local")', 'k_result'));
+    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'price')), wrapRubyWith('k_result(k_field(_, :price), "local")', 'k_field', 'k_result'));
+    assert.strictEqual(compileToRuby(memberAccess(variable('_'), 'user_name')), wrapRubyWith('k_result(k_field(_, :user_name), "local")', 'k_field', 'k_result'));
   });
 });
 
@@ -174,32 +174,32 @@ describe('Ruby Compiler - Arithmetic Operators', () => {
 describe('Ruby Compiler - Comparison Operators', () => {
   it('should compile less than', () => {
     const ast = binary('<', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_lt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_lt'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_lt(k_field(_, :x), 10)', 'k_field', 'k_lt'));
   });
 
   it('should compile greater than', () => {
     const ast = binary('>', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_gt'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt(k_field(_, :x), 10)', 'k_field', 'k_gt'));
   });
 
   it('should compile less than or equal', () => {
     const ast = binary('<=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_lte((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_lte'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_lte(k_field(_, :x), 10)', 'k_field', 'k_lte'));
   });
 
   it('should compile greater than or equal', () => {
     const ast = binary('>=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gte((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_gte'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gte(k_field(_, :x), 10)', 'k_field', 'k_gte'));
   });
 
   it('should compile equality', () => {
     const ast = binary('==', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_eq((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_eq'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_eq(k_field(_, :x), 10)', 'k_field', 'k_eq'));
   });
 
   it('should compile inequality', () => {
     const ast = binary('!=', memberAccess(variable('_'), 'x'), literal(10));
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('!k_eq((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 10)', 'k_eq'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('!k_eq(k_field(_, :x), 10)', 'k_field', 'k_eq'));
   });
 });
 
@@ -216,7 +216,7 @@ describe('Ruby Compiler - Logical Operators', () => {
 
   it('should compile NOT', () => {
     const ast = unary('!', memberAccess(variable('_'), 'active'));
-    assert.ok(compileToRuby(ast).endsWith('k_result(!k_truthy((->(o) { o.is_a?(Hash) ? o[:active] : nil }).call(_)), "local") } }'));
+    assert.ok(compileToRuby(ast).endsWith('k_result(!k_truthy(k_field(_, :active)), "local") } }'));
   });
 });
 
@@ -235,7 +235,7 @@ describe('Ruby Compiler - Unary Operators', () => {
 
   it('should compile negated variable', () => {
     const ast = unary('-', memberAccess(variable('_'), 'x'));
-    assert.match(compileToRuby(ast), /k_result\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), "local"\) \} \}$/);
+    assert.match(compileToRuby(ast), /k_result\(k_neg\(k_field\(_, :x\)\), "local"\) \} \}$/);
   });
 
   it('refuses a non-number in the dynamic sign helpers', () => {
@@ -282,7 +282,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('+', memberAccess(variable('_'), 'a'), memberAccess(variable('_'), 'b')),
       memberAccess(variable('_'), 'c')
     );
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_result(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:a] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:b] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:c] : nil }).call(_)), "local")`, 'k_add', 'k_mul', 'k_result'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_result(k_mul(k_add(k_field(_, :a), k_field(_, :b)), k_field(_, :c)), "local")`, 'k_field', 'k_add', 'k_mul', 'k_result'));
   });
 
   it('should compile _.price * _.quantity - _.discount', () => {
@@ -295,7 +295,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     // Ruby's `-` would give a Rational number of days rather than a duration.
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRubyWith(`k_result(k_sub(k_mul((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), (->(o) { o.is_a?(Hash) ? o[:quantity] : nil }).call(_)), (->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_)), "local")`, 'k_mul', 'k_sub', 'k_result')
+      wrapRubyWith(`k_result(k_sub(k_mul(k_field(_, :price), k_field(_, :quantity)), k_field(_, :discount)), "local")`, 'k_field', 'k_mul', 'k_sub', 'k_result')
     );
   });
 
@@ -305,7 +305,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('>', memberAccess(variable('_'), 'x'), literal(0)),
       binary('<', memberAccess(variable('_'), 'x'), literal(100))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 0) && k_lt((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 100)', 'k_gt', 'k_lt'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt(k_field(_, :x), 0) && k_lt(k_field(_, :x), 100)', 'k_field', 'k_gt', 'k_lt'));
   });
 
   it('should compile (_.x + 5) * (_.y - 3) / 2', () => {
@@ -320,7 +320,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
     );
     assert.strictEqual(
       compileToRuby(ast),
-      wrapRubyWith(`k_result(k_div(k_mul(k_add((->(o) { o.is_a?(Hash) ? o[:x] : nil }).call(_), 5), k_sub((->(o) { o.is_a?(Hash) ? o[:y] : nil }).call(_), 3)), 2), "local")`, 'k_add', 'k_div', 'k_mul', 'k_sub', 'k_result')
+      wrapRubyWith(`k_result(k_div(k_mul(k_add(k_field(_, :x), 5), k_sub(k_field(_, :y), 3)), 2), "local")`, 'k_field', 'k_add', 'k_div', 'k_mul', 'k_sub', 'k_result')
     );
   });
 
@@ -334,7 +334,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       ),
       binary('==', memberAccess(variable('_'), 'vip'), literal(true))
     );
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt((->(o) { o.is_a?(Hash) ? o[:price] : nil }).call(_), 100) && k_gte((->(o) { o.is_a?(Hash) ? o[:discount] : nil }).call(_), 10) || k_eq((->(o) { o.is_a?(Hash) ? o[:vip] : nil }).call(_), true)', 'k_gt', 'k_gte', 'k_eq'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith('k_gt(k_field(_, :price), 100) && k_gte(k_field(_, :discount), 10) || k_eq(k_field(_, :vip), true)', 'k_field', 'k_gt', 'k_gte', 'k_eq'));
   });
 
   it('should compile mixed arithmetic and boolean', () => {
@@ -343,7 +343,7 @@ describe('Ruby Compiler - Complex Expressions', () => {
       binary('*', memberAccess(variable('_'), 'total'), literal(1.1)),
       literal(1000)
     );
-    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_gt(k_mul((->(o) { o.is_a?(Hash) ? o[:total] : nil }).call(_), 1.1), 1000)`, 'k_mul', 'k_gt'));
+    assert.strictEqual(compileToRuby(ast), wrapRubyWith(`k_gt(k_mul(k_field(_, :total), 1.1), 1000)`, 'k_field', 'k_mul', 'k_gt'));
   });
 });
 
@@ -368,7 +368,7 @@ describe('Ruby Compiler - Edge Cases', () => {
 
   it('should handle unary with binary', () => {
     const ast = binary('+', unary('-', memberAccess(variable('_'), 'x')), literal(10));
-    assert.match(compileToRuby(ast), /k_result\(k_add\(k_neg\(\(->\(o\) \{ o\.is_a\?\(Hash\) \? o\[:x\] : nil \}\)\.call\(_\)\), 10\), "local"\) \} \}$/);
+    assert.match(compileToRuby(ast), /k_result\(k_add\(k_neg\(k_field\(_, :x\)\), 10\), "local"\) \} \}$/);
   });
 });
 

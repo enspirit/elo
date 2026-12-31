@@ -232,6 +232,8 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 - A JavaScript string cannot close a script element.
 - `inputType` given as an AST is checked to be a type, and an imported type is
   checked by the names of its own module.
+- A record whose fields a program cannot see is refused, where they read as null. See
+  the keys of a record on [Ruby](https://elo-lang.org/targets#ruby).
 - A program keeps the limits it was compiled with, whatever else runs in the same
   process. On [Ruby](https://elo-lang.org/targets#ruby) another program could replace
   them.

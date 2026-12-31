@@ -276,7 +276,7 @@ export function lambda(params: readonly string[], body: Ruby, context: string): 
 
 /** A field of a record, and nil of anything else. */
 export function memberRead(object: Ruby, key: string, context: string): Ruby {
-  return make(`(->(o) { o.is_a?(Hash) ? o[:${assertSafeIdentifier(key, context)}] : nil }).call(${t(object)})`);
+  return make(`${helperName('k_field')}(${t(object)}, :${assertSafeIdentifier(key, context)})`);
 }
 
 /** An element of a list known to be one, or nil. */
