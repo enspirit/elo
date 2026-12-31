@@ -260,17 +260,37 @@ enumerate what the reports kept finding by hand.
   `elo_replace_all`, `elo_join`, `elo_search`, `elo_or_fail`, `elo_raise`,
   `elo_assertion_failed`, `elo_bool`), and several others changed. Install
   the prelude made with the limits you compile with.
-- **Only a function written in the program is called.** A function that
+- **A function has a type, and none can be given itself.** A function that
   received itself — through a record, `let o = {f: fn(x ~> x.f(x))} in o.f(o)`,
   through `map`, `let w = fn(g ~> map([g], g)) in w(w)`, or through a list —
-  called itself without end on JavaScript, Ruby and Python. A callee, and the
-  function handed to `map`, `filter`, `reduce`, `any`, `all`, `find`, `sortBy`
-  or `assertFails`, is now a lambda, a name bound to one, a field of an object
-  written in the program, what such a function answers, or an `if` between
-  those. `fn(g ~> g(1))`, `fn(g ~> map(xs, g))`, `_.callback(1)` and
-  `assertFails(patch([], .a, 1))` no longer compile; write
-  `assertFails(fn( ~> patch([], .a, 1)))`. Imported functions, `o.f(x)` on an
-  object of the program and `mk(1)(2)` are unchanged.
+  called itself without end on JavaScript, Ruby and Python. The compiler now
+  infers what each function takes that it calls, and refuses those programs.
+  A callee, and the function handed to `map`, `filter`, `reduce`, `any`,
+  `all`, `find`, `sortBy` or `assertFails`, has to be known to be a function
+  of the program: one read from a list or from the input is not, and
+  `_.callback(1)` and `assertFails(patch([], .a, 1))` no longer compile; write
+  `assertFails(fn( ~> patch([], .a, 1)))`. Nor does a program that answers a
+  function which calls what the host gives it, `fn(g ~> g(1))` alone, or a
+  choice between two functions that call their operands differently.
+- **An answer that is a function has to be known to be one.** A function read
+  from a list, or in one branch only, `if c then fn(x ~> x) else 3`, is refused
+  when the program answers it, as one inside a record already was. So is a
+  function of the host that the program hands back, `_.f`.
+- **A name of the program may not stand for a library function in a type that
+  two modules use.** Where a module imports a function under the name of a
+  library one that such a type calls (`abs` in `Int(i | abs(i) > 2)`), the
+  compile is refused: it was the imported one that the type called.
+- **A function can call the functions it is given.** `fn(g ~> g(1))` was
+  refused since 1.0.2. `fn(xs, get ~> reduce(xs, 0, fn(acc, x ~> acc + get(x))))`,
+  `fn(p, q ~> fn(x ~> p(x) && q(x)))` and `twice(twice)` compile, with nothing
+  to declare, and so does a function in a record that is a parameter,
+  `fn(v, opts ~> opts.format(v))`.
+- **How deep functions call each other when the code runs is a limit**,
+  `maxRunDepth`, 100 by default. Past it, a program fails with an error that
+  names the limit, where it overflowed the stack of the host. A chain of more
+  than 100 functions, each calling the one before, is past it.
+- **Python: `assertFails(f)` calls `f`** when `f` is a name bound to a
+  function. It answered that nothing had failed.
 - **Dividing by zero is a failure on every target.** `1 / 0` answered
   Infinity on JavaScript and Ruby and raised Python's own ZeroDivisionError;
   `1 % 0` answered NaN on JavaScript and raised the host's error on Ruby and

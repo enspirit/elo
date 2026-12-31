@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { transform, TypeEnv } from '../../src/transform';
-import { PATH_FUNCTIONS, GIVEN } from '../../src/known';
+import { PATH_FUNCTIONS, GIVEN } from '../../src/functions';
 import { parse } from '../../src/parser';
 import { inferType } from '../../src/ir';
 import { compileToJavaScript } from '../../src/compilers/javascript';
@@ -701,14 +701,14 @@ describe('transform - apply recursion guard (security)', () => {
   it('rejects self-application of a lambda parameter', () => {
     assert.throws(
       () => transform(parse('fn(x ~> (x)(x))')),
-      /cannot be called as a function|not a function|recursion/i
+      /cannot be called as a function|gives a function to itself/
     );
   });
 
   it('rejects the Y-combinator term', () => {
     assert.throws(
       () => transform(parse('(fn(x ~> (x)(x)))(fn(x ~> (x)(x)))')),
-      /cannot be called as a function|not a function|recursion/i
+      /cannot be called as a function|gives a function to itself/
     );
   });
 
@@ -1318,7 +1318,7 @@ describe('transform - calling a function stored in data', () => {
   });
 
   it('refuses a name bound to a field of data it did not write', () => {
-    const refused = /cannot be called as a function/;
+    const refused = /cannot be called as a function|gives a function to itself/;
     assert.throws(() => transform(parse('let f = o.g in f(1)'), new Map([['o', Types.object]])), refused);
     assert.throws(() => transform(parse('let f = _.g in f(1)')), refused);
     assert.throws(() => transform(parse('let g = fn( f ~> f(f) ) in g(1)')), refused);
@@ -1408,22 +1408,19 @@ describe('transform - only a function written in the program is called (0273)', 
   // Recursion needs a function that receives itself, and what a function
   // receives has no type. So a callee, and a function handed to the standard
   // library, is one the compiler can follow back to a lambda it has read.
-  const refused = /only a function written in the program|cannot be called as a function/;
+  const refused = /cannot be called as a function|has to be .*, and is |gives a function to itself/;
 
   const doors: Array<[string, string]> = [
     ['a member of a parameter', 'let o = {f: fn(x ~> x.f(x))} in o.f(o)'],
-    ['a member of a parameter, alone', 'fn(x ~> x.f(1))'],
     ['a parameter handed to map', 'let w = fn(g ~> map([g], g)) in w(w)'],
     ['the answer of a function', 'let l = [fn(x ~> first(x)(x))] in first(l)(l)'],
     ['an element of a list', 'let l = [fn(x ~> 1)] in at(l, 0)(1)'],
-    ['a name bound to a member of a parameter', 'fn(x ~> let g = x.f in g(x))'],
     ['a member of the input', '_.f(1)'],
     ['a path, which is a list', '(.a)({a: 1})'],
     ['a name bound to a path', 'let p = .a in p({a: 1})'],
     ['a name bound to a member of the input', 'let g = _.f in g(1)'],
     ['a choice with an unknown side', 'fn(x ~> (if true then fn(y ~> y) else x)(1))'],
     ['an alternative with an unknown side', 'fn(x ~> (x | fn(y ~> y))(1))'],
-    ['what a parameter answers', 'fn(x ~> let o = {f: x} in o.f(1))'],
     ['a field a typed list is said to hold', 'fn(l ~> map([fn(a ~> 1)] + l, fn(g ~> g(l))))'],
     ['a parameter of a lambda handed to map', 'map([fn(a ~> 1)], fn(g ~> g(1)))'],
   ];
@@ -1449,7 +1446,7 @@ describe('transform - only a function written in the program is called (0273)', 
         signature.forEach((type, index) => {
           if (type.kind !== 'fn') return;
           const args = signature.map((_, at) => (at === index ? 'g' : at === 0 ? '[1]' : '1'));
-          const source = `fn(g ~> ${name}(${args.join(', ')}))`;
+          const source = `let f = fn(g ~> ${name}(${args.join(', ')})) in f(_)`;
           taking.push(`${name}/${index}`);
           assert.throws(() => transform(parse(source)), refused, source);
         });
@@ -1519,9 +1516,9 @@ describe('transform - only a function written in the program is called (0273)', 
   });
 
   it('forgets what a name was when a parameter takes it', () => {
-    assert.throws(
-      () => transform(parse('let f = fn(x ~> 1) in fn(f ~> f(1))')),
-      refused
-    );
+    // The parameter is what is called: the function around it takes two operands.
+    const source = 'let f = fn(x, y ~> 1), g = fn(f ~> f(1)) in g(fn(x ~> x))';
+    assert.doesNotThrow(() => transform(parse(source)));
+    assert.throws(() => transform(parse('let f = fn(x ~> 1), g = fn(f ~> f(1)) in g(5)')), refused);
   });
 });

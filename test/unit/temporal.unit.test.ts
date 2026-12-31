@@ -762,9 +762,9 @@ describe('Temporal - what a host is given', () => {
     assert.strictEqual(answer.toISO(), '2024-07-15T10:00:00.000+02:00');
   });
 
-  it('is a function of the host as the host gave it', () => {
-    const own = () => 1;
-    assert.strictEqual(run('_.f', { timezone: 'UTC' }, { f: own }), own);
+  // Nothing tells it from a function of the program that nobody looked at (0322).
+  it('is not a function of the host', () => {
+    assert.throws(() => run('_.f', { timezone: 'UTC' }, { f: () => 1 }), /holds a function/);
   });
 
   it('is the calendar date itself for the formats of Elo', () => {

@@ -18,7 +18,7 @@ const dist = (name) => require(path.join(root, 'dist/src', name));
 const { parse, parseTypeExpr } = dist('parser');
 const { typecheckWithAnnotations } = dist('typecheck');
 const { eloTypeDefs } = dist('typedefs');
-const { calledOperands } = dist('known');
+const { calledOperands } = dist('functions');
 const COMPILE = {
   js: dist('compilers/javascript').compileToJavaScript,
   ruby: dist('compilers/ruby').compileToRuby,

@@ -69,20 +69,26 @@ function receiverOf(ir: IRExpr, ctx: EmitContext<Ruby>): Ruby {
 }
 
 /**
- * A function argument of `sortBy`, which takes it as a value: `k_proc` accepts
- * a function only. The list functions that take a block get the same check
- * from `rb.methodWithBlock` itself.
+ * A function given to one of the library: counted each time it runs (`k_run`,
+ * which checks that it is one), unless it is written in place.
  */
-function procArg(code: Ruby, ctx: EmitContext<Ruby>): Ruby {
+function fnArg(e: IRExpr, ctx: EmitContext<Ruby>): Ruby {
+  if (e.type === 'lambda') return ctx.emit(e);
+  ctx.requireHelper('k_run');
+  return rb.helperCall('k_run', ctx.emit(e));
+}
+
+/** The same, as a value: `k_proc` accepts a function only, as `rb.methodWithBlock` does itself. */
+function procArg(e: IRExpr, ctx: EmitContext<Ruby>): Ruby {
   ctx.requireHelper('k_proc');
-  return rb.helperCall('k_proc', code);
+  return rb.helperCall('k_proc', fnArg(e, ctx));
 }
 
 /** A list method given a function as its block. */
 function withBlock(method: RubyMethod, fn: number, ...before: number[]): FunctionEmitter<Ruby> {
   return (args, ctx) => {
     ctx.requireHelper('k_proc');
-    return rb.methodWithBlock(receiverOf(args[0], ctx), method, ctx.emit(args[fn]), ...before.map(i => ctx.emit(args[i])));
+    return rb.methodWithBlock(receiverOf(args[0], ctx), method, fnArg(args[fn], ctx), ...before.map(i => ctx.emit(args[i])));
   };
 }
 
@@ -323,8 +329,7 @@ export function createRubyBinding(): StdLib<Ruby> {
 
   // AssertFails - expects a function to throw when called
   rubyLib.register('assertFails', [Types.fn], (args, ctx) => {
-    const fn = ctx.emit(args[0]);
-    return rb.assertionOfFailure(fn);
+    return rb.assertionOfFailure(fnArg(args[0], ctx));
   });
 
   // Array functions
@@ -381,7 +386,7 @@ export function createRubyBinding(): StdLib<Ruby> {
         ctx.requireHelper('k_fetch');
         return rb.helperCall('k_sort_by', list, rb.fetcher(ctx.emit(args[1])));
       }
-      return rb.helperCall('k_sort_by', list, procArg(ctx.emit(args[1]), ctx));
+      return rb.helperCall('k_sort_by', list, procArg(args[1], ctx));
     });
   }
 

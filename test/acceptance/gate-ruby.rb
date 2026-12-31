@@ -89,7 +89,9 @@ ALLOWED_CALLS = %w[
   # failure for a non-Proc and otherwise calls the value it was given.
   # k_proc: the Proc guard in front of every list function's block. It only refuses
   # a non-function; it calls nothing the expression can name.
-  Integer lambda method
+  # k_run: k_proc for a function that comes by a name: it calls the function it
+  # was given through k_apply, which counts how deep the functions run.
+  Integer lambda method k_run
   k_sqrt
   k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
   # k_span and k_interval: an interval from two bounds, refused when they are

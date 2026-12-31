@@ -46,6 +46,7 @@ describe('Limits - the defaults', () => {
       maxValueSize: 1_000_000,
       maxValueDepth: 100,
       maxAnswerLength: 10_000_000,
+      maxRunDepth: 100,
       maxLetDepth: 8,
       maxLiteralDepth: 8,
       maxLambdaDepth: 4,

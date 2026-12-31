@@ -105,7 +105,7 @@ import Footer from '../components/Footer.astro';
         <p>The code Elo emits is a pure function of its input. By construction it <strong>cannot</strong>:</p>
         <ul>
           <li>call <code>eval</code> or build code at runtime — what you see is what runs;</li>
-          <li>recurse — a call is only written on a function the program itself wrote, with the number of operands it takes, so no function can reach itself, through a parameter, a record, a list or the input;</li>
+          <li>recurse — every function has a type, inferred when compiling, and a function that would be given itself has none: it does not compile, whether it comes through a parameter, a record, a list or the input. What is not known to be a function of the program is never called;</li>
           <li>read files, open sockets, read environment variables, or reach host globals (<code>window</code>, <code>process</code>, …);</li>
           <li>reach host-runtime internals, such as the JavaScript prototype chain or the <code>Function</code> constructor.</li>
         </ul>
@@ -140,7 +140,7 @@ import Footer from '../components/Footer.astro';
           the text times that of what is looked for passes the limit <code>maxSearchCost</code>, default
           100,000,000, and a comparison, a conversion to text, a deep merge or a check against a type is refused, and the answer of the program too,
           past the limit <code>maxValueSize</code>, default 1,000,000 values, where a value built from shared
-          parts counts as it is written out, or when values stand more than <code>maxValueDepth</code>, default 100, one inside another; see <a href="/reference#limits">the limits of a compile</a>) — but bounding
+          parts counts as it is written out, or when values stand more than <code>maxValueDepth</code>, default 100, one inside another, and functions may run no more than <code>maxRunDepth</code>, default 100, one inside another; see <a href="/reference#limits">the limits of a compile</a>) — but bounding
           primitives does not bound total cost, and we will
           never claim it does. <strong>Run compiled Elo the way you would run any untrusted computation: in an
           isolated context, under a memory ceiling and a wall-clock timeout.</strong> See

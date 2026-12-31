@@ -76,10 +76,14 @@ function readBy(parserName: string): FunctionEmitter<Js> {
 /**
  * Create the JavaScript standard library binding
  */
-/** A list function's block, checked to be a function at run time (kFn). */
+/**
+ * A function given to one of the library: checked to be one (kFn), and
+ * counted each time it runs (kRun) unless it is written in place.
+ */
 function fnArg(e: IRExpr, ctx: EmitContext<Js>): Js {
-  ctx.requireHelper('kFn');
-  return js.helperCall('kFn', ctx.emit(e));
+  const helper = e.type === 'lambda' ? 'kFn' : 'kRun';
+  ctx.requireHelper(helper);
+  return js.helperCall(helper, ctx.emit(e));
 }
 
 export function createJavaScriptBinding(): StdLib<Js> {
@@ -297,8 +301,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
 
   // AssertFails - expects a function to throw when called
   jsLib.register('assertFails', [Types.fn], (args, ctx) => {
-    const fn = ctx.emit(args[0]);
-    return js.assertionOfFailure(fn);
+    return js.assertionOfFailure(args[0].type === 'lambda' ? ctx.emit(args[0]) : fnArg(args[0], ctx));
   });
 
   // Array functions
