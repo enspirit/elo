@@ -77,9 +77,10 @@ own error.
 - **What is called has to be known to be a function of the program**: a lambda, a
   name or a parameter that holds one, a field of a record that holds one, or what
   such a function answers. One taken from a list by its position, `first(fs)(1)`,
-  or read from the input, `_.callback(1)`, is not, and no longer compiles. Nor does a choice between two
-  functions that call their operands differently or take another number of them, or
-  a program that answers a function which calls what the host gives it.
+  or read from the input, `_.callback(1)`, is not, and no longer compiles. Nor
+  does a choice between two functions that call their operands differently or take
+  another number of them, or a program that answers a function which calls what
+  the host gives it.
 - **`assertFails` takes a function**: `assertFails(fn( ~> patch([], .a, 1)))`,
   no longer `assertFails(patch([], .a, 1))`.
 - **A function is called with the number of operands it takes.**
@@ -177,7 +178,9 @@ nothing of unknown type pass in silence. It says when a result can be null
 (`first`, `last`, `at`, `find`, `indexOf`, `avg`, `extract`, `min` and `max` of a
 list), so `first(xs) + 1` is refused and `(first(xs) | 0) + 1` is accepted. A
 null test is followed through `!`, `&&` and `||`, and does not apply to a name
-that is bound again.
+that is bound again. An empty list is a list of any type, so the accumulator of
+`reduce(xs, [], …)` and the other branch of an `if` keep the type of what they
+hold.
 
 ### Breaking: what a host gives and receives
 

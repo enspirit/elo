@@ -61,6 +61,7 @@ import {
   Extras,
   SchemaProp,
   TypeAnnotations,
+  NEVER,
   TypeKind,
   Types,
   arrayOf,
@@ -69,6 +70,7 @@ import {
   describeType,
   fnOf,
   isNullable,
+  isNever,
   isUnknown,
   join,
   nullable,
@@ -236,9 +238,6 @@ interface Closure {
   answers: Map<string, EloType>;
 }
 
-/** What `fail` answers: nothing, so a choice it is part of has the type of the others. */
-const NEVER: EloType = { kind: 'any' };
-
 /**
  * How much deeper than one expression strict typing may go. It reads a
  * function where it is called, so functions that call each other nest without
@@ -256,6 +255,7 @@ const ORDER_GROUPS: Partial<Record<TypeKind, string>> = {
 function orderable(types: readonly EloType[]): boolean {
   const members = types.flatMap((type) => type.members ?? [type]);
   spend(members.length);
+  if (members.length === 0) return true;
   const group = ORDER_GROUPS[members[0].kind];
   return group !== undefined && members.every((member) => ORDER_GROUPS[member.kind] === group);
 }
@@ -584,7 +584,7 @@ class Checker {
         }
         if (this.strict && logical) {
           for (const operand of [left, right]) {
-            if (!isUnknown(operand) && operand.kind !== 'bool') {
+            if (!isUnknown(operand) && !isAlways(operand, ['bool'])) {
               this.report('non-bool-condition', `'${expr.operator}' needs Bool operands, got ${describeType(operand)}`, expr.loc);
             }
           }
@@ -593,7 +593,11 @@ class Checker {
           this.checkOrder(expr.operator, left, right, expr.loc);
           return Types.bool;
         }
-        return this.resolve(fn, [left, right], 'operator-type-mismatch', expr.loc, expr.operator);
+        const resolved = this.resolve(fn, [left, right], 'operator-type-mismatch', expr.loc, expr.operator);
+        // The signature says that two lists make a list, and not of what.
+        return this.strict && fn === 'add' && left.element && right.element
+          ? arrayOf(choice([left.element, right.element]))
+          : resolved;
       }
 
       case 'unary': {
@@ -677,7 +681,7 @@ class Checker {
 
       case 'array': {
         const elements = expr.elements.map((element) => this.check(element, env, types, next));
-        return arrayOf(join(elements));
+        return arrayOf(this.strict ? choice(elements) : join(elements));
       }
 
       case 'alternative': {
@@ -1022,10 +1026,8 @@ class Checker {
     /** Refuses elements, or what is made of them, that are not of these kinds. */
     const holds = (type: EloType | undefined, fits: (type: EloType) => boolean, needs: string): boolean => {
       if (type === undefined || isUnknown(type)) {
-        // The empty list written in the program has no element to be wrong.
-        const written = args[0].type === 'array' && args[0].elements.length === 0;
-        if (!written) this.reportUnresolved(`${name} needs a known element type`, loc);
-        return written;
+        this.reportUnresolved(`${name} needs a known element type`, loc);
+        return false;
       }
       if (fits(type)) return true;
       refuse(`${name} needs ${needs}, got ${describeType(type)}`);
@@ -1055,7 +1057,7 @@ class Checker {
       case 'any':
       case 'all':
       case 'filter': {
-        if (!holds(answer, (type) => type.kind === 'bool', 'a Bool answer')) return resolved;
+        if (!holds(answer, (type) => isAlways(type, ['bool']), 'a Bool answer')) return resolved;
         if (name === 'find') return element ? nullable(element) : Types.any;
         if (name === 'filter' && element && this.keepsNoNull(args[1])) return arrayOf(stripNull(element));
         return resolved;
@@ -1085,7 +1087,8 @@ class Checker {
         return nullable(Types.float);
 
       case 'sum': {
-        if (given.length === 1) return holds(element, isNumber, 'numbers') && element ? element : Types.int;
+        // The sum of an empty list is 0.
+        if (given.length === 1) return holds(element, isNumber, 'numbers') && element && !isNever(element) ? element : Types.int;
         if (element === undefined || isUnknown(element) || isUnknown(given[1])) return resolved;
         const total = this.resolve('add', [given[1], element], 'no-matching-signature', loc);
         return choice([given[1], total]);
@@ -1149,7 +1152,7 @@ class Checker {
       if (kept !== undefined) return kept;
       const before = this.reportsMade;
       spend(object.members.length);
-      const read = join(object.members.map((member) =>
+      const read = choice(object.members.map((member) =>
         // A field of null is null, which its use is asked to handle.
         this.strict && member.kind === 'null' ? Types.null : this.fieldOf(member, property, loc)));
       if (this.reportsMade === before) {
@@ -1302,7 +1305,7 @@ class Checker {
         }
         results.push(eloTypeDefs.lookup(name, flat));
       }
-      return join(results);
+      return choice(results);
     }
 
     // Too many combinations to be worth exploring: fall back to the flat types.
@@ -1324,7 +1327,7 @@ class Checker {
     enclosing?: SourceLocation
   ): void {
     const type = this.check(expr, env, types, depth);
-    if (isUnknown(type) || type.kind === 'bool') return;
+    if (isUnknown(type) || isAlways(type, ['bool'])) return;
     this.report(
       'non-bool-condition',
       `${context} condition must be Bool, got ${describeType(type)}`,
@@ -1555,7 +1558,7 @@ function extracted(template: string): EloType {
 
 /** The type of a choice in strict typing: every type it may have, and none for a branch that fails. */
 function choice(types: readonly EloType[]): EloType {
-  const possible = types.filter((type) => type !== NEVER);
+  const possible = types.filter((type) => !isNever(type));
   return possible.length === 0 ? NEVER : join(possible);
 }
 
@@ -1655,7 +1658,7 @@ function refineListResult(name: string, argTypes: EloType[], resolved: EloType):
 
     // One level of nesting comes off.
     case 'flat':
-      return element.kind === 'array' ? element : resolved;
+      return element.kind === 'array' ? element : isNever(element) ? list : resolved;
 
     default:
       return resolved;
