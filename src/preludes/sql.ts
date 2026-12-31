@@ -15,6 +15,7 @@
  * String.raw is required: the definitions contain backslash escapes (`\d` in
  * regexes, `'\\'` in elo_string) that a plain template literal would eat.
  */
+import { DATE, DATETIME, DECIMAL, DURATION, OFFSET, SPACES, WHOLE } from '../grammars';
 import { DEFAULT_LIMITS, Limits } from '../limits';
 
 const PRELUDES = new Map<string, string>();
@@ -88,7 +89,7 @@ $$ LANGUAGE plpgsql VOLATILE;
 -- Type selector: Int - parse string to integer, throws on failure
 CREATE OR REPLACE FUNCTION elo_int(v TEXT) RETURNS INTEGER AS $$
 BEGIN
-  IF v IS NULL OR v !~ '^\s*[+-]?[0-9]+\s*$' THEN
+  IF v IS NULL OR v !~ '^${SPACES}${WHOLE}${SPACES}$' THEN
     RAISE EXCEPTION '.: expected Int, got %', coalesce(quote_literal(v), 'Null');
   END IF;
   RETURN btrim(v, E' \t\n\r\f\v')::INTEGER;
@@ -107,7 +108,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- Type selector: Float - parse string to double precision, throws on failure
 CREATE OR REPLACE FUNCTION elo_float(v TEXT) RETURNS DOUBLE PRECISION AS $$
 BEGIN
-  IF v IS NULL OR v !~ '^\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$' THEN
+  IF v IS NULL OR v !~ '^${SPACES}${DECIMAL}${SPACES}$' THEN
     RAISE EXCEPTION '.: expected Float, got %', coalesce(quote_literal(v), 'Null');
   END IF;
   RETURN btrim(v, E' \t\n\r\f\v')::DOUBLE PRECISION;
@@ -193,7 +194,7 @@ $$ LANGUAGE sql IMMUTABLE;
 -- Type selector: Date - parse ISO date string, throws on failure
 CREATE OR REPLACE FUNCTION elo_date(v TEXT, tz TEXT) RETURNS DATE AS $$
 BEGIN
-  IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' THEN
+  IF v IS NULL OR v !~ '^${DATE}$' THEN
     RAISE EXCEPTION '.: expected Date (YYYY-MM-DD), got %', coalesce(quote_literal(v), 'Null');
   END IF;
   RETURN v::DATE;
@@ -216,12 +217,18 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- timezone of the program: the cast to a timestamp alone drops the offset
 -- without a word. A string that names none is a calendar date already.
 CREATE OR REPLACE FUNCTION elo_datetime(v TEXT, tz TEXT) RETURNS TIMESTAMP AS $$
+DECLARE
+  d TIMESTAMP;
 BEGIN
-  IF v IS NULL OR v !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?(Z|[+-][0-9]{2}:[0-9]{2})?)?$' THEN
+  IF v IS NULL OR v !~ '^${DATETIME}$' THEN
     RAISE EXCEPTION '.: expected Datetime, got invalid datetime %', coalesce(quote_literal(v), 'Null');
   END IF;
-  IF v ~ '(Z|[+-][0-9]{2}:[0-9]{2})$' THEN
-    RETURN v::TIMESTAMPTZ AT TIME ZONE tz;
+  IF v ~ '${OFFSET}$' THEN
+    -- Converted, it may have left the years a date is written in, which
+    -- PostgreSQL goes on counting.
+    d := v::TIMESTAMPTZ AT TIME ZONE tz;
+    IF d < '0001-01-01' OR d >= '10000-01-01' THEN RAISE EXCEPTION 'a date is of the years 1 to 9999'; END IF;
+    RETURN d;
   END IF;
   RETURN v::TIMESTAMP;
 EXCEPTION WHEN OTHERS THEN
@@ -254,7 +261,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- seconds only, no sign.
 CREATE OR REPLACE FUNCTION elo_duration(v TEXT) RETURNS INTERVAL AS $$
 BEGIN
-  IF v IS NULL OR v !~ '^P(?=[0-9]|T[0-9])([0-9]{1,15}Y)?([0-9]{1,15}M)?([0-9]{1,15}W)?([0-9]{1,15}D)?(T(?=[0-9])([0-9]{1,15}H)?([0-9]{1,15}M)?([0-9]{1,15}(\.[0-9]+)?S)?)?$' THEN
+  IF v IS NULL OR v !~ '^${DURATION}$' THEN
     RAISE EXCEPTION '.: expected Duration (ISO 8601), got %', coalesce(quote_literal(v), 'Null');
   END IF;
   RETURN v::INTERVAL;

@@ -102,7 +102,10 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 - An emoji is one character: `length('a😀')` is 2.
 - Type selectors read [one grammar](https://elo-lang.org/reference#type-selectors):
   `Datetime('2024')`, `Int('1_0')`, `Float('NaN')` and `Duration('P1.5D')` are
-  refused. A number in a duration has 15 digits at most.
+  refused. A number in a duration has 15 digits at most, and the hour of a
+  datetime is 23 at most.
+- A date or a duration literal is held to that grammar too: `D2023-02-29`,
+  `PT1H1H` and `PT0.5H` do not compile. Write `PT30M`.
 - `chr` refuses a number that is not a code point.
 - A field of `extract` may hold a line break, and each separator is found at its
   first occurrence after the one before.
@@ -126,6 +129,12 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 - `compile()` and the four `compileTo…` functions take `inputType` and
   `trustInput`. A refused program throws a `TypecheckError` with its
   `diagnostics`.
+- `elo -d @file` is gone, and `--data-file <path>` reads the file: a text given
+  as data no longer chooses what is read. A `.elo` file is read as data with
+  `-f elo` only, which runs it.
+- `nodeLoader(folder)` reads the modules of that folder only. A path that leaves
+  it, or a link that does, is refused. Give a folder that holds all your modules,
+  or none to read any module the process can.
 - A program refused by its types is not printed.
 - `--strip-guards` needs `--trust-input`.
 - `eloc` and `elo` refuse an option they do not know.
@@ -238,6 +247,11 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 - A JavaScript string cannot close a script element.
 - `inputType` given as an AST is checked to be a type, and an imported type is
   checked by the names of its own module.
+- A record whose fields a program cannot see is refused, where they read as null. See
+  the keys of a record on [Ruby](https://elo-lang.org/targets#ruby).
+- A program keeps the limits it was compiled with, whatever else runs in the same
+  process. On [Ruby](https://elo-lang.org/targets#ruby) another program could replace
+  them.
 - The reference sandboxes hold what they promise: the answer crosses to the host as
   JSON of a bounded length, the Node worker refuses to run without its heap cap, and
   a program sees none of the host's environment variables.
