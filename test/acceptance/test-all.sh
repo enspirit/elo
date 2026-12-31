@@ -108,6 +108,14 @@ fi
 
 echo ""
 
+# What Elo reads of an object of the host: a contract, kept for all of 2.x.
+echo "Host Object Tests:"
+if ! node "$SCRIPTS_DIR/test-host-objects.js"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
 # One timezone per program, whatever the timezone of the machine. The temporal
 # fixtures run under two more than the one above; SQL is asked for its session
 # timezone on its own, as libpq does not forward TZ. It is left out of the

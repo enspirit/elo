@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { DateTime, Duration, Interval } from 'luxon';
-import { compile } from '../../src/compile';
+import { compile, dig } from '../../src/compile';
 import { TypecheckError } from '../../src';
 import { parse } from '../../src/parser';
 import { compileToJavaScript } from '../../src/compilers/javascript';
@@ -99,6 +99,57 @@ describe('--input-type - the input is read once, as `_ |> T` reads it', () => {
     let source = '_.total';
     for (let i = 0; i < 8; i++) source = `let x${i} = (${source}) + 1 in x${i}`;
     assert.strictEqual(run(source, order, { inputType: ORDER }), 20.5);
+  });
+});
+
+describe('dig - the host reads its own objects', () => {
+  class Item { get price() { return 12; } go() { return 1; } }
+  const open = (value: any, name: string) => (typeof value[name] === 'function' ? null : value[name]);
+
+  it('is an option of compile(), with the default one exported', () => {
+    assert.strictEqual(run('_.price', new Item(), {}), null);
+    assert.strictEqual(run('[_.price, _.go, _.nope]', new Item(), { dig: open }).join(), [12, null, null].join());
+    assert.strictEqual(run('_.price', new Item(), { dig }), null);
+    assert.strictEqual(run('_.a.b', { a: { b: 1 } }, { dig }), 1);
+    assert.strictEqual(run('_.price + 1', new Item(), { dig: open, inputType: '{ price: Int }' }), 13);
+    assert.throws(() => run('1', null, { dig: true }), /dig is 'default', 'attributes' or a function/);
+  });
+
+  it('the exported one reads an own property of a record, and nothing else', () => {
+    assert.strictEqual(dig({ a: 1 }, 'a'), 1);
+    for (const [value, name] of [[{ a: 1 }, 'toString'], [{ a: 1 }, '__proto__'], [[1], 'length'], ['a', 'length'], [null, 'a'], [undefined, 'a'], [new Item(), 'price'], [{ a: 1 }, 0], [DateTime.utc(), 'year']] as const) {
+      assert.strictEqual(dig(value, name as string), null);
+    }
+  });
+
+  it('is ready-made under attributes, on every target that has objects', () => {
+    assert.strictEqual(run('[_.price, _.go, _.nope]', new Item(), { dig: 'attributes' }).join(), [12, null, null].join());
+    assert.match(compileToJavaScript(parse('_.price'), { dig: 'attributes' }), /kMember\(_, "price", kAttributes\)/);
+    assert.match(compileToRuby(parse('_.price'), { dig: 'attributes' }), /k_dig\(_, :price, method\(:k_attributes\)\)/);
+    assert.match(compileToPython(parse('_.price'), { dig: 'attributes' }), /kMember\(_, "price", kAttributes\)/);
+  });
+
+  it('is taken from the context, the second operand of the program, under given', () => {
+    assert.match(compileToJavaScript(parse('_.price'), { dig: 'given' }), /^\(function\(_, \$\) \{.*kMember\(_, "price", kGiven\(\$\)\)/);
+    assert.match(compileToRuby(parse('_.price'), { dig: 'given' }), /->\(_, _ctx = nil\) \{ .*k_dig\(_, :price, k_given\(_ctx\)\)/);
+    assert.match(compileToPython(parse('_.price'), { dig: 'given' }), /^\(lambda _, _ctx=None: .*kMember\(_, "price", kGiven\(_ctx\)\)/);
+    assert.throws(() => run('1', null, { dig: 'given' }), /dig is 'default', 'attributes' or a function/);
+  });
+
+  it('is the default one when nothing is asked, and the program takes the input alone', () => {
+    for (const options of [{}, { dig: 'default' as const }]) {
+      assert.match(compileToJavaScript(parse('_.price'), options), /^\(function\(_\) \{.*kMember\(_, "price"\)/);
+      assert.match(compileToRuby(parse('_.price'), options), /->\(_\) \{ .*k_field\(_, :price\)/);
+      assert.match(compileToPython(parse('_.price'), options), /^\(lambda _: .*kMember\(_, "price"\)/);
+    }
+    assert.throws(() => compileToRuby(parse('_.price'), { dig: 'open' as never }), /Unknown dig: "open"/);
+  });
+
+  it('is --dig on eloc, which refuses it for sql', () => {
+    assert.match(bin('eloc', '--dig', 'attributes', '-e', '_.price').stdout, /kAttributes\)/);
+    assert.match(bin('eloc', '--dig', 'nope', '-e', '_.price').stderr, /Unknown dig/);
+    assert.match(bin('eloc', '--dig', 'given', '-t', 'sql', '-e', '_.price').stderr, /not for sql/);
+    assert.strictEqual(bin('eloc', '--dig', 'default', '-t', 'sql', '-e', '1').status, 0);
   });
 });
 

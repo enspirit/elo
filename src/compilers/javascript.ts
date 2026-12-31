@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { InputOptions, readInput } from '../input';
 import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
-import { EmitContext } from '../stdlib';
+import { EmitContext, digArg, digOf } from '../stdlib';
 import { createJavaScriptBinding } from '../bindings/javascript';
 import * as js from './js-code';
 import { Js } from './js-code';
@@ -45,6 +45,13 @@ export interface JavaScriptCompileOptions extends InputOptions {
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
+  /**
+   * What reads a field: the default dig, `'attributes'`, the ready-made one
+   * that reads the objects of the host too, or `'given'`, the one the host
+   * gives at each call, in a context that is the second operand of the
+   * program. See `web/src/pages/host-objects.astro`.
+   */
+  dig?: 'default' | 'attributes' | 'given';
 }
 
 /**
@@ -87,9 +94,10 @@ export function compileToJavaScriptWithMeta(expr: Expr, options?: JavaScriptComp
   const actuallyUsesInput = usesInput(ir);
   const requiredHelpers = new Set<string>();
   const limits = limitsOf(options?.limits);
-  const code = emitProgram(ir, jsEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits, timezone: timezoneOf(options?.timezone), calendarAnswer: options?.calendarAnswer }, requiredHelpers);
+  const dig = digOf(options?.dig);
+  const code = emitProgram(ir, jsEmitter, { stripGuards: options?.stripGuards || false, dig, memo: new Map(), limits, timezone: timezoneOf(options?.timezone), calendarAnswer: options?.calendarAnswer }, requiredHelpers);
 
-  const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true, limits);
+  const text = js.program(resolveHelpers(requiredHelpers, JS_HELPERS), code, options?.execute === true, limits, dig === 'given');
   return { code: text, usesInput: actuallyUsesInput };
 }
 
@@ -153,7 +161,7 @@ const jsEmitter: Emitter<Js> = {
   // the prototype, so real access is unchanged.
   memberAccess: (object, property, ir, ctx) => {
     ctx.requireHelper('kMember');
-    return js.helperCall('kMember', object, js.str(assertSafeIdentifier(property, 'member_access property')));
+    return js.helperCall('kMember', object, js.str(assertSafeIdentifier(property, 'member_access property')), ...digArg(ctx, js));
   },
 
   letExpr: (bindings, body) => js.letBlock(bindings.map(b => [b.name, b.value] as const), body),
@@ -252,7 +260,7 @@ function emitTypeExprParser(
         extrasParser = emitTypeExprParser(typeExpr.extras, ctx);
       }
 
-      return js.helperCall('pSchema', js.array(props), extrasMode, extrasParser);
+      return js.helperCall('pSchema', js.array(props), extrasMode, extrasParser, ...digArg(ctx, js));
     }
 
     case 'subtype_constraint': {

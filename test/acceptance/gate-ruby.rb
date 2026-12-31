@@ -95,7 +95,7 @@ ALLOWED_CALLS = %w[
   k_sqrt
   # k_field: a field of a record, by a symbol written in the emission.
   k_field
-  k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float
+  k_add k_cat k_flat k_deep_merge k_div k_fetch k_fetch_any k_fetch_object k_float k_dig
   # k_span and k_interval: an interval from two bounds, refused when they are
   # not in order. k_number: a number as text. They only read their operands.
   k_span k_interval k_number

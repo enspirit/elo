@@ -123,6 +123,28 @@ export interface EmitContext<T> {
    * apart from the programs, so the timezone travels with the program.
    */
   timezone: string;
+  /** A dig that is not the default one: a field is read by `kDig` / `k_dig`, which calls it. */
+  dig?: DigMode;
+}
+
+/** A dig other than the default: the ready-made one of the compiler, or the one given at each call. */
+export type DigMode = 'attributes' | 'given';
+
+/** The option `dig` of a compile function, as a mode: nothing for the default one. */
+export function digOf(option: unknown): DigMode | undefined {
+  if (option === undefined || option === 'default') return undefined;
+  if (option === 'attributes' || option === 'given') return option;
+  throw new Error(`Unknown dig: ${JSON.stringify(option)}. A dig is 'default', 'attributes' or 'given'`);
+}
+
+/**
+ * The last operand of a helper that reads a field: the dig, as the code file
+ * of the target writes it, and nothing under the default one.
+ */
+export function digArg<T>(ctx: { dig?: DigMode; requireHelper(name: string): void }, target: { dig(mode: DigMode): T; digHelper(mode: DigMode): string }): T[] {
+  if (!ctx.dig) return [];
+  ctx.requireHelper(target.digHelper(ctx.dig));
+  return [target.dig(ctx.dig)];
 }
 
 /** The `requireHelper` of a target that has no helpers to collect. */

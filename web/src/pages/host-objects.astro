@@ -1,0 +1,206 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Footer from '../components/Footer.astro';
+---
+
+<Layout title="Your Objects as Input" activeNav="doc">
+  <main class="doc-panel">
+    <aside class="doc-toc">
+      <nav>
+        <span class="toc-section">Your Objects as Input</span>
+        <a href="#dig">One Function: dig</a>
+        <a href="#default">The Default dig</a>
+        <a href="#attributes">A Ready-Made One: attributes</a>
+        <a href="#given">Your Own, Given at the Call</a>
+        <a href="#contract">What dig Is Asked</a>
+        <a href="#trust">Trust</a>
+        <span class="toc-section">The Language</span>
+        <a href="/targets">Elo on Each Target</a>
+        <a href="/reference">Reference</a>
+      </nav>
+    </aside>
+    <article class="doc-content">
+      <header class="page-header">
+        <h1>Your Objects as Input</h1>
+        <p class="page-intro">
+          What <code>_.price</code> reads, in the code of your target, and how to change it for your own classes.
+        </p>
+      </header>
+
+      <section class="doc-section" id="dig">
+        <h2>One Function: dig</h2>
+        <p>
+          Elo reads a field with one function, <code>dig(value, name)</code>, named after the one of Ruby. It answers the
+          field, or <code>null</code>. <code>_.price</code> is <code>dig(_, 'price')</code>, and
+          <code>fetch(_, .customer.name)</code> is <code>dig(dig(_, 'customer'), 'name')</code>.
+        </p>
+        <p>
+          The <a href="#default">default one</a> is safe with a program that anyone wrote: it reads plain data and nothing
+          else. When you write the programs yourself, you can ask the compiler for a
+          <a href="#attributes">ready-made one</a> that reads your classes and the records of your ORM, or
+          <a href="#given">give your own</a> with each call.
+        </p>
+        <p>
+          <strong>This page is a promise.</strong> The tests of Elo run its code and its tables, and what works here works
+          in every 2.x. PostgreSQL has no such objects.
+        </p>
+      </section>
+
+      <section class="doc-section" id="default">
+        <h2>The Default dig</h2>
+
+        <h3>JavaScript</h3>
+        <p>An own property of an object. It is exported as <code>dig</code> by <code>@enspirit/elo</code>.</p>
+        <pre class="language-js" data-example="js-default">function dig(value, name) &#123;
+  if (typeof value !== 'object' || Array.isArray(value)) return null;
+  return Object.prototype.hasOwnProperty.call(value, name) ? value[name] : null;
+&#125;</pre>
+        <p>A luxon <code>DateTime</code>, <code>Duration</code> or <code>Interval</code> has no field either.</p>
+        <table class="type-table">
+          <thead><tr><th>The input</th><th><code>_.price</code></th></tr></thead>
+          <tbody>
+            <tr><td><code>&#123; price: 12 &#125;</code>, or the answer of <code>JSON.parse</code></td><td>12</td></tr>
+            <tr><td>an instance whose constructor sets <code>this.price = 12</code></td><td>12</td></tr>
+            <tr><td>an object with a getter of its own, made by <code>Object.defineProperty</code></td><td>12</td></tr>
+            <tr><td>a <code>Proxy</code> around <code>&#123; price: 12 &#125;</code></td><td>12</td></tr>
+            <tr><td>an instance with <code>get price()</code> in its class</td><td><code>null</code></td></tr>
+            <tr><td><code>Object.create(&#123; price: 12 &#125;)</code></td><td><code>null</code></td></tr>
+            <tr><td>an array or a string, asked for <code>length</code></td><td><code>null</code></td></tr>
+          </tbody>
+        </table>
+
+        <h3>Ruby</h3>
+        <p>
+          A key of a <code>Hash</code>. The name is a Symbol, and a Hash that has the field under a text key is
+          <a href="/targets#ruby">refused</a>, where it would read as <code>null</code>.
+        </p>
+        <pre class="language-ruby" data-example="ruby-default">dig = lambda do |value, name|
+  next nil unless value.is_a?(Hash)
+  raise 'expected a record whose keys are symbols' if !value.key?(name) &amp;&amp; value.key?(name.to_s)
+  value[name]
+end</pre>
+        <table class="type-table">
+          <thead><tr><th>The input</th><th><code>_.price</code></th></tr></thead>
+          <tbody>
+            <tr><td><code>&#123; price: 12 &#125;</code>, or an instance of a subclass of <code>Hash</code></td><td>12</td></tr>
+            <tr><td><code>&#123; 'price' =&gt; 12 &#125;</code>, with a text key</td><td>refused</td></tr>
+            <tr><td>a <code>Struct</code> or an <code>OpenStruct</code></td><td><code>null</code></td></tr>
+            <tr><td>any other object, with a method <code>price</code> or <code>[]</code></td><td><code>null</code></td></tr>
+          </tbody>
+        </table>
+
+        <h3>Python</h3>
+        <p>A key of a <code>dict</code>. The name is a <code>str</code>.</p>
+        <pre class="language-python" data-example="python-default">def dig(value, name):
+    return value.get(name) if isinstance(value, dict) else None</pre>
+        <table class="type-table">
+          <thead><tr><th>The input</th><th><code>_.price</code></th></tr></thead>
+          <tbody>
+            <tr><td><code>&#123;'price': 12&#125;</code>, or an instance of a subclass of <code>dict</code></td><td>12</td></tr>
+            <tr><td>an object with an attribute <code>price</code>, or <code>__getitem__</code></td><td><code>null</code></td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="doc-section" id="attributes">
+        <h2>A Ready-Made One: attributes</h2>
+        <p>
+          Compile with <code>dig: 'attributes'</code>, or <code>eloc --dig attributes</code>, and the program reads the
+          attributes of your objects too. There is nothing to define: the compiler writes this dig in the code. It is
+          for programs you trust.
+        </p>
+        <pre class="language-js">const total = compile('_.price * _.quantity', &#123; dig: 'attributes' &#125;);</pre>
+
+        <h3>JavaScript</h3>
+        <p>What an object holds or inherits, such as <code>get price()</code> in its class, and no method:</p>
+        <pre class="language-js" data-example="js-attributes">function dig(value, name) &#123;
+  if (name === '__proto__') return null;
+  const field = value[name];
+  return typeof field === 'function' ? null : field;
+&#125;</pre>
+
+        <h3>Ruby</h3>
+        <p>
+          A key of a <code>Hash</code>, what answers <code>dig</code>, such as a <code>Struct</code> or an
+          <code>OpenStruct</code>, and an attribute of a record that says it has it, as ActiveRecord does:
+        </p>
+        <pre class="language-ruby" data-example="ruby-attributes">dig = lambda do |value, name|
+  next default.call(value, name) if value.is_a?(Hash)   # the default dig, above
+  next value.dig(name) if value.respond_to?(:dig) &amp;&amp; !value.is_a?(Array)
+  value.respond_to?(:has_attribute?) &amp;&amp; value.has_attribute?(name) ? value[name] : nil
+end</pre>
+        <p>
+          It never calls <code>value[name]</code> on any value: <code>Method#[]</code> and <code>Proc#[]</code> call,
+          and a method held as a field would run.
+        </p>
+
+        <h3>Python</h3>
+        <p>A key of a <code>dict</code>, or an attribute that is not callable and whose name starts with no underscore:</p>
+        <pre class="language-python" data-example="python-attributes">def dig(value, name):
+    if isinstance(value, dict): return value.get(name)
+    if name.startswith('_'): return None
+    field = getattr(value, name, None)
+    return None if callable(field) else field</pre>
+      </section>
+
+      <section class="doc-section" id="given">
+        <h2>Your Own, Given at the Call</h2>
+        <p>
+          Your function takes the place of the default one, for every field that the program reads. It decides alone:
+          write it for the values you give, and answer <code>null</code> for the rest.
+        </p>
+
+        <h3>JavaScript</h3>
+        <p>Give it to <code>compile()</code>:</p>
+        <pre class="language-js">const dig = (value, name) =&gt; value instanceof Card ? value.read(name) : null;
+const total = compile('_.price * _.quantity', &#123; dig &#125;);
+total(card);</pre>
+        <p>
+          Code compiled with <code>compileToJavaScript(ast, &#123; dig: 'given' &#125;)</code> or
+          <code>eloc --dig given</code> is a function of the input and of a context, which holds your dig:
+          <code>f(card, &#123; dig &#125;)</code>.
+        </p>
+
+        <h3>Ruby</h3>
+        <p>Compile with <code>eloc -t ruby --dig given</code>, or <code>dig: 'given'</code>, and give it with the input:</p>
+        <pre class="language-ruby">total = eval(code)   # -&gt;(_, _ctx = nil) &#123; ... &#125;
+total.call(card, dig: -&gt;(value, name) &#123; value.read(name) if value.is_a?(Card) &#125;)</pre>
+
+        <h3>Python</h3>
+        <p>Compile with <code>eloc -t python --dig given</code>, or <code>dig: 'given'</code>, and give it with the input:</p>
+        <pre class="language-python">total = eval(code)   # lambda _, _ctx=None: ...
+total(card, &#123;'dig': lambda value, name: value.read(name) if isinstance(value, Card) else None&#125;)</pre>
+        <p>A program compiled for a given dig, and called without one, fails when it reads a field.</p>
+      </section>
+
+      <section class="doc-section" id="contract">
+        <h2>What dig Is Asked</h2>
+        <ul>
+          <li>It is asked once for each field read: <code>_.price</code>, each step of a path given to <code>fetch</code> or <code>sortBy</code>, and each field that a schema or the <a href="/reference#input-type">input type</a> names.</li>
+          <li>It is not asked for an index. A number in a path, as in <code>fetch(_, .items.0.price)</code>, and <code>at</code> read an element of a list, which is an <code>Array</code> or a <code>list</code> of your target and nothing else. Your dig answers the list, and is asked about the element.</li>
+          <li>It is never asked about <code>null</code>: a field of <code>null</code> is <code>null</code>.</li>
+          <li>What it answers is a value of Elo, or an object it will be asked about in turn. <code>undefined</code>, <code>nil</code> and <code>None</code> are <code>null</code>.</li>
+          <li>With <code>attributes</code> or your own dig, a schema accepts your objects where it asks for a record, reads the fields it names, and does not look for others.</li>
+          <li><code>==</code>, <code>unique</code>, <code>String</code>, <code>merge</code>, <code>deepMerge</code> and <code>patch</code> take a whole record, and do not ask dig: give them plain data.</li>
+          <li>An error that your dig raises reaches you as it is.</li>
+        </ul>
+      </section>
+
+      <section class="doc-section" id="trust">
+        <h2>Trust</h2>
+        <p>
+          The default dig is part of what Elo <a href="/security">promises</a> for a program you did not write.
+          <code>attributes</code> hands a program every attribute of your objects, a getter that computes included: it
+          is for programs you wrote. Your own dig is your code: the program chooses the names it is asked, and how
+          often. Keep the default for programs that others write, unless your dig answers only what they may read.
+        </p>
+        <p>
+          An object with methods does not enter a <a href="/running-safely">sandbox</a> that takes its input as JSON:
+          convert it to plain data first.
+        </p>
+      </section>
+
+      <Footer className="doc-footer" />
+    </article>
+  </main>
+</Layout>

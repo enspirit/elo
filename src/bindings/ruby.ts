@@ -4,6 +4,7 @@
  * This module defines how Elo IR functions are emitted as Ruby code.
  */
 
+import { digArg } from '../stdlib';
 import { IRExpr, isNonZeroNumber, isNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, EmitContext, FunctionEmitter, nullary, needsGrouping } from '../stdlib';
@@ -384,7 +385,7 @@ export function createRubyBinding(): StdLib<Ruby> {
       const list = ctx.emit(args[0]);
       if (args[1].type === 'datapath') {
         ctx.requireHelper('k_fetch');
-        return rb.helperCall('k_sort_by', list, rb.fetcher(ctx.emit(args[1])));
+        return rb.helperCall('k_sort_by', list, rb.fetcher(ctx.emit(args[1]), ...digArg(ctx, rb)));
       }
       return rb.helperCall('k_sort_by', list, procArg(args[1], ctx));
     });
@@ -512,25 +513,25 @@ rubyLib.register('isNotNull', [Types.any], (args, ctx) => rb.not(rb.method(rb.pa
   // so the four forms share one implementation of it; see src/runtime.ts.
   rubyLib.register('fetch', [Types.any, Types.fn], (args, ctx) => {
     ctx.requireHelper('k_fetch');
-    return rb.helperCall('k_fetch', ctx.emit(args[0]), ctx.emit(args[1]));
+    return rb.helperCall('k_fetch', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, rb));
   });
   rubyLib.register('fetch', [Types.any, Types.string], (args, ctx) => {
     ctx.requireHelper('k_fetch');
-    return rb.helperCall('k_fetch', ctx.emit(args[0]), rb.array([ctx.emit(args[1])]));
+    return rb.helperCall('k_fetch', ctx.emit(args[0]), rb.array([ctx.emit(args[1])]), ...digArg(ctx, rb));
   });
   rubyLib.register('fetch', [Types.any, Types.array], (args, ctx) => {
     ctx.requireHelper('k_fetch');
-    return rb.helperCall('k_fetch', ctx.emit(args[0]), ctx.emit(args[1]));
+    return rb.helperCall('k_fetch', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, rb));
   });
   rubyLib.register('fetch', [Types.any, Types.object], (args, ctx) => {
     ctx.requireHelper('k_fetch_object');
-    return rb.helperCall('k_fetch_object', ctx.emit(args[0]), ctx.emit(args[1]));
+    return rb.helperCall('k_fetch_object', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, rb));
   });
   // With the path's type unknown, its runtime shape decides which form it is.
   // Without this the arity fallback took the path form for all four.
   rubyLib.register('fetch', [Types.any, Types.any], (args, ctx) => {
     ctx.requireHelper('k_fetch_any');
-    return rb.helperCall('k_fetch_any', ctx.emit(args[0]), ctx.emit(args[1]));
+    return rb.helperCall('k_fetch_any', ctx.emit(args[0]), ctx.emit(args[1]), ...digArg(ctx, rb));
   });
   rubyLib.register('patch', [Types.any, Types.fn, Types.any], (args, ctx) => {
     ctx.requireHelper('k_patch');

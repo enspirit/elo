@@ -5,6 +5,7 @@
  * Uses luxon for temporal operations.
  */
 
+import { digArg } from '../stdlib';
 import { IRExpr, isNonZeroNumber } from '../ir';
 import { Types } from '../types';
 import { StdLib, isDateTimeKind, needsGrouping, nullary, FunctionEmitter, EmitContext } from '../stdlib';
@@ -27,6 +28,14 @@ function simpleBinaryOp(operator: JsOperator): FunctionEmitter<Js> {
 }
 
 /** A call to a helper of the prelude, which the emission then needs. */
+/** A call of a helper that reads fields: it is told of a custom dig. */
+function fieldRead(helperName: string): FunctionEmitter<Js> {
+  return (args, ctx) => {
+    ctx.requireHelper(helperName);
+    return js.helperCall(helperName, ...args.map(a => ctx.emit(a)), ...digArg(ctx, js));
+  };
+}
+
 function helperCall(helperName: string): FunctionEmitter<Js> {
   return (args, ctx) => {
     ctx.requireHelper(helperName);
@@ -385,7 +394,7 @@ export function createJavaScriptBinding(): StdLib<Js> {
       if (args[1].type === 'datapath') {
         ctx.requireHelper('kFetch');
         ctx.requireHelper('kSortBy');
-        return js.helperCall('kSortBy', ctx.emit(args[0]), js.fetcher(ctx.emit(args[1])));
+        return js.helperCall('kSortBy', ctx.emit(args[0]), js.fetcher(ctx.emit(args[1]), ...digArg(ctx, js)));
       }
       ctx.requireHelper('kSortBy');
       return js.helperCall('kSortBy', ctx.emit(args[0]), fnArg(args[1], ctx));
@@ -556,18 +565,18 @@ jsLib.register('isNotNull', [Types.any], (args, ctx) => {
 });
 
   // Data path navigation
-  jsLib.register('fetch', [Types.any, Types.fn], helperCall('kFetch'));
+  jsLib.register('fetch', [Types.any, Types.fn], fieldRead('kFetch'));
   jsLib.register('fetch', [Types.any, Types.string], (args, ctx) => {
     ctx.requireHelper('kFetch');
     const data = ctx.emit(args[0]);
     const key = ctx.emit(args[1]);
-    return js.helperCall('kFetch', data, js.array([key]));
+    return js.helperCall('kFetch', data, js.array([key]), ...digArg(ctx, js));
   });
-  jsLib.register('fetch', [Types.any, Types.array], helperCall('kFetch'));
-  jsLib.register('fetch', [Types.any, Types.object], helperCall('kFetchObject'));
+  jsLib.register('fetch', [Types.any, Types.array], fieldRead('kFetch'));
+  jsLib.register('fetch', [Types.any, Types.object], fieldRead('kFetchObject'));
   // With the path's type unknown, its runtime shape decides which form it is.
   // Without this the arity fallback took the path form for all four.
-  jsLib.register('fetch', [Types.any, Types.any], helperCall('kFetchAny'));
+  jsLib.register('fetch', [Types.any, Types.any], fieldRead('kFetchAny'));
   jsLib.register('patch', [Types.any, Types.fn, Types.any], helperCall('kPatch'));
 
   // Data merge functions

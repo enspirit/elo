@@ -25,7 +25,7 @@
 // function whose arguments you cannot name is not usable from TypeScript.
 // ===========================================================================
 
-export { compile } from './compile';
+export { compile, dig } from './compile';
 export type { CompileOptions, EloRuntime } from './compile';
 
 export { DEFAULT_LIMITS } from './limits';

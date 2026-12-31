@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { digOf } from './stdlib';
 import { DEFAULT_LIMITS, LIMIT_NAMES, Limits, limitFromText } from './limits';
 import { timezoneOf } from './compilers/_validate';
 import { readFileSync, writeFileSync } from 'fs';
@@ -49,6 +50,7 @@ interface Options {
   inputType?: string;
   /** The input is of that type already, and is not read by it. */
   trustInput?: boolean;
+  dig?: string;
   forceDynamic?: boolean;
   /** SQL: the columns of the host's query, given with --columns. */
   columns?: string[];
@@ -153,6 +155,16 @@ function parseArgs(args: string[]): Options {
         options.trustInput = true;
         break;
 
+      case '--dig':
+        try {
+          options.dig = args[++i] ?? '';
+          digOf(options.dig);
+        } catch (error) {
+          console.error(`Error: ${error instanceof Error ? error.message : error}`);
+          process.exit(1);
+        }
+        break;
+
       case '-h':
       case '--help':
         printHelp();
@@ -221,6 +233,10 @@ Options:
   --typecheck               Short for --input-type Any
   --trust-input             The input is of its --input-type already: compile
                             without the code that checks and converts it
+  --dig <name>              What reads a field: default, attributes (the objects
+                            of the host too, for programs you trust) or given
+                            (yours, in a context given at each call: js, ruby
+                            and python take it as second argument)
   --force-dynamic           For the tests of Elo: compile as though no operand
                             type were known. The answers must be the same
   --timezone <name>         The timezone of the program, such as Europe/Brussels
@@ -276,6 +292,7 @@ interface CompileOptions {
   stripGuards?: boolean;
   inputType?: TypeExpr;
   trustInput?: boolean;
+  dig?: string;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
   /** SQL: the columns of the host's query, which a free name must be one of. */
@@ -293,6 +310,8 @@ interface CompileOptions {
 
 function compile(source: string, target: Target, options: CompileOptions = {}): string {
   const { includePrelude = false, execute = false, stripGuards = false, inputType, trustInput, forceDynamic, limits, columns, timezone } = options;
+  const dig = options.dig as 'default' | 'attributes' | 'given' | undefined;
+  if (digOf(dig) && target === 'sql') throw new Error('--dig is not for sql: PostgreSQL is given no object of a host');
   // Positions are recorded, because every refusal below here reports the line
   // and column it is about.
   const ast = scopeProgram(
@@ -304,12 +323,12 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
   let code: string;
   switch (target) {
     case 'ruby': {
-      const result = compileToRubyWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
+      const result = compileToRubyWithMeta(ast, { execute, stripGuards, inputType, trustInput, dig, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
     case 'js': {
-      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
+      const result = compileToJavaScriptWithMeta(ast, { execute, stripGuards, inputType, trustInput, dig, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
@@ -321,7 +340,7 @@ function compile(source: string, target: Target, options: CompileOptions = {}): 
       break;
     }
     case 'python': {
-      const result = compileToPythonWithMeta(ast, { execute, stripGuards, inputType, trustInput, forceDynamic, limits, timezone });
+      const result = compileToPythonWithMeta(ast, { execute, stripGuards, inputType, trustInput, dig, forceDynamic, limits, timezone });
       code = result.code;
       break;
     }
@@ -467,6 +486,7 @@ function main() {
           columns: options.columns,
           inputType,
           trustInput: options.trustInput,
+          dig: options.dig,
         });
       } catch (error) {
         // Every mistake of every line is said, and nothing is compiled.

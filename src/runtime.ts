@@ -600,11 +600,37 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      on the prototype. This is the one guard; the name denylists in kFetch and
      kPatch are the older, narrower layer kept behind it. */
   kOwn: `function kOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; }`,
-  kMember: `function kMember(o, k) {
+  /* A dig that is not the default one: the ready-made kAttributes, or the one
+     the host gave (kGiven). Asked for every field read, never about null, and
+     what it does not answer is null. */
+  kDig: `function kDig(o, k, dig) {
+  if (o === null || o === undefined) return null;
+  const x = dig(o, k);
+  return x === undefined ? null : x;
+}`,
+  /* The ready-made dig for the objects of a host that trusts its programs:
+     what the object holds or inherits, a getter of its class included, and no
+     function. It is the one place that reads a name the program chose off the
+     prototype chain, and only a compile with dig: 'attributes' emits it. */
+  kAttributes: `function kAttributes(o, k) {
+  if (k === '__proto__') return null;
+  const x = o[k];
+  return typeof x === 'function' ? null : x;
+}`,
+  /* The dig the host gave with this call, in the context. */
+  kGiven: `function kGiven(c) {
+  if (c === null || c === undefined || typeof c.dig !== 'function') throw new Error("This program was compiled with dig 'given': call it with a context that holds one, f(input, { dig })");
+  return c.dig;
+}`,
+  /* Whether an object is of a class of the host, and not a record, which has
+     no prototype or the one of its realm. */
+  kInstance: `function kInstance(o) { const p = Object.getPrototypeOf(o); return p !== null && Object.getPrototypeOf(p) !== null; }`,
+  kMember: `function kMember(o, k, dig) {
+  if (dig) return kDig(o, k, dig);
   if (o === null || typeof o !== 'object' || kTypeOf(o) !== 'Tuple') return null;
   return kOwn(o, k);
 }`,
-  kFetch: `function kFetch(data, path) {
+  kFetch: `function kFetch(data, path, dig) {
   var FORBIDDEN = ['constructor', '__proto__', 'prototype', '__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__'];
   /* A path that is not a list of segments has nothing to walk. Without this
      the for-of raised "path is not iterable" — an uncaught host exception from
@@ -617,20 +643,20 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
     if (typeof segment === 'number') {
       current = kAt(current, segment);
     } else {
-      if (typeof current !== 'object' || current === null) return null;
+      if (!dig && (typeof current !== 'object' || current === null)) return null;
       /* A segment is a field name or an index. Anything else names no field: made a text, it called the toString it holds. */
       if (typeof segment !== 'string') return null;
       if (FORBIDDEN.indexOf(segment) !== -1) return null;
-      current = kMember(current, segment);
+      current = kMember(current, segment, dig);
     }
   }
   return current === undefined ? null : current;
 }`,
-  kFetchObject: `function kFetchObject(data, paths) {
+  kFetchObject: `function kFetchObject(data, paths, dig) {
   const result = {};
   for (const key of Object.keys(paths)) {
     /* pSet, not result[key] = …: a path object with a '__proto__' key would repoint the result's prototype instead of storing a value. */
-    pSet(result, key, kFetch(data, kMember(paths, key)));
+    pSet(result, key, kFetch(data, kMember(paths, key), dig));
   }
   return result;
 }`,
@@ -639,10 +665,10 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      value has to, the way kMul asks whether its operand is a String. Before
      this the arity fallback chose the path form for every one of them, so the
      mapping form walked an object as if it were a list of segments. */
-  kFetchAny: `function kFetchAny(data, path) {
-  if (typeof path === 'string') return kFetch(data, [path]);
-  if (Array.isArray(path)) return kFetch(data, path);
-  if (kTypeOf(path) === 'Tuple') return kFetchObject(data, path);
+  kFetchAny: `function kFetchAny(data, path, dig) {
+  if (typeof path === 'string') return kFetch(data, [path], dig);
+  if (Array.isArray(path)) return kFetch(data, path, dig);
+  if (kTypeOf(path) === 'Tuple') return kFetchObject(data, path, dig);
   return null;
 }`,
   kPatch: `function kPatch(data, path, value) {
@@ -894,22 +920,24 @@ const jsHelpers = (MAX_STRING_LENGTH: number, MAX_SEARCH_COST: number, SEARCH_RE
      primitive and, for an object, repoints the result's prototype at the
      attacker's data. kMember and pSet keep it a data key on both sides, as
      kFetchObject, kPatch and kDeepMerge already do. */
-  pSchema: `function pSchema(props, extrasMode, extrasParser) {
+  pSchema: `function pSchema(props, extrasMode, extrasParser, dig) {
   const known = new Map(props);
   return (v, w) => {
     if (typeof v !== 'object' || v === null || kTypeOf(v) !== 'Tuple') return pFail(w, 'expected object, got ' + (v === null ? 'Null' : typeof v));
     const o = {};
     for (const [key, parser, optional] of props) {
       kWalk(w);
-      const x = kOwn(v, key);
+      const x = dig ? kDig(v, key, dig) : kOwn(v, key);
       if (optional && x == null) continue;
       const r = parser(x, w);
       if (w[2]) {
-        if (!Object.prototype.hasOwnProperty.call(v, key)) w[2].kind = 'missing';
+        if (!Object.prototype.hasOwnProperty.call(v, key) && !(dig && x !== null)) w[2].kind = 'missing';
         return pUnder(w, key);
       }
       pSet(o, key, r);
     }
+    /* Under a dig, an object of a class of the host has the fields the schema names, and no others to look for. */
+    if (dig && kInstance(v)) return o;
     if (extrasMode === 'closed') {
       for (const k in v) if (!known.has(k)) { pFail(w, 'unexpected attribute'); return pUnder(w, k); }
     } else if (extrasMode === 'typed' && extrasParser) {
@@ -1732,6 +1760,23 @@ end`,
   // is converted; there is no prototype chain behind `Hash#[]`, so no
   // meta-property a computed key could reach (see helper-region.unit.test.ts,
   // "Why JavaScript only").
+  // A dig that is not the default one, the ready-made one and the given one:
+  // see kDig, kAttributes and kGiven in JavaScript.
+  k_dig: `def k_dig(o, k, dig)
+  o.nil? ? nil : dig.call(o, k)
+end`,
+  // A key of a Hash, what answers dig (a Struct, an OpenStruct), and an
+  // attribute of a record that says it has it, as ActiveRecord does. Not []
+  // of anything: Method#[] and Proc#[] call.
+  k_attributes: `def k_attributes(o, k)
+  return k_field(o, k) if o.is_a?(Hash)
+  return o.dig(k) if o.respond_to?(:dig) && !o.is_a?(Array)
+  o.respond_to?(:has_attribute?) && o.has_attribute?(k) ? o[k] : nil
+end`,
+  k_given: `def k_given(c)
+  raise ArgumentError, "This program was compiled with dig 'given': call it with a context that holds one, f.call(input, dig: ...)" unless c.is_a?(Hash) && c[:dig].respond_to?(:call)
+  c[:dig]
+end`,
   // A field of a record, and nil of anything else. A record is a Hash whose keys
   // are symbols: one whose keys are texts, as JSON.parse answers, would read as a
   // record without fields, so a field that is there as a text only is refused.
@@ -1749,18 +1794,18 @@ end`,
   p_raise('schema', nil, '${TEXT_KEYS}') if String === k && !o.key?(k.to_sym)
   'Tuple'
 end`,
-  k_fetch: `def k_fetch(d, p)
+  k_fetch: `def k_fetch(d, p, dig = nil)
   return nil unless p.is_a?(Array)
-  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : k_field(cur, seg.is_a?(String) ? seg.to_sym : seg) }
+  p.reduce(d) { |cur, seg| break nil if cur.nil?; Integer === seg ? (cur.is_a?(Array) && seg >= 0 ? cur[seg] : nil) : (dig ? k_dig(cur, seg.is_a?(String) ? seg.to_sym : seg, dig) : k_field(cur, seg.is_a?(String) ? seg.to_sym : seg)) }
 end`,
-  k_fetch_object: `def k_fetch_object(d, ps)
+  k_fetch_object: `def k_fetch_object(d, ps, dig = nil)
   return nil unless ps.is_a?(Hash)
-  ps.transform_values { |p| k_fetch(d, p) }
+  ps.transform_values { |p| k_fetch(d, p, dig) }
 end`,
-  k_fetch_any: `def k_fetch_any(d, p)
-  return k_fetch(d, [p]) if p.is_a?(String)
-  return k_fetch(d, p) if p.is_a?(Array)
-  return k_fetch_object(d, p) if p.is_a?(Hash)
+  k_fetch_any: `def k_fetch_any(d, p, dig = nil)
+  return k_fetch(d, [p], dig) if p.is_a?(String)
+  return k_fetch(d, p, dig) if p.is_a?(Array)
+  return k_fetch_object(d, p, dig) if p.is_a?(Hash)
   nil
 end`,
   // `String(x)` converts; k_string renders, and renders a string quoted. The
@@ -1797,24 +1842,27 @@ end`,
   e.define_singleton_method(:label) { l }
   e
 end`,
-  p_schema: `def p_schema(props, extras_mode, extras_parser = nil)
+  // Under a dig, an object of the host has the fields the schema names, and no
+  // others to look for: see pSchema in JavaScript.
+  p_schema: `def p_schema(props, extras_mode, extras_parser = nil, dig = nil)
   known = {}
   props.each { |pr| known[pr[0]] = true }
   lambda do |v, w|
-    return p_fail(w, "expected object, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Hash)
+    return p_fail(w, "expected object, got #{v.nil? ? 'Null' : v.class}") unless v.is_a?(Hash) || (dig && k_type_of(v) == 'Unknown')
     o = {}
     props.each do |key, parser, optional|
       k_walk(w)
-      x = v[key]
-      return p_fail(w, '${TEXT_KEYS}') if x.nil? && !v.key?(key) && v.key?(key.to_s)
+      x = dig ? k_dig(v, key, dig) : v[key]
+      return p_fail(w, '${TEXT_KEYS}') if x.nil? && v.is_a?(Hash) && !v.key?(key) && v.key?(key.to_s)
       next if optional && x.nil?
       r = parser.call(x, w)
       if w[2]
-        w[2][:kind] = 'missing' unless v.key?(key)
+        w[2][:kind] = 'missing' unless !x.nil? || (v.is_a?(Hash) && v.key?(key))
         return p_under(w, key)
       end
       o[key] = r
     end
+    return o unless v.is_a?(Hash)
     if extras_mode == 'closed'
       v.each_key do |k|
         next if known.key?(k)
@@ -2415,7 +2463,7 @@ def _elo_end_of_year(dt):
     if isinstance(v, EloInterval): return 'Interval'
     if isinstance(v, _types.FunctionType): return 'Function'
     return 'Unknown'`,
-  kFetch: `def kFetch(data, path):
+  kFetch: `def kFetch(data, path, dig=None):
     # A path that is not a list of segments has nothing to walk; without this
     # the loop raised TypeError from ordinary Elo source, which the security
     # page promises cannot happen. See kFetchAny.
@@ -2429,17 +2477,16 @@ def _elo_end_of_year(dt):
             if segment >= len(current): return None
             current = current[segment]
         else:
-            if not isinstance(current, dict): return None
-            current = current.get(segment)
+            current = kMember(current, segment, dig)
     return current`,
-  kFetchObject: `def kFetchObject(data, paths):
-    return {key: kFetch(data, paths[key]) for key in paths}`,
+  kFetchObject: `def kFetchObject(data, paths, dig=None):
+    return {key: kFetch(data, paths[key], dig) for key in paths}`,
   // `fetch(d, p)` has four forms told apart by the type of `p`. With the type
   // unknown, the shape of the value has to tell them apart instead.
-  kFetchAny: `def kFetchAny(data, path):
-    if isinstance(path, str): return kFetch(data, [path])
-    if isinstance(path, list): return kFetch(data, path)
-    if isinstance(path, dict): return kFetchObject(data, path)
+  kFetchAny: `def kFetchAny(data, path, dig=None):
+    if isinstance(path, str): return kFetch(data, [path], dig)
+    if isinstance(path, list): return kFetch(data, path, dig)
+    if isinstance(path, dict): return kFetchObject(data, path, dig)
     return None`,
   // `String(x)` converts; kString renders, and renders a string quoted. The
   // typed `String:string` is the identity, so the dynamic path must be too.
@@ -2481,7 +2528,22 @@ def _elo_end_of_year(dt):
   kLast: `def kLast(arr):
     return arr[-1] if len(arr) > 0 else None`,
   // Only a dict has fields; anything else reads as None, as on JavaScript.
-  kMember: `def kMember(o, k):
+  // A dig that is not the default one, the ready-made one and the given one:
+  // see kDig, kAttributes and kGiven in JavaScript.
+  kDig: `def kDig(o, k, dig):
+    return None if o is None else dig(o, k)`,
+  // A key of a dict, or an attribute of an object that is not callable and
+  // whose name does not start with an underscore.
+  kAttributes: `def kAttributes(o, k):
+    if isinstance(o, dict): return o.get(k)
+    if k.startswith('_'): return None
+    x = getattr(o, k, None)
+    return None if callable(x) else x`,
+  kGiven: `def kGiven(c):
+    if not isinstance(c, dict) or not callable(c.get('dig')): raise TypeError("This program was compiled with dig 'given': call it with a context that holds one, f(input, {'dig': ...})")
+    return c['dig']`,
+  kMember: `def kMember(o, k, dig=None):
+    if dig: return kDig(o, k, dig)
     return o.get(k) if isinstance(o, dict) else None`,
   kAt: `def kAt(arr, idx):
     if idx < 0 or idx >= len(arr): return None
@@ -2812,23 +2874,25 @@ def _elo_end_of_year(dt):
     except EloFailure: return pFail(w, "expected Datetime, got " + ("Null" if v is None else "invalid datetime " + kQuote(v) if isinstance(v, str) else type(v).__name__))`,
   pDatetimeIn: `def pDatetimeIn(tz):
     return lambda v, w: pDatetime(v, w, tz)`,
-  pSchema: `def pSchema(props, extras_mode, extras_parser=None):
+  pSchema: `def pSchema(props, extras_mode, extras_parser=None, dig=None):
     known = {p[0] for p in props}
     def parser(v, w):
-        if not isinstance(v, dict): return pFail(w, "expected object, got " + ("Null" if v is None else type(v).__name__))
+        if not isinstance(v, dict) and not (dig and kTypeOf(v) == 'Unknown'): return pFail(w, "expected object, got " + ("Null" if v is None else type(v).__name__))
         o = {}
         for key, prop_parser, optional in props:
             kWalk(w)
-            x = v.get(key)
+            x = kDig(v, key, dig) if dig else v.get(key)
             if optional and x is None: continue
             r = prop_parser(x, w)
             if w[2] is not None:
                 # A key that never arrived is a different event from one that
                 # arrived and was refused, and only the schema can tell them
                 # apart: a dict answers None for both.
-                if key not in v: w[2]["kind"] = "missing"
+                if x is None and not (isinstance(v, dict) and key in v): w[2]["kind"] = "missing"
                 return pUnder(w, key)
             o[key] = r
+        # Under a dig, an object of the host has the fields the schema names, and no others to look for.
+        if not isinstance(v, dict): return o
         if extras_mode == "closed":
             for k in v:
                 if k not in known:

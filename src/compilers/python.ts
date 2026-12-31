@@ -4,7 +4,7 @@ import { transform } from '../transform';
 import { InputOptions, readInput } from '../input';
 import { Limits, limitsOf } from '../limits';
 import { TypeAnnotations } from '../types';
-import { EmitContext } from '../stdlib';
+import { EmitContext, digArg, digOf } from '../stdlib';
 import { createPythonBinding } from '../bindings/python';
 import { constraintMessage, Emitter, emitProgram } from './_emit';
 import * as py from './python-code';
@@ -36,6 +36,13 @@ export interface PythonCompileOptions extends InputOptions {
   types?: TypeAnnotations;
   /** Dispatch every call as though no operand type were known. */
   forceDynamic?: boolean;
+  /**
+   * What reads a field: the default dig, `'attributes'`, the ready-made one
+   * that reads the objects of the host too, or `'given'`, the one the host
+   * gives at each call, in a context that is the second operand of the
+   * program. See `web/src/pages/host-objects.astro`.
+   */
+  dig?: 'default' | 'attributes' | 'given';
 }
 
 /**
@@ -69,10 +76,11 @@ export function compileToPythonWithMeta(expr: Expr, options?: PythonCompileOptio
   // Helpers are provided by the prelude (--prelude-only), not embedded
   // per-expression, so the set is collected and not read back.
   const requiredHelpers = new Set<string>();
-  const code = emitProgram(ir, pyEmitter, { stripGuards: options?.stripGuards || false, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone) }, requiredHelpers);
+  const dig = digOf(options?.dig);
+  const code = emitProgram(ir, pyEmitter, { stripGuards: options?.stripGuards || false, dig, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone) }, requiredHelpers);
 
   // Wrap as lambda: (lambda _: CODE)(None)
-  return { code: py.program(code, options?.execute || false), usesInput: actuallyUsesInput };
+  return { code: py.program(code, options?.execute || false, dig === 'given'), usesInput: actuallyUsesInput };
 }
 
 
@@ -130,7 +138,7 @@ const pyEmitter: Emitter<Python> = {
   // A field is read by the guard helper, never by `x[k]` or `x.k`.
   memberAccess: (object, property, ir, ctx) => {
     ctx.requireHelper('kMember');
-    return py.helperCall('kMember', object, py.identifierString(property, 'member_access property'));
+    return py.helperCall('kMember', object, py.identifierString(property, 'member_access property'), ...digArg(ctx, py));
   },
 
   letExpr: (bindings, body) => py.letBlock(bindings.map(b => [b.name, b.value] as const), body),
@@ -203,12 +211,12 @@ function emitTypeExprParser(
         py.keyword(prop.optional ? 'True' : 'False')
       ));
       if (typeExpr.extras === undefined || typeExpr.extras === 'closed') {
-        return py.helperCall('pSchema', py.array(entries), py.word('closed'), py.keyword('None'));
+        return py.helperCall('pSchema', py.array(entries), py.word('closed'), py.keyword('None'), ...digArg(ctx, py));
       }
       if (typeExpr.extras === 'ignored') {
-        return py.helperCall('pSchema', py.array(entries), py.word('ignored'), py.keyword('None'));
+        return py.helperCall('pSchema', py.array(entries), py.word('ignored'), py.keyword('None'), ...digArg(ctx, py));
       }
-      return py.helperCall('pSchema', py.array(entries), py.word('typed'), emitTypeExprParser(typeExpr.extras, ctx));
+      return py.helperCall('pSchema', py.array(entries), py.word('typed'), emitTypeExprParser(typeExpr.extras, ctx), ...digArg(ctx, py));
     }
 
     case 'subtype_constraint': {

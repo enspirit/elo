@@ -123,6 +123,17 @@ describe('Website Menu Consistency', () => {
     });
   });
 
+  describe('host-objects.astro', () => {
+    const content = readFile('pages/host-objects.astro');
+
+    it('sidebar and sections should match, and Layout.astro should link the page', () => {
+      const sections = extractSectionIds(content, 'doc-section');
+      assert.ok(sections.length > 0, 'host-objects.astro has no section');
+      assert.deepStrictEqual(extractHashLinks(content, '<aside class="doc-toc">', '</aside>'), sections);
+      assert.match(readFile('layouts/Layout.astro'), /url\('\/host-objects'\)/);
+    });
+  });
+
   describe('stdlib.astro', () => {
     const stdlibContent = readFile('pages/stdlib.astro');
     const layoutContent = readFile('layouts/Layout.astro');

@@ -1201,6 +1201,7 @@ const total = compile('_.qty * _.price', &#123;
 &#125;);
 total(&#123; qty: '2', price: 1.5 &#125;); // => 3</pre>
         <p>See <a href="#input-type">the type of the input</a>, and <code>trustInput</code> there.</p>
+        <p>The option <code>dig</code> chooses the function that reads a field, to read <a href="/host-objects">objects of your own classes</a>.</p>
         <h3>When a call fails</h3>
         <p>
           A value Elo refuses raises an <code>EloFailure</code> — an ordinary
@@ -1419,6 +1420,7 @@ eloc --input-type '&#123; total: Int &#125;' -e "_.total * 2"</pre>
             <tr><td><code>--input-type</code></td><td>Declare the <a href="#input-type">type of the input</a> <code>_</code>: strict typing, and the input checked and converted on entry</td></tr>
             <tr><td><code>--typecheck</code></td><td>Short for <code>--input-type Any</code>: type the program strictly, and leave it to read its input</td></tr>
             <tr><td><code>--trust-input</code></td><td>The input is of its <code>--input-type</code> already: do not check it</td></tr>
+            <tr><td><code>--dig &lt;name&gt;</code></td><td><a href="/host-objects">What reads a field</a>: <code>default</code>, <code>attributes</code> or <code>given</code></td></tr>
             <tr><td><code>--columns</code></td><td>With <code>-t sql</code>: the columns of the query the expression is put in; any other name the program does not bind is refused</td></tr>
             <tr><td><code>--timezone</code></td><td>The <a href="#timezone">timezone of the program</a>, such as <code>Europe/Brussels</code>. The default is the one of the host</td></tr>
             <tr><td><code>--force-dynamic</code></td><td>For Elo's own tests: compile as though no operand type were known. The answers must be the same</td></tr>

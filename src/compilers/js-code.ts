@@ -25,6 +25,7 @@
  * `Js` is checked where it is used, when Elo is built and when it runs.
  */
 
+import type { DigMode } from '../stdlib';
 import { ATOM, Code, codeKit, digitsOf } from './code';
 import { JS_HELPERS, helpersFor } from '../runtime';
 import { DEFAULT_LIMITS, Limits } from '../limits';
@@ -302,9 +303,21 @@ export function lastOf(items: Js): Js {
 }
 
 /** `x => kFetch(x, path)`: what `sortBy` orders by, given a path. */
-export function fetcher(path: Js): Js {
-  return make(`x => ${helperName('kFetch')}(x, ${t(path)})`, ARROW);
+export function fetcher(path: Js, dig?: Js): Js {
+  return make(`x => ${helperName('kFetch')}(x, ${t(path)}${dig === undefined ? '' : `, ${t(dig)}`})`, ARROW);
 }
+/** The dig that is not the default one: the ready-made one, or the one of the context. */
+export function dig(mode: DigMode): Js {
+  if (mode === 'attributes') return helper('kAttributes');
+  if (mode === 'given') return make(`${helperName('kGiven')}($)`);
+  throw new Error(`Unknown dig: ${String(mode)}`);
+}
+
+/** The helper `dig` names. */
+export function digHelper(mode: DigMode): string {
+  return mode === 'attributes' ? 'kAttributes' : 'kGiven';
+}
+
 
 /**
  * The fields a template finds in a string, as an object; every field null
@@ -393,9 +406,9 @@ export function toText(js: Js): string {
  * The helpers are the prelude's, by name; `execute` calls the function with a
  * null input.
  */
-export function program(helpers: readonly string[], body: Js, execute: boolean, limits: Limits = DEFAULT_LIMITS): string {
+export function program(helpers: readonly string[], body: Js, execute: boolean, limits: Limits = DEFAULT_LIMITS, context = false): string {
   const written = helpersFor(limits).js;
   const definitions = helpers.map(h => written[helperName(h)].replace(/\n\s*/g, ' ')).join(' ');
   const prefix = definitions ? `${definitions} ` : '';
-  return `(function(_) { ${prefix}return ${t(body)}; })${execute ? '(null);' : ''}`;
+  return `(function(_${context === true ? ', $' : ''}) { ${prefix}return ${t(body)}; })${execute ? '(null);' : ''}`;
 }
