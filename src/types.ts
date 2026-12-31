@@ -38,6 +38,7 @@
  */
 
 import { spend } from './work';
+import { TextNumbers } from './lookup';
 import { DEFAULT_LIMITS, Limits, raise } from './limits';
 import type { Expr } from './ast';
 
@@ -339,10 +340,13 @@ export function typesWithin(type: EloType): ReadonlySet<EloType> {
  * `structurallyEquals` has always compared), in the same order.
  */
 class TypeInterner {
-  private readonly ids = new Map<string, number>();
+  /** By text, and not in a Map: the text of a record is as long as the record is wide. */
+  private readonly ids = new TextNumbers();
   private readonly memo = new WeakMap<EloType, number>();
-  /** The text the ids are keyed on, in characters: what this table retains. */
-  size = 0;
+  /** What this table retains, in characters. */
+  get size(): number {
+    return this.ids.size;
+  }
 
   idOf(root: EloType): number {
     const known = this.memo.get(root);
@@ -360,7 +364,9 @@ class TypeInterner {
         if (open.has(frame.node)) throw new Error('A type cannot contain itself');
         frame.expanded = true;
         open.add(frame.node);
-        for (const child of childrenOf(frame.node)) {
+        const children = childrenOf(frame.node);
+        spend(children.length);
+        for (const child of children) {
           if (!this.memo.has(child)) stack.push({ node: child, expanded: false });
         }
       } else {
@@ -383,14 +389,7 @@ class TypeInterner {
   private readonly firsts = new Map<number, EloType>();
 
   private memoize(t: EloType): void {
-    const signature = this.signature(t);
-    let id = this.ids.get(signature);
-    if (id === undefined) {
-      id = this.ids.size;
-      this.ids.set(signature, id);
-      this.size += signature.length;
-    }
-    this.memo.set(t, id);
+    this.memo.set(t, this.ids.of(this.signature(t)));
   }
 
   private signature(t: EloType): string {
@@ -503,7 +502,7 @@ const propertyIndex = new WeakMap<readonly SchemaProp[], ReadonlyMap<string, Sch
  * sure there is one. Indexed: N reads of a shape of N attributes scan it
  * N times otherwise.
  */
-function declaredProperty(type: EloType, property: string): SchemaProp | undefined {
+export function declaredProperty(type: EloType, property: string): SchemaProp | undefined {
   if (type.props === undefined) return undefined;
   let index = propertyIndex.get(type.props);
   if (index === undefined) {

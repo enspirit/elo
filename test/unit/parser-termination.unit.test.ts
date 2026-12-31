@@ -189,6 +189,13 @@ describe('Parser - range membership is unchanged', () => {
     assert.ok(!parses('5 in guard true in 1 .. 10'));
   });
 
+  it('a body that starts with `if` is the `if`, and not the operand a range would start with', () => {
+    // As an operand, `if a then 1 else a |> f` can be added to. As a body it cannot.
+    assert.ok(!parses('let a = 1 in if a then 1 else a |> f + 1'));
+    assert.ok(!parses('guard _ in if a then 1 else 2 |> f * 2'));
+    assert.ok(parses('5 in if a then 1 else a |> f + 1 .. 10'));
+  });
+
   it('still parses ranges over non-literal bounds', () => {
     assert.ok(parses('x in a..b'));
     assert.ok(parses('5 in f(1)..g(2)'));

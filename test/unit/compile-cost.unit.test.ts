@@ -104,6 +104,63 @@ describe('Compiling many declarations and many uses costs their sum, not their p
   });
 });
 
+/**
+ * The audit of 2026-12-31: programs under every default limit that held the
+ * compiler for five seconds to two minutes (task 0329).
+ */
+describe('A program within the default limits does not hold the compiler', () => {
+  const field = (i: number) => (10_000 + i).toString(36);
+  const strictly = { inputType: 'Any' };
+
+  it('many wide records made by merge', () => {
+    const source = `let o = {${times(3_000, i => `k${field(i)}:1`)}}, f = fn(x ~> 1) in ` +
+      `[${times(3_000, i => `f(merge(o,{z${field(i)}:1}))`)}]`;
+    const ast = parse(source);
+    within(BUDGET_MS, 'merge', () => assert.doesNotThrow(() => compileToJavaScript(ast, strictly)));
+  });
+
+  it('many wide records made by patch', () => {
+    const source = `let o = {${times(3_000, i => `k${field(i)}:1`)}}, f = fn(x ~> 1) in ` +
+      `[${times(2_500, i => `f(patch(o,.z${field(i)},1))`)}]`;
+    const ast = parse(source);
+    within(BUDGET_MS, 'patch', () => assert.doesNotThrow(() => compileToJavaScript(ast, strictly)));
+  });
+
+  it('one mistake with a long name, in a function called with many types', () => {
+    const source = `let f = fn(p ~> p.p${'x'.repeat(16_500)}) in [${times(3_000, i => `f([{a${field(i)}:1}])`)}]`;
+    const ast = parse(source, { locations: true });
+    within(BUDGET_MS, 'mistakes', () => assert.throws(() => compileToJavaScript(ast, strictly)));
+  });
+
+  // The four below are larger than a compile accepts, to be well over the budget when quadratic.
+  it('names bound again, and read past all of them', () => {
+    const names = times(4_000, i => `b${i} = 1`);
+    const source = `let a = 1, ${names} in ${`let ${names} in `.repeat(7)}[${times(30_000, () => 'a')}]`;
+    within(BUDGET_MS, 'names bound again', () => compileToJavaScript(parse(source, LIMITS), LIMITS));
+  });
+
+  it('many names, and the first one read', () => {
+    const source = `let a = 1, ${times(30_000, i => `b${i} = 1`)} in [${times(30_000, () => 'a')}]`;
+    within(BUDGET_MS, 'the first of many names', () => compileToJavaScript(parse(source, LIMITS), LIMITS));
+  });
+
+  for (const [name, open] of [['guards', 'guard _ in ['], ['guards and conditions', 'guard _ in if _ then 0 else [']] as const) {
+    it(`a list inside many ${name} is read once`, () => {
+      const list = times(20_000, () => '1');
+      const source = (depth: number) => `${open.repeat(depth)}${list}${']'.repeat(depth)}`;
+      const took = (depth: number) => {
+        const started = performance.now();
+        parse(source(depth), LIMITS);
+        return performance.now() - started;
+      };
+      took(1);
+      const one = Math.max(20, took(1));
+      const many = took(24);
+      assert.ok(many < 8 * one, `${Math.round(many)}ms inside 24, ${Math.round(one)}ms inside one`);
+    });
+  }
+});
+
 describe('Emitted text is bounded before it is built', () => {
   // `substring` writes its start twice in JavaScript, and `%` its right operand
   // three times in SQL, so nesting them multiplies the text.
@@ -129,6 +186,22 @@ describe('Emitted text is bounded before it is built', () => {
 });
 
 describe('Scope', () => {
+  it('a name bound again is another binding for what comes after, and the same one before', () => {
+    const first = new Scope(new Scope<number>().set('out', 0)).set('x', 1);
+    const second = first.again().set('x', 2);
+    const third = second.again().set('x', 3).set('y', 4);
+    assert.deepStrictEqual([first, second, third].map(scope => scope.get('x')), [1, 2, 3]);
+    assert.deepStrictEqual([first, second, third].map(scope => scope.has('y')), [false, false, true]);
+    assert.deepStrictEqual([first, second, third].map(scope => scope.get('out')), [0, 0, 0]);
+    // What an earlier one binds late is seen by those after it that do not bind it.
+    first.set('z', 5).set('x', 6);
+    assert.deepStrictEqual([first, second, third].map(scope => scope.get('z')), [5, 5, 5]);
+    assert.deepStrictEqual([first, second, third].map(scope => scope.get('x')), [6, 2, 3]);
+    // Two that come after the same one do not see each other.
+    const other = first.again().set('y', 7);
+    assert.deepStrictEqual([other.get('x'), other.get('y'), third.get('y'), second.has('y')], [6, 7, 4, false]);
+  });
+
   it('shadows without touching the parent', () => {
     const outer = new Scope<number>().set('x', 1).set('y', 2);
     const inner = new Scope(outer).set('x', 3);

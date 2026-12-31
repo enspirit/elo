@@ -162,28 +162,23 @@ interface TransformContext {
   /** The visits of this transform, counted: see `Work`. */
   work: Work;
   /**
-   * Every name a type definition has been emitted under *anywhere* in the
-   * program, including scopes already closed.
+   * Every name a local has been emitted under *anywhere* in the program,
+   * including the scopes already closed. Nothing is ever removed from it.
    *
-   * A `let` binding is a local in all four targets, so two sibling bindings of
-   * one name are fine and keep it — `inScope` forgetting a closed scope is
-   * exactly right for them. A type definition is not a local: Ruby emits
-   * `T = ->(v) { … }`, an uppercase name, which is a *constant* in the
-   * enclosing scope, and Python emits `T := …`, which assigns in the enclosing
-   * function. So the second of two siblings overwrites the first, and a lambda
-   * built under the first sees the second when it is finally called.
-   *
-   * A type name therefore has to be unused in the whole program rather than
-   * merely in the scopes enclosing it, which is what this remembers. Nothing
-   * is ever removed from it.
+   * Ruby and Python have no scope for a local: `x = 1` and `x := 1` assign in
+   * the function around them, and a Ruby lambda assigns to the `x` of what is
+   * around *it*. So of two `let x` side by side the second overwrites the
+   * first, and a function written under the first reads the second when it is
+   * called: it could call itself, or hand an operator a value of another kind
+   * than the one its `x` was proven to have. Being out of scope is therefore
+   * not enough for a name to be free.
    */
-  typeNames: Set<string>;
+  localNames: Set<string>;
   /**
    * The next suffix `unusedName` tries for each base name. The scan resumes
    * here instead of at 2, which is what keeps N same-name definitions linear.
-   * Candidates below it were taken when they were examined. A name taken by a
-   * binding whose scope has since closed is free again, and is not reused: the
-   * emitted name can then differ from a scan from 2, but it never clashes.
+   * Candidates below it were taken when they were examined. One taken by a
+   * parameter whose scope has since closed is free again, and is not reused.
    */
   nextSuffix: Map<string, number>;
   /**
@@ -244,7 +239,7 @@ export function transform(
     input: options.input,
     heldNames: new Map(),
     givenTo: new Map(),
-    typeNames: new Set(),
+    localNames: new Set(),
     nextSuffix: new Map(),
     typeShapes: new Map(),
     typeSizes: new Map(),
@@ -278,12 +273,12 @@ function emittedName(name: string, ctx: TransformContext): string {
 
 /**
  * A name of the `x__2` family that nothing in scope answers to, and that no
- * type definition has ever been emitted under.
+ * local has ever been emitted under.
  */
 function unusedName(name: string, env: TypeEnv, ctx: TransformContext): string {
   for (let suffix = ctx.nextSuffix.get(name) ?? 2; ; suffix++) {
     const candidate = `${name}__${suffix}`;
-    if (!env.has(candidate) && !ctx.inScope.has(candidate) && !ctx.typeNames.has(candidate)) {
+    if (!env.has(candidate) && !ctx.inScope.has(candidate) && !ctx.localNames.has(candidate)) {
       ctx.nextSuffix.set(name, suffix + 1);
       return candidate;
     }
@@ -291,33 +286,20 @@ function unusedName(name: string, env: TypeEnv, ctx: TransformContext): string {
 }
 
 /**
- * What to emit for a local — a `let` binding or a type definition.
+ * What to emit for a local: a `let` binding, a type definition or the variable
+ * of a type constraint.
  *
- * A local shares its scope with what surrounds it in all four targets, so one
- * that shadows is emitted under a fresh name. `_` counts as taken: it is the
- * input, and it is in scope everywhere.
+ * No two locals of a program have one name, whether or not one is in the scope
+ * of the other: see `TransformContext.localNames`. `_` counts as taken: it is
+ * the input, and it is in scope everywhere.
  *
  * Opening the binding is the caller's business, because when it happens is the
  * whole point: a local's value is walked *before* the local comes into scope.
  */
 function localName(name: string, env: TypeEnv, ctx: TransformContext): string {
-  const taken = name === '_' || env.has(name) || ctx.inScope.has(name);
-  return taken ? unusedName(name, env, ctx) : name;
-}
-
-/**
- * What to emit for a type definition.
- *
- * Like a local, except that the name must be unused in the *whole program*
- * rather than only in the scopes enclosing it: a type definition is a constant
- * in Ruby and an enclosing-function assignment in Python, so two siblings of
- * one name would be one name, and a lambda built under the first would see the
- * second. See `TransformContext.typeNames`.
- */
-function typeDefName(name: string, env: TypeEnv, ctx: TransformContext): string {
-  const taken = ctx.typeNames.has(name) || name === '_' || env.has(name) || ctx.inScope.has(name);
+  const taken = name === '_' || ctx.localNames.has(name) || env.has(name) || ctx.inScope.has(name);
   const emitted = taken ? unusedName(name, env, ctx) : name;
-  ctx.typeNames.add(emitted);
+  ctx.localNames.add(emitted);
   return emitted;
 }
 
@@ -560,7 +542,7 @@ function transformNode(
       const newEnv = new Scope(env);
       const opened: Array<[string, string]> = [];
       const definitions = expr.definitions.map((definition) => {
-        const emitted = typeDefName(definition.name, newEnv, ctx);
+        const emitted = localName(definition.name, newEnv, ctx);
         // Taken from here on, as a let binding's name is, so that nothing
         // inside the type expression reuses it
         ctx.inScope.set(emitted, definition.name);

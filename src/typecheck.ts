@@ -48,7 +48,7 @@
  */
 import { assertNesting } from './nesting';
 import { GIVEN, Functions, calledOperands, isSortPath, readFunctions } from './functions';
-import { ownEntry } from './lookup';
+import { ownEntry, TextNumbers } from './lookup';
 import { Work, spend } from './work';
 import { Limits, limitsOf, raise } from './limits';
 
@@ -66,6 +66,7 @@ import {
   Types,
   arrayOf,
   branchType,
+  declaredProperty,
   declaresProperty,
   describeType,
   fnOf,
@@ -417,7 +418,8 @@ class Checker {
   private readonly closures = new Map<number, Closure>();
   private readonly paths = new Map<number, readonly (string | number)[]>();
   private origins = 0;
-  private readonly said = new Set<string>();
+  private readonly said = new Set<number>();
+  private readonly sayings = new TextNumbers();
   private reported = new Map<DiagnosticCode, number>();
   private readonly work: Work;
   private readonly limits: Limits;
@@ -634,7 +636,7 @@ class Checker {
             const type = this.check(binding.value, scope, types, next);
             // A function keeps the scope it was written in, which a later
             // binding of the same name must not change.
-            if (scope.has(binding.name)) scope = new Scope(scope);
+            if (scope.has(binding.name)) scope = scope.again();
             scope.set(binding.name, type);
             bind(binding.name);
           }
@@ -987,7 +989,9 @@ class Checker {
     }
     return levels.reduceRight((inner, { object, key }) => {
       const kept = object.props!.filter((each) => each.key !== key);
-      return objectOf([...kept, { key, type: inner, optional: false }], object.extras);
+      const props = [...kept, { key, type: inner, optional: false }];
+      // Not `objectOf`, which would look for a name written twice: `kept` has none of this one.
+      return { kind: 'object', props, extras: object.extras ?? 'closed' };
     }, value);
   }
 
@@ -995,17 +999,15 @@ class Checker {
   private merged(first: EloType, second: EloType): EloType {
     if (first.props === undefined || second.props === undefined) return Types.object;
     spend(first.props.length + second.props.length);
-    const props = new Map(first.props.map((prop) => [prop.key, prop]));
-    for (const prop of second.props) {
-      const under = props.get(prop.key);
-      props.set(prop.key, !prop.optional ? prop : {
-        key: prop.key,
-        type: under ? join([under.type, prop.type]) : prop.type,
-        optional: under ? under.optional : true,
-      });
-    }
+    const props = first.props.map((under) => {
+      const over = declaredProperty(second, under.key);
+      if (over === undefined) return under;
+      return over.optional ? { ...under, type: join([under.type, over.type]) } : over;
+    });
+    for (const prop of second.props) if (!declaresProperty(first, prop.key)) props.push(prop);
     const closed = [first, second].every((object) => typeof object.extras === 'string');
-    return objectOf([...props.values()], closed ? 'closed' : Types.any);
+    // Not `objectOf`, which would look for a name written twice: neither has one.
+    return { kind: 'object', props, extras: closed ? 'closed' : Types.any };
   }
 
   /** Sharpens the answer of a standard function, and refuses what it cannot take. */
@@ -1460,11 +1462,12 @@ class Checker {
     // with its text. Nobody reads past the first thousand of a kind, and a
     // compile reads the first.
     this.reportsMade++;
-    if (this.strict) {
-      // A function is read once per call: what is wrong in it is said once.
-      const key = saying({ code, message, loc });
+    // A function is read once per call: what is wrong in it is said once. Past
+    // ten times what is kept of a code, no more is remembered.
+    if (this.strict && this.said.size < 10 * MAX_REPORTED_PER_CODE) {
+      const key = this.sayings.of(saying({ code, message, loc }));
       if (this.said.has(key)) return;
-      if (this.said.size < 10 * MAX_REPORTED_PER_CODE) this.said.add(key);
+      this.said.add(key);
     }
     const reported = (this.reported.get(code) ?? 0) + 1;
     this.reported.set(code, reported);

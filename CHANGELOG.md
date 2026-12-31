@@ -211,6 +211,9 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 ### Fixed
 
 - An operand that is itself an operation keeps its parentheses.
+- Two `let` of the same name, neither inside the other, are two variables: a
+  function keeps the value it was written under. This holds for the names of
+  imported modules too.
 - A datetime literal keeps its fraction of a second.
 - Many functions answered differently on one target. The fixes are listed on the
   page of each target, linked above.
@@ -225,7 +228,8 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
 - On SQL, reading a field of the input could run the input as a query (reported by
   0xYoung).
 - Compile cost follows the size of the program. A few hundred characters could take
-  minutes (nested `patch()` on SQL reported by 0xYoung).
+  minutes (nested `patch()` on SQL reported by 0xYoung), and so could less than 100 KB
+  of wide records under a declared input type.
 - One call into the host is bounded, where a search or a walk of a value could run
   for minutes without a timeout being able to interrupt it.
 - A JavaScript string cannot close a script element.

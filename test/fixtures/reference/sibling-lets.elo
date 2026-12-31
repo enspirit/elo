@@ -1,0 +1,26 @@
+# A function keeps the values of the `let` it was written under, whatever another `let` calls by the same name.
+# Two bindings side by side, where neither is in the scope of the other
+assert((let f = (let x = 1 in fn( n ~> n + x )) in let g = (let x = 10 in x) in f(0) + g) == 11)
+assert((let f = (let x = 1 in fn( n ~> x )), g = (let x = 2 in fn( n ~> x )) in [f(0), g(0)]) == [1, 2])
+assert((let r = {f: (let x = 1 in fn( n ~> x )), g: (let x = 2 in fn( n ~> x ))} in r.f(0) * 10 + r.g(0)) == 12)
+assert((let fs = [(let x = 1 in fn( n ~> x )), (let x = 2 in fn( n ~> x ))] in map(fs, fn( f ~> f(0) ))) == [1, 2])
+assert((let f = (let a = 1, x = a + 1 in fn( n ~> x )) in let g = (let a = 5, x = a + 1 in x) in f(0)) == 2)
+# A function that would have become its own `x`, and called itself
+assert((let f = (let x = fn( n ~> 0 ) in fn( n ~> if n <= 1 then 1 else n * x(n - 1) )) in let g = (let x = f in 0) in f(20)) == 0)
+# A value used as what it was bound to: the kind known when compiling is the kind it has
+assert((let f = (let x = 7 in fn( y ~> x % 2 )) in let g = (let x = '%5d|' in x) in f(0)) == 1)
+assert((let f = (let x = 7 in fn( y ~> y % 2 + x )) in let g = (let x = '%5d|' in x) in f(3)) == 8)
+assert((let f = (let x = 2 in fn( y ~> x * 3 )) in let g = (let x = 'ab' in x) in f(0)) == 6)
+assert((let f = (let x = 2 in fn( y ~> x * y )) in let g = (let x = 'ab' in x) in f(3)) == 6)
+# The binding of a function, which each call has its own of, after another that is closed
+assert(((let y = 0 in y) + (let mk = fn( n ~> let y = n in fn( z ~> y ) ), a = mk(1), b = mk(2) in a(0) * 10 + b(0))) == 12)
+# In a branch, in an alternative, and in a value that is itself bound
+assert((let f = if 1 < 2 then (let x = 1 in fn( n ~> x )) else (let x = 2 in fn( n ~> x )) in let g = (let x = 3 in x) in f(0)) == 1)
+assert((let f = (let x = 1 in fn( n ~> null | x )) in (null | (let x = 2 in x)) + f(0)) == 3)
+assert((let x = (let y = 1 in fn( n ~> y )) in let z = (let y = 2 in fn( n ~> y )) in x(0) * 10 + z(0)) == 12)
+# The condition of a type, which runs when a value is read by it
+assert((let ok = (let low = 0 in let T = Int(i | i > low) in fn( n ~> n |> T )) in let g = (let low = 100 in low) in ok(5)) == 5)
+# A name already renamed, and names a program writes that look like it
+assert((let f = (let x = 1 in fn( n ~> x )) in let g = (let x = 2 in fn( n ~> x )) in let h = (let x__2 = 3 in x__2) in g(0) * 10 + h) == 23)
+assert((let h = (let x__2 = 3 in fn( n ~> x__2 )) in let f = (let x = 1 in let x = 2 in x) in h(0)) == 3)
+assert((let f = (let x = 1 in fn( n ~> x )) in let g = (let x = 2 in fn( x__2 ~> x + x__2 )) in g(10) + f(0)) == 13)
