@@ -235,11 +235,42 @@ describe('Strict typing - what a null test establishes', () => {
   ]);
 });
 
+describe('Strict typing - an empty list is a list of any type', () => {
+  accepts([
+    'map(reduce(_.lines, [], fn(acc, l ~> acc + [{at: l.price}])), fn(s ~> s.at + 1))',
+    'map(reduce(_.lines, {seen: []}, fn(acc, l ~> {seen: flat([acc.seen, [{at: l.price}]])})).seen, fn(s ~> s.at + 1))',
+    `reduce(_.lines, {n: 0, seen: []}, fn(acc, l ~>
+       let at = reduce(acc.seen, 0, fn(at, s ~> if s.sku == l.sku then s.at else at))
+       in {n: acc.n + 1, seen: if at == 0 then acc.seen + [{sku: l.sku, at: acc.n + 1}] else acc.seen})).n`,
+    `let rows = [{code: 'a', shapes: ['x', 'y']}], none = {code: '', shapes: []},
+       row = reduce(rows, none, fn(found, r ~> if r.code == _.ref then r else found))
+     in any(row.shapes, fn(s ~> length(s) > 1))`,
+    "map(if _.paid then _.tags else [], fn(t ~> upper(t)))", "map(flat([[], _.tags]), fn(t ~> upper(t)))",
+    'map([] + _.lines, fn(l ~> l.price + 1))', 'map(_.lines + _.lines, fn(l ~> l.price + 1))',
+    'map([], fn(x ~> x.a + 1))', "filter([], fn(x ~> x.a > 1 && !x.b))", "if any([], fn(x ~> x.a)) then 1 else 2",
+    'sum([]) + 1', 'sum([], 1.5) + 1', 'length([]) + 1', "join([], ',') + '!'", '(first([]) | 1) + 1', '(max([]) | 1) + 1',
+    'sort([])', 'reverse([]) + [1]', 'flat([])', 'flat([[]])', 'reduce([], 1, fn(a, x ~> a + x)) + 1',
+    'let f = fn(xs ~> sum(map(xs, fn(x ~> x.price)))) in f([]) + f(_.lines)',
+  ]);
+  refuses([
+    ["map(reduce(_.lines, [], fn(acc, l ~> acc + [l.sku])), fn(s ~> s * 1.5))", 'operator-type-mismatch'],
+    ["map(if _.paid then _.tags else [], fn(t ~> t + 1))", 'operator-type-mismatch'],
+    ['let f = fn(xs ~> map(xs, fn(x ~> x + 1))) in [f([]), f(_.tags)]', 'operator-type-mismatch'],
+    ['[] + 1', 'operator-type-mismatch'],
+    ["map([_.at] + ['a'], fn(x ~> upper(x)))", 'no-matching-signature'],
+  ]);
+  it('and says so', () => {
+    assert.strictEqual(typeOf('[]'), '[]');
+    assert.strictEqual(typeOf('[_.tags, []]'), '[[String]]');
+    assert.strictEqual(typeOf('if _.paid then {a: [], b: 1} else {a: [1], b: 1}'), '{ a: [], b: Int, ...: Any }|{ a: [Int], b: Int, ...: Any }');
+  });
+});
+
 describe('Strict typing - it is not silent about what it does not know', () => {
   refuses([
     ['_.lines.price', 'invalid-member-access'],
     ['deepMerge(_.customer, { a: 1 }).a + 1', 'unresolved-any'],
-    ['first([]) + 1', 'unresolved-any'],
+    ['first([]) + 1', 'operator-type-mismatch'],
   ]);
   it('refuses a field of a value of unknown shape', () => {
     assert.deepStrictEqual(

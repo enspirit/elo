@@ -135,7 +135,9 @@ What each change looks like on your target, with the answers of 1.3, is on its p
 Strict typing now keeps its promise: of 9,780 random programs over a declared
 input, run on JavaScript, none that it accepts fails, where 1,454 did. It says
 when a result can be null, so `first(xs) + 1` is refused and
-`(first(xs) | 0) + 1` is accepted. The
+`(first(xs) | 0) + 1` is accepted. An empty list is a list of any type, so the
+accumulator of `reduce(xs, [], …)` and the other branch of an `if` keep the type of
+what they hold. The
 [reference](https://elo-lang.org/reference#typecheck) says what it asks.
 
 ### Breaking: what a host gives and receives

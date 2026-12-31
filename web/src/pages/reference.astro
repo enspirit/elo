@@ -1074,6 +1074,11 @@ eloc --input-type '&#123; total: Int &#125;' -e "upper(_.total)"
             <tr><td><code class="language-elo" data-invalid>fetch(_, .totl)</code></td><td>a written path is followed through the declared fields</td><td><code class="language-elo" data-invalid>fetch(_, .total)</code></td></tr>
           </tbody>
         </table>
+        <p>
+          An empty list is a list of any type, so
+          <code>reduce(xs, [], fn(acc, x ~&gt; acc + [x.id]))</code> is a list of
+          what <code>x.id</code> is.
+        </p>
         <h3>Checks in the compiled code</h3>
         <p>
           A type chooses the operation and is not taken on trust. Where a value
