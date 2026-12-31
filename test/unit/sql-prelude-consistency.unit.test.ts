@@ -120,6 +120,8 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     'jsonb_array_length', 'jsonb_each', 'jsonb_set', 'jsonb_typeof', 'pg_typeof', 'quote_literal',
     // elo_list: the elements of a JSON array as texts, in an ARRAY(SELECT …)
     'jsonb_array_elements_text', 'array',
+    // elo_read: a value of the input, checked against a declared type
+    'ltrim', 'array_append', 'jsonb_object_agg', 'elo_read',
     // elo_patch: the indexes of a path, added up
     'sum', 'unnest',
     'array_to_string', 'regexp_split_to_array', 'string_to_array', 'to_jsonb', 'trunc',
@@ -138,7 +140,7 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     // elo_today is the day of elo_now
     'elo_now', 'elo_patch', 'elo_position', 'elo_search', 'elo_string', 'elo_cat', 'elo_join', 'elo_to_string',
     // Not calls: syntax followed by a parenthesis
-    'in', 'if', 'return',
+    'in', 'if', 'return', 'u',
   ]);
   const PRELUDE_KEYWORDS = new Set([
     'BEGIN', 'END', 'RAISE', 'EXCEPTION', 'NULL', 'THEN', 'RETURN', 'INTEGER', 'NUMERIC', 'TEXT', 'DOUBLE',
@@ -146,6 +148,8 @@ describe('The SQL prelude is enumerated, not unexamined', () => {
     'TIMESTAMP', 'INTERVAL', 'JSONB', 'DECLARE', 'ELSIF', 'ELSE', 'COALESCE', 'NULLIF',
     'SELECT', 'FROM', 'ARRAY', 'CASE', 'REPLACE', 'LOOP', 'LENGTH', 'BIGINT', 'REPEAT',
     'SUM', 'UNNEST', 'AS', 'WHERE', 'USING', 'ERRCODE', 'WHILE', 'EXIT', 'LPAD', 'RPAD', 'POSITION', 'LEFT', 'SUBSTR', 'CARDINALITY',
+    // elo_read
+    'CONTINUE',
     // The clock, in elo_now alone
     'CURRENT_TIMESTAMP', 'IF', 'IS', 'NOT', 'GREATEST', 'AND', 'OR', 'IN', 'AT', 'FOR',
   ]);

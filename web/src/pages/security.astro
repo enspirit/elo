@@ -78,6 +78,11 @@ import Footer from '../components/Footer.astro';
           We design, document, and triage for the hard end — <strong>untrusted code</strong> — so the easy end is
           covered for free. Everything below assumes someone hostile may write the expression.
         </p>
+        <p>
+          <strong>SQL is the exception.</strong> There, Elo is for programs you trust, over data you may not
+          trust: the first and third rows of the table, and not the two others. See
+          <a href="#sql">what that means for you</a>.
+        </p>
       </section>
 
       <section class="about-section">
@@ -121,13 +126,14 @@ import Footer from '../components/Footer.astro';
           → Read <a href="/running-safely"><strong>Running Elo safely</strong></a> — a practical guide with
           copy-paste reference sandboxes for Node, the browser, Ruby, Python, and PostgreSQL.
         </p>
-        <p class="safe-callout">
+        <p class="safe-callout" id="sql">
           <strong>The SQL target is not for programs you do not trust.</strong> A resource sandbox needs a
           process you can cap and kill. A query runs inside your database server, PostgreSQL has no memory
           ceiling per query, and a backend killed for memory takes every connection of the server down with
           it. We advise against compiling untrusted programs to SQL: compile them to JavaScript, Ruby or
-          Python and run them sandboxed. The hardening of the SQL target described on this page stays, as
-          defence in depth for programs you do trust.
+          Python and run them sandboxed. Programs you do trust can run on SQL over arbitrary data, and we
+          answer for that: whatever the data holds, it stays data. For untrusted programs, the hardening of
+          the SQL target stays as defence in depth, and we promise nothing on it.
         </p>
 
         <h3>Run compiled Elo under a memory limit and a timeout</h3>
@@ -159,7 +165,8 @@ import Footer from '../components/Footer.astro';
           With <code>--input-type</code> (<code>inputType</code> in the API) the compiled code checks and converts
           the input before the program runs, and an input that breaks the declaration raises a failure of kind
           <code>schema</code>. Without it, each value is checked where an operation uses it. Both hold on any
-          plain data. <code>--trust-input</code> leaves the check out: use it only on data that your own code has
+          plain data. On SQL, declare the type: a value of the input is a text without it (see
+          <a href="/targets#postgresql">PostgreSQL</a>). <code>--trust-input</code> leaves the check out: use it only on data that your own code has
           already brought to that type. On other data the compiled code has no defined behaviour, and the
           guarantees of this page do not cover it.
         </p>
@@ -222,8 +229,27 @@ import Footer from '../components/Footer.astro';
           the changelog.
         </p>
 
+        <h3>Which programs, on which target</h3>
+        <table class="trust-table">
+          <thead>
+            <tr><th>Target</th><th>Untrusted program</th><th>Trusted program, arbitrary data</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>JavaScript, Ruby, Python</td><td>in scope</td><td>in scope</td></tr>
+            <tr><td>SQL</td><td><strong>out of scope</strong></td><td>in scope</td></tr>
+          </tbody>
+        </table>
+        <p>
+          On SQL, a report shows a program that its host could have written in good faith, and data that makes it
+          break one of the properties above. A report that needs a hostile program or AST compiled to SQL is not
+          a vulnerability, whatever its effect, at compile time or in the database.
+        </p>
+
         <h3>In scope</h3>
-        <p>Anything that lets an untrusted expression (or untrusted input) break one of the properties above:</p>
+        <p>
+          Within that table, anything that lets an untrusted expression (or untrusted input) break one of the
+          properties above:
+        </p>
         <ul>
           <li><strong>Remote code execution</strong> — an expression or AST that runs attacker code or commands with the privileges of the compiler or of the host runtime. <em>Critical.</em></li>
           <li><strong>Compiler code execution</strong> — an expression or AST that runs code inside the compiler process. <em>Critical.</em></li>
@@ -237,6 +263,7 @@ import Footer from '../components/Footer.astro';
         <h3>Out of scope</h3>
         <p>By design — documented, not a vulnerability (though we welcome feedback if our guidance is unclear):</p>
         <ul>
+          <li>An <strong>untrusted program compiled to SQL</strong>. We advise against it, because nothing can cap a query. Please report what you find as an ordinary bug.</li>
           <li>A <strong>legal expression that is simply expensive</strong> over the data provided (large sort, deep chaining, big output). This is what your resource sandbox is for; we bound disproportionate primitives as a best effort, but general cost is not a vulnerability.</li>
           <li><strong>Resource exhaustion</strong> (out-of-memory, long run) that a memory-plus-timeout sandbox would contain.</li>
           <li><strong>A different answer on two targets</strong>, or an error of the host raised when a program runs and contained by that run. Please report it as an ordinary bug: we fix it when it shows on a program someone would write.</li>
@@ -246,7 +273,7 @@ import Footer from '../components/Footer.astro';
 
         <h3>Rules</h3>
         <ul>
-          <li>Demonstrate the issue with a valid <code>.elo</code> program — or, for compiler-API injection, with the AST you build</li>
+          <li>Demonstrate the issue with a valid <code>.elo</code> program — or, for compiler-API injection, with the AST you build. On SQL, with the data that triggers it</li>
           <li>Explain the target environment where the vulnerability occurs</li>
           <li>Keep issues private for 90 days while we work on a fix</li>
         </ul>

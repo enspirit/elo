@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import { compileToSQL } from '../../../src/compilers/sql';
-import { literal, stringLiteral, variable, binary, unary, letExpr } from '../../../src/ast';
+import { TypeExpr, literal, stringLiteral, variable, binary, unary, letExpr } from '../../../src/ast';
 import { parse, parseTypeExpr } from '../../../src/parser';
 import { typecheckWithAnnotations } from '../../../src/typecheck';
 
@@ -356,7 +356,7 @@ describe('SQL Compiler - Edge Cases', () => {
 describe('SQL Compiler - Let Expressions', () => {
   it('should compile simple let expression', () => {
     const ast = letExpr([{ name: 'x', value: literal(1) }], variable('x'));
-    assert.strictEqual(compileToSQL(ast), '(SELECT v_x FROM (SELECT 1 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT v_x FROM (SELECT 1 AS v_x OFFSET 0) AS _let)');
   });
 
   it('should compile let with multiple bindings, nested by the SQL target', () => {
@@ -364,7 +364,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: literal(1) }, { name: 'y', value: literal(2) }],
       binary('+', variable('x'), variable('y'))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y OFFSET 0) AS _let) FROM (SELECT 1 AS v_x OFFSET 0) AS _let)');
   });
 
   it('should compile nested let expressions', () => {
@@ -374,7 +374,7 @@ describe('SQL Compiler - Let Expressions', () => {
     );
     assert.strictEqual(
       compileToSQL(ast),
-      '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y) AS _let) FROM (SELECT 1 AS v_x) AS _let)'
+      '(SELECT (SELECT CAST(v_x AS bigint) + v_y FROM (SELECT 2 AS v_y OFFSET 0) AS _let) FROM (SELECT 1 AS v_x OFFSET 0) AS _let)'
     );
   });
 
@@ -383,7 +383,7 @@ describe('SQL Compiler - Let Expressions', () => {
       [{ name: 'x', value: binary('+', literal(1), literal(2)) }],
       binary('*', variable('x'), literal(3))
     );
-    assert.strictEqual(compileToSQL(ast), '(SELECT CAST(v_x AS bigint) * 3 FROM (SELECT CAST(1 AS bigint) + 2 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(ast), '(SELECT CAST(v_x AS bigint) * 3 FROM (SELECT CAST(1 AS bigint) + 2 AS v_x OFFSET 0) AS _let)');
   });
 });
 
@@ -435,7 +435,7 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
   it('refuses a free name that is not a column the host declared', () => {
     const columns = ['price', 'title'];
     assert.strictEqual(compileToSQL(parse('upper(title)'), { columns }), 'UPPER("title")');
-    assert.strictEqual(compileToSQL(parse('let x = 2 in price * x'), { columns }), '(SELECT "price" * v_x FROM (SELECT 2 AS v_x) AS _let)');
+    assert.strictEqual(compileToSQL(parse('let x = 2 in price * x'), { columns }), '(SELECT "price" * v_x FROM (SELECT 2 AS v_x OFFSET 0) AS _let)');
     // The name of a table of the host's query is a whole row to PostgreSQL
     assert.throws(() => compileToSQL(parse('users'), { columns }), /'users' is not a column of the query: the host declared price, title/);
     assert.throws(() => compileToSQL(parse('length(String(orders)) + price'), { columns }), /'orders' is not a column/);
@@ -456,6 +456,42 @@ describe('SQL Compiler - lists SQL cannot represent', () => {
     assert.strictEqual(declared('length(_.tags)', '{tags: [String]}'), "COALESCE(CARDINALITY(elo_list(to_jsonb($1) #> ARRAY['tags'])), 0)");
     assert.match(declared('sum(_.nums)', '{nums: [Int]}'), /elo_list\(to_jsonb\(\$1\) #> ARRAY\['nums'\]\)::numeric\[\]/);
     assert.match(declared('_.o.flags', '{o: {flags: [Bool]}}'), /elo_list\(to_jsonb\(\$1\) #> ARRAY\['o', 'flags'\]\)::boolean\[\]/);
+  });
+
+  it('reads the input by its declared type wherever the program names it', () => {
+    const declared = (source: string, inputType: string, more = {}) => compileToSQL(parse(source), { inputType, timezone: 'UTC', ...more });
+    const read = (type: string, zone = 'NULL') => `elo_input($1, '${type}'::jsonb, ${zone})`;
+    assert.strictEqual(declared('_.n', '{ n: Int }'), `(${read('["record",[["n",false,"Int"]],"closed"]')}->>'n')::numeric`);
+    assert.strictEqual(declared('_', '{ n :? Boolean, ... }'), read('["record",[["n",true,"Bool"]],"ignored"]'));
+    assert.strictEqual(declared('_', '{ ...: [Int]|Null }'), read('["record",[],["typed",["union",[["list","Int"],"Null"]]]]'));
+    assert.ok(declared('_.d', '{ d: Date }').includes(read('["record",[["d",false,"Date"]],"closed"]', "'UTC'")));
+    // A value that is not a record is the value, of its type
+    assert.strictEqual(declared('_', 'String'), `(${read('"String"')} #>> '{}'::text[])`);
+    // Nothing is read where the host says so
+    assert.strictEqual(declared('_.n', '{ n: Int }', { trustInput: true }), "(to_jsonb($1)->>'n')::numeric");
+    assert.strictEqual(declared('_', 'Any'), '$1');
+  });
+
+  it('refuses a type of the input it could not read whole', () => {
+    const refuses = (inputType: string | TypeExpr, message: RegExp, more = {}) =>
+      assert.throws(() => compileToSQL(parse('1'), { inputType, ...more }), message);
+    // Never dropped, wherever it stands and whether the program reads that field or not
+    for (const type of ['Int(i | i > 0)', '{ a: Int(i | i > 0) }', '{ a: [Int(i | i > 0)] }', '{ a: Null|Int(i | i > 0) }', '{ ...: Int(i | i > 0) }']) {
+      refuses(type, /constraint in the type of the input, on 'i', cannot be compiled to SQL/);
+      assert.doesNotThrow(() => compileToSQL(parse('1'), { inputType: type, trustInput: true }));
+    }
+    const int: TypeExpr = { kind: 'type_ref', name: 'Int' };
+    refuses({ kind: 'type_schema', properties: [{ key: 'a', typeExpr: int }, { key: 'a', typeExpr: int }] }, /[Dd]uplicate|twice|once/);
+    // One node in many places is counted as it is written out
+    let shared: TypeExpr = int;
+    for (let i = 0; i < 12; i++) shared = { kind: 'type_schema', properties: ['a', 'b', 'c'].map(key => ({ key, typeExpr: shared })) };
+    refuses(shared, /limit|too|more than/);
+    refuses(shared, /limit/, { limits: { maxTypeDepth: 200 } });
+  });
+
+  it('refuses a key of the declared type that no program could name', () => {
+    const inputType: TypeExpr = { kind: 'type_schema', properties: [{ key: "a'); DROP TABLE t; --", typeExpr: { kind: 'type_ref', name: 'Any' } }] };
+    assert.throws(() => compileToSQL(parse('_'), { inputType }), /expected an identifier/);
   });
 
   it('still flattens a ragged list, because flat() never builds it', () => {

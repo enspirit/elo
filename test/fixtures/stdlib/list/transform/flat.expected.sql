@@ -16,4 +16,4 @@ CASE WHEN ARRAY[1, 2] = ARRAY[1, 2] THEN TRUE ELSE elo_assertion_failed('Asserti
 
 CASE WHEN elo_cat_list(ARRAY['a'], ARRAY['b', 'c']) = ARRAY['a', 'b', 'c'] THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN (SELECT ARRAY_AGG(elem) FROM UNNEST(ARRAY[1, 2]) AS elem) = ARRAY[1, 2] THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN COALESCE((SELECT ARRAY_AGG(elem) FROM UNNEST((SELECT v_x FROM (SELECT ARRAY[ARRAY[1], ARRAY[2]] AS v_x) AS _let)) AS elem), (SELECT v_x FROM (SELECT ARRAY[ARRAY[1], ARRAY[2]] AS v_x) AS _let)) = ARRAY[1, 2] THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN COALESCE((SELECT ARRAY_AGG(elem) FROM UNNEST((SELECT v_x FROM (SELECT ARRAY[ARRAY[1], ARRAY[2]] AS v_x OFFSET 0) AS _let)) AS elem), (SELECT v_x FROM (SELECT ARRAY[ARRAY[1], ARRAY[2]] AS v_x OFFSET 0) AS _let)) = ARRAY[1, 2] THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

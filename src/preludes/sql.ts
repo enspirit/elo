@@ -378,6 +378,129 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
+-- The input of a program, read by the type the host declares: checked, and
+-- converted where a text stands for a value, as the schemas of the other
+-- targets do it. t is that type, as the compiler describes it: the name of one
+-- of Elo's types, ["list", T], ["union", [T, ...]] or
+-- ["record", [[key, optional, T], ...], extras], where extras is "closed",
+-- "ignored" or ["typed", T]. loc is where v stands in the input. A row is read
+-- from its JSON form, where a timestamptz declared a Date is the text of an
+-- instant and an interval is the text PostgreSQL writes for it.
+CREATE OR REPLACE FUNCTION elo_read(v JSONB, t JSONB, tz TEXT, is_row BOOLEAN, loc TEXT) RETURNS JSONB AS $$
+DECLARE
+  form TEXT := CASE WHEN jsonb_typeof(t) = 'string' THEN t #>> '{}' ELSE t ->> 0 END;
+  kind TEXT := COALESCE(jsonb_typeof(v), 'null');
+  s TEXT;
+  n NUMERIC;
+  i INTEGER := 0;
+  part JSONB;
+  x JSONB;
+  key TEXT;
+  keys TEXT[] := ARRAY[]::TEXT[];
+  vals JSONB[] := ARRAY[]::JSONB[];
+  known TEXT[] := ARRAY[]::TEXT[];
+BEGIN
+  v := COALESCE(v, 'null'::jsonb);
+  IF kind = 'string' THEN s := v #>> '{}'; END IF;
+
+  IF form = 'Any' THEN
+    RETURN v;
+  ELSIF form = 'String' THEN
+    IF kind = 'string' THEN RETURN v; END IF;
+  ELSIF form = 'Null' THEN
+    IF kind = 'null' THEN RETURN v; END IF;
+  ELSIF form = 'Bool' THEN
+    IF kind = 'boolean' THEN RETURN v; END IF;
+    IF s = 'true' THEN RETURN 'true'::jsonb; END IF;
+    IF s = 'false' THEN RETURN 'false'::jsonb; END IF;
+  ELSIF form = 'Int' THEN
+    -- A whole number is one a float holds, which has 309 digits at most.
+    IF kind = 'number' THEN n := v::NUMERIC;
+    ELSIF s ~ '^${SPACES}${WHOLE}${SPACES}$' AND LENGTH(ltrim(btrim(s, E' \t\n\r\f\v'), '+-0')) <= 309 THEN n := btrim(s, E' \t\n\r\f\v')::NUMERIC;
+    END IF;
+    IF n = trunc(n) AND abs(n) <= 1.7976931348623157e308 THEN RETURN to_jsonb(trunc(n)); END IF;
+  ELSIF form = 'Float' AND kind = 'number' THEN
+    IF abs(v::NUMERIC) <= 1.7976931348623157e308 THEN RETURN v; END IF;
+  ELSIF form IN ('Float', 'Date', 'Datetime', 'Duration', 'Data') THEN
+    IF form = 'Data' AND kind <> 'string' THEN RETURN v; END IF;
+    IF kind = 'string' THEN
+      BEGIN
+        IF form = 'Float' THEN RETURN to_jsonb(elo_float(s)); END IF;
+        IF form = 'Data' THEN RETURN s::JSONB; END IF;
+        IF form = 'Date' THEN RETURN to_jsonb(CASE WHEN is_row THEN elo_day(s, tz) ELSE elo_date(s, tz) END); END IF;
+        -- These two stay the text they are, which says all of the value. The
+        -- program reads it again where it uses it.
+        IF form = 'Datetime' AND elo_datetime(s, 'UTC') IS NOT NULL THEN RETURN v; END IF;
+        IF form = 'Duration' THEN
+          IF is_row AND left(s, 1) <> 'P' AND s::INTERVAL::TEXT = s THEN RETURN v; END IF;
+          IF elo_duration(s) IS NOT NULL THEN RETURN v; END IF;
+        END IF;
+      EXCEPTION WHEN OTHERS THEN
+        kind := 'string';
+      END;
+    END IF;
+
+  ELSIF form = 'list' THEN
+    IF kind = 'array' THEN
+      FOR x IN SELECT * FROM jsonb_array_elements(v) LOOP
+        vals := array_append(vals, elo_read(x, t -> 1, tz, is_row, loc || '.' || i));
+        i := i + 1;
+      END LOOP;
+      RETURN to_jsonb(vals);
+    END IF;
+
+  ELSIF form = 'union' THEN
+    FOR part IN SELECT * FROM jsonb_array_elements(t -> 1) LOOP
+      BEGIN
+        RETURN elo_read(v, part, tz, is_row, loc);
+      EXCEPTION WHEN OTHERS THEN
+        i := i + 1;
+      END;
+    END LOOP;
+    RAISE EXCEPTION '%: no union alternative matched', COALESCE(NULLIF(loc, ''), '.');
+
+  ELSIF form = 'record' THEN
+    IF kind = 'object' THEN
+      FOR part IN SELECT * FROM jsonb_array_elements(t -> 1) LOOP
+        key := part ->> 0;
+        known := array_append(known, key);
+        x := v -> key;
+        IF COALESCE(jsonb_typeof(x), 'null') = 'null' AND part -> 1 = 'true'::jsonb THEN CONTINUE; END IF;
+        keys := array_append(keys, key);
+        vals := array_append(vals, elo_read(x, part -> 2, tz, is_row, loc || '.' || key));
+      END LOOP;
+      IF t -> 2 <> '"ignored"'::jsonb THEN
+        FOR key, x IN SELECT * FROM jsonb_each(v - known) LOOP
+          IF t -> 2 = '"closed"'::jsonb THEN RAISE EXCEPTION '%.%: unexpected attribute', loc, key; END IF;
+          keys := array_append(keys, key);
+          vals := array_append(vals, elo_read(x, t -> 2 -> 1, tz, is_row, loc || '.' || key));
+        END LOOP;
+      END IF;
+      RETURN COALESCE((SELECT jsonb_object_agg(k, e) FROM unnest(keys, vals) AS u(k, e)), '{}'::jsonb);
+    END IF;
+  END IF;
+
+  RAISE EXCEPTION '%: expected %, got %', COALESCE(NULLIF(loc, ''), '.'),
+    CASE form WHEN 'record' THEN 'object' WHEN 'list' THEN 'array' ELSE form END,
+    CASE kind WHEN 'null' THEN 'Null' WHEN 'string' THEN to_jsonb(CASE WHEN LENGTH(s) > 100 THEN left(s, 100) || '...' ELSE s END)::TEXT ELSE kind END;
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+-- The input, however the host binds it: a jsonb value, a row of a table, or a
+-- value of another type. Both are IMMUTABLE, so that the input is read once,
+-- when the query is planned, and not for each row it is compared with.
+CREATE OR REPLACE FUNCTION elo_input(v JSONB, t JSONB, tz TEXT) RETURNS JSONB AS $$
+BEGIN
+  RETURN elo_read(v, t, tz, FALSE, '');
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
+CREATE OR REPLACE FUNCTION elo_input(v ANYELEMENT, t JSONB, tz TEXT) RETURNS JSONB AS $$
+BEGIN
+  RETURN elo_read(to_jsonb(v), t, tz, TRUE, '');
+END;
+$$ LANGUAGE plpgsql IMMUTABLE;
+
 -- Two texts, or two lists, as one: what + and concat build. The size is known
 -- before anything of that size exists, as for every operation that builds.
 -- elo_cat is || (a NULL operand answers NULL), elo_concat is CONCAT (a NULL

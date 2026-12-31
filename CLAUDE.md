@@ -91,6 +91,13 @@ person reading a section called security.
   not. Never emit a member of a parameter or of an expression: read the field
   from `to_jsonb(x)`. How `$1` is bound is the host's choice, not something an
   emitter may assume.
+* An operand used many times is named in a one-row subquery (`fromRow`, `letChain`), and
+  each of these ends with `OFFSET 0`: PostgreSQL writes any other back into the query, once
+  per use, and names built on one another double in the planner with the data they hold.
+  `test/acceptance/test-sql-plan.js` measures the plan; a new such form is a shape there.
+* On SQL the program is trusted and the data is not. An untrusted program there is out of
+  what the security page promises, because nothing can cap a query; what data can do to an
+  ordinary program is in it. On the three other targets neither is trusted.
 * The threat model covers values arriving through the **compiler AST API**, not
   only through the parser. "The lexer cannot produce that character" is not a
   defence; it is a reason the bug is quiet.
@@ -189,7 +196,11 @@ with `ctx.emit`.
 options `inputType` and `trustInput` are resolved in one place, `readInput`
 (`src/input.ts`), which every compile function calls: strict typing, then `let _
 = _ |> T` written around the program, so an input is read by the schemas the
-language has. There is no second way to check a value: do not write one. A parser of the prelude is
+language has. There is no second way to check a value: do not write one. SQL has no
+schemas, so there `_` is `elo_input($1, T)` of its prelude, which reads the same types with
+the same answers: `test/acceptance/test-declared-input.js` runs each case on the four
+targets, and a change to a parser is a case there. What `elo_input` cannot read (a
+constraint) is refused when compiling, never dropped. A parser of the prelude is
 `(v, w)` and answers the value; a refusal is written in `w[2]` by `pFail`, the
 path is added on the way out by `pUnder`, and `pRead` raises. Do not make a
 parser answer an object that says whether it succeeded: a schema would build one

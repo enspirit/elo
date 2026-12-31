@@ -1,5 +1,5 @@
 CASE WHEN elo_to_string((SELECT MAX(v) FROM UNNEST(ARRAY[DATE '2024-01-01', DATE '2024-03-01']) AS v)) = 'D2024-03-01' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN elo_to_string((SELECT COALESCE(_r.i + (SELECT SUM(v) FROM UNNEST(ARRAY[INTERVAL 'P1D', INTERVAL 'P2D']) AS v), _r.i) FROM (SELECT INTERVAL 'P0D' AS i) AS _r)) = 'P3D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN elo_to_string((SELECT COALESCE(_r.i + (SELECT SUM(v) FROM UNNEST(ARRAY[INTERVAL 'P1D', INTERVAL 'P2D']) AS v), _r.i) FROM (SELECT INTERVAL 'P0D' AS i OFFSET 0) AS _r)) = 'P3D' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_string(ARRAY[DATE '2024-01-01', DATE '2024-01-02']) = '[D2024-01-01, D2024-01-02]' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_string(ARRAY[INTERVAL 'P1D']) = '[P1D]' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN elo_join(ARRAY[TRUE, FALSE], ',') = 'true,false' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

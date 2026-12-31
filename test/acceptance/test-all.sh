@@ -108,6 +108,23 @@ fi
 
 echo ""
 
+# A declared input type accepts, converts and refuses the same on every target.
+# No axis changes what it compiles: every program in it is typed.
+echo "Declared Input Tests:"
+if ! node "$SCRIPTS_DIR/test-declared-input.js"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
+# What PostgreSQL plans is as long as what Elo wrote.
+echo "SQL Plan Tests:"
+if ! node "$SCRIPTS_DIR/test-sql-plan.js"; then
+    EXIT_CODE=1
+fi
+
+echo ""
+
 # One timezone per program, whatever the timezone of the machine. The temporal
 # fixtures run under two more than the one above; SQL is asked for its session
 # timezone on its own, as libpq does not forward TZ. It is left out of the

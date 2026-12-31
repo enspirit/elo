@@ -112,7 +112,8 @@ import Footer from '../components/Footer.astro';
           query holds at once, and when the system kills a backend for memory PostgreSQL restarts and drops
           every connection, yours included. Use the SQL target for programs written by people you trust
           (your own rules, your team's), and JavaScript, Ruby or Python in a sandbox for the others. What
-          follows is how to run trusted SQL carefully; it does not make untrusted SQL safe.
+          follows is how to run trusted SQL carefully; it does not make untrusted SQL safe. The data may be
+          anybody's: declare its type with <code>--input-type</code>, and it is checked.
         </p>
         <p>
           The emitted SQL is a pure expression over supplied values and columns. Run it as a dedicated

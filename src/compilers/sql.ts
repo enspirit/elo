@@ -1,10 +1,11 @@
-import { Expr } from '../ast';
+import { Expr, TypeExpr } from '../ast';
 import { IRExpr, IRCall, IRArrayLiteral, IRMemberAccess, inferType, usesInput } from '../ir';
 import { transform } from '../transform';
 import { InputOptions, readInput } from '../input';
-import { Limits, limitsOf } from '../limits';
-import { EloType, TypeAnnotations } from '../types';
+import { Limits, limitsOf, raise } from '../limits';
+import { BUILTIN_TYPES, EloType, TypeAnnotations, Types, arrayOf } from '../types';
 import { Emitter, emit } from './_emit';
+import { EmitContext } from '../stdlib';
 import { CONDITIONS, operandKinds } from '../operands';
 import { asRaised, createSQLBinding, isJsonb, PG_TYPE, pgTypeOf, jsonFieldPgType, jsonPath } from '../bindings/sql';
 import { assertSafeIdentifier, timezoneOf } from './_validate';
@@ -156,8 +157,11 @@ export function compileToSQLWithMeta(expr: Expr, options?: SQLCompileOptions): S
   const needsInput = usesInput(ir) || options?.asFunction;
   // SQL's prelude is installed in the database rather than emitted, so there
   // are no helpers to collect. See `isPreludePrependable`.
-  const code = toText(emit(ir, emitterFor(options?.columns), {
-    stripGuards: false, memo: new Map(), limits: limitsOf(options?.limits), timezone: timezoneOf(options?.timezone),
+  const limits = limitsOf(options?.limits);
+  const timezone = timezoneOf(options?.timezone);
+  const input = read.sqlInput && declaredInput(read.sqlInput, timezone, limits);
+  const code = toText(emit(ir, emitterFor(options?.columns, input), {
+    stripGuards: false, memo: new Map(), limits, timezone,
     answers: answeredDates(ir),
   }, new Set()));
 
@@ -285,23 +289,167 @@ function isFail(ir: IRExpr): ir is IRCall {
   return ir.type === 'call' && ir.fn === 'fail' && ir.args.length === 1;
 }
 
-/** The emitter, with a free name held to the columns the host declared. */
-function emitterFor(columns: readonly string[] | undefined): Emitter<Sql> {
-  if (columns === undefined) return sqlEmitter;
+/** What `elo_input` is told of a type: a name, or a form and its parts. */
+type Described = string | readonly [string, ...unknown[]];
+
+/**
+ * A type expression as `elo_input` of the prelude reads it, which is data. The
+ * nesting of the type is held to `maxTypeDepth` before this, and what it is
+ * written out to is counted here: an AST may hold one node in many places.
+ */
+function described(type: TypeExpr, limits: Limits): Described {
+  let parts = 0;
+  const describe = (node: TypeExpr): Described => {
+    if (++parts > limits.maxTypeSize) throw new Error(`The type of the input is written out to more than ${limits.maxTypeSize} types: ${raise('maxTypeSize')}`);
+    switch (node.kind) {
+      case 'type_ref':
+        return node.name === 'Boolean' ? 'Bool' : node.name;
+      case 'array_type':
+        return ['list', describe(node.elementType)];
+      case 'union_type':
+        return ['union', node.types.map(describe)];
+      case 'type_schema': {
+        const keys = new Set<string>();
+        const properties = node.properties.map(({ key, optional, typeExpr }) => {
+          if (keys.has(key)) throw new Error(`Duplicate key '${key.slice(0, 80)}' in the type of the input`);
+          keys.add(key);
+          return [key, optional === true, describe(typeExpr)];
+        });
+        const extras = node.extras ?? 'closed';
+        return ['record', properties, typeof extras === 'string' ? extras : ['typed', describe(extras)]];
+      }
+      case 'subtype_constraint':
+        throw new Error(
+          `A constraint in the type of the input, on '${String(node.variable).slice(0, 80)}', cannot be compiled to SQL: nothing would check it there. ` +
+          'Declare the type without it and test the value in the program, or give trustInput (--trust-input) if the input was checked before.'
+        );
+    }
+  };
+  return describe(type);
+}
+
+/** The input of a program under a declared type, and whether it is jsonb. */
+interface DeclaredInput {
+  code: Sql;
+  isJson: boolean;
+}
+
+/**
+ * `_` under a declared type: the input, read by that type, wherever the program
+ * names it. It is written in place and not bound to a name, so that PostgreSQL
+ * can compute it once when it plans the query and still use an index of what it
+ * is compared with. A record is jsonb, as every record is here; an input that
+ * is one value or a list of them is the value itself.
+ */
+function declaredInput(type: TypeExpr, timezone: string, limits: Limits): DeclaredInput {
+  const description = JSON.stringify(described(type, limits));
+  // The timezone of the session is not known when a query is planned, so it is
+  // asked for only where the type has a day to work out.
+  const zone = description.includes('"Date"') ? timezoneCode(timezone) : keyword('NULL');
+  const json = call('elo_input', parameter(), cast(str(description), 'jsonb'), zone);
+  const builtin = (node: TypeExpr): EloType => (node.kind === 'type_ref' ? BUILTIN_TYPES[node.name] : undefined) ?? Types.any;
+  if (type.kind === 'array_type') {
+    const list = listFieldPgType(arrayOf(builtin(type.elementType)));
+    return list ? { code: listRead(json, list), isJson: false } : { code: json, isJson: true };
+  }
+  const itself = builtin(type);
+  const pg = jsonFieldPgType(itself);
+  if (pg === undefined && itself.kind !== 'string') return { code: json, isJson: true };
+  const text = paren(op(json, '#>>', cast(str('{}'), 'text[]')));
+  return { code: pg ? fieldAs(text, pg, timezone) : text, isJson: false };
+}
+
+/** The emitter, with a free name held to the columns the host declared, and the input to its type. */
+function emitterFor(columns: readonly string[] | undefined, input: DeclaredInput | undefined): Emitter<Sql> {
+  if (input === undefined) return namesHeldTo(columns, sqlEmitter);
+  return namesHeldTo(columns, {
+    ...sqlEmitter,
+    variable: (name, bound) => name === '_' ? input.code : sqlEmitter.variable(name, bound),
+    memberAccess: (object, property, ir, ctx) => memberRead(object, property, ir, ctx, input.isJson),
+  });
+}
+
+function namesHeldTo(columns: readonly string[] | undefined, emitter: Emitter<Sql>): Emitter<Sql> {
+  if (columns === undefined) return emitter;
   if (!Array.isArray(columns) || !columns.every(name => typeof name === 'string')) {
     throw new Error('columns must be a list of names');
   }
   const declared = new Set<string>(columns);
   return {
-    ...sqlEmitter,
+    ...emitter,
     variable: (name, bound) => {
       if (name !== '_' && !bound && !declared.has(name)) {
         const said = columns.length === 0 ? 'none' : columns.slice(0, 20).join(', ') + (columns.length > 20 ? ', …' : '');
         throw new Error(`'${name.slice(0, 80)}' is not a column of the query: the host declared ${said}`);
       }
-      return sqlEmitter.variable(name, bound);
+      return emitter.variable(name, bound);
     },
   };
+}
+
+/** A field, read from the JSON form of what holds it. `inputIsJson`: the input `_` is jsonb already. */
+function memberRead(object: Sql, property: string, ir: IRMemberAccess, ctx: EmitContext<Sql>, inputIsJson: boolean): Sql {
+  const prop = assertSafeIdentifier(property, 'member_access property');
+  const resolved = jsonPath(ir);
+
+  if (resolved) {
+    // A chain collapses into one read against the json root, which is not
+    // `ir.object`, so this emits the root itself rather than using the
+    // object the walk already emitted.
+    const root = ctx.emitOnce ? ctx.emitOnce(resolved.root) : ctx.emit(resolved.root);
+    // The type of the root says what its fields are, not what PostgreSQL
+    // holds it as: the input is a jsonb value or a row of a table, as the
+    // host binds `$1`, and a name bound to it is the same. `->>` reads the
+    // first only, so anything not built as jsonb here is read from its JSON
+    // form, as it is when nothing is declared.
+    const isInput = resolved.root.type === 'variable' && resolved.root.name === '_';
+    const rootExpr = isJsonb(resolved.root) || (isInput && inputIsJson) ? root : call('to_jsonb', root);
+    const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
+    const list = listFieldPgType(ir.inferredType);
+    if (list) return listRead(op(rootExpr, '#>', array(keys)), list);
+    // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
+    // *text* and reading `.name` off that is not a json operation at all.
+    const read = keys.length === 1
+      ? jsonText(rootExpr, keys[0])
+      : op(rootExpr, '#>>', array(keys));
+    // Parenthesised whether or not it is cast: PostgreSQL binds `||` tighter
+    // than `->>`, so a bare `a->>'x' || b->>'y'` parses as
+    // `a ->> ('x' || b) ->> 'y'` and fails with "operator does not exist:
+    // text ->> unknown". A cast used to hide that by parenthesising as a
+    // side effect, which held only as long as every read was cast.
+    //
+    // The read itself is text whatever the field holds. Where the field's
+    // type is known the cast says so and the value composes like any other;
+    // a String field needs none, since text is what the read already is.
+    const pg = jsonFieldPgType(ir.inferredType);
+    return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(paren(read), ir);
+  }
+
+  // A field of the input is read from the input's JSON form, like a field of
+  // anything else, and never written `$1.name`. That is a column only when
+  // the host binds `$1` as a row that has it: bound as a text, a number or a
+  // row without it, PostgreSQL reads it as name($1), and `_.ts_stat` ran the
+  // input string as a query. Nothing here knows how `$1` will be bound, so
+  // no name is safe to write that way. The read is text unless the input's
+  // declared type says more.
+  // A field of a column of the input row has no type here (only a declared
+  // input type gives it one), and its JSON text would not compare with
+  // a number. Refuse it rather than guess.
+  if (ir.object.type === 'member_access' && rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
+    throw new Error(
+      `The field '${prop}' of a column of the input cannot be compiled to SQL ` +
+      `without a type: PostgreSQL would read it as a function call on the column. ` +
+      `Declare the type of the input with --input-type, so the field has one.`
+    );
+  }
+  // Anything else may be a text or a number, where `x.name` is a function call
+  // to PostgreSQL: `.ts_stat` on a text ran the text as a query. Read the field
+  // from the JSON form, which answers NULL for a value with no fields.
+  const list = listFieldPgType(ir.inferredType);
+  if (list) return listRead(op(call('to_jsonb', object), '#>', array([str(prop)])), list);
+  const pg = jsonFieldPgType(ir.inferredType);
+  const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
+  return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(read, ir);
 }
 
 export const sqlEmitter: Emitter<Sql> = {
@@ -382,68 +530,7 @@ export const sqlEmitter: Emitter<Sql> = {
     return bound ? binding(name, 'variable name') : column(name, 'variable name');
   },
 
-  memberAccess: (object, property, ir, ctx) => {
-    const prop = assertSafeIdentifier(property, 'member_access property');
-    const resolved = jsonPath(ir);
-
-    if (resolved) {
-      // A chain collapses into one read against the json root, which is not
-      // `ir.object`, so this emits the root itself rather than using the
-      // object the walk already emitted.
-      const root = ctx.emitOnce ? ctx.emitOnce(resolved.root) : ctx.emit(resolved.root);
-      // The type of the root says what its fields are, not what PostgreSQL
-      // holds it as: the input is a jsonb value or a row of a table, as the
-      // host binds `$1`, and a name bound to it is the same. `->>` reads the
-      // first only, so anything not built as jsonb here is read from its JSON
-      // form, as it is when nothing is declared.
-      const rootExpr = isJsonb(resolved.root) ? root : call('to_jsonb', root);
-      const keys = resolved.path.map(key => str(assertSafeIdentifier(key, 'member_access property')));
-      const list = listFieldPgType(ir.inferredType);
-      if (list) return listRead(op(rootExpr, '#>', array(keys)), list);
-      // One key is `->>`; a path needs `#>>`, because `jsonb->>'user'` is
-      // *text* and reading `.name` off that is not a json operation at all.
-      const read = keys.length === 1
-        ? jsonText(rootExpr, keys[0])
-        : op(rootExpr, '#>>', array(keys));
-      // Parenthesised whether or not it is cast: PostgreSQL binds `||` tighter
-      // than `->>`, so a bare `a->>'x' || b->>'y'` parses as
-      // `a ->> ('x' || b) ->> 'y'` and fails with "operator does not exist:
-      // text ->> unknown". A cast used to hide that by parenthesising as a
-      // side effect, which held only as long as every read was cast.
-      //
-      // The read itself is text whatever the field holds. Where the field's
-      // type is known the cast says so and the value composes like any other;
-      // a String field needs none, since text is what the read already is.
-      const pg = jsonFieldPgType(ir.inferredType);
-      return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(paren(read), ir);
-    }
-
-    // A field of the input is read from the input's JSON form, like a field of
-    // anything else, and never written `$1.name`. That is a column only when
-    // the host binds `$1` as a row that has it: bound as a text, a number or a
-    // row without it, PostgreSQL reads it as name($1), and `_.ts_stat` ran the
-    // input string as a query. Nothing here knows how `$1` will be bound, so
-    // no name is safe to write that way. The read is text unless the input's
-    // declared type says more.
-    // A field of a column of the input row has no type here (only a declared
-    // input type gives it one), and its JSON text would not compare with
-    // a number. Refuse it rather than guess.
-    if (ir.object.type === 'member_access' && rootedAtInputRow(ir.object) && ir.inferredType.kind === 'any') {
-      throw new Error(
-        `The field '${prop}' of a column of the input cannot be compiled to SQL ` +
-        `without a type: PostgreSQL would read it as a function call on the column. ` +
-        `Declare the type of the input with --input-type, so the field has one.`
-      );
-    }
-    // Anything else may be a text or a number, where `x.name` is a function call
-    // to PostgreSQL: `.ts_stat` on a text ran the text as a query. Read the field
-    // from the JSON form, which answers NULL for a value with no fields.
-    const list = listFieldPgType(ir.inferredType);
-    if (list) return listRead(op(call('to_jsonb', object), '#>', array([str(prop)])), list);
-    const pg = jsonFieldPgType(ir.inferredType);
-    const read = paren(op(call('to_jsonb', object), '->>', str(prop)));
-    return pg ? fieldAs(paren(read), pg, ctx.timezone) : textRead(read, ir);
-  },
+  memberAccess: (object, property, ir, ctx) => memberRead(object, property, ir, ctx, false),
 
   // Bindings are sequential: a binding may use the previous ones. SQL cannot
   // reference an alias within the same SELECT list, so each binding gets its

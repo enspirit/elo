@@ -14,8 +14,10 @@
  * application, written around the program like the ones an author writes, so
  * there is one way to read a value by a type.
  *
- * SQL has no type definitions. There the declared type says what each field of
- * the input is read as, where it is read.
+ * SQL has no type definitions, so the reading is not written around the
+ * program there: `_` itself is what `elo_input($1, T)` of the prelude answers,
+ * wherever the program names it. A constraint is a program and `elo_input` runs
+ * none, so a type that holds one is refused and not read without it.
  */
 import { Expr, TypeExpr, functionCall, letExpr, typeDef, variable } from './ast';
 import { assertAst } from './ast-validator';
@@ -82,7 +84,7 @@ export function readInput(
   expr: Expr,
   options: CompileOptions = {},
   target: { sql?: boolean } = {}
-): { expr: Expr; options: TransformOptions } {
+): { expr: Expr; options: TransformOptions; sqlInput?: TypeExpr } {
   assertInputOptions(options);
   const { forceDynamic, limits } = options;
   const common = { forceDynamic, limits, allowUndefinedVariables: target.sql };
@@ -95,8 +97,10 @@ export function readInput(
   assertAst(type, { root: 'typeExpr', maxValues: bounds.maxAstValues });
 
   if (target.sql) {
+    assertNesting(type, bounds);
     const types = typed(expr, { limits, allowUndefinedVariables: true, inputType: type });
-    return { expr, options: { ...common, types } };
+    const read = !options.trustInput && !(type.kind === 'type_ref' && type.name === 'Any');
+    return { expr, options: { ...common, types }, sqlInput: read ? type : undefined };
   }
   if (type.kind === 'type_ref' && type.name === 'Any') {
     if (options.trustInput) throw new Error('An input of type Any is not read, so there is nothing to trust: trustInput (--trust-input) needs its type');

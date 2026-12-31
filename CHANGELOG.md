@@ -181,8 +181,9 @@ them. A refusal names the limit it met.
 
 ### Breaking: SQL
 
-- **The SQL target is not for untrusted programs.** See
-  [Running Elo safely](https://elo-lang.org/running-safely).
+- **The SQL target is not for untrusted programs**, which are out of the bug bounty
+  there. Trusted programs on arbitrary data are in it. See the
+  [security page](https://elo-lang.org/security).
 - **A field of the input is a text unless its type is declared.** Write
   `Float(_.price) * 2`, or declare the type of the input.
 - **Comparing to `null` works**, so a filter such as `_.status != 'done'` keeps
@@ -233,9 +234,14 @@ The [PostgreSQL page](https://elo-lang.org/targets#postgresql) has the others.
   source, so a binding cannot forget the check.
 - On SQL, reading a field of the input could run the input as a query (reported by
   0xYoung).
+- On SQL, `--input-type` checks and converts the input, as elsewhere. It only chose
+  casts: a value of another type or a constraint could go through unchecked. A type
+  with a constraint does not compile there.
 - Compile cost follows the size of the program. A few hundred characters could take
   minutes (nested `patch()` on SQL reported by 0xYoung), and so could less than 100 KB
   of wide records under a declared input type.
+- On SQL, names built on one another no longer multiply the memory of a query: nine
+  of them could take the server down on a text of 1 MB.
 - One call into the host is bounded, where a search or a walk of a value could run
   for minutes without a timeout being able to interrupt it.
 - A JavaScript string cannot close a script element.

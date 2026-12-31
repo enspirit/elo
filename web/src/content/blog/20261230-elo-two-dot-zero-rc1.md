@@ -219,7 +219,7 @@ kill. You can't do that with a query: it runs inside your database server, and
 PostgreSQL has no memory ceiling per query. No amount of care in our compiler
 changes that, so we now say it plainly: **don't compile untrusted programs to
 SQL.** The target itself is safer than it was, and remains a good choice for
-programs written by people you trust.
+programs written by people you trust, on data that anybody wrote.
 
 It also changes the most. A field of the input is now a text until you say
 otherwise, so `_.price * 2` on a row becomes `Float(_.price) * 2`. Better,
@@ -229,7 +229,9 @@ declare the input type once and keep your formulas as they are:
 eloc -t sql --input-type '{ id: Int, price: Float, tags: [String] }' -e "_.price * 2"
 ```
 
-On SQL, this only says how each field is read. Nothing is checked on entry.
+The input is checked by that type, as on the other targets. One thing is missing on
+SQL: a type with a constraint, such as `Int(i | i > 0)`, does not compile there. And a
+row that has more columns than you name needs `...`, as in `{ price: Float, ... }`.
 
 Comparing to null now works there too. `_.status != 'done'` holds when the status
 is null, as it does on the other targets, so **a filter may return rows it used to

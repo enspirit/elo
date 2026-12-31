@@ -80,7 +80,7 @@ const FUNCTIONS = [
   // the prelude
   'elo_repeat', 'elo_position', 'elo_replace', 'elo_replace_all', 'elo_join', 'elo_mod', 'elo_lpad', 'elo_rpad', 'elo_patch', 'elo_deep_merge', 'elo_fail', 'elo_raise', 'elo_or_fail', 'elo_assertion_failed',
   'elo_int', 'elo_float', 'elo_bool', 'elo_date', 'elo_datetime', 'elo_day', 'elo_calendar', 'elo_instant', 'elo_now', 'elo_today', 'elo_duration', 'elo_data',
-  'elo_string', 'elo_to_string', 'elo_slice', 'elo_interval', 'elo_substring', 'elo_round', 'elo_split', 'elo_list', 'elo_cat', 'elo_concat', 'elo_cat_list',
+  'elo_string', 'elo_to_string', 'elo_slice', 'elo_interval', 'elo_substring', 'elo_round', 'elo_split', 'elo_list', 'elo_input', 'elo_cat', 'elo_concat', 'elo_cat_list',
 ] as const;
 export type SqlFunction = typeof FUNCTIONS[number];
 
@@ -460,6 +460,14 @@ export function assertFailsUnsupported(): Sql {
 // Subqueries
 // ---------------------------------------------------------------------------
 
+/**
+ * The end of every one-row subquery an operand is named in. PostgreSQL writes
+ * a subquery of one row back into the query around it, once per use of its
+ * columns: names built on one another then double at each step, in the planner,
+ * with a copy of the input in each. A subquery with an OFFSET is left alone.
+ */
+const ONCE = ' OFFSET 0';
+
 /** `(SELECT value FROM from)`. */
 export function subquery(value: Sql, from: SqlFrom): Sql {
   if (!(from instanceof SqlFrom)) throw new Error('Not an SqlFrom value: SQL is built with the constructors of sql-code');
@@ -469,7 +477,7 @@ export function subquery(value: Sql, from: SqlFrom): Sql {
 /** `(SELECT a AS s, b AS q) AS _r`: operands named once, to be used many times. */
 export function fromRow(columns: ReadonlyArray<readonly [RowColumn, Sql]>): SqlFrom {
   const items = columns.map(([name, value]) => `${t(value)} AS ${listed(ROW_COLUMNS, name, 'a row column')}`);
-  return makeFrom(`(SELECT ${items.join(', ')}) AS _r`);
+  return makeFrom(`(SELECT ${items.join(', ')}${ONCE}) AS _r`);
 }
 
 /** `UNNEST(list) AS v`. */
@@ -491,7 +499,7 @@ export function fromDistinctList(items: Sql): SqlFrom {
 
 /** `(SELECT match) AS _t(_m)`: the groups of one regular expression match. */
 export function fromMatch(match: Sql): SqlFrom {
-  return makeFrom(`(SELECT ${t(match)}) AS _t(_m)`);
+  return makeFrom(`(SELECT ${t(match)}${ONCE}) AS _t(_m)`);
 }
 
 /**
@@ -503,6 +511,6 @@ export function fromMatch(match: Sql): SqlFrom {
  */
 export function letChain(bindings: ReadonlyArray<readonly [string, Sql]>, body: Sql): Sql {
   const closings = bindings.map(([name, value]) =>
-    ` FROM (SELECT ${t(value)} AS ${wholeName(bindingName(name, 'let binding name'), name, 'let binding name')}) AS _let)`);
+    ` FROM (SELECT ${t(value)} AS ${wholeName(bindingName(name, 'let binding name'), name, 'let binding name')}${ONCE}) AS _let)`);
   return make('(SELECT '.repeat(bindings.length) + t(body) + closings.reverse().join(''));
 }

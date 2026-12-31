@@ -2,8 +2,8 @@ CASE WHEN CASE WHEN TRUE THEN 1 ELSE 2 END = 1 THEN TRUE ELSE elo_assertion_fail
 CASE WHEN CASE WHEN 5 > 3 THEN 'yes' ELSE 'no' END = 'yes' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CASE WHEN 1 > 2 THEN 'a' ELSE CASE WHEN 2 > 1 THEN 'b' ELSE 'c' END END = 'b' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CASE WHEN 10 > 5 THEN CAST(100 AS bigint) + 1 ELSE CAST(200 AS bigint) - 1 END = 101 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN (SELECT CASE WHEN v_x > 5 THEN 'big' ELSE 'small' END FROM (SELECT 10 AS v_x) AS _let) = 'big' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
-CASE WHEN CASE WHEN TRUE THEN (SELECT CAST(v_x AS bigint) + 1 FROM (SELECT 1 AS v_x) AS _let) ELSE (SELECT CAST(v_y AS bigint) + 2 FROM (SELECT 2 AS v_y) AS _let) END = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN (SELECT CASE WHEN v_x > 5 THEN 'big' ELSE 'small' END FROM (SELECT 10 AS v_x OFFSET 0) AS _let) = 'big' THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
+CASE WHEN CASE WHEN TRUE THEN (SELECT CAST(v_x AS bigint) + 1 FROM (SELECT 1 AS v_x OFFSET 0) AS _let) ELSE (SELECT CAST(v_y AS bigint) + 2 FROM (SELECT 2 AS v_y OFFSET 0) AS _let) END = 2 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CASE WHEN TRUE AND TRUE THEN 1 ELSE 0 END = 1 THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CASE WHEN TRUE THEN TRUE ELSE FALSE END THEN TRUE ELSE elo_assertion_failed('Assertion failed') END
 CASE WHEN CASE WHEN 5 > 3 THEN 10 = 10 ELSE FALSE END THEN TRUE ELSE elo_assertion_failed('Assertion failed') END

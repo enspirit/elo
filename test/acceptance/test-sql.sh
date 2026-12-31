@@ -289,7 +289,7 @@ LIST_PROBES=(
 )
 list_probe() {
     local expr=$1 binding=$2 emitted
-    emitted=$($ELOC -t sql --input-type '{tags: [String], nums: [Int], none: [String], flags: [Bool], absent: [Int]}' -e "$expr" 2>/dev/null) || return 1
+    emitted=$($ELOC -t sql --input-type '{tags: [String], nums: [Int], none: [String], flags: [Bool], absent :? [Int]}' -e "$expr" 2>/dev/null) || return 1
     if [ "$binding" = row ]; then
         printf 'BEGIN;\nCREATE TYPE elo_probe_row AS (tags text[], nums integer[], none text[], flags boolean[]);\nPREPARE elo_probe(elo_probe_row) AS SELECT %s;\nEXECUTE elo_probe(ROW(ARRAY[%s], ARRAY[1, 2, 3], ARRAY[]::text[], ARRAY[TRUE, FALSE])::elo_probe_row);\nROLLBACK;\n' \
             "$emitted" "'a', 'b'" | psql_run 2>&1 | grep -q ERROR && return 1
@@ -336,7 +336,7 @@ FAIL_PROBES=(
 fail_probe() {
     local expr expected emitted out
     IFS='@' read -r expr expected <<< "$1"
-    emitted=$($ELOC -t sql --input-type '{title: String, n: Float, absent: String}' -e "$expr" 2>/dev/null) || return 1
+    emitted=$($ELOC -t sql --input-type '{title: String, n: Float, absent :? String}' -e "$expr" 2>/dev/null) || return 1
     out=$(printf "PREPARE elo_probe(jsonb) AS SELECT %s;\nEXECUTE elo_probe('%s');\n" \
         "$emitted" '{"title": "a", "n": 9.5}' | psql_run -At 2>&1)
     if [ "$expected" = raises ]; then
