@@ -244,7 +244,11 @@ sees a node it never saw; a loop inside one visit whose length the program
 chooses (the members of a union, the fields of a record, the names of a type)
 calls `spend` (`src/work.ts`) per item, and is held to the nodes as visits are; and a table kept per value (`exportedTypes` in
 `modules.ts`) is how a pass over many uses of one thing
-stays linear. `walk-once.unit.test.ts` holds the shapes.
+stays linear. `walk-once.unit.test.ts` holds the shapes. A `Map` or a `Set` is
+not constant time on long keys: V8 hashes a string of more than 16,383
+characters to its length, so a table keyed on a text the compiler builds (a
+type, a message) is keyed on its number instead (`TextNumbers`,
+`src/lookup.ts`). A name bound again is not a level more: `Scope.again`.
 
 **A limit of the compiler is an option, with a default made for an expression
 a person wrote.** `src/limits.ts` is the list: the length of a source, the

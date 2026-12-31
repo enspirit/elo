@@ -9,10 +9,11 @@
  * asks its parent for the rest: opening one is free, whatever surrounds it.
  *
  * A read walks up the parents, so it costs the *nesting* of the program, which
- * the depth guard bounds, and not its size.
+ * the depth guard bounds, and not its size. A name bound again in one `let` is
+ * not nesting: `again` gives the scope from there on, in the same table.
  *
  * Nothing in the compiler copies an environment with `new Map(env)` or
- * `new Set([...names, name])`. `scope.unit.test.ts` checks that.
+ * `new Set([...names, name])`. `compile-cost.unit.test.ts` checks that.
  */
 export interface Names {
   has(name: string): boolean;
@@ -22,15 +23,24 @@ export interface Bindings<V> extends Names {
   get(name: string): V | undefined;
 }
 
+/** What a name is bound to, from one turn of its scope on (see `Scope.again`). */
+interface Entry<V> {
+  since: number;
+  value: V;
+}
+
 export class Scope<V> implements Bindings<V> {
-  private readonly own = new Map<string, V>();
+  /** By name, in the order of the turns. Shared by the turns of one scope. */
+  private own = new Map<string, Entry<V>[]>();
+  private turn = 0;
+  private last = { turn: 0 };
 
   constructor(private readonly parent?: Bindings<V>) {}
 
   has(name: string): boolean {
     let scope: Bindings<V> | undefined = this;
     while (scope instanceof Scope) {
-      if (scope.own.has(name)) return true;
+      if (scope.entry(name) !== undefined) return true;
       scope = scope.parent;
     }
     return scope !== undefined && scope.has(name);
@@ -39,16 +49,59 @@ export class Scope<V> implements Bindings<V> {
   get(name: string): V | undefined {
     let scope: Bindings<V> | undefined = this;
     while (scope instanceof Scope) {
-      if (scope.own.has(name)) return scope.own.get(name);
+      const entry = scope.entry(name);
+      if (entry !== undefined) return entry.value;
       scope = scope.parent;
     }
     return scope?.get(name);
   }
 
+  /**
+   * The scope that comes after this one: it sees what this one binds, and what
+   * it binds itself this one does not see. For a name bound again, when a
+   * function still holds the scope it was written in. It means what
+   * `new Scope(this)` does, and is no level more to read through: a `let` that
+   * binds a thousand names again was a thousand scopes, one in the other.
+   */
+  again(): Scope<V> {
+    // Something came after this one already, and the two must not see each other.
+    if (this.turn !== this.last.turn) return new Scope(this);
+    const next = new Scope<V>(this.parent);
+    next.own = this.own;
+    next.last = this.last;
+    next.turn = ++this.last.turn;
+    return next;
+  }
+
   /** Binds a name in this scope, shadowing the parents without touching them. */
   set(name: string, value: V): this {
-    this.own.set(name, value);
+    const entries = this.own.get(name);
+    if (entries === undefined) {
+      this.own.set(name, [{ since: this.turn, value }]);
+      return this;
+    }
+    const at = this.before(entries);
+    if (at > 0 && entries[at - 1].since === this.turn) entries[at - 1].value = value;
+    else entries.splice(at, 0, { since: this.turn, value });
     return this;
+  }
+
+  private entry(name: string): Entry<V> | undefined {
+    const entries = this.own.get(name);
+    return entries === undefined ? undefined : entries[this.before(entries) - 1];
+  }
+
+  /** How many of these were bound by this turn or one before it. */
+  private before(entries: readonly Entry<V>[]): number {
+    if (entries[entries.length - 1].since <= this.turn) return entries.length;
+    let from = 0;
+    let to = entries.length - 1;
+    while (from < to) {
+      const middle = (from + to) >> 1;
+      if (entries[middle].since <= this.turn) from = middle + 1;
+      else to = middle;
+    }
+    return from;
   }
 
   /** How many names this scope binds itself: it grows, and nothing leaves it. */
