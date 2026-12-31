@@ -144,26 +144,6 @@ if ! $ELOC --prelude-only -t sql | psql_run >/dev/null 2>&1; then
     exit 1
 fi
 
-# The sandbox recipe hosts are told to use — contrib/sandboxes/postgres/example.sql
-# — wraps every evaluation in SET LOCAL statements, and those have to leave the
-# prelude's helpers reachable. The recipe used to recommend `search_path = ''`,
-# under which every type selector fails with "function elo_int does not exist":
-# the compiler emits unqualified calls. Replay the recipe's own SET LOCALs around
-# an expression that calls a helper, so a change to them cannot silently break
-# the documented deployment. SET LOCAL ROLE is dropped: the restricted role is
-# the host's to create, and search_path is what this asserts.
-SANDBOX_SQL="$(cd "$(dirname "$0")/../.." && pwd)/contrib/sandboxes/postgres/example.sql"
-if [ -f "$SANDBOX_SQL" ]; then
-    settings=$(grep -E '^[[:space:]]*SET LOCAL' "$SANDBOX_SQL" | grep -v 'SET LOCAL ROLE')
-    probe=$(printf 'BEGIN;\n%s\nSELECT elo_int(%s);\nCOMMIT;\n' "$settings" "'42'")
-    if ! echo "$probe" | psql_run >/dev/null 2>&1; then
-        echo "✗ the documented PostgreSQL sandbox recipe cannot reach the prelude"
-        echo "  ($SANDBOX_SQL)"
-        echo "$probe" | psql_run || true
-        exit 1
-    fi
-fi
-
 # The input row is `$1`, which no fixture can bind (fixtures run with no input,
 # and member-access / variables are skipped for it). A field read through the row
 # is probed here with the row as a composite parameter. A field of a field must

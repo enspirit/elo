@@ -6,6 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "test": "node --test test/*.test.mjs",
     "astro": "astro"
   },
   "dependencies": {
@@ -23,7 +24,11 @@
     "@lezer/highlight": "^1.2.5",
     "astro": "^7.3.8",
     "codemirror": "^6.0.1",
-    "typescript": "^5.9.3"
+    "playwright-core": "^1.66.1",
+    "prettier": "3.4.2",
+    "sql-formatter": "15.4.10",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.6"
   },
   "engines": {
     "node": ">=22.12.0"

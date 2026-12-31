@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!--
+  Where the site runs the programs that visitors and links bring: see
+  src/sandbox/sandbox.ts, which loads this page in a frame that has no origin.
+
+  The policy below is what the programs live under. The worker takes it from
+  here, and so can evaluate code and reach nothing: no network, no other script.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:">
+  <title>Elo sandbox</title>
+</head>
+<body>
+  <script>
+    // Opened in any other way, this page has the origin of the site and would run
+    // there the code of whoever sends it some.
+    if (self.origin === 'null') {
+      addEventListener('message', (event) => {
+        const url = URL.createObjectURL(new Blob([event.data], { type: 'text/javascript' }));
+        new Worker(url).postMessage(null, event.ports);
+      }, { once: true });
+    }
+  </script>
+</body>
+</html>

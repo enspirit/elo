@@ -116,3 +116,38 @@ jobs:
 
     - name: Run tests
       run: npm test
+
+  # The website, built as deploy-pages.yml builds it, then opened in the Chrome
+  # of the runner: a link to the playground brings a stranger's program.
+  website:
+    runs-on: ubuntu-latest
+    # Reads the checkout, and nothing else.
+    permissions:
+      contents: read
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: '.nvmrc'
+        cache: 'npm'
+
+    - name: Install root dependencies
+      run: npm ci
+
+    - name: Build codemirror-lang-elo
+      run: cd contrib/codemirror-lang-elo && npm ci && npm run prepare
+
+    - name: Install web dependencies
+      run: cd web && npm ci
+
+    - name: Build the site
+      run: cd web && npm run build
+
+    - name: Test it in a browser
+      run: cd web && npm test

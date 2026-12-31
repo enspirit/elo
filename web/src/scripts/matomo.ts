@@ -8,7 +8,7 @@ const _paq = window._paq = window._paq || [];
 _paq.push(['trackPageView']);
 _paq.push(['enableLinkTracking']);
 
-const u = '//matomo.enspirit.be/';
+const u = 'https://matomo.enspirit.be/';
 _paq.push(['setTrackerUrl', u + 'matomo.php']);
 _paq.push(['setSiteId', '8']);
 

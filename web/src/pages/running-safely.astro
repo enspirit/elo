@@ -77,6 +77,12 @@ import Footer from '../components/Footer.astro';
           data-only contract for free. Browsers can't cap a worker's memory directly, so keep inputs small and
           prefer server-side evaluation for untrusted expressions.
         </p>
+        <p>
+          If your visitors open programs that others wrote, as with a link to a playground, create the worker inside
+          an <code>iframe sandbox="allow-scripts"</code> whose page has a <code>Content-Security-Policy</code> without
+          network. The worker then has neither the origin of your site nor a way out, and your own pages need no
+          <code>'unsafe-eval'</code>. The playground of this site runs that way.
+        </p>
         <p>Reference: <code>contrib/sandboxes/browser/</code>.</p>
       </section>
 
@@ -115,18 +121,19 @@ import Footer from '../components/Footer.astro';
           follows is how to run trusted SQL carefully; it does not make untrusted SQL safe.
         </p>
         <p>
-          The emitted SQL is a pure expression over supplied values and columns. Run it as a dedicated
-          <strong>low-privilege, read-only role</strong> (no writes, no superuser, restricted
-          <code>search_path</code>), inside a transaction with <code>SET LOCAL statement_timeout</code> for time
-          and a capped <code>work_mem</code> for memory, and pass inputs as <strong>bound parameters</strong>
-          (<code>$1</code>, …) — never spliced into the SQL text.
+          The emitted SQL is a pure expression over supplied values and columns. Run it in a read-only
+          transaction, in a session <strong>logged in as a role of its own</strong> that can only read what the
+          expressions need, with a <code>statement_timeout</code> and a capped <code>work_mem</code>. Pass inputs as
+          <strong>bound parameters</strong> (<code>$1</code>, …), never spliced into the SQL text. A
+          <code>SET ROLE</code> from a more powerful role is not enough: the query can undo it with
+          <code>set_config</code>, as it can the timeout, so the reference setup takes that function back.
         </p>
         <p>
           One deployment step comes first: unlike the other three targets, SQL's prelude cannot be prepended to
-          the expression, so install it in the database once — <code>eloc --prelude-only -t sql | psql
-          "$DATABASE_URL"</code>. It is <code>CREATE OR REPLACE</code> throughout, so re-running it on each
-          deploy is safe. The role that <em>runs</em> expressions needs only <code>EXECUTE</code> on those
-          functions, not the right to create them.
+          the expression, so install it in the database once, <strong>in a schema where only you create
+          functions</strong>: in a shared one, another role could add a function that PostgreSQL prefers to Elo's.
+          Keep that schema alone on the <code>search_path</code>. <code>setup.sql</code> has the commands.
+          Installing the prelude again on each deploy is safe.
         </p>
         <p>
           A name the expression does not bind is read as a <strong>column of the query you put it in</strong>,

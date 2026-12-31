@@ -3,18 +3,9 @@ import { EditorView, keymap } from '@codemirror/view';
 import { EditorState } from '@codemirror/state';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { bracketMatching } from '@codemirror/language';
-import { DateTime, Duration, Interval } from 'luxon';
-import {
-  parse,
-  compileToJavaScript,
-} from '@enspirit/elo';
 import { elo } from '@enspirit/codemirror-lang-elo';
 import { eloDarkTheme, eloLightTheme } from '../codemirror/elo-theme';
-
-// Make luxon DateTime, Duration, and Interval available globally for eval
-(window as any).DateTime = DateTime;
-(window as any).Duration = Duration;
-(window as any).Interval = Interval;
+import { Sandbox } from '../../sandbox/sandbox';
 
 const STORAGE_KEY = 'elo-exercises-progress';
 
@@ -35,6 +26,7 @@ export default class ExercisesController extends Controller {
   declare toggleBtnTargets: HTMLElement[];
 
   private editors: Map<string, EditorView> = new Map();
+  private sandbox = new Sandbox();
   private progress: ExerciseProgress = {};
   private themeObserver: MutationObserver | null = null;
 
@@ -55,6 +47,7 @@ export default class ExercisesController extends Controller {
   }
 
   disconnect() {
+    this.sandbox.close();
     if (this.themeObserver) {
       this.themeObserver.disconnect();
       this.themeObserver = null;
@@ -136,7 +129,7 @@ export default class ExercisesController extends Controller {
     });
   }
 
-  check(event: Event) {
+  async check(event: Event) {
     const button = event.currentTarget as HTMLButtonElement;
     const exerciseId = button.dataset.exerciseId;
     if (!exerciseId) return;
@@ -149,17 +142,22 @@ export default class ExercisesController extends Controller {
     if (!feedback) return;
 
     try {
-      const ast = parse(code);
-      const jsCode = compileToJavaScript(ast, { execute: true });
-      const result = eval(jsCode);
+      const result = await this.sandbox.ask({
+        kind: 'run',
+        program: code,
+        input: '',
+        inputFormat: 'json',
+        outputFormat: 'elo'
+      });
+      if (result === null) return;
 
       // All assertions passed if we get here without exception and result is true
-      if (result === true) {
+      if (result === 'true') {
         feedback.textContent = 'All assertions passed!';
         feedback.className = 'exercise-feedback success';
         this.markCompleted(exerciseId);
       } else {
-        feedback.textContent = `Result: ${this.formatResult(result)} - Expected all assertions to pass (return true)`;
+        feedback.textContent = `Result: ${result.slice(0, 1000)} - Expected all assertions to pass (return true)`;
         feedback.className = 'exercise-feedback error';
       }
     } catch (error) {
@@ -172,23 +170,6 @@ export default class ExercisesController extends Controller {
       }
       feedback.className = 'exercise-feedback error';
     }
-  }
-
-  private formatResult(value: any): string {
-    if (value === undefined) return 'undefined';
-    if (value === null) return 'null';
-    if (typeof value === 'boolean') return value ? 'true' : 'false';
-    if (value && typeof value === 'object' && value.$d instanceof Date) {
-      return value.format();
-    }
-    if (typeof value === 'object') {
-      try {
-        return JSON.stringify(value);
-      } catch {
-        return String(value);
-      }
-    }
-    return String(value);
   }
 
   private markCompleted(exerciseId: string) {
