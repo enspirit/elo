@@ -4,7 +4,6 @@ import { parse } from '../../src/parser';
 import { transform } from '../../src/transform';
 import { typecheck } from '../../src/typecheck';
 import { compile } from '../../src/compile';
-import { loadProgram, scopeProgram } from '../../src/modules';
 
 /**
  * The programs the review of the function types got through them, and what is
@@ -83,18 +82,17 @@ describe('Ordinary programs have a type', () => {
 });
 
 describe('Every refusal says why', () => {
-  it('when one call of a type two modules use would be of two functions', () => {
-    const files: Record<string, string> = {
-      m: 'T = Int(i | abs(i) > 2)',
-      n: '{abs: fn(x ~> x)}',
-      a: "import { T } from 'm'\nimport { abs } from 'n'\n{f: fn(x ~> [x |> T, abs(x)] | 0)}",
-    };
-    const program = loadProgram("import { T } from 'm'\nimport { f } from 'a'\n[_ |> T, f(_)]", { loader: (id) => ({ id, source: files[id] }) });
-    const ast = scopeProgram(program, parse(program.body));
+  it('when one node of a tree built by hand would call two functions', () => {
+    const call = parse('abs(1)');
+    const ast = parse('let a = 1 in [2, let abs = fn(x ~> x) in 3]');
+    assert.ok(ast.type === 'let' && ast.body.type === 'array');
+    const [, inner] = ast.body.elements;
+    assert.ok(inner.type === 'let');
+    ast.body.elements[0] = call;
+    inner.body = call;
     assert.throws(() => transform(ast), /'abs' is a function of the program at one place and of the library at another/);
     assert.ok(typecheck(ast).some((each) => /'abs' is a function of the program at one place/.test(each.message)));
   });
-
   it('when what is called is also read a function of', () =>
     refused('{f: fn(x ~> let a = x.g(1) in x(1))}', /'x' is called, and so is a field read of it/));
 });

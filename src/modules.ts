@@ -91,6 +91,12 @@ export interface LoadedProgram {
   bindings: LetBinding[];
   /** The source with its header blanked out, so lines and columns still hold. */
   body: string;
+  /**
+   * How many of `typeDefs` are imported, and of `bindings` are modules: they
+   * come first, and are out of reach of the names of this header. A program
+   * put together by hand may leave it out.
+   */
+  outside?: { typeDefs: number; bindings: number };
 }
 
 /**
@@ -129,7 +135,11 @@ export function loadProgram(source: string, options: LoadOptions = {}): LoadedPr
   const program = loadProgramIn(source, options, options.file ? [options.file] : [], linking);
   // The module values are the outermost bindings of the whole program: one per
   // distinct module, in dependency order, and the header's own names after.
-  return { ...program, bindings: [...linking.bindings, ...program.bindings] };
+  return {
+    ...program,
+    bindings: [...linking.bindings, ...program.bindings],
+    outside: { typeDefs: program.outside?.typeDefs ?? 0, bindings: linking.bindings.length },
+  };
 }
 
 /**
@@ -158,6 +168,11 @@ interface Linking {
  * rather than a macro. Its `_` is the program's input, as any `_` at that
  * level is.
  *
+ * The imported types come next, before any name of the header. What one checks
+ * is what its module says, and a condition that calls `abs` calls the one of
+ * the library: under the names of the importer, it called whatever they
+ * imported as `abs`, and an unrelated import could switch a check off.
+ *
  * The expression is checked to be an AST, within `options.limits`: the limits
  * the source was parsed with.
  */
@@ -170,7 +185,11 @@ export function scopeProgram(
   assertAst(expr, { maxValues: limits.maxAstValues });
   assertNesting(expr, limits);
   if (!program) return expr;
-  return withLetBindings(program.bindings, withTypeDefs(program.typeDefs, expr));
+  const { typeDefs, bindings, outside = { typeDefs: 0, bindings: 0 } } = program;
+  // Written as two definitions, they are still the names of one header.
+  assertDistinctNames(typeDefs, 'type definition');
+  const own = withLetBindings(bindings.slice(outside.bindings), withTypeDefs(typeDefs.slice(outside.typeDefs), expr));
+  return withLetBindings(bindings.slice(0, outside.bindings), withTypeDefs(typeDefs.slice(0, outside.typeDefs), own));
 }
 
 /**
@@ -206,6 +225,8 @@ interface Module {
   id: string;
   /** Its type scope: what it imported, then its own prelude. */
   types: TypeBinding[];
+  /** What its header imports as values, which the conditions of its types may use. */
+  names: LetBinding[];
   /** Its value, scoped under its own imports and types. Absent if it has none. */
   value?: Expr;
   /**
@@ -227,6 +248,7 @@ function loadProgramIn(
     typeDefs: [...resolved.typeDefs, ...typeDefs],
     bindings: resolved.bindings,
     body,
+    outside: { typeDefs: resolved.typeDefs.length, bindings: 0 },
   };
 }
 
@@ -328,7 +350,7 @@ function loadModule(
     const value = hasNoExpression(program.body)
       ? undefined
       : scopeProgram(program, parse(program.body, parserOptions(nested)), nested);
-    return { id, types: program.typeDefs, value };
+    return { id, types: program.typeDefs, names: program.bindings, value };
   } catch (error) {
     // A refusal that already names its module says it once, however many
     // modules it was imported through.
@@ -378,11 +400,11 @@ function exportedTypes(module: Module): Map<string, TypeExpr> {
   let exported = EXPORTED_TYPES.get(module);
   if (exported === undefined) {
     exported = new Map();
-    const scope = new Map<string, TypeExpr>();
+    const scope: ModuleScope = { types: new Map(), names: new Map(module.names.map((each) => [each.name, each.value])) };
     for (const type of module.types) {
       const whole = expandTypeRefs(type.typeExpr, scope);
       if (!exported.has(type.name)) exported.set(type.name, whole);
-      scope.set(type.name, whole);
+      scope.types.set(type.name, whole);
     }
     EXPORTED_TYPES.set(module, exported);
   }
@@ -419,9 +441,48 @@ function expandedSize(typeExpr: TypeExpr): number {
   return size;
 }
 
+/** What a type of a module may name: the types before it, expanded, and what the module imports. */
+interface ModuleScope {
+  types: Map<string, TypeExpr>;
+  names: Map<string, Expr>;
+}
+
+/**
+ * The condition of a type, with the names of its module that it mentions
+ * defined in front of it: it is read where nothing else of the module is.
+ */
+function carrying(condition: Expr, variable: string, scope: ModuleScope): Expr {
+  const mentioned = namesIn(condition);
+  mentioned.delete(variable);
+  const types: TypeBinding[] = [];
+  const names: LetBinding[] = [];
+  for (const name of mentioned) {
+    const typeExpr = scope.types.get(name);
+    if (typeExpr !== undefined) types.push({ name, typeExpr });
+    const value = scope.names.get(name);
+    if (value !== undefined) names.push({ name, value });
+  }
+  return withTypeDefs(types, withLetBindings(names, condition));
+}
+
+/** Every name an expression mentions, of a value, a function or a type; more than are free in it. */
+function namesIn(expr: Expr): Set<string> {
+  const names = new Set<string>();
+  const todo: unknown[] = [expr];
+  while (todo.length > 0) {
+    const node = todo.pop();
+    if (typeof node !== 'object' || node === null) continue;
+    spend();
+    const { type, kind, name } = node as { type?: unknown; kind?: unknown; name?: unknown };
+    if (typeof name === 'string' && (type === 'variable' || type === 'function_call' || kind === 'type_ref')) names.add(name);
+    todo.push(...Object.values(node));
+  }
+  return names;
+}
+
 /** `typeExpr` with each name of `scope` replaced by what it is there, which is expanded already. */
 const EXPANDED = new WeakSet<TypeExpr>();
-function expandTypeRefs(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
+function expandTypeRefs(typeExpr: TypeExpr, scope: ModuleScope): TypeExpr {
   // An imported type is written out already, by the module it comes from.
   if (EXPANDED.has(typeExpr)) return typeExpr;
   const whole = expandParts(typeExpr, scope);
@@ -429,18 +490,25 @@ function expandTypeRefs(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeE
   return whole;
 }
 
-function expandParts(typeExpr: TypeExpr, scope: Map<string, TypeExpr>): TypeExpr {
+function expandParts(typeExpr: TypeExpr, scope: ModuleScope): TypeExpr {
   spend();
   switch (typeExpr.kind) {
     case 'type_ref':
       // A name the module did not define is a built-in, and stays a reference.
-      return scope.get(typeExpr.name) ?? typeExpr;
+      return scope.types.get(typeExpr.name) ?? typeExpr;
     case 'array_type':
       return { ...typeExpr, elementType: expandTypeRefs(typeExpr.elementType, scope) };
     case 'union_type':
       return { ...typeExpr, types: typeExpr.types.map((type) => expandTypeRefs(type, scope)) };
     case 'subtype_constraint':
-      return { ...typeExpr, baseType: expandTypeRefs(typeExpr.baseType, scope) };
+      return {
+        ...typeExpr,
+        baseType: expandTypeRefs(typeExpr.baseType, scope),
+        constraints: typeExpr.constraints.map((constraint) => ({
+          ...constraint,
+          condition: carrying(constraint.condition, typeExpr.variable, scope),
+        })),
+      };
     case 'type_schema':
       return {
         ...typeExpr,

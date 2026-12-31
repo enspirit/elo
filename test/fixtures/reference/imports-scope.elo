@@ -1,0 +1,16 @@
+# The condition of an imported type means what it means in its module, whatever
+# the importer calls by the same names.
+import { Positive, Big, Huge, Box } from './modules/checked-types'
+import { abs } from './modules/own-abs'
+
+assert(abs(-5) == -5)
+assert((5 |> Positive) == 5)
+assertFails(fn( ~> -5 |> Positive))
+assert((11 |> Big) == 11)
+assertFails(fn( ~> 10 |> Big))
+assert((101 |> Huge) == 101)
+assertFails(fn( ~> 50 |> Huge))
+assertFails(fn( ~> 5 |> Huge))
+assert(({size: 200} |> Box).size == 200)
+assertFails(fn( ~> {size: 50} |> Box))
+assert((let isBig = fn( x ~> false ) in 11 |> Big) == 11)

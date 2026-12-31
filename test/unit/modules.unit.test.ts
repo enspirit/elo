@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { loadProgram, scopeProgram, hasNoExpression } from '../../src/modules';
 import type { ModuleLoader } from '../../src/modules';
 import { parse } from '../../src/parser';
+import { compile } from '../../src/compile';
 
 /**
  * The import linker, without a filesystem.
@@ -428,5 +429,45 @@ describe('hasNoExpression', () => {
 
   it('is false as soon as something is written', () => {
     assert.strictEqual(hasNoExpression('\n# a comment\n1\n'), false);
+  });
+});
+
+describe('scopeProgram - an imported type and the names of its importer', () => {
+  const files = {
+    'm.elo': 'Same = Int(i | abs(i) == i)',
+    'n.elo': '{abs: fn(x ~> x)}',
+    'a.elo': "import { Same } from './m'\nimport { abs } from './n'\n{f: fn(x ~> [x |> Same, abs(x)])}",
+    'h.elo': '{ok: fn(x ~> x > 10)}',
+    't.elo': "import { ok } from './h'\nBig = Int(i | ok(i))\nHuge = Int(i | (i |> Big) > 100)\nOwn = Int(ok | ok > 1)",
+    'u.elo': "import { Huge } from './t'\nimport { abs } from './n'\nPair = {a: Huge, b: Int(i | abs(i) < 0)}",
+  };
+  const run = (source: string, input: unknown): unknown =>
+    compile<(input: unknown) => unknown>(source, { loader: mapLoader(files) })(input);
+
+  it('is checked by the library, whatever is imported beside it', () => {
+    for (const other of ['', "import { abs } from './n'\n"]) {
+      const source = `import { Same } from './m'\n${other}_ |> Same`;
+      assert.strictEqual(run(source, 5), 5);
+      assert.throws(() => run(source, -5), /constraint/, source);
+    }
+  });
+  it('may be used by two modules, one of which has that name for another', () => {
+    assert.deepStrictEqual(run("import { Same } from './m'\nimport { f } from './a'\n[_ |> Same, f(_)]", 5), [5, [5, 5]]);
+  });
+  it('keeps the functions and the types of its module, through another module too', () => {
+    assert.strictEqual(run("import { Big } from './t'\n_ |> Big", 11), 11);
+    assert.throws(() => run("import { Big } from './t'\n_ |> Big", 9));
+    assert.strictEqual(run("import { Huge } from './t'\n_ |> Huge", 101), 101);
+    assert.throws(() => run("import { Huge } from './t'\n_ |> Huge", 50));
+    const pair = "import { Pair } from './u'\nimport { ok } from './h'\n_ |> Pair";
+    assert.deepStrictEqual(run(pair, { a: 101, b: -1 }), { a: 101, b: -1 });
+    assert.throws(() => run(pair, { a: 50, b: -1 }));
+    assert.throws(() => run(pair, { a: 101, b: 1 }));
+  });
+  it('reads its own variable before a name of the module', () => {
+    assert.strictEqual(run("import { Own } from './t'\n_ |> Own", 2), 2);
+  });
+  it('is still one name with the types the importer defines', () => {
+    assert.throws(() => run("import { Same } from './m'\nSame = Int\n1", null), /Duplicate type definition 'Same'/);
   });
 });
