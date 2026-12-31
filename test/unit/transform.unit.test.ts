@@ -865,17 +865,6 @@ describe('transform - shadowing', () => {
     assert.deepStrictEqual(ir.body.body, { type: 'variable', name: 'x__2', inferredType: Types.int });
   });
 
-  it('leaves a name alone when there is nothing to shadow', () => {
-    // Sibling scopes are not nested, so both may answer to `x`
-    const ir = transform(parse('(let x = 1 in x) + (let x = 2 in x)'));
-    assert.strictEqual(ir.type, 'call');
-    if (ir.type !== 'call') return;
-    for (const arg of ir.args) {
-      assert.strictEqual(arg.type, 'let');
-      if (arg.type === 'let') assert.strictEqual(arg.bindings[0].name, 'x');
-    }
-  });
-
   it('keeps a shadowing parameter name, since a parameter has its own scope', () => {
     const ir = transform(parse('let x = 1 in fn( x ~> x )'));
     assert.strictEqual(ir.type, 'let');
@@ -918,10 +907,8 @@ describe('transform - shadowing', () => {
   });
 
   it('renames a type definition that a closed sibling already used', () => {
-    // A `let` binding is a local in all four targets, so two sibling bindings
-    // of one name are fine. A type definition is not: Ruby emits an uppercase
-    // name, which is a *constant* in the enclosing scope, and Python assigns
-    // in the enclosing function. So the second sibling would be the first.
+    // Ruby and Python assign a type definition in the function around it, so the
+    // second sibling would be the first.
     const ir = transform(parse('(let T = Int in 1 |> T) + (let T = Int in 2 |> T)'));
     assert.strictEqual(ir.type, 'call');
     if (ir.type !== 'call') return;
@@ -932,16 +919,34 @@ describe('transform - shadowing', () => {
     assert.deepStrictEqual(names, ['T', 'T__2']);
   });
 
-  it('still lets sibling let bindings share one name', () => {
-    // The counterpart: only type definitions need a program-wide name, and
-    // renaming bindings too would churn the corpus for nothing.
-    const ir = transform(parse('(let x = 1 in x) + (let x = 2 in x)'));
-    assert.strictEqual(ir.type, 'call');
-    if (ir.type !== 'call') return;
-    for (const arg of ir.args) {
-      assert.strictEqual(arg.type, 'let');
-      if (arg.type === 'let') assert.strictEqual(arg.bindings[0].name, 'x');
-    }
+  it('emits no two locals of a program under one name', () => {
+    // Ruby and Python assign a local in the function around it: a function
+    // written under one `let x` would read the `x` of another. Walks the whole
+    // IR, whatever its nodes, for the names it binds.
+    const locals = (source: string): string[] => {
+      const names: string[] = [];
+      const todo: unknown[] = [transform(parse(source))];
+      while (todo.length > 0) {
+        const node = todo.pop();
+        if (typeof node !== 'object' || node === null) continue;
+        const { type, kind, bindings, definitions, variable } = node as Record<string, any>;
+        if (type === 'let') names.push(...bindings.map((b: { name: string }) => b.name));
+        if (type === 'typedef') names.push(...definitions.map((d: { name: string }) => d.name));
+        if (kind === 'subtype_constraint') names.push(variable);
+        todo.push(...Object.values(node));
+      }
+      return names.sort();
+    };
+    const cases: Array<[string, string[]]> = [
+      ['(let x = 1 in x) + (let x = 2 in x)', ['x', 'x__2']],
+      ['let f = (let x = 1 in fn( n ~> x )) in let g = (let x = 2 in x) in f(0)', ['f', 'g', 'x', 'x__2']],
+      ['let x = (let x = (let x = 1 in x) in x) in x', ['x', 'x__2', 'x__3']],
+      ['(let x = 1 in let x = 2 in x) + (let x__2 = 3 in x__2)', ['x', 'x__2', 'x__2__2']],
+      ['(let x__2 = 3 in x__2) + (let x = 1 in x) + (let x = 1 in x)', ['x', 'x__2', 'x__3']],
+      ['(let y = 0 in y) + (fn( n ~> let y = n in y ))(1)', ['y', 'y__2']],
+      ['(let T = Int(i | i > 0) in 1 |> T) + (let T = Int(i | i > 1) in let i = 2 in i |> T)', ['T', 'T__2', 'i', 'i__2', 'i__3']],
+    ];
+    for (const [source, names] of cases) assert.deepStrictEqual(locals(source), names, source);
   });
 
   it('renames a constraint variable that shadows a binding', () => {

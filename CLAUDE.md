@@ -166,6 +166,13 @@ signature with its operands declared, hands it every kind of value, and asks
 for the untyped answer or an Elo failure; `proven-operands.unit.test.ts` pins
 where the line is.
 
+**No two locals of a program have one name.** Ruby and Python have no scope for
+a `let`: it assigns in the function around it, so a function written under one
+`let x` reads the `x` of another, and the proof above is of the wrong value.
+`localName` (`src/transform.ts`) gives each local a name used nowhere else in the
+program. A new form that binds a name takes it from there, unless every target
+gives it a scope of its own, as a parameter has.
+
 **A condition is read by one rule: neither null nor false.** A target's
 native `if`, `&&` or `not` on a value of unknown type is that target's idea of
 true. The walk hands the target a Bool: `emitCondition` for the condition of

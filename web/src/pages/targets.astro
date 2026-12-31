@@ -138,6 +138,7 @@ import Footer from '../components/Footer.astro';
           <li><code>Float('1.e2')</code> is 100, and <code>String(.a)</code> answers.</li>
           <li>A field of <code>extract</code> may hold a line break, where the text was cut.</li>
           <li><code>typeOf</code> of an interval is <code>'Interval'</code>, where it was <code>'Tuple'</code>.</li>
+          <li>A function read the last <code>let</code> of a name, wherever it stood, and not the one it was written under: <code>[(let x = 1 in fn(n ~&gt; x)), (let x = 2 in fn(n ~&gt; x))]</code> was twice the second.</li>
           <li><code>7 % (2 * 3)</code> was 3 when 7 is a name: the parentheses were lost.</li>
           <li>A field of type <code>Duration</code> takes an interval.</li>
           <li>An empty text can be repeated any number of times.</li>
@@ -183,6 +184,7 @@ import Footer from '../components/Footer.astro';
           <li><code>String</code> of a date before the year 1000 has the four digits of its year.</li>
           <li>A text with a line break in a field of <code>extract</code> is found, where the answer was <code>null</code>.</li>
           <li><code>typeOf</code> of an interval is <code>'Interval'</code>, where it was <code>'Unknown'</code>.</li>
+          <li>A function read the last <code>let</code> of a name, wherever it stood, and not the one it was written under: <code>[(let x = 1 in fn(n ~&gt; x)), (let x = 2 in fn(n ~&gt; x))]</code> was twice the second.</li>
           <li><code>isNull(true || false)</code> was true, and <code>7 % (2 * 3)</code> was 3 when 7 is a name: the parentheses were lost.</li>
           <li>A field of type <code>Duration</code> takes an interval. An empty text can be repeated any number of times.</li>
           <li><code>sum</code> of many lists or texts costs what its answer says, not its square. Reading 200,000 records of two numbers with a schema takes 125 ms, where it took 305.</li>
