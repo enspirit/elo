@@ -118,7 +118,7 @@ in sumBy([{price: 3}, {price: 4}], fn(item ~> item.price))
 
 What Elo calls has to be known to be a function of your program. One that you
 take out of a list, or that comes with the input, isn't, and no longer compiles.
-Functions may also run at most 100 deep inside one another, which is a limit you
+For lists, this may still change before 2.0. Functions may also run at most 100 deep inside one another, which is a limit you
 can raise.
 
 A function must also be called with the number of operands it takes.
